@@ -227,7 +227,15 @@ class DiskSegment(object):
         output['one_handle_indices'] = self.one_handle_indices
         output['one_handle_index'] = self.one_handle_index
         return output
-
+    def short_str(self):
+        if self.one_handle_indices is not None and self.one_handle_index is not None:
+            i, j = self.one_handle_indices
+            c0 = f"({i}, {j}; {self.one_handle_index})"
+        else:
+            c0 = None
+        return f"(x={self.x}, c={self.corner or '.'}, L={self.left_y_values}, R={self.right_y_values}, C0={c0})"
+    def __repr__(self):
+        return self.short_str()
 
 class DiskSegmentGraph(object):
     """A directed graph which encodes how DiskSegments with x coordinates are linked together"""
@@ -286,10 +294,10 @@ class DiskSegmentGraph(object):
                 paths += self.compute_paths_from_vertex(i)
         paths = [p for p in paths if self.vertex_is_terminal(p[-1])]
         return paths
-
+    #for Debugging
     def path_to_disk(self, index_path):
         return Disk([self.vertices[i] for i in index_path])
-
+    #For debugging
     def compute_disks(self):
         paths = self.compute_paths()
         return [self.path_to_disk(p) for p in paths]
@@ -343,12 +351,23 @@ class Disk(object):
             orientation = orientation * c.lch_orientation
         self.lch_orientation = orientation
     def get_one_handle_terms(self):
-        """Return a list of (i, j) for all disk segments ending on a one-handle."""
-        return [
-            ds.one_handle_indices
-            for ds in self.disk_segments
-            if ds.ends_on_one_handle and ds.one_handle_indices is not None
-        ]
+        """Return list of (i, j, l) for each segment that ends on one-handle l with strands i<j."""
+        terms = []
+        for ds in self.disk_segments:
+            if ds.ends_on_one_handle and ds.one_handle_indices is not None and ds.one_handle_index is not None:
+                i, j = ds.one_handle_indices
+                if i > j:
+                    i, j = j, i
+                terms.append((i, j, ds.one_handle_index))
+        return terms
+    def path_xs(self):
+        return [ds.x for ds in self.disk_segments]
+
+    def debug_summary(self):
+        corners = [(dc.corner, dc.chord.x) for dc in self.disk_corners]
+        c0s = [f"({i}, {j}; {l})" for (i, j, l) in self.get_one_handle_terms()]
+        segs = " -> ".join(ds.short_str() for ds in self.disk_segments)
+        return f"path_x={self.path_xs()} | segments: {segs} | corners={corners} | C0={c0s}"
 
 class PlatSegment(object):
 
@@ -374,18 +393,32 @@ class PlatSegment(object):
 
         # --- LEFT CLOSE (x=0) ---
         if self.left_close:
-            # One-handle strands: enumerate all unordered pairs
-            one_handle_segments = [ls for ls in self.line_segments if getattr(ls, "one_handle_index", None) is not None]
-            n = len(one_handle_segments)
-            for i in range(n):
-                for j in range(i+1, n):
-                    ds = DiskSegment(
-                        x=self.x, disk_corner=None,
-                        top_left_ls=one_handle_segments[i], top_right_ls=one_handle_segments[i],
-                        bottom_left_ls=one_handle_segments[j], bottom_right_ls=one_handle_segments[j]
-                    )
-                    disk_segments.append(ds)
-            # Plat closure strands: pair up adjacently
+            # One-handle strands: pair within each handle only
+            by_handle = {}
+            for ls in self.line_segments:
+                h = getattr(ls, "one_handle_index", None)
+                if h is not None:
+                    by_handle.setdefault(h, []).append(ls)
+
+            for h_idx, segs in by_handle.items():
+                # Order by left side at x=0 (only left endpoints should be considered)
+                segs = sorted(segs, key=lambda ls: ls.y_left)
+                m = len(segs)
+                for a in range(m):
+                    for b in range(a+1, m):
+                        ds = DiskSegment(
+                            x=self.x, disk_corner=None,
+                            top_left_ls=segs[a], top_right_ls=segs[a],
+                            bottom_left_ls=segs[b], bottom_right_ls=segs[b]
+                        )
+                        # Explicitly mark C0 data from LEFT side y’s
+                        i, j = sorted((segs[a].y_left, segs[b].y_left))
+                        ds.ends_on_one_handle = True
+                        ds.one_handle_index = h_idx
+                        ds.one_handle_indices = (i, j)
+                        disk_segments.append(ds)
+
+            # Plat closure strands: pair up adjacently on left-close using y_right ordering for cusps
             plat_segments = [ls for ls in self.line_segments if getattr(ls, "one_handle_index", None) is None]
             plat_segments = sorted(plat_segments, key=lambda ls: ls.y_right)
             for i in range(0, len(plat_segments)-1, 2):
@@ -395,25 +428,41 @@ class PlatSegment(object):
                     bottom_left_ls=plat_segments[i+1], bottom_right_ls=plat_segments[i+1]
                 )
                 disk_segments.append(ds)
+
+            LOG.info(f"[LEFT CLOSE x={self.x}] {len(disk_segments)} disk_segments: " +
+                     " | ".join(repr(ds) for ds in disk_segments))
             return disk_segments
 
         # --- RIGHT CLOSE (x=max_x) ---
         line_segments = sorted(self.line_segments, key=lambda ls: ls.y_left)
         if self.right_close:
-            # One-handle strands: enumerate all unordered pairs
-            one_handle_segments = [ls for ls in line_segments if getattr(ls, "one_handle_index", None) is not None]
-            n = len(one_handle_segments)
-            for i in range(n):
-                for j in range(i+1, n):
-                    ds = DiskSegment(
-                        x=self.x, disk_corner=None,
-                        top_left_ls=one_handle_segments[i], top_right_ls=one_handle_segments[i],
-                        bottom_left_ls=one_handle_segments[j], bottom_right_ls=one_handle_segments[j]
-                    )
-                    disk_segments.append(ds)
-            # Plat closure strands: pair up adjacently (need sorting)
+            # One-handle strands: pair within each handle only
+            by_handle = {}
+            for ls in line_segments:
+                h = getattr(ls, "one_handle_index", None)
+                if h is not None:
+                    by_handle.setdefault(h, []).append(ls)
+
+            for h_idx, segs in by_handle.items():
+                # At the right boundary, only RIGHT endpoints should be considered
+                segs = sorted(segs, key=lambda ls: ls.y_right)
+                m = len(segs)
+                for a in range(m):
+                    for b in range(a+1, m):
+                        ds = DiskSegment(
+                            x=self.x, disk_corner=None,
+                            top_left_ls=segs[a], top_right_ls=segs[a],
+                            bottom_left_ls=segs[b], bottom_right_ls=segs[b]
+                        )
+                        i, j = sorted((segs[a].y_right, segs[b].y_right))
+                        ds.ends_on_one_handle = True
+                        ds.one_handle_index = h_idx
+                        ds.one_handle_indices = (i, j)
+                        disk_segments.append(ds)
+
+            # Plat closure strands: pair up adjacently; sort by left y near right close
             plat_segments = [ls for ls in line_segments if getattr(ls, "one_handle_index", None) is None]
-            plat_segments = sorted(plat_segments, key=lambda ls: ls.y_left)  # <--- add this
+            plat_segments = sorted(plat_segments, key=lambda ls: ls.y_left)
             for i in range(0, len(plat_segments)-1, 2):
                 ds = DiskSegment(
                     x=self.x, disk_corner=None,
@@ -1172,13 +1221,18 @@ class PlatDiagram(object):
             for d in disk_segments:
                 disk_graph.add_vertex(d)
         disk_graph.compute_edges()
+        #For debug
+        oh = sum(1 for v in disk_graph.vertices if getattr(v, "ends_on_one_handle", False))
+        LOG.info(f"[DiskGraph] vertices={len(disk_graph.vertices)}, edges={len(disk_graph.edges)}, ends_on_one_handle={oh}")
         self.disk_graph = disk_graph
 
     @utils.log_start_stop
     def _set_disks(self):
         self.disks = self.disk_graph.compute_disks()
+        #For debug
         LOG.info(f"Found {len(self.disks)} rigid holomorphic disks")
-
+        for k, d in enumerate(self.disks):
+            LOG.info(f"[Disk {k}] {d.debug_summary()}")
     @utils.log_start_stop
     def _set_disk_corners(self):
         self.disk_corners = [d.disk_corners for d in self.disks]
@@ -1209,23 +1263,30 @@ class PlatDiagram(object):
         lch_del = {g: 0 for g in self.lch_generators}
         for d in lch_disks:
             disk_corners = d.disk_corners.copy()
-            # cyclically rotate disk until positive corner is in the last (-1) position
             while disk_corners[-1].pos_neg == '-':
                 disk_corners = utils.rotate(disk_corners, 1)
             pos_chord = disk_corners.pop().chord
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
-            if len(disk_corners) > 0:
-                neg_word = [self.get_lch_generator_from_chord(dc.chord).symbol for dc in disk_corners]
-            else:
-                neg_word = [1]
-            # Add negative word of chords as a summand to the LCH
-            lch_del[pos_generator] += d.lch_orientation * utils.prod(neg_word)
-            # Add C^0_{ij} terms for disks ending on one-handles
-            for i_j in d.get_one_handle_terms():
-                if i_j is not None:
-                    i, j = sorted(i_j)
-                    c0_symbol = sympy.Symbol(f"C0_{i}_{j}", commutative=True)
-                    lch_del[pos_generator] += c0_symbol
+
+            # negative word
+            neg_symbols = [self.get_lch_generator_from_chord(dc.chord).symbol for dc in disk_corners] or [1]
+            neg_monomial = utils.prod(neg_symbols)
+
+            # multiply C0 factors; include handle label l
+            c0_symbols = []
+            for term in d.get_one_handle_terms():
+                if term is not None:
+                    i, j, l = term
+                    if i > j:
+                        i, j = j, i
+                    c0_symbols.append(sympy.Symbol(f"C0_{i}_{j}_{l}", commutative=True))
+            c0_factor = utils.prod(c0_symbols) if c0_symbols else 1
+
+            lch_del[pos_generator] += d.lch_orientation * neg_monomial * c0_factor
+
+            LOG.info(f"[LCH disk] pos={pos_chord.x}, neg={[dc.chord.x for dc in disk_corners]}, "
+                     f"C0_mult={[str(s) for s in c0_symbols]}")
+            
         # Canonicalize gradings at build time (defensive)
         if self.lch_grading_mod == 2:
             gradings = {g.symbol: (int(g.grading) % 2) for g in self.lch_generators}
