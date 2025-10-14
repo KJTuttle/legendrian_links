@@ -741,23 +741,53 @@ class PlatDiagram(object):
                 f'Found {n_results} in search for line segment by left_xy, rather than 1 at x,y={x},{y}. '
                 f'Line segments available: {[ls.to_array() for ls in self.line_segments]}')
         return search_results[0]
+    
+    # --- One-handle helper: boundary y-orders and reversed partner mapping ---
+    def _get_handle_boundary_ys(self, handle_idx):
+        if not hasattr(self, "_handle_boundary_ys"):
+            self._handle_boundary_ys = {}
+        if handle_idx in self._handle_boundary_ys:
+            return self._handle_boundary_ys[handle_idx]
+        left_ys = sorted({
+            ls.y_left for ls in self.line_segments
+            if getattr(ls, "one_handle_index", None) == handle_idx and ls.x_left == 0
+        })
+        right_ys = sorted({
+            ls.y_left for ls in self.line_segments
+            if getattr(ls, "one_handle_index", None) == handle_idx and ls.x_left == self.max_x_left
+        })
+        self._handle_boundary_ys[handle_idx] = (left_ys, right_ys)
+        return left_ys, right_ys
+
+    def _one_handle_partner_y(self, handle_idx, y, from_side):
+        # from_side: "left" means mapping from x=0 -> x=max; "right" means from x=max -> x=0
+        left_ys, right_ys = self._get_handle_boundary_ys(handle_idx)
+        if from_side == "right":
+            idx = right_ys.index(y)
+            return left_ys[-1 - idx]
+        else:
+            idx = left_ys.index(y)
+            return right_ys[-1 - idx]
 
     def get_next_line_segment(self, ls, reverse=False):
         orientation = ls.orientation
         if reverse:
             orientation = 'l' if orientation == 'r' else 'r'
-            # --- One handle teleportation logic  ---
+
+        # Honor possibly-reversed orientation for one-handle teleports (with reversed strand pairing)
         if getattr(ls, "one_handle_index", None) is not None:
-            if ls.orientation == 'r' and ls.x_left == self.max_x_left:
-                #LOG.debug(f"Teleporting one handle from right to left at y={ls.y_left}")
+            h = ls.one_handle_index
+            if orientation == 'r' and ls.x_left == self.max_x_left:
+                partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="right")
                 next_ls = [seg for seg in self.line_segments
-                           if getattr(seg, "one_handle_index", None) is not None and seg.x_left == 0 and seg.y_left == ls.y_left][0]
-                #LOG.debug(f"current line segment {ls} next line segment {next_ls}")
+                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == 0 and seg.y_left == partner_y][0]
                 return next_ls
-            elif ls.orientation == 'l' and ls.x_left == 0:
-                #LOG.debug(f"Teleporting one handle from left to right at y={ls.y_left}")
+            elif orientation == 'l' and ls.x_left == 0:
+                partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="left")
                 next_ls = [seg for seg in self.line_segments
-                            if getattr(seg, "one_handle_index", None) is not None and seg.x_left == self.max_x_left and seg.y_left == ls.y_left][0]
+                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == self.max_x_left and seg.y_left == partner_y][0]
+                return next_ls
+
         if orientation == 'r':
             if ls.x_left == self.max_x_left:
                 if ls.y_left > ls.y_right:
@@ -1002,19 +1032,22 @@ class PlatDiagram(object):
             LOG.error('Cannot find knot_label for line_segment')
             raise ValueError('Cannot find knot_label for line_segment')
 
-    # --- One handle teleportation logic  ---
+    # --- One handle teleportation logic (reversed strand pairing) ---
         if getattr(ls, "one_handle_index", None) is not None:
+            h = ls.one_handle_index
             if ls.orientation == 'r' and ls.x_left == self.max_x_left:
-                LOG.debug(f"Teleporting one handle from right to left at y={ls.y_left}")
+                partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="right")
+                LOG.debug(f"Teleporting one handle from right->left at y={ls.y_left} to y={partner_y} (handle {h})")
                 next_ls = [seg for seg in self.line_segments
-                           if getattr(seg, "one_handle_index", None) is not None and seg.x_left == 0 and seg.y_left == ls.y_left][0]
+                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == 0 and seg.y_left == partner_y][0]
                 next_ls.set_orientation('r')
                 next_ls.set_knot_label(ls.knot_label)
                 return next_ls
             elif ls.orientation == 'l' and ls.x_left == 0:
-                LOG.debug(f"Teleporting one handle from left to right at y={ls.y_left}")
+                partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="left")
+                LOG.debug(f"Teleporting one handle from left->right at y={ls.y_left} to y={partner_y} (handle {h})")
                 next_ls = [seg for seg in self.line_segments
-                            if getattr(seg, "one_handle_index", None) is not None and seg.x_left == self.max_x_left and seg.y_left == ls.y_left][0]
+                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == self.max_x_left and seg.y_left == partner_y][0]
                 next_ls.set_orientation('l')
                 next_ls.set_knot_label(ls.knot_label)
                 return next_ls
