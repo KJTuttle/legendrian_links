@@ -929,11 +929,14 @@ class PlatDiagram(object):
         
         #One handles generate a half twists when converting to lagrangian projection
         lag_crossings_from_one_handles = []
-        for i in range(len(self.num_strands_per_handle)):
-            n = self.num_strands_per_handle[i]
+        offset = 0
+        for n in self.num_strands_per_handle:
+            # Reversed triangular pattern within the handle block 
             if n > 1:
-                for j in range(n - 1):
-                    lag_crossings_from_one_handles.append(sum(self.num_strands_per_handle[:i]) + j)
+                for start in range(n - 2, -1, -1):
+                    for j in range(start, n - 1):
+                        lag_crossings_from_one_handles.append(offset + j)
+            offset += n
 
         lag_crossings = self.front_crossings + lag_crossings_from_one_handles + lag_crossings_from_right_cusps
 
@@ -1256,7 +1259,7 @@ class PlatDiagram(object):
         disk_graph.compute_edges()
         #For debug
         oh = sum(1 for v in disk_graph.vertices if getattr(v, "ends_on_one_handle", False))
-        LOG.info(f"[DiskGraph] vertices={len(disk_graph.vertices)}, edges={len(disk_graph.edges)}, ends_on_one_handle={oh}")
+        #LOG.info(f"[DiskGraph] vertices={len(disk_graph.vertices)}, edges={len(disk_graph.edges)}, ends_on_one_handle={oh}")
         self.disk_graph = disk_graph
 
     @utils.log_start_stop
