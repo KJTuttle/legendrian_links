@@ -4,8 +4,6 @@ import utils
 
 
 LOG = utils.get_logger(__name__)
-ZZ = sympy.ZZ
-ZZ2 = sympy.GF(2)
 HALF = sympy.Rational(1, 2)
 
 
@@ -78,6 +76,35 @@ class LCHGenerator(object):
 
     def _set_symbol(self):
         self.symbol = sympy.Symbol(str(self), commutative=False)
+
+
+class HandleGenerator(object):
+    """Internal generator c^p_{ij;l} of 1-handle l (Ekholm-Ng, arXiv:1307.8436, sections 2.3 and 2.4).
+
+    Generators are c^0_{ij} for i < j and c^p_{ij} for all i, j and p >= 1. There are infinitely many, so the
+    diagram keeps p <= P for a cutoff P (see PlatDiagram._set_handle_generators); since d(c^p) only involves
+    c^q with q <= p, this is a sub-DGA.
+
+    Strands through a handle are labeled by their y value at the left end (x=0), so i < j means strand i is
+    above strand j at x=0. Strands with the same label at x=0 and x=max are joined through the handle.
+    Grading is |c^p_{ij}| = 2p - 1 + m(i) - m(j), with m the Maslov potential (the same at both ends of the handle).
+    Symbols are non-commutative. Only the c^0 appear in disks, at the point where a disk meets the handle.
+    The differential is set in PlatDiagram._handle_differential.
+    """
+
+    def __init__(self, p, i, j, handle_index, maslov_i, maslov_j):
+        if p < 0 or (p == 0 and not i < j):
+            raise ValueError(f"Handle generator c^{p}_{{{i}{j}}} does not exist: need p >= 0, and i < j when p = 0")
+        self.p = p
+        self.i = i
+        self.j = j
+        self.handle_index = handle_index
+        # Z grading; PlatDiagram._set_lch_dga reduces it if the DGA is graded mod 2
+        self.grading = 2 * p - 1 + maslov_i - maslov_j
+        self.symbol = sympy.Symbol(str(self), commutative=False)
+
+    def __repr__(self):
+        return f"C{self.p}_{self.i}_{self.j}_{self.handle_index}"
 
 
 class RSFTGenerator(object):
@@ -259,12 +286,6 @@ class DiskSegmentGraph(object):
         if (vertex.x == self.n_segments - 1) or (vertex.corner == 'r'):
             return True
         return False
-    #below not used?
-    def vertex_dead_end(self, i):
-        for e in self.edges:
-            if e[0] == i:
-                return True
-        return False
 
     def vertices_are_consecutive(self, i, j):
         v_left = self.vertices[i]
@@ -294,10 +315,10 @@ class DiskSegmentGraph(object):
                 paths += self.compute_paths_from_vertex(i)
         paths = [p for p in paths if self.vertex_is_terminal(p[-1])]
         return paths
-    #for Debugging
+
     def path_to_disk(self, index_path):
         return Disk([self.vertices[i] for i in index_path])
-    #For debugging
+
     def compute_disks(self):
         paths = self.compute_paths()
         return [self.path_to_disk(p) for p in paths]
@@ -317,9 +338,6 @@ class Disk(object):
 
     def __repr__(self):
         return str([str(dc) for dc in self.disk_corners])
-    #Below not used?
-    def get_endpoints(self):
-        return [ds.get_endpoint_y_values() for ds in self.disk_segments]
 
     def _set_disk_corners(self):
         disk_corners = []
@@ -335,7 +353,6 @@ class Disk(object):
                     disk_corners.append(ds.disk_corner)
         self.disk_corners = disk_corners
         self.pos_corners = [c for c in self.disk_corners if c.pos_neg == '+']
-        self.neg_corners = [c for c in self.disk_corners if c.pos_neg == '-']
 
     def is_lch(self):
         return len(self.pos_corners) == 1
@@ -350,8 +367,28 @@ class Disk(object):
             c.set_lch_orientation()
             orientation = orientation * c.lch_orientation
         self.lch_orientation = orientation
+    def get_ccw_boundary(self):
+        """Corners and 1-handle ends of the disk in counterclockwise order around its boundary.
+
+        Each entry is ('corner', DiskCorner) or ('handle', DiskSegment). In Ekholm-Ng (arXiv:1307.8436, 2.4.C)
+        a disk may not pass through a 1-handle but may have a negative corner c^0_{ij;l} where it meets one.
+        self.disk_corners is already counterclockwise: the bottom boundary left to right ('l' and 'd' corners),
+        then the top boundary right to left ('u' and 'r' corners). A left end (x=0) goes before the bottom
+        corners and a right end (x=max) between bottom and top. A plat disk never doubles back, so it meets a
+        handle at most once, but the handle corner can still sit in the middle of the word: from a positive
+        'r' corner the word is (u corners) c^0 (d corners).
+        """
+        ends = [ds for ds in self.disk_segments if ds.ends_on_one_handle]
+        left_ends = [('handle', ds) for ds in ends if ds.x == 0]
+        right_ends = [('handle', ds) for ds in ends if ds.x != 0]
+        corners = [('corner', c) for c in self.disk_corners]
+        n_bottom = len([c for c in self.disk_corners if c.corner in ['l', 'd']])
+        return left_ends + corners[:n_bottom] + right_ends + corners[n_bottom:]
+
     def get_one_handle_terms(self):
-        """Return list of (i, j, l) for each segment that ends on one-handle l with strands i<j."""
+        """Return list of (i, j, l) for each segment that ends on one-handle l with strands i<j.
+        Debugging only: i, j are y values at the end the disk meets, which for a right end are not
+        the strand labels. Use PlatDiagram._c0_label_of_disk_end for labels."""
         terms = []
         for ds in self.disk_segments:
             if ds.ends_on_one_handle and ds.one_handle_indices is not None and ds.one_handle_index is not None:
@@ -454,6 +491,8 @@ class PlatSegment(object):
                             top_left_ls=segs[a], top_right_ls=segs[a],
                             bottom_left_ls=segs[b], bottom_right_ls=segs[b]
                         )
+                        # These are y values at the right end. They are not the strand labels used to
+                        # name C0 generators; see PlatDiagram._c0_label_of_disk_end.
                         i, j = sorted((segs[a].y_right, segs[b].y_right))
                         ds.ends_on_one_handle = True
                         ds.one_handle_index = h_idx
@@ -627,8 +666,16 @@ class PlatDiagram(object):
 
     def __init__(
             self, n_strands, front_crossings=[], n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
-            lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None
+            lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
+            handle_max_degree=1
     ):
+        """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
+        See the README for the other parameters.
+
+        :param handle_max_degree: The LCH DGA includes every internal 1-handle generator c^p_{ij;l} of degree
+            <= handle_max_degree (Ekholm-Ng have infinitely many). Default 1 covers degrees 0 and 1, which is all
+            augmentations need. Homology in degree d needs handle_max_degree >= d + 1.
+        """
         self.lch_dga = None
         self.rsft_dga = None
         LOG.debug("Set self.lch_dga and self.rsft_dga to None")
@@ -647,6 +694,7 @@ class PlatDiagram(object):
         self.aug_fill_na = aug_fill_na
         self.num_one_handle = num_one_handle
         self.num_strands_per_handle = num_strands_per_handle or []
+        self.handle_max_degree = handle_max_degree
         LOG.info(
             f"PlatDiagram(n_strands={n_strands}, front_crossings={front_crossings}, mirror={mirror}, "
             f"n_copy={n_copy}, lazy_disks={lazy_disks}, lazy_lch={lazy_lch}, lazy_rsft={lazy_rsft}), "
@@ -899,15 +947,16 @@ class PlatDiagram(object):
         self._set_plat_segments()
         self._set_disk_graph()
         self._set_disks()
-        self._set_disk_corners()
 
     def set_lch(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
-        #Skip Aug for now if one handle case, don't know how to handle C_ij in matrix
-        if self.num_one_handle and sum(self.num_strands_per_handle) > 0:
+        # Skip augmentations with 1-handles for now: bilinearized homology would need a degree window, since the
+        # internal generators c^p are truncated at handle_max_degree.
+        if self.has_one_handles():
             lazy_augs = True
             lazy_bilin = True
         self._set_lch_grading_mod()
         self._set_lch_generators()
+        self._set_handle_generators()
         self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod)
 
     def set_rsft(self, lazy_augs=False, lazy_bilin=False):
@@ -991,10 +1040,7 @@ class PlatDiagram(object):
             lines.append(LineSegment(x_left=x, y_left=y1, x_right=x+1, y_right=y1 + .5))
             lines.append(LineSegment(x_left=x, y_left=y2, x_right=x+1, y_right=y2 - .5))
         self.line_segments = lines
-        # Log all rightmost segments for debugging
-        rightmost_x = max(ls.x_right for ls in self.line_segments)
-        #LOG.info(f"Rightmost x: {rightmost_x}")
-        
+
     def _label_line_segments(self):
         knot_label = 0
         while True:
@@ -1188,6 +1234,8 @@ class PlatDiagram(object):
         Assign Maslov potentials to all line segments in each knot component.
         Start at the t-labeled segment (potential 0), propagate using get_next_line_segment.
         At each segment, increment or decrement the potential according to cusp logic.
+        self.knots[knot_label]['maslov_mismatch'] is how far the potential is off on returning to the start
+        (2 * rot when tb, rot are defined); gradings are only well defined over Z when it is 0.
         """
         for knot_label in range(self.n_components):
             knot = [ls for ls in self.line_segments if ls.knot_label == knot_label]
@@ -1199,9 +1247,6 @@ class PlatDiagram(object):
             while True:
                 visited.add(current)
                 next_ls = self.get_next_line_segment(current)
-                if next_ls in visited:
-                    LOG.info(f"[Maslov] Finished knot {knot_label} loop at segment {next_ls.to_array()}")
-                    break  # Finished the loop
                 # Start with the current potential
                 next_potential = current.maslov_potential
                 # Apply cusp rules, right cusp rules are backwards as the resolution turns
@@ -1218,9 +1263,35 @@ class PlatDiagram(object):
                 if self.line_segment_is_incoming_to_right_down_cusp(current):
                     #LOG.info(f"[Maslov] {current.to_array()} incoming to right down cusp: +1")
                     next_potential += 1
+                if next_ls in visited:
+                    self.knots[knot_label]['maslov_mismatch'] = next_potential - next_ls.maslov_potential
+                    LOG.info(f"[Maslov] Finished knot {knot_label} loop at segment {next_ls.to_array()}, "
+                             f"mismatch {self.knots[knot_label]['maslov_mismatch']}")
+                    break  # Finished the loop
                 next_ls.maslov_potential = next_potential
                 #LOG.info(f"[Maslov] Set segment {next_ls.to_array()} potential = {next_potential}")
                 current = next_ls
+        self._normalize_one_handle_maslov_parity()
+
+    def _normalize_one_handle_maslov_parity(self):
+        """Shift Maslov potentials so strands through a 1-handle have the parity Ekholm-Ng require
+        (arXiv:1307.8436, 2.4.B and Remark 2.6): even if the strand is oriented left to right through the handle,
+        odd if right to left. The signs sigma_i = (-1)^{m(i)} in d(c^0_{ij}) depend on this.
+
+        parity(m) + [orientation is 'l'] is constant along a component: a cusp changes both by one, and crossings
+        and 1-handles change neither. So shifting a whole component by 1 fixes the parity of all its handle strands.
+        This only changes gradings of generators between different components, which are a choice anyway."""
+        for knot_label, knot in enumerate(self.knots):
+            handle_segments = [ls for ls in knot['line_segments'] if ls.one_handle_index is not None]
+            if len(handle_segments) == 0:
+                continue
+            # 0 when the potential already has the required parity, 1 when the component needs a shift
+            parity_errors = {(ls.maslov_potential + (ls.orientation == 'l')) % 2 for ls in handle_segments}
+            if len(parity_errors) != 1:
+                raise RuntimeError(f"Inconsistent Maslov parity on 1-handle strands of component {knot_label}")
+            if parity_errors.pop() == 1:
+                for ls in knot['line_segments']:
+                    ls.maslov_potential += 1
     def _ensure_capping_paths(self):
         if hasattr(self, "capping_paths") and isinstance(self.capping_paths, list) and len(self.capping_paths) > 0:
             return
@@ -1275,9 +1346,6 @@ class PlatDiagram(object):
             for d in disk_segments:
                 disk_graph.add_vertex(d)
         disk_graph.compute_edges()
-        #For debug
-        oh = sum(1 for v in disk_graph.vertices if getattr(v, "ends_on_one_handle", False))
-        #LOG.info(f"[DiskGraph] vertices={len(disk_graph.vertices)}, edges={len(disk_graph.edges)}, ends_on_one_handle={oh}")
         self.disk_graph = disk_graph
 
     @utils.log_start_stop
@@ -1287,10 +1355,6 @@ class PlatDiagram(object):
         LOG.info(f"Found {len(self.disks)} rigid holomorphic disks")
         for k, d in enumerate(self.disks):
             LOG.info(f"[Disk {k}] {d.debug_summary()}")
-    @utils.log_start_stop
-    def _set_disk_corners(self):
-        self.disk_corners = [d.disk_corners for d in self.disks]
-
     @utils.log_start_stop
     def _set_lch_generators(self):
         lch_generators = []
@@ -1307,42 +1371,112 @@ class PlatDiagram(object):
             )
         self.lch_generators = lch_generators
 
+    def _set_handle_potentials(self):
+        """self.handle_potentials[l] maps each strand label of handle l (its y value at x=0, in increasing order)
+        to its Maslov potential."""
+        self.handle_potentials = [
+            {y: self.get_line_segment_by_left_xy(x=0, y=y).maslov_potential for y in self._get_handle_boundary_ys(h)[0]}
+            for h in range(len(self.num_strands_per_handle))
+        ]
+
+    def _handle_max_level(self, handle_index):
+        """Smallest cutoff P >= 1 such that every c^p_{ij} with degree <= self.handle_max_degree has p <= P.
+        |c^p_{ij}| = 2p - 1 + m(i) - m(j) <= D  <=>  p <= (D + 1 - m(i) + m(j)) / 2."""
+        potentials = self.handle_potentials[handle_index]
+        levels = [(self.handle_max_degree + 1 - potentials[i] + potentials[j]) // 2
+                  for i in potentials for j in potentials]
+        return max([1] + levels)
+
+    @utils.log_start_stop
+    def _set_handle_generators(self):
+        """self.handle_generators maps (p, i, j, l) to the generator c^p_{ij;l}: c^0_{ij} for i < j, and c^p_{ij}
+        for all i, j and 1 <= p <= P, with P = _handle_max_level(l). We always keep p = 1, which carries the 1
+        in d(c^1_{ii})."""
+        self._set_handle_potentials()
+        self.handle_generators = dict()
+        for h, potentials in enumerate(self.handle_potentials):
+            for p in range(0, self._handle_max_level(h) + 1):
+                for i in potentials:
+                    for j in potentials:
+                        if p == 0 and not i < j:
+                            continue
+                        self.handle_generators[(p, i, j, h)] = HandleGenerator(
+                            p=p, i=i, j=j, handle_index=h, maslov_i=potentials[i], maslov_j=potentials[j])
+
+    def _handle_differential(self, generator):
+        """Ekholm-Ng (arXiv:1307.8436, section 2.3), with sigma_i = (-1)^{m(i)} and c^0_{ij} = 0 for i >= j:
+            d(c^0_{ij}) = sum_m sigma_i sigma_m c^0_{im} c^0_{mj}
+            d(c^1_{ij}) = delta_{ij} + sum_m sigma_i sigma_m (c^0_{im} c^1_{mj} + c^1_{im} c^0_{mj})
+            d(c^p_{ij}) = sum_{l=0}^{p} sum_m sigma_i sigma_m c^l_{im} c^{p-l}_{mj}    (p >= 2)
+        The p = 0 and p = 1 cases are the general sum restricted to the terms that exist, plus delta_{ij}."""
+        p, i, j, h = generator.p, generator.i, generator.j, generator.handle_index
+        potentials = self.handle_potentials[h]
+        output = 1 if (p == 1 and i == j) else 0
+        for m in potentials:
+            sign = (-1) ** ((potentials[i] + potentials[m]) % 2)
+            for l in range(0, p + 1):
+                # c^0_{ab} = 0 for a >= b
+                if (l == 0 and not i < m) or (l == p and not m < j):
+                    continue
+                left = self.get_handle_generator(l, i, m, h)
+                right = self.get_handle_generator(p - l, m, j, h)
+                output += sign * left.symbol * right.symbol
+        return output
+
+    def get_handle_generator(self, p, i, j, handle_index):
+        generator = self.handle_generators.get((p, i, j, handle_index))
+        if generator is None:
+            raise RuntimeError(f"No generator c^{p}_{{{i}{j}}} for handle {handle_index}")
+        return generator
+
+    def _c0_label_of_disk_end(self, disk_segment):
+        """Return (i, j, l) naming the C0 generator where a disk ends in handle l.
+
+        Strand labels are y values at x=0. A right end has y values at x=max, which are sent to the label
+        of the strand they connect to through the handle (the pairing is reversed, see _one_handle_partner_y)."""
+        if not disk_segment.ends_on_one_handle:
+            raise RuntimeError(f"Disk segment {disk_segment} does not end in a 1-handle")
+        h = disk_segment.one_handle_index
+        ys = disk_segment.one_handle_indices
+        if disk_segment.x != 0:
+            ys = [self._one_handle_partner_y(h, y, from_side="right") for y in ys]
+        i, j = sorted(ys)
+        return i, j, h
+
+    def get_lch_word(self, disk):
+        """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
+        C0 symbols appear in the word where the disk meets a 1-handle."""
+        boundary = disk.get_ccw_boundary()
+        pos_index = [k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+'][0]
+        pos_chord = boundary[pos_index][1].chord
+        neg_symbols = []
+        for kind, item in boundary[pos_index + 1:] + boundary[:pos_index]:
+            if kind == 'corner':
+                neg_symbols.append(self.get_lch_generator_from_chord(item.chord).symbol)
+            else:
+                neg_symbols.append(self.get_handle_generator(0, *self._c0_label_of_disk_end(item)).symbol)
+        return pos_chord, neg_symbols
+
     @utils.log_start_stop
     def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
         lch_disks = [d for d in self.disks if d.is_lch()]
         lch_del = {g: 0 for g in self.lch_generators}
         for d in lch_disks:
-            disk_corners = d.disk_corners.copy()
-            while disk_corners[-1].pos_neg == '-':
-                disk_corners = utils.rotate(disk_corners, 1)
-            pos_chord = disk_corners.pop().chord
+            pos_chord, neg_symbols = self.get_lch_word(d)
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
-
-            # negative word
-            neg_symbols = [self.get_lch_generator_from_chord(dc.chord).symbol for dc in disk_corners] or [1]
+            LOG.info(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
             neg_monomial = utils.prod(neg_symbols)
+            lch_del[pos_generator] += d.lch_orientation * neg_monomial
 
-            # multiply C0 factors; include handle label l
-            c0_symbols = []
-            for term in d.get_one_handle_terms():
-                if term is not None:
-                    i, j, l = term
-                    if i > j:
-                        i, j = j, i
-                    c0_symbols.append(sympy.Symbol(f"C0_{i}_{j}_{l}", commutative=True))
-            c0_factor = utils.prod(c0_symbols) if c0_symbols else 1
-
-            lch_del[pos_generator] += d.lch_orientation * neg_monomial * c0_factor
-
-            LOG.info(f"[LCH disk] pos={pos_chord.x}, neg={[dc.chord.x for dc in disk_corners]}, "
-                     f"C0_mult={[str(s) for s in c0_symbols]}")
-            
+        generators = self.lch_generators + list(self.handle_generators.values())
         # Canonicalize gradings at build time (defensive)
         if self.lch_grading_mod == 2:
-            gradings = {g.symbol: (int(g.grading) % 2) for g in self.lch_generators}
+            gradings = {g.symbol: (int(g.grading) % 2) for g in generators}
         else:
-            gradings = {g.symbol: int(g.grading) for g in self.lch_generators}
+            gradings = {g.symbol: int(g.grading) for g in generators}
         lch_del = {g.symbol: algebra.Differential(lch_del[g], coeff_mod=coeff_mod) for g in lch_del.keys()}
+        for g in self.handle_generators.values():
+            lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
 
         self.lch_dga = algebra.DGA(
             gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,

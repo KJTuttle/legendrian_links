@@ -87,17 +87,17 @@ def raise_timeout_error(signum, frame):
 
 def prod(array):
     """
-    Take a product of a list of algebraic objects.
-    Annoyingly, math.prod missing from some versions of python...
+    Take a product of a list of algebraic objects, multiplying left to right (so the order of non-commutative
+    factors is kept). Does not modify the list. Returns 1 for an empty list.
 
     :param array: list
     :return: obj
     """
     if len(array) == 0:
         return 1
-    output = array.pop(0)
-    while len(array) > 0:
-        output *= array.pop(0)
+    output = array[0]
+    for factor in array[1:]:
+        output = output * factor
     return output
 
 

@@ -18,6 +18,37 @@ def comparable_list_of_dicts(l):
     return sorted([json.dumps({str(k): str(v) for k, v in d.items()}, sort_keys=True) for d in l])
 
 
+def mod_2(expr):
+    """Reduce the coefficients of a (non-commutative) polynomial mod 2."""
+    return algebra.Differential(sympy.expand(expr), coeff_mod=2).expression
+
+
+def generators_by_index(pd):
+    """Map k to the LCH generator {k} (the crossing at x = k) of a diagram without 1-handles."""
+    return {int(str(g)[1:-1]): g for g in pd.lch_dga.symbols}
+
+
+def apply_differential(expr, diff, gradings=None):
+    """Apply d to a non-commutative polynomial by the Leibniz rule d(xy) = d(x)y + (-1)^{|x|} x d(y), where diff
+    maps each generator to its differential. With gradings=None the signs are dropped (fine mod 2)."""
+    output = 0
+    for term in sympy.Add.make_args(sympy.expand(expr)):
+        coeff, monomial = term.as_coeff_Mul()
+        if monomial == 1:
+            continue
+        factors = []
+        for f in sympy.Mul.make_args(monomial):
+            base, exp = f.as_base_exp()
+            factors += [base] * int(exp)
+        degree_so_far = 0
+        for k in range(len(factors)):
+            sign = 1 if gradings is None else (-1) ** (degree_so_far % 2)
+            output += sign * coeff * sympy.Mul(*factors[:k]) * diff[factors[k]] * sympy.Mul(*factors[k + 1:])
+            if gradings is not None:
+                degree_so_far += gradings[factors[k]]
+    return sympy.expand(output)
+
+
 class TestUtils(unittest.TestCase):
 
     def test_num_inverse(self):
@@ -25,6 +56,15 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(sympy.Rational(3, 2), utils.num_inverse(sympy.Rational(2, 3), 0))
         self.assertEqual(1, utils.num_inverse(1, 2))
         self.assertEqual(2, utils.num_inverse(3, 5))
+
+    def test_prod(self):
+        a, b, c = sympy.symbols('a b c', commutative=False)
+        factors = [a, b, c]
+        self.assertEqual(utils.prod(factors), a * b * c)
+        self.assertNotEqual(utils.prod(factors), c * b * a)
+        self.assertEqual(factors, [a, b, c], "prod must not modify its argument")
+        self.assertEqual(utils.prod([]), 1)
+        self.assertEqual(utils.prod([2, 3, 5]), 30)
 
     def test_one_hot(self):
         self.assertTrue(np.array_equal(utils.one_hot_array(1, 2), [0, 1]))
@@ -49,9 +89,12 @@ class TestLinks(unittest.TestCase):
         # There is exactly one t_label for each component of the link
         for knot in pd.knots:
             t_labeled_segments = [ls for ls in knot['line_segments'] if ls.t_label]
-            self.assertTrue(len(t_labeled_segments), 1)
+            self.assertEqual(len(t_labeled_segments), 1)
 
-        # Each capping path should have rotation a multiple of 1/2
+        # Each capping path should have rotation an odd multiple of 1/2. Capping paths are only built when the RSFT
+        # grading needs them (Z gradings, all rot = 0), so build them here to check them for every link.
+        pd._ensure_capping_paths()
+        self.assertGreater(len(pd.capping_paths), 0)
         for cp in pd.capping_paths:
             self.assertEqual(int(2 * cp.rotation_number) % 2, 1)
 
@@ -128,6 +171,487 @@ class TestLinks(unittest.TestCase):
     def test_lch_orientations(self):
         """TODO for lch_orientations: We will compute the LCH differentials of some links with signs"""
         pass
+
+    def test_maslov_mismatch(self):
+        """Going once around a component, the Maslov potential is off by 2 rot (up to sign)."""
+        n_nonzero = 0
+        for n_strands, front_crossings in [(2, []), (2, [0]), (2, [0] * 5), (4, [1]), (4, [1, 1, 1]),
+                                           (4, [1, 1]), (4, [1, 2, 2, 0, 0, 1, 1])]:
+            pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings)
+            for knot in pd.knots:
+                self.assertEqual(abs(knot['maslov_mismatch']), 2 * abs(knot['rot']))
+                n_nonzero += knot['maslov_mismatch'] != 0
+        self.assertGreater(n_nonzero, 0)
+
+
+class TestOneHandles(unittest.TestCase):
+    """Internal 1-handle generators c^p_{ij;l} and C0 corners, following Ekholm-Ng (arXiv:1307.8436, section 2)."""
+
+    @staticmethod
+    def _pd(n_strands, front_crossings, num_strands_per_handle, coeff_mod=0, orientation_flips=None,
+            handle_max_degree=1):
+        pd = ll.PlatDiagram(
+            n_strands=n_strands, front_crossings=front_crossings, num_one_handle=len(num_strands_per_handle),
+            num_strands_per_handle=num_strands_per_handle, orientation_flips=orientation_flips, lazy_lch=True,
+            handle_max_degree=handle_max_degree)
+        pd.set_lch(coeff_mod=coeff_mod)
+        return pd
+
+    @staticmethod
+    def _c0_generators(pd):
+        return {(g.i, g.j, g.handle_index): g for g in pd.handle_generators.values() if g.p == 0}
+
+    @staticmethod
+    def _term_degree(term, gradings):
+        degree = 0
+        for factor in sympy.Mul.make_args(term):
+            if factor.is_number:
+                continue
+            base, exp = factor.as_base_exp()
+            degree += gradings[base] * int(exp)
+        return degree
+
+    def _assert_homogeneous(self, pd):
+        """Every monomial of d(a) must have degree |a| - 1. Returns the number of monomials checked."""
+        gradings = pd.lch_dga.gradings
+        n_terms = 0
+        for g, d in pd.lch_dga.differentials.items():
+            for term in sympy.Add.make_args(sympy.expand(d.expression)):
+                if term == 0:
+                    continue
+                n_terms += 1
+                self.assertEqual(
+                    self._term_degree(term, gradings), gradings[g] - 1,
+                    f"term {term} of d({g}) has wrong degree; |{g}|={gradings[g]}")
+        return n_terms
+
+    def _d_squared_nonzero(self, pd):
+        """Generators g with d(d(g)) != 0 over Z/2, using the code's differential. Since d^2 = 0 does not use
+        gradings or expected outputs, it checks the placement and labels of the C0 corners and d(C0) independently."""
+        diff = {g: sympy.sympify(d.expression) for g, d in pd.lch_dga.differentials.items()}
+        return [g for g in diff if mod_2(apply_differential(diff[g], diff)) != 0]
+
+    def test_c0_generators(self):
+        pd = self._pd(4, [1, 1, 1], [2])
+        c0s = self._c0_generators(pd)
+        self.assertEqual([str(g) for g in c0s.values()], ['C0_0_1_0'])
+        c0 = c0s[(0, 1, 0)].symbol
+        self.assertFalse(c0.is_commutative)
+        self.assertIn(c0, pd.lch_dga.gradings)
+        # |c^0_{ij}| = m(i) - m(j) - 1
+        m = pd.handle_potentials[0]
+        self.assertEqual(pd.lch_dga.gradings[c0], m[0] - m[1] - 1)
+        self.assertEqual(pd.lch_dga.differentials[c0].expression, 0)
+
+    def test_c0_generators_for_each_pair_and_handle(self):
+        self.assertEqual(
+            sorted(str(g) for g in self._c0_generators(self._pd(7, [], [3, 2])).values()),
+            ['C0_0_1_0', 'C0_0_2_0', 'C0_1_2_0', 'C0_3_4_1'])
+        self.assertEqual(self._c0_generators(self._pd(4, [1], [1, 1])), {})
+
+    def test_c0_word_order(self):
+        """C0 sits in the word where the disk meets the handle, which can be in the middle."""
+        pd = self._pd(6, [1, 1, 4, 3, 4, 2, 3, 3], [4])
+        symbols = {str(s): s for s in pd.lch_dga.symbols}
+        d_11 = sympy.expand(pd.lch_dga.differentials[symbols['{11}']].expression)
+        terms = sympy.Add.make_args(d_11)
+        middle = symbols['{1}'] * symbols['C0_2_3_0'] * symbols['{4}']
+        self.assertIn(middle, terms)
+        self.assertNotIn(symbols['C0_2_3_0'] * symbols['{1}'] * symbols['{4}'], terms)
+        self.assertNotIn(symbols['{1}'] * symbols['{4}'] * symbols['C0_2_3_0'], terms)
+
+    def test_c0_between_top_and_bottom_corners(self):
+        """Counterclockwise from a positive corner at the right: top corners right to left, then the handle at x=0,
+        then bottom corners left to right. Symmetrically for a positive corner at the left and the handle at x=max."""
+        n_checked = 0
+        for n, fc, hs in [(6, [1, 1, 4, 3, 4, 2, 3, 3], [4]), (6, [1, 4, 4, 4, 2, 3, 0, 4], [4]),
+                          (5, [2, 1, 3, 0, 2, 3, 1], [3]), (6, [0, 2, 1, 3, 2, 4, 1], [2, 2])]:
+            pd = self._pd(n, fc, hs)
+            for d in pd.disks:
+                ends = [ds for ds in d.disk_segments if ds.ends_on_one_handle]
+                if not d.is_lch() or not ends:
+                    continue
+                self.assertEqual(len(ends), 1, "a plat disk meets a 1-handle at most once")
+                end = ends[0]
+                pos = d.pos_corners[0]
+                segs = sorted(d.disk_segments, key=lambda ds: ds.x)
+                top = [pd.get_lch_generator_from_chord(ds.disk_corner.chord).symbol
+                       for ds in reversed(segs) if ds.disk_corner is not None and ds.corner == 'u']
+                bottom = [pd.get_lch_generator_from_chord(ds.disk_corner.chord).symbol
+                          for ds in segs if ds.disk_corner is not None and ds.corner == 'd']
+                c0 = pd.get_handle_generator(0, *pd._c0_label_of_disk_end(end)).symbol
+                if end.x == 0:
+                    self.assertEqual(pos.corner, 'r')
+                    expected = top + [c0] + bottom
+                else:
+                    self.assertEqual(pos.corner, 'l')
+                    expected = bottom + [c0] + top
+                pos_chord, word = pd.get_lch_word(d)
+                self.assertEqual(pos_chord, pos.chord)
+                self.assertEqual(word, expected)
+                n_checked += 1
+        self.assertGreater(n_checked, 0)
+
+    def test_right_end_c0_labels(self):
+        """At x=max, y values must be sent through the handle (reversed pairing) to get strand labels.
+        Naming the right end by its own y values gives C0_1_2_0 here, which has the wrong degree."""
+        pd = self._pd(5, [2, 1, 3, 0, 2, 3, 1], [3])
+        symbols = {str(s): s for s in pd.lch_dga.symbols}
+        self.assertTrue(utils.poly_equal(
+            pd.lch_dga.differentials[symbols['{10}']].expression, 1 + symbols['C0_0_1_0']))
+        self.assertEqual(pd.lch_dga.gradings[symbols['C0_0_1_0']], 0)
+        self.assertEqual(pd.lch_dga.gradings[symbols['C0_1_2_0']], -2)
+        self._assert_homogeneous(pd)
+
+    def test_differentials_are_homogeneous(self):
+        rng = np.random.default_rng(0)
+        n_terms = 0
+        n_right_ends = 0
+        for _ in range(60):
+            hs = [[2], [3], [2, 2], [1, 2], [4], [3, 2]][rng.integers(6)]
+            n = sum(hs) + int(rng.choice([0, 2, 4]))
+            fc = [int(x) for x in rng.integers(0, n - 1, size=rng.integers(0, 9))]
+            pd = self._pd(n, fc, hs)
+            # Z gradings are only well defined when the Maslov potential closes up around each component
+            if any(knot['maslov_mismatch'] for knot in pd.knots):
+                continue
+            n_terms += self._assert_homogeneous(pd)
+            n_right_ends += len([ds for d in pd.disks if d.is_lch()
+                                 for ds in d.disk_segments if ds.ends_on_one_handle and ds.x != 0])
+        self.assertGreater(n_terms, 100)
+        self.assertGreater(n_right_ends, 10)
+
+    def test_c0_differential(self):
+        """d(c^0_{ij}) = sum_{i<m<j} sigma_i sigma_m c^0_{im} c^0_{mj}, sigma_i = (-1)^{m(i)} (Ekholm-Ng 2.3).
+        This checks the code against the formula as we read it in the paper. d^2 = 0 cannot fix the signs on its own
+        (other conventions differ by rescaling generators by -1); that needs signs at C0 corners, not yet implemented.
+        Diagram: 4 strands, all through one handle, no crossings, with component 2 reversed. Strand 2 then runs right
+        to left through the handle, so its potential is odd: sigma = (+, +, -, +). The expected values are worked
+        out by hand from that."""
+        pd = self._pd(4, [], [4], orientation_flips=[False, False, True, False])
+        c = {(i, j): g.symbol for (i, j, _), g in self._c0_generators(pd).items()}
+        sigma = {y: (-1) ** (m % 2) for y, m in pd.handle_potentials[0].items()}
+        self.assertEqual(sigma, {0: 1, 1: 1, 2: -1, 3: 1})
+        d = {g: sympy.expand(pd.lch_dga.differentials[g].expression) for g in pd.lch_dga.symbols}
+        for i, j in [(0, 1), (1, 2), (2, 3)]:
+            self.assertEqual(d[c[(i, j)]], 0)
+        self.assertEqual(d[c[(0, 2)]], c[(0, 1)] * c[(1, 2)])  # sigma_0 sigma_1 = +1
+        self.assertEqual(d[c[(1, 3)]], -c[(1, 2)] * c[(2, 3)])  # sigma_1 sigma_2 = -1
+        self.assertEqual(d[c[(0, 3)]], sympy.expand(c[(0, 1)] * c[(1, 3)] - c[(0, 2)] * c[(2, 3)]))
+
+    def test_handle_differential_squares_to_zero_over_z(self):
+        """The internal handle algebra (all c^p kept) is a sub-DGA, so d^2 = 0 there over Z with Leibniz signs.
+        This checks sigma and the gradings together. (d^2 of crossings over Z also needs signs at C0 corners,
+        which are not implemented.)"""
+        n_checked = 0
+        n_checked_higher = 0
+        for n, fc, hs, flips, max_degree in [
+                (4, [], [4], None, 1), (5, [], [5], None, 1), (5, [2, 1, 3, 0, 2, 3, 1], [3], None, 1),
+                (7, [0, 3, 5, 1], [3, 2], None, 1), (6, [1, 1, 4, 3, 4, 2, 3, 3], [4], None, 1),
+                (8, [3, 5, 2, 6], [4, 2], None, 1), (4, [1, 1, 0], [4], [False, False, True], 1),
+                (4, [], [4], [False, False, True, False], 1), (4, [], [2], [True, False, False], 5),
+                (4, [], [4], [False, False, True, False], 4)]:
+            pd = self._pd(n, fc, hs, orientation_flips=flips, handle_max_degree=max_degree)
+            gradings = pd.lch_dga.gradings
+            diff = {g: sympy.sympify(d.expression) for g, d in pd.lch_dga.differentials.items()}
+            for g in pd.handle_generators.values():
+                self.assertEqual(apply_differential(diff[g.symbol], diff, gradings), 0,
+                                 f"d^2({g}) != 0, n={n}, fc={fc}")
+                n_checked += 1
+                n_checked_higher += g.p >= 2
+        self.assertGreater(n_checked, 100)
+        self.assertGreater(n_checked_higher, 20)
+
+    def test_handle_generators_match_ekholm_ng_example(self):
+        """Ekholm-Ng section 2.5 (Fig. 7) lists, for a 2-strand handle with |c^0_12| = 0:
+            d(c^1_11) = 1 - c^0_12 c^1_21,   d(c^1_22) = 1 - c^1_21 c^0_12,   d(c^1_12) = -c^0_12 c^1_22 + c^1_11 c^0_12,
+            |c^p_11| = |c^p_22| = 2p - 1,   |c^p_12| = 2p,   |c^p_21| = 2p - 2.
+        Our labels are 0, 1 for their 1, 2. Reversing one of the two strands gives m = (1, 0), as in their example."""
+        pd = self._pd(4, [], [2], orientation_flips=[True, False, False], handle_max_degree=6)
+        self.assertEqual(pd.handle_potentials[0], {0: 1, 1: 0})
+        c = {(p, i, j): g.symbol for (p, i, j, _), g in pd.handle_generators.items()}
+        d = {g: sympy.expand(pd.lch_dga.differentials[g].expression) for g in pd.lch_dga.symbols}
+        gradings = pd.lch_dga.gradings
+        self.assertEqual(d[c[(1, 0, 0)]], 1 - c[(0, 0, 1)] * c[(1, 1, 0)])
+        self.assertEqual(d[c[(1, 1, 1)]], 1 - c[(1, 1, 0)] * c[(0, 0, 1)])
+        self.assertEqual(d[c[(1, 0, 1)]], -c[(0, 0, 1)] * c[(1, 1, 1)] + c[(1, 0, 0)] * c[(0, 0, 1)])
+        self.assertEqual(gradings[c[(0, 0, 1)]], 0)
+        for (p, i, j), symbol in c.items():
+            if p >= 1:
+                expected = {(0, 0): 2 * p - 1, (1, 1): 2 * p - 1, (0, 1): 2 * p, (1, 0): 2 * p - 2}[(i, j)]
+                self.assertEqual(gradings[symbol], expected)
+
+    def test_single_strand_handle(self):
+        """Ekholm-Ng Remark 2.23: a strand passing through a handle once gives d(c^1_11) = 1."""
+        pd = self._pd(3, [1], [1])
+        c1 = pd.get_handle_generator(1, 0, 0, 0).symbol
+        self.assertEqual(pd.lch_dga.differentials[c1].expression, 1)
+        self.assertEqual(pd.lch_dga.gradings[c1], 1)
+
+    def test_handle_truncation(self):
+        """Keeping c^p for p <= P must give a sub-DGA (closed under d), include every generator of degree
+        <= handle_max_degree, and use the smallest such P >= 1."""
+        for n, fc, hs, flips in [(4, [], [2], [True, False, False]), (5, [2, 1, 3, 0, 2, 3, 1], [3], None),
+                                 (8, [3, 5, 2, 6], [4, 2], None), (4, [], [4], [False, False, True, False])]:
+            for max_degree in [1, 2, 4]:
+                pd = self._pd(n, fc, hs, coeff_mod=2, orientation_flips=flips, handle_max_degree=max_degree)
+                symbols = set(pd.lch_dga.symbols)
+                for g, d in pd.lch_dga.differentials.items():
+                    self.assertTrue(sympy.sympify(d.expression).free_symbols <= symbols, f"d({g}) leaves the DGA")
+                for h, n_h in enumerate(hs):
+                    m = pd.handle_potentials[h]
+                    gens = [g for g in pd.handle_generators.values() if g.handle_index == h]
+                    top = max(g.p for g in gens)
+                    self.assertEqual({g.p for g in gens}, set(range(top + 1)))
+                    self.assertEqual(len(gens), n_h * (n_h - 1) // 2 + top * n_h ** 2)
+                    # every generator left out (level top + 1) has degree > max_degree ...
+                    for i in m:
+                        for j in m:
+                            self.assertGreater(2 * (top + 1) - 1 + m[i] - m[j], max_degree)
+                    # ... and the top level is needed (or is the minimum level 1)
+                    self.assertTrue(top == 1 or any(g.grading <= max_degree for g in gens if g.p == top))
+
+    def test_half_twist_gradings(self):
+        """Ekholm-Ng (arXiv:1307.8436, Remark 2.6): a crossing in the half-twist at a handle between the strands
+        labeled i < j has grading m(S_i) - m(S_j). Only checked when the Maslov potential closes up around every
+        component; otherwise gradings are only defined up to multiples of 2 rot. Orientations are flipped at random:
+        without that, the two strands at a half-twist crossing almost always have equal potential, so the grading
+        is 0 and the sign convention is not tested."""
+        rng = np.random.default_rng(2)
+        n_checked = 0
+        nonzero = set()
+        for _ in range(60):
+            hs = [[2], [3], [4], [2, 2], [3, 2], [1, 3]][rng.integers(6)]
+            n = sum(hs) + int(rng.choice([0, 2, 4]))
+            fc = [int(x) for x in rng.integers(0, n - 1, size=rng.integers(0, 9))]
+            n_components = ll.PlatDiagram(n_strands=n, front_crossings=fc, num_one_handle=len(hs),
+                                          num_strands_per_handle=hs, lazy_disks=True).n_components
+            flips = [bool(b) for b in rng.integers(0, 2, size=n_components)]
+            pd = self._pd(n, fc, hs, coeff_mod=2, orientation_flips=flips)
+            if any(knot['maslov_mismatch'] for knot in pd.knots):
+                continue
+            # the half-twist crossings come right after the front crossings
+            first = len(fc) + 1
+            half_twist_xs = range(first, first + sum(k * (k - 1) // 2 for k in hs))
+            for chord in [c for c in pd.chords if c.x in half_twist_xs]:
+                labels = []
+                for ls in [chord.top_line_segment, chord.bottom_line_segment]:
+                    while ls.x_left != pd.max_x_left:
+                        ls = pd.get_line_segment_by_left_xy(x=ls.x_right, y=ls.y_right)
+                    labels.append((pd._one_handle_partner_y(ls.one_handle_index, ls.y_left, from_side="right"),
+                                   ls.one_handle_index))
+                (i, h), (j, h_other) = sorted(labels)
+                self.assertEqual(h, h_other)
+                m = pd.handle_potentials[h]
+                grading = pd.lch_dga.gradings[pd.get_lch_generator_from_chord(chord).symbol]
+                self.assertEqual(grading, m[i] - m[j], f"n={n}, crossings={fc}, handles={hs}, chord at x={chord.x}")
+                n_checked += 1
+                if grading != 0:
+                    nonzero.add(grading)
+        self.assertGreater(n_checked, 50)
+        self.assertEqual(nonzero, {1, -1}, "the test should see half-twist crossings of both nonzero signs")
+
+    def test_one_handle_maslov_parity(self):
+        """Ekholm-Ng: potential of a strand through a handle is even if oriented left to right, odd otherwise."""
+        for n, fc, hs, flips in [(4, [1, 1, 1], [2], None), (5, [2, 1, 3, 0, 2, 3, 1], [3], None),
+                                 (7, [0, 3, 5, 1], [3, 2], None), (4, [], [2], [True, False, False]),
+                                 (4, [], [2], [False, True, True])]:
+            pd = ll.PlatDiagram(n_strands=n, front_crossings=fc, num_one_handle=len(hs), num_strands_per_handle=hs,
+                                orientation_flips=flips, lazy_lch=True)
+            for ls in pd.line_segments:
+                if ls.one_handle_index is not None:
+                    self.assertEqual(ls.maslov_potential % 2, 0 if ls.orientation == 'r' else 1,
+                                     f"n={n}, fc={fc}, handles={hs}, segment {ls}")
+
+    def test_d_squared_vanishes(self):
+        rng = np.random.default_rng(3)
+        for _ in range(40):
+            hs = [[2], [1, 2], [2, 2], [3], [4], [3, 2]][rng.integers(6)]
+            n = sum(hs) + int(rng.choice([0, 2, 4]))
+            fc = [int(x) for x in rng.integers(0, n - 1, size=rng.integers(0, 10))]
+            pd = self._pd(n, fc, hs, coeff_mod=2)
+            self.assertEqual(self._d_squared_nonzero(pd), [], f"d^2 != 0 for n={n}, crossings={fc}, handles={hs}")
+        # Diagrams with a known C0 in the middle of a word, and the right-end labeling regression
+        for n, fc, hs in [(6, [1, 1, 4, 3, 4, 2, 3, 3], [4]), (5, [2, 1, 3, 0, 2, 3, 1], [3])]:
+            self.assertEqual(self._d_squared_nonzero(self._pd(n, fc, hs, coeff_mod=2)), [])
+
+
+class TestSivekM10132(unittest.TestCase):
+    """Two Legendrian m(10_132) plats from Sivek, "The contact homology of Legendrian knots with maximal
+    Thurston-Bennequin invariant", arXiv:1012.5038 (Appendices A and B, Figures 1 and 2). Both have tb = -1, r = 0.
+    K1 (links.json 'm10_132_v') has vanishing contact homology; K2 ('m10_132_nv') does not.
+
+    Sivek's generators x_1, x_2, ... are the crossings of the resolved plat from left to right, which are our {1},
+    {2}, .... His differentials come from the Mathematica program of Melvin et al., an independent implementation.
+    K1's are over Z[t, t^-1] with signs; K2's are over Z/2."""
+
+    # Sivek's braid words, numbered 1..n-1 from the top; ours are numbered 0..n-2.
+    BRAID_WORDS = {
+        'm10_132_v': [6, 7, 4, 3, 7, 5, 3, 6, 4, 2, 5, 1, 3, 2, 5, 2, 4, 6, 2],
+        'm10_132_nv': [4, 5, 3, 5, 3, 2, 4, 1, 3, 2, 4, 2, 5, 1, 3, 2, 4, 4, 3, 5, 4, 2],
+    }
+    # Number of strands, read off Figures 1 and 2
+    N_STRANDS = {'m10_132_v': 8, 'm10_132_nv': 6}
+    # Number of generators x_1, ..., x_n in Appendices A and B
+    N_GENERATORS = {'m10_132_v': 23, 'm10_132_nv': 25}
+    # Generators of odd degree in K1, as listed in section 2.1
+    K1_ODD = [2, 3, 5, 9, 11, 12, 13, 15, 20, 21, 22, 23]
+
+    @staticmethod
+    def _pd(key, coeff_mod, lazy_augs=True):
+        data = {k: v for k, v in utils.LINKS[key].items() if k != 'comment'}
+        pd = ll.PlatDiagram(**data, lazy_lch=True, lazy_rsft=True)
+        pd.set_lch(lazy_augs=lazy_augs, lazy_bilin=True, coeff_mod=coeff_mod)
+        return pd
+
+    @staticmethod
+    def _k1_differentials(x):
+        """Sivek Appendix A, with t = 1 (our code does not track t)."""
+        return {
+            2: -x[1], 4: x[3], 6: x[3] * x[1], 8: x[3] + x[3] * x[2] * x[5] - x[6] * x[5],
+            9: x[1] + x[7] * x[4] * x[1] - x[7] * x[6],
+            11: 1 + x[2] * x[5] + x[7] * x[4] + x[7] * x[4] * x[2] * x[5] - x[7] * x[8] + x[9] * x[5],
+            12: x[10], 13: x[10] * x[4] * x[1] - x[10] * x[6], 14: -x[12] * x[4] * x[1] + x[12] * x[6] + x[13],
+            17: (x[10] * x[4] * x[15] + x[10] * x[4] * x[2] * x[5] * x[15] - x[10] * x[8] * x[15]
+                 + x[13] * x[5] * x[15]),
+            18: -x[15] * x[7],
+            20: 1 - x[4] * x[1] + x[6] - x[4] * x[1] * x[16] * x[19] + x[6] * x[16] * x[19],
+            21: (1 - x[12] * x[4] * x[15] - x[12] * x[4] * x[2] * x[5] * x[15] + x[12] * x[8] * x[15]
+                 - x[14] * x[5] * x[15] + x[17] - x[19] * x[5] * x[15] - x[19] * x[16] * x[12] * x[4] * x[15]
+                 - x[19] * x[16] * x[12] * x[4] * x[2] * x[5] * x[15] + x[19] * x[16] * x[12] * x[8] * x[15]
+                 - x[19] * x[16] * x[14] * x[5] * x[15] + x[19] * x[16] * x[17]),
+            22: (1 - x[10] + x[17] * x[7] + x[10] * x[4] * x[18] + x[10] * x[4] * x[2] * x[5] * x[18]
+                 - x[10] * x[8] * x[18] + x[13] * x[5] * x[18]),
+            23: 1 + x[15] * x[2] + x[15] * x[7] * x[4] * x[2] + x[15] * x[9] - x[18] * x[3] * x[2] + x[18] * x[6],
+        }
+
+    @staticmethod
+    def _k2_differentials(x):
+        """Sivek Appendix B, over Z/2."""
+        s = x[2] + x[3]
+        c = s + (1 + s * x[4]) * x[17] + x[14] * (x[13] + x[8] * s) + x[16] * (1 + x[5] * s)
+        return {
+            2: x[1], 3: x[1], 7: x[4] + x[5] * (1 + s * x[4]), 8: x[6], 9: x[6] * (1 + s * x[4]),
+            10: x[9] + x[8] * (1 + s * x[4]), 13: x[6] * s + x[11] * (1 + x[5] * s), 14: (1 + s * x[4]) * x[12],
+            15: x[12] * x[11], 16: x[14] * x[11] + (1 + s * x[4]) * x[15],
+            17: x[12] * (x[13] + x[8] * s) + x[15] * (1 + x[5] * s), 19: (1 + s * x[4]) + c * x[18],
+            20: x[18] * x[12], 21: x[14] + x[19] * x[12] + c * x[20], 22: (1 + x[5] * s) * x[18],
+            23: 1 + x[11] * x[22] + (x[13] + x[8] * s) * x[18], 24: 1 + x[22] * x[12] + (1 + x[5] * s) * x[20],
+            25: 1 + c,
+        }
+
+    def test_plats_match_paper(self):
+        for key, word in self.BRAID_WORDS.items():
+            self.assertEqual(utils.LINKS[key]['front_crossings'], [b - 1 for b in word])
+            self.assertEqual(utils.LINKS[key]['n_strands'], self.N_STRANDS[key])
+
+    def test_differentials_match_mod_2(self):
+        """Exact equality as non-commutative polynomials, so this also checks the counterclockwise word order."""
+        for key, paper in [('m10_132_v', self._k1_differentials), ('m10_132_nv', self._k2_differentials)]:
+            pd = self._pd(key, coeff_mod=2)
+            x = generators_by_index(pd)
+            expected = paper(x)
+            self.assertEqual(sorted(x), list(range(1, self.N_GENERATORS[key] + 1)))
+            for k, g in x.items():
+                self.assertEqual(mod_2(pd.lch_dga.differentials[g].expression), mod_2(expected.get(k, 0)),
+                                 f"{key}: d x{k}")
+
+    def test_grading_parity(self):
+        pd = self._pd('m10_132_v', coeff_mod=2)
+        x = generators_by_index(pd)
+        self.assertEqual(sorted(k for k, g in x.items() if pd.lch_dga.gradings[g] % 2), self.K1_ODD)
+
+    def test_signs_agree_up_to_generator_signs(self):
+        """Sign conventions are only defined up to replacing some generators x_k by -x_k. Check that some choice of
+        e_k in {1, -1} turns our differential over Z into Sivek's (at t = 1). A monomial c x_a x_b ... in d(x_k)
+        imposes e_k e_a e_b ... = (paper's c) / (our c), a linear equation over Z/2."""
+        pd = self._pd('m10_132_v', coeff_mod=0)
+        x = generators_by_index(pd)
+        paper = self._k1_differentials(x)
+        index = {g: k for k, g in x.items()}
+        rows = []
+        for k, g in x.items():
+            ours = sympy.expand(pd.lch_dga.differentials[g].expression)
+            theirs = sympy.expand(paper.get(k, 0))
+            ours_terms = dict(ours.as_coefficients_dict()) if ours != 0 else {}
+            theirs_terms = dict(theirs.as_coefficients_dict()) if theirs != 0 else {}
+            self.assertEqual(set(ours_terms), set(theirs_terms), f"monomials of d x{k}")
+            for monomial, coeff in ours_terms.items():
+                self.assertEqual(abs(coeff), abs(theirs_terms[monomial]))
+                row = {k}
+                for factor in ([] if monomial == 1 else sympy.Mul.make_args(monomial)):
+                    row ^= {index[factor]}
+                rows.append((row, int(coeff != theirs_terms[monomial])))
+        # Gaussian elimination over Z/2; the system is inconsistent iff we reach 0 = 1
+        pivots = {}
+        for row, rhs in rows:
+            row = set(row)
+            while row and max(row) in pivots:
+                pivot_row, pivot_rhs = pivots[max(row)]
+                row ^= pivot_row
+                rhs ^= pivot_rhs
+            if row:
+                pivots[max(row)] = (row, rhs)
+            else:
+                self.assertEqual(rhs, 0, "no choice of generator signs matches the paper")
+
+    def test_k1_vanishing_element(self):
+        """Section 2.1: with a = x12(x4(1 + x2x5) - x8) + x14x5 and c = x22 + x12 - a x18,
+        d(x20 - (c(x6 - x4x1) + (x17 - a x15)(x9 + x2))(1 + x16x19)) = 1, so the homology of K1 vanishes.
+        Checked mod 2, where the Leibniz rule needs no signs."""
+        pd = self._pd('m10_132_v', coeff_mod=2)
+        x = generators_by_index(pd)
+        a = x[12] * (x[4] * (1 + x[2] * x[5]) - x[8]) + x[14] * x[5]
+        c = x[22] + x[12] - a * x[18]
+        w = x[20] - (c * (x[6] - x[4] * x[1]) + (x[17] - a * x[15]) * (x[9] + x[2])) * (1 + x[16] * x[19])
+        diff = {g: sympy.sympify(d.expression) for g, d in pd.lch_dga.differentials.items()}
+        self.assertEqual(mod_2(apply_differential(w, diff)), 1)
+
+    def test_no_augmentations(self):
+        """K1 has vanishing homology, and Sivek (section 3) shows the characteristic algebra of K2 has no
+        finite-dimensional representations; an augmentation is a 1-dimensional one. So neither has augmentations."""
+        for key in self.BRAID_WORDS:
+            self.assertEqual(self._pd(key, coeff_mod=2, lazy_augs=False).lch_dga.n_augs, 0, key)
+
+
+class TestEtnyreNg(unittest.TestCase):
+    """Examples from Etnyre-Ng, "Legendrian contact homology in R^3", arXiv:1811.10966 (Surveys in Differential
+    Geometry 25, 2020). Their differentials are over Z[t, t^-1]; our code does not track t, so we compare at t = 1.
+    Our signs follow their convention (Figure 4), so the differentials should agree exactly, signs included."""
+
+    def test_unknot_differential(self):
+        """Example 3.5 and Figure 5: the standard Legendrian unknot, whose front is the 2-strand plat. Its DGA has
+        one generator a with |a| = 1 and d(a) = 1 + t^-1, which is 2 at t = 1. (The paper's "tb = 1" is a typo:
+        the standard unknot has tb = -1, as checked in TestLinks.test_unknot.)"""
+        pd = ll.PlatDiagram(n_strands=2, front_crossings=[], lazy_lch=True)
+        pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
+        [(a, d)] = pd.lch_dga.differentials.items()
+        self.assertEqual(pd.lch_dga.gradings[a], 1)
+        self.assertEqual(d.expression, 2)
+
+    def test_trefoil_differential(self):
+        """Example 3.6 and Figure 6: the right-handed trefoil with tb = 1, rot = 0. The paper draws only the Lagrangian
+        projection; it is the resolution of the 4-strand plat whose three crossings are between the middle strands,
+        which is [1, 1, 1] in our 0-based numbering (2, 2, 2 in the 1-based numbering of Sivek's braid words).
+        Reading Figure 6, the crossings a5, a4, a3 are our {1}, {2}, {3} (left to right) and the right cusps a1, a2
+        are our {4}, {5} (top, bottom). The paper gives |a1| = |a2| = 1, |a3| = |a4| = |a5| = 0,
+            d(a1) = 1 + a3 + a5 + a5 a4 a3,    d(a2) = 1 - a3 t - a5 t - a3 a4 a5 t,    d(a3) = d(a4) = d(a5) = 0."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+        pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
+        self.assertEqual(pd.n_components, 1)
+        self.assertEqual((pd.knots[0]['tb'], pd.knots[0]['rot']), (1, 0))
+        x = generators_by_index(pd)
+        a1, a2, a3, a4, a5 = x[4], x[5], x[3], x[2], x[1]
+        t = 1
+        expected = {
+            a1: (1 + a3 + a5 + a5 * a4 * a3, 1),
+            a2: (1 - a3 * t - a5 * t - a3 * a4 * a5 * t, 1),
+            a3: (0, 0), a4: (0, 0), a5: (0, 0),
+        }
+        self.assertEqual(set(expected), set(pd.lch_dga.symbols))
+        for g, (differential, grading) in expected.items():
+            self.assertEqual(sympy.expand(pd.lch_dga.differentials[g].expression - differential), 0, f"d({g})")
+            self.assertEqual(pd.lch_dga.gradings[g], grading, f"|{g}|")
 
 
 class TestZeroSet(unittest.TestCase):

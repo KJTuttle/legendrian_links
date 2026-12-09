@@ -485,19 +485,6 @@ class DGBase(object):
             raise ValueError("Trying to access filtration levels where there are none")
         return [k for k, v in self.filtration_levels.items() if v == filtration]
 
-    def reduced(self, ceoff_mod, grading_mod):
-        """Return instance of self with coefficients and gradings reduced by new moduli"""
-        if self.coeff_mod % ceoff_mod != 0:
-            raise ValueError(f"New coefficient modulus {ceoff_mod} doesn't divide old modulus {self.coeff_mod}")
-        if self.grading_mod % grading_mod != 0:
-            raise ValueError(f"New grading modulus {grading_mod} doesn't divide old modulus {self.grading_mod}")
-        return self.__init__(
-            gradings=self.gradings,
-            differentials=self.differentials,
-            coeff_mod=ceoff_mod,
-            grading_mod=grading_mod
-        )
-
     def _set_min_max_gradings(self):
         grading_values = set(self.gradings.values())
         self.max_grading = max(grading_values)
