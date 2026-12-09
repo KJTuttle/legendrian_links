@@ -895,7 +895,7 @@ class PlatDiagram(object):
 
     def set_disks_and_gradings(self):
         self._set_composable_pairs()
-        self._set_capping_paths()
+        #self._set_capping_paths() # Moved to _set_rsft_generators to avoid unnecessary computation for LCH
         self._set_plat_segments()
         self._set_disk_graph()
         self._set_disks()
@@ -1105,11 +1105,23 @@ class PlatDiagram(object):
                     chords.append(Chord(top_line_segment=top_left_ls, bottom_line_segment=bottom_left_ls))
         self.chords = chords
 
+    def has_one_handles(self):
+        return sum(self.num_strands_per_handle) > 0
+
     def _set_knots(self):
         knot_labels = sorted(list(set([ls.knot_label for ls in self.line_segments])))
         knots = list()
         for kl in knot_labels:
             knot_line_segments = [ls for ls in self.line_segments if ls.knot_label == kl]
+            # With one handles, tb and rot are only defined for null-homologous components, and the
+            # writhe of the Lagrangian projection picks up the half twist crossings. Suppress them.
+            if self.has_one_handles():
+                knots.append({
+                    'line_segments': knot_line_segments,
+                    'tb': None,
+                    'rot': None
+                })
+                continue
             # compute tb as writhe in the Lagrangian projection
             self_chords = [c for c in self.chords
                            if c.top_line_segment.knot_label == kl and c.bottom_line_segment.knot_label == kl]
@@ -1137,6 +1149,10 @@ class PlatDiagram(object):
         self.link_is_connected = len(self.knots) == 1
 
     def _set_linking_matrix(self):
+        # Linking numbers are only defined for null-homologous components when there are one handles.
+        if self.has_one_handles():
+            self.linking_matrix = None
+            return
         output = dict()
         for k_1 in range(len(self.knots)):
             for k_2 in range(len(self.knots)):
@@ -1151,15 +1167,12 @@ class PlatDiagram(object):
 
 
     def _set_lch_grading_mod(self):
-        """We only use Z gradings for LCH when our link is a not with zero rotation. This can be improved."""
-        if len(self.knots) == 1 and self.knots[0]['rot'] == 0:
-            self.lch_grading_mod = 0
-        else:
-            self.lch_grading_mod = 2
+        self.lch_grading_mod = 0
 
     def _set_rsft_grading_mod(self):
-        """Only use Z gradings if all knot components have rot=0. This can be improved."""
-        if all([k['rot'] == 0 for k in self.knots]):
+        """Only use Z gradings if all knot components have rot=0. This can be improved.
+        rot is None (undefined) when there are one handles, so we fall back to Z/2 gradings."""
+        if all([k['rot'] is not None and k['rot'] == 0 for k in self.knots]):
             self.rsft_grading_mod = 0
         else:
             self.rsft_grading_mod = 2
@@ -1208,7 +1221,12 @@ class PlatDiagram(object):
                 next_ls.maslov_potential = next_potential
                 #LOG.info(f"[Maslov] Set segment {next_ls.to_array()} potential = {next_potential}")
                 current = next_ls
-        
+    def _ensure_capping_paths(self):
+        if hasattr(self, "capping_paths") and isinstance(self.capping_paths, list) and len(self.capping_paths) > 0:
+            return
+        LOG.debug("[Capping] ensuring capping paths (lazy build)")
+        self._set_capping_paths()
+            
     @utils.log_start_stop
     def _set_capping_paths(self):
         self.capping_paths = []
@@ -1281,15 +1299,11 @@ class PlatDiagram(object):
             top = chord.top_line_segment.maslov_potential
             bot = chord.bottom_line_segment.maslov_potential
             LOG.debug(f"[LCH] chord x={chord.x} maslov(top-bottom)={top}-{bot}={top-bot}")
-            capping_path = (
-                self.get_capping_path(start_chord=chord, end_chord=chord)
-                if self.lch_grading_mod == 0 else None
-            )
             lch_generators.append(
                 LCHGenerator(
                     chord=chord,
                     grading_mod=self.lch_grading_mod,
-                    capping_path=capping_path)
+                    capping_path=None)
             )
         self.lch_generators = lch_generators
 
@@ -1353,6 +1367,12 @@ class PlatDiagram(object):
 
     @utils.log_start_stop
     def _set_rsft_generators(self):
+        # Only build capping paths if RSFT is Z-graded
+        if getattr(self, "rsft_grading_mod", None) is None:
+            self._set_rsft_grading_mod()
+        if self.rsft_grading_mod == 0:
+            self._ensure_capping_paths()
+
         cyclic_composable_admissible_words = []
         for wl in range(len(self.composable_admissible_words)):
             for w in self.composable_admissible_words[wl]:
@@ -1365,11 +1385,7 @@ class PlatDiagram(object):
                             capping_paths = [self.get_capping_path(w[i], w[i+1]) for i in range(len(w) - 1)]
                             capping_paths.append(self.get_capping_path(w[-1], w[0]))
                     cyclic_composable_admissible_words.append(
-                        RSFTGenerator(
-                            word=w,
-                            grading_mod=self.rsft_grading_mod,
-                            capping_paths=capping_paths
-                        )
+                        RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, capping_paths=capping_paths)
                     )
         self.rsft_generators = cyclic_composable_admissible_words
 

@@ -56,12 +56,15 @@ Knots with classical invariants:
         <circle cx="7" cy="7" r="7" fill="rgb({{ knot['rgb'][0] }},{{ knot['rgb'][1] }},{{ knot['rgb'][2] }})" />
       </svg>
     </td>
-    <td>{{ knot["tb"] }}</td>
-    <td>{{ knot["rot"] }}</td>
+    <td>{{ knot["tb"] if knot["tb"] is not none else "undefined" }}</td>
+    <td>{{ knot["rot"] if knot["rot"] is not none else "undefined" }}</td>
   </tr>
   {% endfor %}
 </table>
-{% if not ctx["link_is_connected"] %}
+{% if not ctx["link_is_connected"] and ctx["linking_matrix"] is none %}
+<br><br>
+Linking matrix: undefined (diagram has one handles)
+{% elif not ctx["link_is_connected"] %}
 <br><br>
 Linking matrix
 <br><br>

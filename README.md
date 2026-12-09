@@ -37,6 +37,8 @@ Here is a screenshot for `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1
 Here is a complete list of url arguments:
 - `n_strands`: How many strands of the plat? Must be a positive even integer.
 - `crossings`: Crossings of the plat in the front projection. This will be resolved using Lagrangian resolution.
+- `num_one_handle`: Number of 1-handles, for Legendrians in #^k(S^1xS^2). Defaults to 0 (a plat in R3).
+- `num_strands_per_handle`: Comma separated list of positive integers giving how many strands pass through each 1-handle. Its length must equal `num_one_handle`. See [One handles](#one-handles) below.
 - `mirror`: If True, reverse order of the the front_crossings.
 - `n_copy`: If provided with an integer, will make an n-copy diagram.
 - `orientation_flips`: Comma separated list of True/False. Will change the orientations of the link components.
@@ -44,6 +46,7 @@ Here is a complete list of url arguments:
 - `auto_dgas`: `lch`, `rsft`, or both (`lch,rsft`). Which DGAs should we analyze? Here `rsft` is the planar diagram algebra.
 - `aug_fill_na`: 0 or 1 if used. Use only is there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
 - `spec_poly`: If True and `auto_dgas=rsft`, will compute the spectral sequence polynomials associated to bilinearizations as described in [the article](https://arxiv.org/abs/2205.13031).
+
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
 
@@ -54,6 +57,21 @@ When using the planar diagram algebra (`rsft` as in the above example), we alway
 Only use the web interface to compute augmentations for links with small numbers of crossings (say, < 30). You can monitor the terminal to see what computations are happening. For small numbers of crossings, computations of bilinearized Poincare polynomials may still take a while. Typically things will take a long time if there are many augmentations, which can be seen in the terminal logs.
 
 To visualize a plat diagram without computing any holomorphic disks, omit the `auto_dgas` flag. For example `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&lazy_disks=True`. You can visualize links of any size without putting much strain on your computer.
+
+## One handles
+
+Legendrians in #^k(S^1xS^2) are drawn in Gompf standard form: the diagram has `k = num_one_handle` 1-handles, and some strands leave through the right side of a 1-handle and come back through the left side instead of closing up with cusps.
+
+- The 1-handle strands occupy the top `sum(num_strands_per_handle)` strand positions, grouped consecutively: handle 0 uses the first `num_strands_per_handle[0]` strands, handle 1 the next block, and so on.
+- The remaining `n_strands - sum(num_strands_per_handle)` strands are closed with left and right cusps as usual, so this number must be even.
+- `n_strands` counts all strands, including the 1-handle strands. As usual, `crossings` takes indices from 0 to `n_strands - 2` and may involve 1-handle strands.
+- Strands are matched up in reverse order across each 1-handle: the top strand at the right of a handle comes back as the bottom strand at its left. The Lagrangian resolution inserts a half twist for each 1-handle with more than one strand.
+- In the diagram, dots on the left and right edges mark where strands attach to the 1-handles.
+- tb, rot and the linking matrix are shown as undefined. They are only well defined for null-homologous components, and counting crossings in the diagram does not compute them correctly in general. Since rot is undefined, RSFT uses Z/2 gradings.
+
+For example, `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through a single 1-handle and closes the bottom two with cusps.
+
+The LCH differential includes coefficients `C0_i_j_l`. Each one records a disk segment that passes through 1-handle `l` between 1-handle strands `i < j`. These are commuting symbols in the DGA. Augmentations and bilinearized homology are not computed yet for diagrams with 1-handles, so `set_lch` turns on `lazy_augs` and `lazy_bilin` automatically in that case.
 
 # Python interface
 
@@ -68,6 +86,12 @@ $ python
 >>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 >>> pd.lch_dga.set_augmentations()
 >>> pd.lch_dga.set_all_bilin()
+```
+For diagrams with 1-handles, pass `num_one_handle` and `num_strands_per_handle` to `PlatDiagram`:
+```
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=False, lazy_lch=True, lazy_rsft=True)
+>>> pd.set_lch(coeff_mod=0)
+>>> pd.lch_dga.differentials
 ```
 The `lazy...` options can prevent the kick-off of some potentially heavy computations. All of the URL arguments have counterparts for the python interface's initialization of `ll.PlatDiagram`. We'll improve documentation at some point, but for now, check out the code. Some experimental options for `set_augmentations` are trying to help speed up computations (see the code). We can also fun the above with less commands:
 ```
