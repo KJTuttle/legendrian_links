@@ -446,7 +446,7 @@ class LinearMap(object):
 
     def _set_matrix(self):
         # The dtype should be essential to avoid float arithmetic errors
-        values = np.zeros((len(self.range_symbols), len(self.domain_symbols)), dtype=np.integer)
+        values = np.zeros((len(self.range_symbols), len(self.domain_symbols)), dtype=np.int64)
         for i in range(len(self.domain_symbols)):
             for j in range(len(self.range_symbols)):
                 temp_subs = {s: 0 if s != self.range_symbols[j] else 1 for s in self.range_symbols}
