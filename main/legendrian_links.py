@@ -1443,6 +1443,23 @@ class PlatDiagram(object):
         i, j = sorted(ys)
         return i, j, h
 
+    def _c0_corner_orientation(self, disk_segment):
+        """Orientation sign of the C0 corner where a disk ends in a 1-handle (Ekholm-Ng, arXiv:1307.8436, 2.4.C):
+        +1 at the left end (x=0), and (-1)^{m(i) - m(j)} = (-1)^{|c^0_{ij}| + 1} at the right end."""
+        if disk_segment.x == 0:
+            return 1
+        i, j, h = self._c0_label_of_disk_end(disk_segment)
+        potentials = self.handle_potentials[h]
+        return (-1) ** ((potentials[i] - potentials[j]) % 2)
+
+    def get_lch_disk_orientation(self, disk):
+        """Sign of an LCH disk: the product of the orientation signs of its crossing corners and its C0 corners."""
+        orientation = disk.lch_orientation
+        for ds in disk.disk_segments:
+            if ds.ends_on_one_handle:
+                orientation *= self._c0_corner_orientation(ds)
+        return orientation
+
     def get_lch_word(self, disk):
         """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
         C0 symbols appear in the word where the disk meets a 1-handle."""
@@ -1466,7 +1483,7 @@ class PlatDiagram(object):
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
             LOG.info(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
             neg_monomial = utils.prod(neg_symbols)
-            lch_del[pos_generator] += d.lch_orientation * neg_monomial
+            lch_del[pos_generator] += self.get_lch_disk_orientation(d) * neg_monomial
 
         generators = self.lch_generators + list(self.handle_generators.values())
         # Canonicalize gradings at build time (defensive)

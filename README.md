@@ -81,7 +81,7 @@ d(Cp_i_j) = sum_{q=0}^{p} sum_m s_i s_m Cq_i_m C(p-q)_m_j    for p >= 2
 ```
 There are infinitely many of these, so we keep `p <= P`, which is a sub-DGA since `d(Cp)` only involves `Cq` with `q <= p`. `P` is the smallest level such that every generator of degree at most `handle_max_degree` (a `PlatDiagram` argument, default 1) is included. Degrees 0 and 1 are all augmentations need; homology in degree `d` needs `handle_max_degree >= d + 1`, since generators just above the cutoff are missing.
 
-Not implemented yet: the orientation signs at `C0` corners in differentials of crossings, so differentials over the integers are not yet reliable for diagrams with 1-handles. Augmentations and bilinearized homology are not computed yet for diagrams with 1-handles, so `set_lch` turns on `lazy_augs` and `lazy_bilin` automatically in that case.
+Over the integers, a disk's sign is the product of the orientation signs of its corners. Crossing corners use the convention above. A `C0_i_j_l` corner has sign `+1` at the left end of the diagram (x=0) and `(-1)^(m(i) - m(j))` at the right end, following Ekholm and Ng (section 2.4.C). These signs cannot be checked by `d^2 = 0` alone: at one end they have the form `s_i s_j`, which `d^2 = 0` does not see, but they do change the DGA (for example, counts of augmentations to Z/3). The tests compare them with a hand-worked case and with the published differentials of half-twist crossings in Ekholm and Ng's Proposition 3.6. Augmentations and bilinearized homology are not computed yet for diagrams with 1-handles, so `set_lch` turns on `lazy_augs` and `lazy_bilin` automatically in that case.
 
 # Python interface
 

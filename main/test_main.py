@@ -298,7 +298,7 @@ class TestOneHandles(unittest.TestCase):
         pd = self._pd(5, [2, 1, 3, 0, 2, 3, 1], [3])
         symbols = {str(s): s for s in pd.lch_dga.symbols}
         self.assertTrue(utils.poly_equal(
-            pd.lch_dga.differentials[symbols['{10}']].expression, 1 + symbols['C0_0_1_0']))
+            pd.lch_dga.differentials[symbols['{10}']].expression, 1 - symbols['C0_0_1_0']))
         self.assertEqual(pd.lch_dga.gradings[symbols['C0_0_1_0']], 0)
         self.assertEqual(pd.lch_dga.gradings[symbols['C0_1_2_0']], -2)
         self._assert_homogeneous(pd)
@@ -324,7 +324,7 @@ class TestOneHandles(unittest.TestCase):
     def test_c0_differential(self):
         """d(c^0_{ij}) = sum_{i<m<j} sigma_i sigma_m c^0_{im} c^0_{mj}, sigma_i = (-1)^{m(i)} (Ekholm-Ng 2.3).
         This checks the code against the formula as we read it in the paper. d^2 = 0 cannot fix the signs on its own
-        (other conventions differ by rescaling generators by -1); that needs signs at C0 corners, not yet implemented.
+        (other conventions differ by rescaling generators by -1).
         Diagram: 4 strands, all through one handle, no crossings, with component 2 reversed. Strand 2 then runs right
         to left through the handle, so its potential is odd: sigma = (+, +, -, +). The expected values are worked
         out by hand from that."""
@@ -341,8 +341,7 @@ class TestOneHandles(unittest.TestCase):
 
     def test_handle_differential_squares_to_zero_over_z(self):
         """The internal handle algebra (all c^p kept) is a sub-DGA, so d^2 = 0 there over Z with Leibniz signs.
-        This checks sigma and the gradings together. (d^2 of crossings over Z also needs signs at C0 corners,
-        which are not implemented.)"""
+        This checks sigma and the gradings together. test_d_squared_vanishes_over_z covers the crossings."""
         n_checked = 0
         n_checked_higher = 0
         for n, fc, hs, flips, max_degree in [
@@ -361,6 +360,60 @@ class TestOneHandles(unittest.TestCase):
                 n_checked_higher += g.p >= 2
         self.assertGreater(n_checked, 100)
         self.assertGreater(n_checked_higher, 20)
+
+    def test_c0_corner_signs(self):
+        """Ekholm-Ng (arXiv:1307.8436, 2.4.C): a C0 corner has orientation sign +1 at x=0 and (-1)^{m(i) - m(j)} at
+        x=max. Worked by hand on two diagrams with one 2-strand handle whose first strand runs right to left, so
+        m = (1, 0), |c^0_01| = 0 and the right-end sign is -1. The half-twist crossing has degree m(0) - m(1) = 1
+        (Remark 2.6), so all its corners have sign +1 in both our convention and theirs.
+        - No other crossings: one disk from the half-twist crossing ends at each end of the handle, giving
+          c^0_01 - c^0_01 = 0. Without the right-end sign this is 2 c^0_01.
+        - With front crossing 1: the disk to x=0 now has a corner at {1} (sign -1), and the disk to x=max still gives
+          -c^0_01. This matches the published d(d_k) = (+-a) - c^0_{12;k} for the half-twist crossings d_k at the
+          right end of each 2-strand handle in the proof of Ekholm-Ng Prop. 3.6. Rescaling c^0_01 by -1 is an
+          automorphism of the handle algebra, so this pins our presentation to theirs rather than testing an
+          invariant."""
+        pd = self._pd(2, [], [2], orientation_flips=[True, False])
+        self.assertEqual(pd.handle_potentials[0], {0: 1, 1: 0})
+        symbols = {str(s): s for s in pd.lch_dga.symbols}
+        self.assertEqual(pd.lch_dga.gradings[symbols['{1}']], 1)
+        self.assertEqual(sympy.expand(pd.lch_dga.differentials[symbols['{1}']].expression), 0)
+
+        pd = self._pd(4, [1], [2], orientation_flips=[True, False])
+        self.assertEqual(pd.handle_potentials[0], {0: 1, 1: 0})
+        symbols = {str(s): s for s in pd.lch_dga.symbols}
+        c0 = symbols['C0_0_1_0']
+        self.assertEqual(pd.lch_dga.gradings[symbols['{2}']], 1)
+        self.assertEqual(sympy.expand(pd.lch_dga.differentials[symbols['{2}']].expression),
+                         sympy.expand(-c0 - c0 * symbols['{1}']))
+
+    def test_d_squared_vanishes_over_z(self):
+        """d^2 = 0 over Z with Leibniz signs, crossings included, on random diagrams with orientation flips.
+        This cannot detect a missing right-end C0 sign: that sign is sigma_i sigma_j, and a sign of that form at one
+        end changes the two terms of each cancelling pair in d^2 equally (in a pair where d(c^0_{ij}) gives
+        c^0_{im} c^0_{mj}, the other term has two disks ending at the same end, with signs
+        sigma_i sigma_m and sigma_m sigma_j). It does detect signs not of that form, such as (-1)^{|c^0_{ij}|}."""
+        rng = np.random.default_rng(0)
+        n_mixed_parity = 0
+        n_negative_right_ends = 0
+        for _ in range(40):
+            hs = [[2], [3], [2, 2], [1, 2], [4], [3, 2], [1, 3]][rng.integers(7)]
+            n = sum(hs) + int(rng.choice([0, 2, 4]))
+            fc = [int(x) for x in rng.integers(0, n - 1, size=rng.integers(0, 10))]
+            n_components = ll.PlatDiagram(n_strands=n, front_crossings=fc, num_one_handle=len(hs),
+                                          num_strands_per_handle=hs, lazy_disks=True).n_components
+            flips = [bool(b) for b in rng.integers(0, 2, size=n_components)]
+            pd = self._pd(n, fc, hs, orientation_flips=flips)
+            gradings = pd.lch_dga.gradings
+            diff = {g: sympy.sympify(d.expression) for g, d in pd.lch_dga.differentials.items()}
+            for g in pd.lch_generators:
+                self.assertEqual(apply_differential(diff[g.symbol], diff, gradings), 0,
+                                 f"d^2({g}) != 0 for n={n}, crossings={fc}, handles={hs}, flips={flips}")
+            n_mixed_parity += len({m % 2 for potentials in pd.handle_potentials for m in potentials.values()}) > 1
+            n_negative_right_ends += len([ds for d in pd.disks if d.is_lch() for ds in d.disk_segments
+                                          if ds.ends_on_one_handle and pd._c0_corner_orientation(ds) == -1])
+        self.assertGreater(n_mixed_parity, 10)
+        self.assertGreater(n_negative_right_ends, 50)
 
     def test_handle_generators_match_ekholm_ng_example(self):
         """Ekholm-Ng section 2.5 (Fig. 7) lists, for a 2-strand handle with |c^0_12| = 0:
