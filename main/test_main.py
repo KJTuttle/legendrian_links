@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import tempfile
@@ -386,6 +387,89 @@ class TestOneHandles(unittest.TestCase):
         self.assertEqual(pd.lch_dga.gradings[symbols['{2}']], 1)
         self.assertEqual(sympy.expand(pd.lch_dga.differentials[symbols['{2}']].expression),
                          sympy.expand(-c0 - c0 * symbols['{1}']))
+
+    @staticmethod
+    def _symbol(name):
+        return sympy.Symbol(name, commutative=False)
+
+    def _assert_matches_hand_calculation(self, n_strands, front_crossings, num_strands_per_handle, hand,
+                                         orientation_flips=None, gradings=None):
+        """Compare d of every crossing generator {k} with a value worked by hand from the rules of Ekholm-Ng
+        (arXiv:1307.8436, section 2.4), counting disks in the xy picture without the code's disk search. The code
+        signs crossings by the link orientation, so over Z its values may differ from the hand values by rescaling
+        some {k} by -1: passes if one such rescaling makes all of them equal. C0 generators are not rescaled.
+        Over Z/2 the values must be equal, and so must the gradings in `gradings`."""
+        pd = self._pd(n_strands, front_crossings, num_strands_per_handle, orientation_flips=orientation_flips)
+        crossings = sorted(str(s) for s in pd.lch_dga.symbols if str(s).startswith('{'))
+        self.assertEqual(sorted(hand), crossings)
+        code = {name: sympy.expand(pd.lch_dga.differentials[self._symbol(name)].expression) for name in crossings}
+        rescalings = (dict(zip(crossings, signs)) for signs in itertools.product([1, -1], repeat=len(crossings)))
+        self.assertTrue(
+            any(all(code[name] == sympy.expand(
+                sign[name] * hand[name].xreplace({self._symbol(k): s * self._symbol(k) for k, s in sign.items()}))
+                    for name in crossings) for sign in rescalings),
+            f"code {code} is not a rescaling of hand {hand}")
+        if gradings is not None:
+            self.assertEqual({name: pd.lch_dga.gradings[self._symbol(name)] for name in gradings}, gradings)
+
+        pd = self._pd(n_strands, front_crossings, num_strands_per_handle, coeff_mod=2,
+                      orientation_flips=orientation_flips)
+        for name in crossings:
+            self.assertEqual(mod_2(pd.lch_dga.differentials[self._symbol(name)].expression), mod_2(hand[name]), name)
+
+    def test_hand_worked_one_handle_alone(self):
+        """One 2-strand handle on two components. The half twist {1} has two disks, one ending at each end of the handle
+        at c^0_01, with signs +1 and -1, so d{1} = 0 whichever component is flipped."""
+        hand = {'{1}': sympy.Integer(0)}
+        self._assert_matches_hand_calculation(2, [], [2], hand, gradings={'{1}': 0, 'C0_0_1_0': -1})
+        self._assert_matches_hand_calculation(2, [], [2], hand, orientation_flips=[False, True])
+
+    def test_hand_worked_three_strand_handle(self):
+        """One 3-strand handle on three components. The half twist has crossings {1}, {2}, {3} (word [1, 0, 1]).
+        Counting disks gives d{1} = d{3} = 0 and d{2} = c^0_01 {1} - (-1)^{m(0) - m(1)} {3} c^0_12, where the second
+        sign is the right-end C0 sign. Flipping the middle component makes m(0) - m(1) odd and changes that sign."""
+        c01, c12 = self._symbol('C0_0_1_0'), self._symbol('C0_1_2_0')
+        h1, h3 = self._symbol('{1}'), self._symbol('{3}')
+        self._assert_matches_hand_calculation(
+            3, [], [3], {'{1}': sympy.Integer(0), '{2}': c01 * h1 - h3 * c12, '{3}': sympy.Integer(0)},
+            gradings={'{1}': 0, '{2}': 0, '{3}': 0, 'C0_0_1_0': -1, 'C0_0_2_0': -1, 'C0_1_2_0': -1})
+        self._assert_matches_hand_calculation(
+            3, [], [3], {'{1}': sympy.Integer(0), '{2}': c01 * h1 + h3 * c12, '{3}': sympy.Integer(0)},
+            orientation_flips=[False, True, False])
+
+    def test_hand_worked_crossing_then_handle(self):
+        """A 2-strand handle on strands 0, 1 and a cusp pair on strands 2, 3, with front crossing {1} between strands 1
+        and 2, then half twist {2} and right cusp crossing {3}. Counting disks gives d{1} = 0, d{2} = c^0_01 {1} -
+        c^0_01 and d{3} = 1 - {1}. No rescaling of crossings changes the product of the relative signs in d{2} and d{3},
+        which is +1, so this pins the C0 signs against the cusp disks. The hand values are the same for every choice of
+        orientations."""
+        c, a = self._symbol('C0_0_1_0'), self._symbol('{1}')
+        hand = {'{1}': sympy.Integer(0), '{2}': c * a - c, '{3}': 1 - a}
+        self._assert_matches_hand_calculation(
+            4, [1], [2], hand, gradings={'{1}': 0, '{2}': 0, '{3}': 1, 'C0_0_1_0': -1})
+        for flips in ([True, False], [False, True]):
+            self._assert_matches_hand_calculation(4, [1], [2], hand, orientation_flips=flips)
+
+    def test_hand_worked_crossing_inside_handle(self):
+        """A 2-strand handle on strands 0, 1 and a cusp pair on strands 2, 3, with front crossing {1} between the two
+        handle strands, then half twist {2} and right cusp crossing {3}. Counting disks gives d{1} = c^0_01, d{2} =
+        -c^0_01 and d{3} = 2 (two disks, both with sign +1), so over Z/2 d{3} = 0."""
+        c = self._symbol('C0_0_1_0')
+        self._assert_matches_hand_calculation(
+            4, [0], [2], {'{1}': c, '{2}': -c, '{3}': sympy.Integer(2)},
+            gradings={'{1}': 0, '{2}': 0, '{3}': 1, 'C0_0_1_0': -1})
+
+    def test_hand_worked_two_handles(self):
+        """Two 2-strand handles on strands 0, 1 and 2, 3, with front crossing {1} between strands 1 and 2, then half
+        twists {2}, {3}. Counting disks gives d{1} = 0, d{2} = c {1} - c and d{3} = -{1} c' - c', with c, c' the C0
+        generators of handles 0 and 1. The product of the relative signs in d{2} and d{3} is -1 and no rescaling of
+        crossings changes it. The hand values are the same for every choice of orientations."""
+        c, c_prime, a = self._symbol('C0_0_1_0'), self._symbol('C0_2_3_1'), self._symbol('{1}')
+        hand = {'{1}': sympy.Integer(0), '{2}': c * a - c, '{3}': -a * c_prime - c_prime}
+        self._assert_matches_hand_calculation(
+            4, [1], [2, 2], hand, gradings={'{1}': 0, '{2}': 0, '{3}': 0, 'C0_0_1_0': -1, 'C0_2_3_1': -1})
+        for flips in ([True, False, False], [False, True, False]):
+            self._assert_matches_hand_calculation(4, [1], [2, 2], hand, orientation_flips=flips)
 
     def test_d_squared_vanishes_over_z(self):
         """d^2 = 0 over Z with Leibniz signs, crossings included, on random diagrams with orientation flips.
