@@ -167,11 +167,11 @@ Now we can proceed with computing bilinearized homologies, etc. If the number of
 
 The classes `ChainComplex`, `MatrixChainComplex`, and `SpectralSequence` all have `poincare_polynomial()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. Our convention for polynomials of a chain complex yield
 ```latex
-P(t) = \sum dim(H_{k})t^{k}.
+P(q) = \sum dim(H_{k})q^{k}.
 ```
 For a spectral sequence, we set
 ```latex
-P^{spec}(r, p, t) = \sum dim(E^{page}_{filt, deg})r^{page - 1}p^{filt}t^{deg}
+P^{spec}(r, p, q) = \sum dim(E^{page}_{filt, deg})r^{page - 1}p^{filt}q^{deg}
 ```
 where `page >= 1` is the page number, `filt` is the filtration degree of variables, and `deg` is the homological degree. Note that this convention does not agree with the Leray-Serre convention. In particular, differentials go
 ```latex
@@ -200,7 +200,7 @@ p_poly = specseq.poincare_poly()
 ```
 The result we get can be verified by hand:
 ```python
-p_poly = p + (t * p**2) + (p**3 + p**4)*t**2 + (r + r**2 + r**3)*(p + (p**4)*(t**2)
+p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2)
 ```
 
 # Testing

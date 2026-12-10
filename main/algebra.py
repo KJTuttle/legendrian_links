@@ -8,7 +8,8 @@ import polynomials
 LOG = utils.get_logger(__name__)
 PAGE_VAR = sympy.Symbol('r', commutative=True)
 FILTRATION_VAR = sympy.Symbol('p', commutative=True)
-DEGREE_VAR = sympy.Symbol('t', commutative=True)
+# Not t, which would clash with the t_j of PlatDiagram.t_symbols
+DEGREE_VAR = sympy.Symbol('q', commutative=True)
 
 
 class Differential(object):

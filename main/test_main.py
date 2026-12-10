@@ -1229,9 +1229,9 @@ class TestSpectralSequence(unittest.TestCase):
         p_poly = specseq.poincare_poly()
         # Checked by hand
         p = algebra.FILTRATION_VAR
-        t = algebra.DEGREE_VAR
+        q = algebra.DEGREE_VAR
         r = algebra.PAGE_VAR
-        expected = p + (t * p**2) + (p**3 + p**4)*t**2 + (r + r**2 + r**3)*(p + (p**4)*(t**2))
+        expected = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2))
         LOG.info('heart sphere')
         LOG.info(p_poly)
         LOG.info(expected)
