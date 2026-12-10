@@ -170,8 +170,20 @@ class TestLinks(unittest.TestCase):
         self.assertFalse(hopf.word_is_admissible([chord_1, chord_2, chord_1, chord_2], cyclic=True))
 
     def test_lch_orientations(self):
-        """TODO for lch_orientations: We will compute the LCH differentials of some links with signs"""
-        pass
+        """d^2 = 0 over Z with Leibniz signs on links with reversed components. The crossing signs come from the
+        orientations and the Leibniz signs from the gradings, so they agree only if (-1)^{|a|} is the sign of the
+        crossing for every chord a, including chords between components. Both links failed d^2 = 0 when the Maslov
+        potential of a reversed component kept the parity it had before the reversal."""
+        for n_strands, front_crossings, flips in [(6, [3, 2, 2, 3, 0, 0], [False, False, True]),
+                                                  (4, [1, 2, 2, 1, 2, 0, 2], [False, True])]:
+            pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, orientation_flips=flips,
+                                lazy_lch=True)
+            pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+            for g in pd.lch_generators:
+                self.assertEqual((-1) ** (g.grading % 2), g.chord.sign, g)
+            diff = {g: sympy.sympify(d.expression) for g, d in pd.lch_dga.differentials.items()}
+            for g in diff:
+                self.assertEqual(apply_differential(diff[g], diff, pd.lch_dga.gradings), 0, g)
 
     def test_maslov_mismatch(self):
         """Going once around a component, the Maslov potential is off by 2 rot (up to sign)."""

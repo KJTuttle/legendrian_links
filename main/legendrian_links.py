@@ -1222,27 +1222,27 @@ class PlatDiagram(object):
                 next_ls.maslov_potential = next_potential
                 #LOG.info(f"[Maslov] Set segment {next_ls.to_array()} potential = {next_potential}")
                 current = next_ls
-        self._normalize_one_handle_maslov_parity()
+        self._normalize_maslov_parity()
 
-    def _normalize_one_handle_maslov_parity(self):
-        """Shift Maslov potentials so strands through a 1-handle have the parity Ekholm-Ng require
-        (arXiv:1307.8436, 2.4.B and Remark 2.6): even if the strand is oriented left to right through the handle,
-        odd if right to left. The signs sigma_i = (-1)^{m(i)} in d(c^0_{ij}) depend on this.
+    def _normalize_maslov_parity(self):
+        """Shift each component's Maslov potential by 1 if needed so that its parity matches the orientation: even on
+        strands oriented left to right, odd on strands oriented right to left. The crossing signs (Etnyre-Ng, Fig. 4)
+        are read from orientations while the Leibniz signs use gradings, so d^2 = 0 over Z needs the two to agree.
+        On 1-handle strands this is also the parity Ekholm-Ng require (arXiv:1307.8436, 2.4.B and Remark 2.6), which
+        the signs sigma_i = (-1)^{m(i)} in d(c^0_{ij}) depend on.
 
         parity(m) + [orientation is 'l'] is constant along a component: a cusp changes both by one, and crossings
-        and 1-handles change neither. So shifting a whole component by 1 fixes the parity of all its handle strands.
+        and 1-handles change neither. So shifting a whole component by 1 fixes the parity of all its strands.
         This only changes gradings of generators between different components, which are a choice anyway."""
         for knot_label, knot in enumerate(self.knots):
-            handle_segments = [ls for ls in knot['line_segments'] if ls.one_handle_index is not None]
-            if len(handle_segments) == 0:
-                continue
             # 0 when the potential already has the required parity, 1 when the component needs a shift
-            parity_errors = {(ls.maslov_potential + (ls.orientation == 'l')) % 2 for ls in handle_segments}
+            parity_errors = {(ls.maslov_potential + (ls.orientation == 'l')) % 2 for ls in knot['line_segments']}
             if len(parity_errors) != 1:
-                raise RuntimeError(f"Inconsistent Maslov parity on 1-handle strands of component {knot_label}")
+                raise RuntimeError(f"Inconsistent Maslov parity on component {knot_label}")
             if parity_errors.pop() == 1:
                 for ls in knot['line_segments']:
                     ls.maslov_potential += 1
+
     def _ensure_capping_paths(self):
         if hasattr(self, "capping_paths") and isinstance(self.capping_paths, list) and len(self.capping_paths) > 0:
             return
