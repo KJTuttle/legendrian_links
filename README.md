@@ -30,6 +30,8 @@ Here is a screenshot for `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch
 
 ![image info](./main/static/screenshot_trefoil_signs.png)
 
+The LCH DGA has one commuting variable `t_j` for each component `j` of the link (see [t variables](#t-variables) below).
+
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft`, giving a [polyfillable link](https://arxiv.org/abs/1307.7998):
 
 ![image info](./main/static/screenshot.png)
@@ -82,6 +84,16 @@ d(Cp_i_j) = sum_{q=0}^{p} sum_m s_i s_m Cq_i_m C(p-q)_m_j    for p >= 2
 There are infinitely many of these, so we keep `p <= P`, which is a sub-DGA since `d(Cp)` only involves `Cq` with `q <= p`. `P` is the smallest level such that every generator of degree at most `handle_max_degree` (a `PlatDiagram` argument, default 1) is included. Degrees 0 and 1 are all augmentations need; homology in degree `d` needs `handle_max_degree >= d + 1`, since generators just above the cutoff are missing.
 
 Over the integers, a disk's sign is the product of the orientation signs of its corners. Crossing corners use the convention above. A `C0_i_j_l` corner has sign `+1` at the left end of the diagram (x=0) and `(-1)^(m(i) - m(j))` at the right end, following Ekholm and Ng (section 2.4.C). These signs cannot be checked by `d^2 = 0` alone: at one end they have the form `s_i s_j`, which `d^2 = 0` does not see, but they do change the DGA (for example, counts of augmentations to Z/3). The tests compare them with a hand-worked case and with the published differentials of half-twist crossings in Ekholm and Ng's Proposition 3.6. Augmentations and bilinearized homology are not computed yet for diagrams with 1-handles, so `set_lch` turns on `lazy_augs` and `lazy_bilin` automatically in that case.
+
+## t variables
+
+The LCH DGA is defined over `Z[t_0^(+-1), ..., t_(s-1)^(+-1)]`, with one variable `t_j` for each component `j`. The `t_j` commute with everything, as in [Ekholm and Ng](https://arxiv.org/abs/1307.8436) (section 2.4.A).
+
+- Each component has one base point, at the right end (`x = 1`) of its topmost segment at the left edge of the diagram. In the web interface that segment is marked with an arrow showing the orientation. The base point is never at a crossing or in a 1-handle.
+- A disk gets the factor `t_j^n`, where `n` counts the times its counterclockwise boundary passes the base point of component `j`: `+1` along the orientation of the component and `-1` against it. This is the convention of Etnyre and Ng's survey (section 3.1), and for their standard unknot we get their `d(a) = 1 + t^-1` exactly.
+- The grading is `|t_j| = -2 rot`, which `PlatDiagram.t_gradings` stores. It is computed as how far the Maslov potential is off after going once around the component, so it is also defined with 1-handles. The Maslov potential jumps by that amount at the base point, and with these gradings the differential is homogeneous over Z even when `rot != 0`.
+- Augmentations, bilinearized homology and cylinders are computed at `t_j = 1`, as before. The `DGA` argument `coefficient_subs` sets these values.
+- Moving the base point changes the DGA by replacing some generators `a` with `t^(+-1) a`.
 
 # Python interface
 
@@ -246,7 +258,6 @@ I cannot guarantee that this is not a bad idea!
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
 - Check if two augmentations are homotopic or not, by seeing if the bilinearized homology has non-zero hom to the base field.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
-- Introduce t coordinate in differentials. (This is not so important for augmentations where we can use t=1 for Z/2Z coeffs).
 - Orientations: Process disks into differentials for LCH with Z coefficients.
 - Carry out orientation processing for RSFT differentials. This requires theoretical work.
 - Algorithmically determine a plat diagram from a grid diagram.

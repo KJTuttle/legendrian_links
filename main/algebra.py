@@ -986,7 +986,11 @@ class SpectralSequence(DGBase):
 class DGA(DGBase):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
-                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None):
+                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None):
+        """
+        :param coefficient_subs: Values for commuting coefficient variables in the differentials, such as the t's of
+            LCH. Augmentations, bilinearized homology and the cylinder use the differentials after this substitution.
+        """
         super(DGA, self).__init__(
             gradings=gradings,
             differentials=differentials,
@@ -994,6 +998,10 @@ class DGA(DGBase):
             coeff_mod=coeff_mod,
             grading_mod=grading_mod
         )
+        self.coefficient_subs = coefficient_subs or dict()
+        self.specialized_differentials = self.differentials if not self.coefficient_subs else {
+            g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
+            for g, d in self.differentials.items()}
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
@@ -1037,7 +1045,7 @@ class DGA(DGBase):
             cyl_gradings[symbols_h[k]] = v + 1
 
         cyl_diffs = dict()
-        for k, v in self.differentials.items():
+        for k, v in self.specialized_differentials.items():
             poly = sympy.sympify(v.expression)
             diff_l = 0
             diff_r = 0
@@ -1091,6 +1099,7 @@ class DGA(DGBase):
         storage['bilin_poly_list'] = self.bilin_poly_list
         storage['coeff_mod'] = self.coeff_mod
         storage['grading_mod'] = self.grading_mod
+        storage['coefficient_subs'] = self.coefficient_subs
         # Data we want to set up
         storage['_aug_vars_set'] = self._aug_vars_set
         storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
@@ -1116,7 +1125,8 @@ class DGA(DGBase):
             coeff_mod=storage['coeff_mod'],
             grading_mod=storage['grading_mod'],
             lazy_augs=True,
-            lazy_bilin=True
+            lazy_bilin=True,
+            coefficient_subs=storage.get('coefficient_subs')
         )
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
@@ -1147,7 +1157,7 @@ class DGA(DGBase):
         subs_1 = self.get_verbose_subs_from_aug(aug_1)
         subs_2 = self.get_verbose_subs_from_aug(aug_2)
         output = dict()
-        for g, v in self.differentials.items():
+        for g, v in self.specialized_differentials.items():
             bi_diff = v.bilinearize(subs_1, subs_2)
             output[g] = bi_diff
         return output
@@ -1222,7 +1232,7 @@ class DGA(DGBase):
         self.aug_symbols_to_comm_symbols = {g: sympy.Symbol(str(g), commutative=True) for g in zero_graded_symbols}
         self.aug_comm_symbols_to_symbols = {v: k for k, v in self.aug_symbols_to_comm_symbols.items()}
         # Only need to mod out by differentials of degree 1 elements
-        d_expressions = {k: v.expression for k, v in self.differentials.items() if self.gradings[k] == 1}
+        d_expressions = {k: v.expression for k, v in self.specialized_differentials.items() if self.gradings[k] == 1}
         LOG.info(f"Differentials required to compute augs: {len(d_expressions)}")
         # Set all non-zero graded elements to zero.
         zero_substitutions = {g: 0 for g in self.symbols if self.gradings[g] != 0}

@@ -957,6 +957,7 @@ class PlatDiagram(object):
             lazy_augs = True
             lazy_bilin = True
         self._set_lch_grading_mod()
+        self._set_t_variables()
         self._set_lch_generators()
         self._set_handle_generators()
         self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod)
@@ -1183,10 +1184,13 @@ class PlatDiagram(object):
     def assign_local_maslov_potentials(self):
         """
         Assign Maslov potentials to all line segments in each knot component.
-        Start at the t-labeled segment (potential 0), propagate using get_next_line_segment.
+        Start at the t-labeled segment (potential 0, or maslov_mismatch, see below), propagate using
+        get_next_line_segment.
         At each segment, increment or decrement the potential according to cusp logic.
-        self.knots[knot_label]['maslov_mismatch'] is how far the potential is off on returning to the start
-        (2 * rot when tb, rot are defined); gradings are only well defined over Z when it is 0.
+        self.knots[knot_label]['maslov_mismatch'] is how far the potential is off on returning to the start, which is
+        -2 rot when rot is defined. The potential jumps by this amount at the component's base point, which is the
+        right end (x = 1) of its t-labeled segment (see _set_t_variables). The t-labeled segment is in column 0, so the
+        base point is never at a crossing or in a 1-handle, and the potential is the same at both ends of a 1-handle.
         """
         for knot_label in range(self.n_components):
             knot = [ls for ls in self.line_segments if ls.knot_label == knot_label]
@@ -1215,9 +1219,14 @@ class PlatDiagram(object):
                     #LOG.info(f"[Maslov] {current.to_array()} incoming to right down cusp: +1")
                     next_potential += 1
                 if next_ls in visited:
-                    self.knots[knot_label]['maslov_mismatch'] = next_potential - next_ls.maslov_potential
+                    mismatch = next_potential - next_ls.maslov_potential
+                    self.knots[knot_label]['maslov_mismatch'] = mismatch
+                    # The walk started at the left end of the t-labeled segment when it is oriented left to right.
+                    # Move the jump to its right end, the base point.
+                    if start.orientation == 'r':
+                        start.maslov_potential += mismatch
                     LOG.info(f"[Maslov] Finished knot {knot_label} loop at segment {next_ls.to_array()}, "
-                             f"mismatch {self.knots[knot_label]['maslov_mismatch']}")
+                             f"mismatch {mismatch}")
                     break  # Finished the loop
                 next_ls.maslov_potential = next_potential
                 #LOG.info(f"[Maslov] Set segment {next_ls.to_array()} potential = {next_potential}")
@@ -1412,6 +1421,30 @@ class PlatDiagram(object):
                 orientation *= self._c0_corner_orientation(ds)
         return orientation
 
+    def _set_t_variables(self):
+        """One commuting variable t_j for each link component j, as in Etnyre-Ng (arXiv:1811.10966, section 3.1) and
+        Ekholm-Ng (arXiv:1307.8436, section 2.4.A). Component j has its base point at the right end (x = 1) of its
+        t-labeled segment, where its Maslov potential jumps (see assign_local_maslov_potentials). Gradings are
+        |t_j| = -2 rot = maslov_mismatch, which makes the differential homogeneous over Z when rot != 0."""
+        if any(ls.t_label and ls.x_left != 0 for ls in self.line_segments):
+            raise RuntimeError("A t-labeled segment is not in column 0, where get_lch_disk_t_monomial looks for it")
+        self.t_symbols = [sympy.Symbol(f"t_{j}") for j in range(self.n_components)]
+        self.t_gradings = {t: knot['maslov_mismatch'] for t, knot in zip(self.t_symbols, self.knots)}
+
+    def get_lch_disk_t_monomial(self, disk):
+        """Product of t_j^{n_j} over components j, where n_j counts the times the counterclockwise boundary of the disk
+        passes the base point of component j: +1 along the orientation of the component and -1 against it (Etnyre-Ng,
+        arXiv:1811.10966, section 3.1 and Examples 3.5, 3.6). A base point lies at x = 1 on a segment in column 0, so
+        the boundary passes it exactly when the disk's first segment is in column 0 and has that segment on top
+        (traversed right to left) or on the bottom (left to right)."""
+        output = 1
+        first = disk.disk_segments[0]
+        if first.x == 0:
+            for ls, direction in ((first.top_left_ls, 'l'), (first.bottom_left_ls, 'r')):
+                if ls.t_label:
+                    output *= self.t_symbols[ls.knot_label] ** (1 if ls.orientation == direction else -1)
+        return output
+
     def get_lch_word(self, disk):
         """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
         C0 symbols appear in the word where the disk meets a 1-handle."""
@@ -1435,7 +1468,7 @@ class PlatDiagram(object):
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
             LOG.info(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
             neg_monomial = utils.prod(neg_symbols)
-            lch_del[pos_generator] += self.get_lch_disk_orientation(d) * neg_monomial
+            lch_del[pos_generator] += self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial
 
         generators = self.lch_generators + list(self.handle_generators.values())
         # Canonicalize gradings at build time (defensive)
@@ -1449,7 +1482,8 @@ class PlatDiagram(object):
 
         self.lch_dga = algebra.DGA(
             gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
-            lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na
+            lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na,
+            coefficient_subs={t: 1 for t in self.t_symbols}
         )
 
     @utils.log_start_stop
