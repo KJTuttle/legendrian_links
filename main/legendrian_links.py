@@ -821,37 +821,41 @@ class PlatDiagram(object):
         orientation = ls.orientation
         if reverse:
             orientation = 'l' if orientation == 'r' else 'r'
+        return self._next_line_segment_and_orientation(ls, orientation)[0]
 
-        # Honor possibly-reversed orientation for one-handle teleports (with reversed strand pairing)
+    def _next_line_segment_and_orientation(self, ls, orientation):
+        """The line segment after ls when traveling in direction orientation, and the direction of travel there,
+        which reverses at a cusp."""
+        # One handle teleports (reversed strand pairing)
         if getattr(ls, "one_handle_index", None) is not None:
             h = ls.one_handle_index
             if orientation == 'r' and ls.x_left == self.max_x_left:
                 partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="right")
                 next_ls = [seg for seg in self.line_segments
                            if getattr(seg, "one_handle_index", None) == h and seg.x_left == 0 and seg.y_left == partner_y][0]
-                return next_ls
+                return next_ls, 'r'
             elif orientation == 'l' and ls.x_left == 0:
                 partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="left")
                 next_ls = [seg for seg in self.line_segments
                            if getattr(seg, "one_handle_index", None) == h and seg.x_left == self.max_x_left and seg.y_left == partner_y][0]
-                return next_ls
+                return next_ls, 'l'
 
         if orientation == 'r':
             if ls.x_left == self.max_x_left:
                 if ls.y_left > ls.y_right:
-                    return self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left - 1)
+                    return self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left - 1), 'l'
                 else:
-                    return self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left + 1)
+                    return self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left + 1), 'l'
             else:
-                return self.get_line_segment_by_left_xy(x=ls.x_right, y=ls.y_right)
+                return self.get_line_segment_by_left_xy(x=ls.x_right, y=ls.y_right), 'r'
         else:
             if ls.x_left == 0:
                 if ls.y_left > ls.y_right:
-                    return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right + 1)
+                    return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right + 1), 'r'
                 else:
-                    return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right - 1)
+                    return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right - 1), 'r'
             else:
-                return self.get_line_segment_by_right_xy(x=ls.x_left, y=ls.y_left)
+                return self.get_line_segment_by_right_xy(x=ls.x_left, y=ls.y_left), 'l'
 
     def line_segment_is_incoming_to_left_up_cusp(self, line_segment):
         if not (line_segment.x_left == 0 and line_segment.orientation == 'l'):
@@ -901,11 +905,9 @@ class PlatDiagram(object):
         return search_results[0]
 
     def get_lch_generator_from_chord(self, chord):
-        search_results = [g for g in self.lch_generators if g.chord == chord]
-        n_results = len(search_results)
-        if n_results != 1:
-            raise RuntimeError(f"Found {n_results} possible LCH generators for chord {chord}")
-        return search_results[0]
+        if chord not in self._lch_generator_by_chord:
+            raise RuntimeError(f"Found no LCH generator for chord {chord}")
+        return self._lch_generator_by_chord[chord]
 
     def get_rsft_generator_from_word(self, word, raise_if_not_found=True):
         search_results = [w for w in self.rsft_generators if w.word == word]
@@ -1070,7 +1072,6 @@ class PlatDiagram(object):
             knot[0].toggle_t_label()
 
     def _label_next_line_segment(self, ls):
-        #LOG.debug(f"Labeling next segment from {ls.to_array()} (orientation {ls.orientation}, knot_label {ls.knot_label})")
         if ls not in self.line_segments:
             LOG.error('line_segment does not belong to PlatDiagram instance')
             raise ValueError('line_segment does not belong to PlatDiagram instance')
@@ -1080,60 +1081,10 @@ class PlatDiagram(object):
         if ls.knot_label is None:
             LOG.error('Cannot find knot_label for line_segment')
             raise ValueError('Cannot find knot_label for line_segment')
-
-    # --- One handle teleportation logic (reversed strand pairing) ---
-        if getattr(ls, "one_handle_index", None) is not None:
-            h = ls.one_handle_index
-            if ls.orientation == 'r' and ls.x_left == self.max_x_left:
-                partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="right")
-                LOG.debug(f"Teleporting one handle from right->left at y={ls.y_left} to y={partner_y} (handle {h})")
-                next_ls = [seg for seg in self.line_segments
-                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == 0 and seg.y_left == partner_y][0]
-                next_ls.set_orientation('r')
-                next_ls.set_knot_label(ls.knot_label)
-                return next_ls
-            elif ls.orientation == 'l' and ls.x_left == 0:
-                partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="left")
-                LOG.debug(f"Teleporting one handle from left->right at y={ls.y_left} to y={partner_y} (handle {h})")
-                next_ls = [seg for seg in self.line_segments
-                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == self.max_x_left and seg.y_left == partner_y][0]
-                next_ls.set_orientation('l')
-                next_ls.set_knot_label(ls.knot_label)
-                return next_ls
-
-    #normal logic for finding next line segment (no one handle teleportation)
-        max_x_right = self.max_x_left + 1
-        try:
-            if ls.orientation == 'r':
-                if ls.x_right < max_x_right:
-                    #LOG.debug(f"Looking for next segment by left_xy at x={ls.x_right}, y={ls.y_right}")
-                    next_ls = self.get_line_segment_by_left_xy(x=ls.x_right, y=ls.y_right)
-                    next_ls.set_orientation('r')
-                else:
-                    #LOG.debug(f"At right boundary, looking for next segment by left_xy at x={ls.x_left}, y={ls.y_left - 1 if ls.y_right < ls.y_left else ls.y_left + 1}")
-                    if ls.y_right < ls.y_left:
-                        next_ls = self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left - 1)
-                    else:
-                        next_ls = self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left + 1)
-                    next_ls.set_orientation('l')
-            else:
-                if ls.x_left > 0:
-                    #LOG.debug(f"Looking for next segment by right_xy at x={ls.x_left}, y={ls.y_left}")
-                    next_ls = self.get_line_segment_by_right_xy(x=ls.x_left, y=ls.y_left)
-                    next_ls.set_orientation('l')
-                else:
-                    #LOG.debug(f"At left boundary, looking for next segment by right_xy at x={ls.x_right}, y={ls.y_right + 1 if ls.y_right < ls.y_left else ls.y_right - 1}")
-                    if ls.y_right < ls.y_left:
-                        next_ls = self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right + 1)
-                    else:
-                        next_ls = self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right - 1)
-                    next_ls.set_orientation('r')
-            #LOG.debug(f"Next segment is {next_ls.to_array()} (orientation {next_ls.orientation}, knot_label {next_ls.knot_label})")
-            next_ls.set_knot_label(ls.knot_label)
-            return next_ls
-        except Exception as e:
-            LOG.error(f"Error while labeling next segment from {ls.to_array()} (orientation {ls.orientation}, knot_label {ls.knot_label}): {e}")
-            raise
+        next_ls, orientation = self._next_line_segment_and_orientation(ls, ls.orientation)
+        next_ls.set_orientation(orientation)
+        next_ls.set_knot_label(ls.knot_label)
+        return next_ls
 
     def _set_chords(self):
         chords = []
@@ -1370,6 +1321,7 @@ class PlatDiagram(object):
                     capping_path=None)
             )
         self.lch_generators = lch_generators
+        self._lch_generator_by_chord = {g.chord: g for g in lch_generators}
 
     def _set_handle_potentials(self):
         """self.handle_potentials[l] maps each strand label of handle l (its y value at x=0, in increasing order)
