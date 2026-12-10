@@ -202,10 +202,29 @@ class TestLinks(unittest.TestCase):
         self.assertGreater(n_nonzero, 0)
 
 
+    def _check_t_variables(self, pd, msg):
+        """One t_j per component, |t_j| = -2 rot, d homogeneous over Z with these gradings, and d^2 = 0 over
+        Z[t^(+-1)]. Returns the number of terms with a t, and the number of those that involve a mixed chord."""
+        self.assertEqual(len(pd.t_symbols), pd.n_components)
+        self.assertEqual([pd.t_gradings[t] for t in pd.t_symbols], [-2 * knot['rot'] for knot in pd.knots])
+        mixed = {g.symbol for g in pd.lch_generators if not g.chord.is_pure()}
+        gradings = {**pd.lch_dga.gradings, **pd.t_gradings}
+        diff = {g: sympy.sympify(d.expression) for g, d in pd.lch_dga.differentials.items()}
+        n_t_terms, n_mixed_t_terms = 0, 0
+        for g, d in diff.items():
+            for term in sympy.Add.make_args(sympy.expand(d)):
+                if term == 0:
+                    continue
+                if term.free_symbols & set(pd.t_symbols):
+                    n_t_terms += 1
+                    n_mixed_t_terms += g in mixed or bool(term.free_symbols & mixed)
+                self.assertEqual(TestOneHandles._term_degree(term, gradings), gradings[g] - 1, f"term {term} of d({g}), {msg}")
+            self.assertEqual(apply_differential(d, diff, gradings), 0, f"d^2({g}), {msg}")
+        return n_t_terms, n_mixed_t_terms
+
     def test_t_variables(self):
-        """One t_j per component, |t_j| = -2 rot. With these gradings d is homogeneous over Z, and d^2 = 0 over
-        Z[t^(+-1)], on random links with reversed components, many with rot != 0. Homogeneity pins the sign of the
-        exponent of t: this test fails with t^-1 in place of t."""
+        """_check_t_variables on random links with reversed components, many with rot != 0. Homogeneity pins the
+        sign of the exponent of t: this test fails with t^-1 in place of t."""
         rng = np.random.default_rng(4)
         n_rot = 0
         n_t_terms = 0
@@ -216,21 +235,26 @@ class TestLinks(unittest.TestCase):
             flips = [bool(b) for b in rng.integers(0, 2, size=n_components)]
             pd = ll.PlatDiagram(n_strands=n, front_crossings=fc, orientation_flips=flips, lazy_lch=True)
             pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
-            self.assertEqual(len(pd.t_symbols), n_components)
-            self.assertEqual([pd.t_gradings[t] for t in pd.t_symbols], [-2 * knot['rot'] for knot in pd.knots])
             n_rot += any(knot['rot'] for knot in pd.knots)
-            gradings = {**pd.lch_dga.gradings, **pd.t_gradings}
-            diff = {g: sympy.sympify(d.expression) for g, d in pd.lch_dga.differentials.items()}
-            for g, d in diff.items():
-                for term in sympy.Add.make_args(sympy.expand(d)):
-                    if term == 0:
-                        continue
-                    n_t_terms += bool(term.free_symbols & set(pd.t_symbols))
-                    self.assertEqual(TestOneHandles._term_degree(term, gradings), gradings[g] - 1,
-                                     f"term {term} of d({g}), n={n}, crossings={fc}, flips={flips}")
-                self.assertEqual(apply_differential(d, diff, gradings), 0, f"d^2({g}), n={n}, crossings={fc}")
+            n_t_terms += self._check_t_variables(pd, f"n={n}, crossings={fc}, flips={flips}")[0]
         self.assertGreater(n_rot, 10)
         self.assertGreater(n_t_terms, 100)
+
+    def test_t_variables_mixed_chords(self):
+        """_check_t_variables on 2-copies, whose many mixed chords random plats rarely have, with and without
+        reversed components and rot != 0."""
+        rng = np.random.default_rng(11)
+        n_rot = 0
+        n_mixed_t_terms = 0
+        for n, fc in [(2, []), (2, [0]), (2, [0, 0]), (4, [1, 1, 1]), (4, [1, 1, 1, 0]), (4, [1, 2, 0, 1])]:
+            n_components = ll.PlatDiagram(n_strands=n, front_crossings=fc, n_copy=2, lazy_disks=True).n_components
+            for flips in (None, [bool(b) for b in rng.integers(0, 2, size=n_components)]):
+                pd = ll.PlatDiagram(n_strands=n, front_crossings=fc, n_copy=2, orientation_flips=flips, lazy_lch=True)
+                pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+                n_rot += any(knot['rot'] for knot in pd.knots)
+                n_mixed_t_terms += self._check_t_variables(pd, f"n={n}, crossings={fc}, 2-copy, flips={flips}")[1]
+        self.assertGreater(n_rot, 3)
+        self.assertGreater(n_mixed_t_terms, 100)
 
     def test_stabilized_unknot_t(self):
         """Worked by hand: the base point is on the top left cusp, which is oriented left to right. The disk of the

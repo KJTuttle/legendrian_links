@@ -89,7 +89,7 @@ Over the integers, a disk's sign is the product of the orientation signs of its 
 
 The LCH DGA is defined over `Z[t_0^(+-1), ..., t_(s-1)^(+-1)]`, with one variable `t_j` for each component `j`. The `t_j` commute with everything, as in [Ekholm and Ng](https://arxiv.org/abs/1307.8436) (section 2.4.A).
 
-- Each component has one base point, at the right end (`x = 1`) of its topmost segment at the left edge of the diagram. In the web interface that segment is marked with an arrow showing the orientation. The base point is never at a crossing or in a 1-handle.
+- Each component has one base point, at the right end (`x = 1`) of its topmost segment at the left edge of the diagram. In the web interface the base point is drawn as a dot labeled `t_j`, its segment carries an arrow showing the orientation, and the knots table lists the grading of each `t_j`. The base point is never at a crossing or in a 1-handle.
 - A disk gets the factor `t_j^n`, where `n` counts the times its counterclockwise boundary passes the base point of component `j`: `+1` along the orientation of the component and `-1` against it. This is the convention of Etnyre and Ng's survey (section 3.1), and for their standard unknot we get their `d(a) = 1 + t^-1` exactly.
 - The grading is `|t_j| = -2 rot`, which `PlatDiagram.t_gradings` stores. It is computed as how far the Maslov potential is off after going once around the component, so it is also defined with 1-handles. The Maslov potential jumps by that amount at the base point, and with these gradings the differential is homogeneous over Z even when `rot != 0`.
 - Augmentations, bilinearized homology and cylinders are computed at `t_j = 1`, as before. The `DGA` argument `coefficient_subs` sets these values.
