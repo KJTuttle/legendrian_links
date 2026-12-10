@@ -11,7 +11,7 @@
   {% endfor %}
   {% for bp in ctx["base_points"] %}
   <circle cx="{{ bp.x }}" cy="{{ bp.y }}" r="5" fill="black" />
-  <text x="{{ bp.x + 6 }}" y="{{ bp.y + 20 }}" font-size="16" font-family="Arial" font-style="italic">t<tspan
+  <text x="{{ bp.x - 22 }}" y="{{ bp.y + 28 }}" font-size="16" font-family="Arial" font-style="italic">t<tspan
       font-size="11" dy="4">{{ bp.knot_label }}</tspan></text>
   {% endfor %}
   {% for thing in ctx["x_labels"] %}
