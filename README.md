@@ -291,7 +291,8 @@ I cannot guarantee that this is not a bad idea!
 ## Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
-- dga.py needs direct tests for the augmentation and bilinearized homology methods, such as `set_augmentations`, `set_all_bilin` and `are_homotopy_equivalent`.
+- `filtered_zero_set`, used by `set_augmentations(filtered=True)`, stops with a sympy `SympifyError` when a lower filtration level leaves a variable free: it substitutes the free marker (`None`) into the next level's polynomials. It agrees with the default search on every link in links.json, mod 2 and mod 3, but stops on 138 of 300 random systems like those in `TestZeroSetBruteForce` (with random filtration levels).
+- `DGA.are_homotopy_equivalent` is not implemented yet.
 - Turn on more ruff rules, such as line length, in `pyproject.toml`.
 - Review relationships between data structures.
 

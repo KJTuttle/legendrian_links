@@ -133,10 +133,15 @@ def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
             subs_copy_clean = {k: v for k, v in subs_copy.items() if v.is_number}
             for k in [k for k in subs_copy.keys() if k not in subs_copy_clean.keys()]:
                 subs[k] = subs_copy[k].subs(subs_copy_clean)
-        output.append(subs)
+        output.append({k: v % modulus for k, v in subs.items()})
         z_counter += 1
         LOG.info(f"Completed expansion of {z_counter} zeros")
     return output
+
+
+def reduce_mod(expr, modulus):
+    """Expand expr and replace each coefficient c by c % modulus."""
+    return sympy.Add(*[(c % modulus) * m for m, c in sympy.expand(expr).as_coefficients_dict().items()])
 
 
 def polys_have_nonzero_const(polys, modulus=2):
@@ -183,13 +188,13 @@ def zero_set(
     roots = []
     counter = Counter()
     for sd in subs_dicts:
-        subbed_symbols = list(sd.keys())
-        symbols_to_process = [sym for sym in symbols if sym not in subbed_symbols]
         subs_node = SubsNode(subs=sd, parent=None)
+        # The polys may still contain the symbols set by sd, so they must be generators of the root's Polys.
+        # Symbols set by sd are not searched over, as SolutionSearchNode.get_unset_vars leaves them out.
         roots.append(
             SolutionSearchNode(
                 polys=polys,
-                symbols=symbols_to_process,
+                symbols=symbols,
                 counter=counter,
                 modulus=modulus,
                 parent=None,
@@ -321,7 +326,8 @@ def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_
     subs_dicts = [dict()]
     loop_counter = 0
     n_analyzed_symbols = 0
-    while len(analyzed_polys) < len(polys) and len(subs_dicts) > 0:
+    # poly_to_symbols, not polys, because polys can repeat; with len(polys) a repeat made this loop forever
+    while len(analyzed_polys) < len(poly_to_symbols) and len(subs_dicts) > 0:
         # We want to add new variables so that the ratio of new_polys / new_vars is the highest
         # This pattern gives a hueristic
         unanalyzed_symbols = [x for x in symbols if x not in analyzed_symbols]
@@ -345,16 +351,32 @@ def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_
         analyzed_polys += new_polys
         n_analyzed_symbols = len(analyzed_symbols)
         loop_counter += 1
+        # A symbol left free (UNSET_VAR) by an earlier batch may appear in the new polys, so it is unknown again.
         subs_dicts = zero_set(
             polys=new_polys,
             symbols=list(analyzed_symbols),
             modulus=modulus,
-            subs_dicts=subs_dicts,
+            subs_dicts=[_resolve_subs(sd, modulus) for sd in subs_dicts],
             groebner_timeout=groebner_timeout,
             allow_unset=True
         )
-
+    # Symbols in none of the polys are free
+    for sd in subs_dicts:
+        for sym in symbols:
+            sd.setdefault(sym, UNSET_VAR)
     return subs_dicts
+
+
+def _resolve_subs(subs, modulus):
+    """Drop the UNSET_VAR entries of a zero_set solution and substitute its values into each other, so that each value
+    is a number or a polynomial in symbols that subs does not set. (zero_set's values can refer to symbols that it set
+    later.)"""
+    resolved = {k: sympy.sympify(v) for k, v in subs.items() if v is not UNSET_VAR}
+    while True:
+        new = {k: reduce_mod(v.subs(resolved), modulus) for k, v in resolved.items()}
+        if new == resolved:
+            return resolved
+        resolved = new
 
 
 def ideal_basis(polys, symbols, modulus):
@@ -531,8 +553,9 @@ class SolutionSearchNode(object):
     def run(self):
         self.state = self.STATE_RUNNING
         self._set_subs_dict_from_subs_node()
-        self._cleanup_subs_and_symbols()
+        # Substitute before marking unused symbols free: a value can bring in a symbol the polys did not contain
         self._apply_subs()
+        self._cleanup_subs_and_symbols()
         if len(self.polys) > 0:
             self._unique_polys()
             self._update_subs_and_polys()
@@ -745,8 +768,8 @@ class SolutionSearchNode(object):
         return modified
 
     def _manually_reduce_polys(self):
-        """Make a single pass over self.polys, checking for affine terms (ax + b)
-        Currently this works over Z/2Z. Need to divide by a in general.
+        """Make a single pass over self.polys. Each affine polynomial a*g + r with a invertible mod self.modulus is
+        solved as g = -a^-1 * r.
 
         :return: Bool. Are we modifying the set of polynomials?
         """
@@ -774,16 +797,20 @@ class SolutionSearchNode(object):
             if is_affine(p_exp):
                 coeff_dict = p_exp.as_coefficients_dict()
                 sym_keys = [k for k in coeff_dict.keys() if k in self.get_unset_vars()]
-                if len(sym_keys) > 0:
-                    g = sym_keys[0]
-                    # We'd have to clean this up for non-ZZ2. This is always true in this case...
-                    if coeff_dict[g] == 1:
-                        p_min_g = p_exp - g
-                        del_indicies.add(i)
-                        self.subs_dict[g] = p_min_g
-                        self._apply_subs(specific_subs={g: p_min_g})
-                        modified = True
-                        self.counter.update([self.EVENT_AFFINE_SUB])
+                for g in sym_keys:
+                    a = int(coeff_dict[g]) % self.modulus
+                    try:
+                        a_inv = pow(a, -1, self.modulus)
+                    except ValueError:
+                        # a is not invertible mod self.modulus
+                        continue
+                    g_value = reduce_mod(-a_inv * (p_exp - coeff_dict[g] * g), self.modulus)
+                    del_indicies.add(i)
+                    self.subs_dict[g] = g_value
+                    self._apply_subs(specific_subs={g: g_value})
+                    modified = True
+                    self.counter.update([self.EVENT_AFFINE_SUB])
+                    break
             # TODO: If coeff_mod=2 and p_exp=1 + x_1*...*x_k, then all x_k=1.
         if modified:
             polys_copy = [v for i, v in enumerate(self.polys) if i not in del_indicies]

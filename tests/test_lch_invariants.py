@@ -1,7 +1,7 @@
 """Checks of the LCH augmentations and linearized homology against facts that do not come from this code: a brute-force
 search, published answers, theorems about Legendrian knots, and invariance under Legendrian isotopy.
 
-Everything is over Z/2, at t = 1 (where the code computes augmentations)."""
+Everything is at t = 1 (where the code computes augmentations), and over Z/2 unless a test says otherwise."""
 import functools
 import itertools
 import json
@@ -167,27 +167,34 @@ class TestAugmentations(unittest.TestCase):
             self.assertEqual(dga.n_augs, len(default), f"{name}, decompress=False")
             self.assertEqual(comparable(dga.get_decompressed_augmentations(), dga), default, name)
 
-    @unittest.expectedFailure
     def test_batch_search_agrees(self):
-        """Known bug: batch_zero_set leaves out generators that appear in none of the equations (4_1's {6}, which is
-        free, so 4_1 gets 1 augmentation instead of 2), and with some batch sizes it stops with sympy's
-        CoercionFailed (m8_21, K9_46)."""
-        for name in ['m3_1', '4_1', 'm8_21', 'K9_46']:
-            dga = link(name, lazy_augs=True, lazy_bilin=True).lch_dga
+        """The batch search finds the same augmentations as the default search. It used to leave out generators in
+        none of the equations (4_1's {6}, which is free, so 4_1 got 1 augmentation instead of 2), and to stop with
+        sympy's CoercionFailed when a later batch met a generator set or left free by an earlier one (m8_21, K9_46,
+        polyfillable)."""
+        cases = [(name, 2) for name in ['m3_1', '4_1', 'm8_21', 'K9_46', 'polyfillable']]
+        # Mod 3 these two have values that refer to other generators, which a later batch must substitute in full
+        cases += [('K14n12406', 3), ('K14n22789', 3)]
+        for name, coeff_mod in cases:
+            dga = link(name, coeff_mod=coeff_mod, lazy_augs=True, lazy_bilin=True).lch_dga
             dga.set_augmentations()
             default = comparable(dga.augmentations, dga)
-            for batch_size in (1, 3):
+            for batch_size in (1, 2, 3):
                 dga.set_augmentations(batch_size=batch_size)
-                self.assertEqual(comparable(dga.augmentations, dga), default, f"{name}, batch_size={batch_size}")
+                self.assertEqual(comparable(dga.augmentations, dga), default,
+                                 f"{name} mod {coeff_mod}, batch_size={batch_size}")
 
-    @unittest.expectedFailure
-    def test_mod_3_matches_brute_force(self):
-        """Known bug: over Z/3, SolutionSearchNode._manually_reduce_polys solves g + r = 0 as g = r instead of
-        g = -r, which is only right mod 2. 4_1 gets 3 augmentations mod 3; a search over all assignments finds none."""
-        for name in ['m3_1', '4_1', 'm5_2_1', 'm6_1_2']:
-            dga = link(name, coeff_mod=3, lazy_bilin=True).lch_dga
-            self.assertEqual(comparable(dga.augmentations, dga),
-                             comparable(brute_force_augmentations(dga), dga), name)
+    def test_mod_p_matches_brute_force(self):
+        """Over Z/3 and Z/5 the augmentations match the brute-force search, and every value is in 0, ..., p - 1.
+        SolutionSearchNode._manually_reduce_polys used to solve g + r = 0 as g = r, which is only right mod 2, so 4_1
+        got 3 augmentations mod 3 where there are none. (At t = 1 most of these knots have no augmentations mod an odd
+        prime; polyfillable has 6 mod 3 and 20 mod 5.)"""
+        for coeff_mod in (3, 5):
+            for name in ['m3_1', '4_1', 'm5_2_1', 'm6_1_2', 'polyfillable']:
+                dga = link(name, coeff_mod=coeff_mod, lazy_bilin=True).lch_dga
+                self.assertEqual(comparable(dga.augmentations, dga),
+                                 comparable(brute_force_augmentations(dga), dga), f"{name} mod {coeff_mod}")
+                self.assertTrue(all(0 <= v < coeff_mod for aug in dga.augmentations for v in aug.values()), name)
 
     def test_bad_arguments(self):
         dga = link('m3_1', lazy_augs=True, lazy_bilin=True).lch_dga
