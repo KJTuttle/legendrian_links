@@ -231,7 +231,11 @@ To run the tests from the root of the project:
 ```
 $ python -m pytest
 ```
-`python -m unittest discover -s tests` also works. The tests run on GitHub on every push and pull request.
+`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names and similar mistakes:
+```
+$ ruff check .
+```
+The tests and the ruff check run on GitHub on every push and pull request.
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
 # Technical notes
@@ -278,7 +282,6 @@ I cannot guarantee that this is not a bad idea!
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
 - Check if two augmentations are homotopic or not, by seeing if the bilinearized homology has non-zero hom to the base field.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
-- Orientations: Process disks into differentials for LCH with Z coefficients.
 - Carry out orientation processing for RSFT differentials. This requires theoretical work.
 - Algorithmically determine a plat diagram from a grid diagram.
 - Compute differentials for 2-copies and twisted 2-copies.
@@ -288,8 +291,8 @@ I cannot guarantee that this is not a bad idea!
 ## Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
-- dga.py needs tests for differentials and DGA class methods.
-- Add pylint or something to ensure code cleanliness.
+- dga.py needs direct tests for the augmentation and bilinearized homology methods, such as `set_augmentations`, `set_all_bilin` and `are_homotopy_equivalent`.
+- Turn on more ruff rules, such as line length, in `pyproject.toml`.
 - Review relationships between data structures.
 
 ## Data sets
