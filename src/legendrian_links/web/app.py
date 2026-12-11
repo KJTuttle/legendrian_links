@@ -7,8 +7,8 @@ from flask import (
     redirect,
     url_for)
 from jinja2 import Environment, FileSystemLoader, Template
-import utils
 import legendrian_links as ll
+from legendrian_links import utils
 
 
 LOG = utils.get_logger(__name__)

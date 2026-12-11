@@ -1,7 +1,6 @@
 import sys
-import algebra
 import legendrian_links as ll
-import utils
+from legendrian_links import algebra, utils
 
 LOG = utils.LOG
 PK_NAME = '10_46_lch_double.pk'

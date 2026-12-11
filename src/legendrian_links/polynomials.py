@@ -1,6 +1,6 @@
 from collections import Counter
 import sympy
-import utils
+from . import utils
 
 
 LOG = utils.get_logger(__name__)

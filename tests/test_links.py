@@ -5,10 +5,8 @@ import tempfile
 import unittest
 import numpy as np
 import sympy
-import polynomials
-import utils
-import algebra
 import legendrian_links as ll
+from legendrian_links import algebra, polynomials, utils
 
 
 LOG = utils.get_logger(__name__)

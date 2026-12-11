@@ -11,7 +11,7 @@ import sympy
 
 
 OS_IS_POSIX = os.name == 'posix'
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'links.json')) as f:
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'links.json')) as f:
     LINKS = json.loads(f.read())
 
 

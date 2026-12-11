@@ -2,14 +2,22 @@ from collections import Counter
 import numpy as np
 import pickle
 import sympy
-import utils
-import polynomials
+from .. import utils, polynomials
 
 LOG = utils.get_logger(__name__)
 PAGE_VAR = sympy.Symbol('r', commutative=True)
 FILTRATION_VAR = sympy.Symbol('p', commutative=True)
 # Not t, which would clash with the t_j of PlatDiagram.t_symbols
 DEGREE_VAR = sympy.Symbol('q', commutative=True)
+
+
+class _Unpickler(pickle.Unpickler):
+    """Also loads pickles saved before the code became the legendrian_links package, when the classes lived in the
+    top-level modules algebra and polynomials."""
+    OLD_MODULES = {'algebra': 'legendrian_links.algebra', 'polynomials': 'legendrian_links.polynomials'}
+
+    def find_class(self, module, name):
+        return super().find_class(self.OLD_MODULES.get(module, module), name)
 
 
 class Differential(object):
@@ -1118,7 +1126,7 @@ class DGA(DGBase):
     @classmethod
     def from_pickle(cls, file_name, decompress=False):
         with open(file_name, 'rb') as f:
-            storage = pickle.load(f)
+            storage = _Unpickler(f).load()
         dga = DGA(
             gradings=storage['gradings'],
             differentials=storage['differentials'],

@@ -1,6 +1,5 @@
 import sympy
-import algebra
-import utils
+from . import algebra, utils
 
 
 LOG = utils.get_logger(__name__)

@@ -1,5 +1,5 @@
 import legendrian_links as ll
-import utils
+from legendrian_links import utils
 
 LOG = utils.LOG
 PK_NAME = 'm3_1.pk'
