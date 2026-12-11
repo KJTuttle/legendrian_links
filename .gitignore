@@ -5,4 +5,9 @@
 Pipfile.lock
 # Do not store the pickly stuff of nohup outfiles
 *.pk
-*.out
+*.out# Build and install artifacts
+*.egg-info
+build/
+dist/
+.venv/
+!tests/data/*.pk

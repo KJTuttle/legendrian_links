@@ -6,33 +6,49 @@ The program focuses on enumerations of augmentations and computation of bilinear
 
 Currently everything described below works with Z/2 coefficients. Recently Flore Le Roux has added functionality to compute LCH differentials over the integers as part of her M2 thesis.
 
-Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations. We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink). The most developed parts of this software are performance optimized algorithms for enumerating points in varieties over finite fields (see `main/polynomials.py`) and algorithmic computations of spectral sequence Betti numbers (see `main/algebra.py`). For an explanation of the latter, see [this note](https://drive.google.com/file/d/1BmXbRcE-ZUWhSj6n8E_wcMgKTp2UKWvf/view?usp=sharing).
+Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations. We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink). The most developed parts of this software are performance optimized algorithms for enumerating points in varieties over finite fields (see `src/legendrian_links/polynomials.py`) and algorithmic computations of spectral sequence Betti numbers (see `src/legendrian_links/algebra/`). For an explanation of the latter, see [this note](https://drive.google.com/file/d/1BmXbRcE-ZUWhSj6n8E_wcMgKTp2UKWvf/view?usp=sharing).
 
 # Installation
 
-To install and run the server from your terminal from the root of the project:
+The code is a Python package, `legendrian_links`, and needs Python 3.12 or later. To install it from the root of the project:
 
 ```
-$ python3 -m pip install pipenv
-$ python3 -m pipenv install
-$ python3 -m pipenv shell
-$ cd main
-$ python app.py
+$ python3 -m venv .venv
+$ source .venv/bin/activate
+$ python -m pip install -e ".[dev]"
 ```
 
-You may need to modify the version of python in Pipfile so that this is compatible with your system.
+The `-e` flag installs it in editable mode, so changes to the code take effect without reinstalling. To run the web server:
+
+```
+$ flask --app legendrian_links.web.app run
+```
+
+or `python -m legendrian_links.web.app`.
+
+## Layout
+
+- `src/legendrian_links/`: the package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`.
+- `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`) and the `DGA` class (`dga.py`).
+- `src/legendrian_links/polynomials.py`: zero sets of polynomial systems over finite fields.
+- `src/legendrian_links/data/links.json`: the table of links shown in the web app.
+- `src/legendrian_links/web/`: the Flask app and its templates.
+- `tests/`: the tests, one file per area.
+- `scripts/`: longer computations.
 
 # Web interface
 
-When you run `app.py` as above, a URL should appear which you can access from your web browser. Parameters `n_strands` and `crossings` (indicating front crossings) can be added. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
+When you run the web server as above, a URL should appear which you can access from your web browser. Parameters `n_strands` and `crossings` (indicating front crossings) can be added. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` which computes the LCH algebra of the trefoil over the integers. Our convention for signs is given by Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
 
-![image info](./main/static/screenshot_trefoil_signs.png)
+![image info](./src/legendrian_links/web/static/screenshot_trefoil_signs.png)
+
+The LCH DGA has one commuting variable `t_j` for each component `j` of the link (see [t variables](#t-variables) below).
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft`, giving a [polyfillable link](https://arxiv.org/abs/1307.7998):
 
-![image info](./main/static/screenshot.png)
+![image info](./src/legendrian_links/web/static/screenshot.png)
 
 Here is a complete list of url arguments:
 - `n_strands`: How many strands of the plat? Must be a positive even integer.
@@ -41,7 +57,7 @@ Here is a complete list of url arguments:
 - `num_strands_per_handle`: Comma separated list of positive integers giving how many strands pass through each 1-handle. Its length must equal `num_one_handle`. See [One handles](#one-handles) below.
 - `mirror`: If True, reverse order of the the front_crossings.
 - `n_copy`: If provided with an integer, will make an n-copy diagram.
-- `orientation_flips`: Comma separated list of True/False. Will change the orientations of the link components.
+- `orientation_flips`: Comma separated list of True/False. Will change the orientations of the link components. Reversing a component also shifts its Maslov potential by 1, keeping it even on strands oriented left to right and odd on strands oriented right to left. This changes the parity of the gradings of chords between that component and the others.
 - `lch_signs`: If True, compute LCH DGA over the integers. Only differentials will be displayed and the remaining flags will be ignored. 
 - `auto_dgas`: `lch`, `rsft`, or both (`lch,rsft`). Which DGAs should we analyze? Here `rsft` is the planar diagram algebra.
 - `aug_fill_na`: 0 or 1 if used. Use only is there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
@@ -50,7 +66,7 @@ Here is a complete list of url arguments:
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
 
-![image info](./main/static/spec_poly_screenshot.png)
+![image info](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
 When using the planar diagram algebra (`rsft` as in the above example), we always use the partition fully separates the link. Generators are words of chords written `{x_1,...,x_n}` where the `x_i` are the `x` coordinates of the chords in the diagram. In this case, we use `Z` gradings by default if the rotation numbers of the components of the link are all 0.
 
@@ -71,7 +87,7 @@ Legendrians in #^k(S^1xS^2) are drawn in Gompf standard form: the diagram has `k
 
 For example, `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through a single 1-handle and closes the bottom two with cusps.
 
-The LCH DGA includes generators `C0_i_j_l`, the `c^0_{ij;l}` of [Ekholm and Ng](https://arxiv.org/abs/1307.8436), one for each 1-handle `l` and each pair of its strands `i < j`. Strands are labeled by their `y` value at the left edge of the diagram. A disk cannot pass through a 1-handle, but it can end in one between strands `i` and `j`, and this contributes `C0_i_j_l` to its word. These generators do not commute: `C0_i_j_l` appears in the word at the point where the disk meets the handle, in counterclockwise order with the other corners, which may be in the middle of the word. Their grading is `|C0_i_j_l| = m(i) - m(j) - 1`, where `m` is the Maslov potential. As in Ekholm and Ng, the Maslov potential of a 1-handle strand is normalized to be even if the strand runs left to right through the handle and odd otherwise.
+The LCH DGA includes generators `C0_i_j_l`, the `c^0_{ij;l}` of [Ekholm and Ng](https://arxiv.org/abs/1307.8436), one for each 1-handle `l` and each pair of its strands `i < j`. Strands are labeled by their `y` value at the left edge of the diagram. A disk cannot pass through a 1-handle, but it can end in one between strands `i` and `j`, and this contributes `C0_i_j_l` to its word. These generators do not commute: `C0_i_j_l` appears in the word at the point where the disk meets the handle, in counterclockwise order with the other corners, which may be in the middle of the word. Their grading is `|C0_i_j_l| = m(i) - m(j) - 1`, where `m` is the Maslov potential. The Maslov potential of each component is normalized to be even on strands oriented left to right and odd on strands oriented right to left. Crossing signs are read from orientations and the signs in the Leibniz rule from gradings, so `d^2 = 0` over the integers needs this. On 1-handle strands it is also the parity Ekholm and Ng require.
 
 Each 1-handle also has internal generators `Cp_i_j_l` (the `c^p_{ij;l}`) for `p >= 1` and all strands `i, j`, with grading `|Cp_i_j_l| = 2p - 1 + m(i) - m(j)`. These never appear in differentials of crossings. With `s_i = (-1)^{m(i)}` and `C0_i_j_l = 0` for `i >= j`, the internal differentials are
 ```
@@ -81,13 +97,23 @@ d(Cp_i_j) = sum_{q=0}^{p} sum_m s_i s_m Cq_i_m C(p-q)_m_j    for p >= 2
 ```
 There are infinitely many of these, so we keep `p <= P`, which is a sub-DGA since `d(Cp)` only involves `Cq` with `q <= p`. `P` is the smallest level such that every generator of degree at most `handle_max_degree` (a `PlatDiagram` argument, default 1) is included. Degrees 0 and 1 are all augmentations need; homology in degree `d` needs `handle_max_degree >= d + 1`, since generators just above the cutoff are missing.
 
-Not implemented yet: the orientation signs at `C0` corners in differentials of crossings, so differentials over the integers are not yet reliable for diagrams with 1-handles. Augmentations and bilinearized homology are not computed yet for diagrams with 1-handles, so `set_lch` turns on `lazy_augs` and `lazy_bilin` automatically in that case.
+Over the integers, a disk's sign is the product of the orientation signs of its corners. Crossing corners use the convention above. A `C0_i_j_l` corner has sign `+1` at the left end of the diagram (x=0) and `(-1)^(m(i) - m(j))` at the right end, following Ekholm and Ng (section 2.4.C). These signs cannot be checked by `d^2 = 0` alone: at one end they have the form `s_i s_j`, which `d^2 = 0` does not see, but they do change the DGA (for example, counts of augmentations to Z/3). The tests compare them with a hand-worked case and with the published differentials of half-twist crossings in Ekholm and Ng's Proposition 3.6. Augmentations and bilinearized homology are not computed yet for diagrams with 1-handles, so `set_lch` turns on `lazy_augs` and `lazy_bilin` automatically in that case.
+
+## t variables
+
+The LCH DGA is defined over `Z[t_0^(+-1), ..., t_(s-1)^(+-1)]`, with one variable `t_j` for each component `j`. The `t_j` commute with everything, as in [Ekholm and Ng](https://arxiv.org/abs/1307.8436) (section 2.4.A).
+
+- Each component has one base point, at the right end (`x = 1`) of its topmost segment at the left edge of the diagram. In the web interface the base point is drawn as a dot labeled `t_j`, its segment carries an arrow showing the orientation, and the knots table lists the grading of each `t_j`. The base point is never at a crossing or in a 1-handle.
+- A disk gets the factor `t_j^n`, where `n` counts the times its counterclockwise boundary passes the base point of component `j`: `+1` along the orientation of the component and `-1` against it. This is the convention of Etnyre and Ng's survey (section 3.1), and for their standard unknot we get their `d(a) = 1 + t^-1` exactly.
+- The grading is `|t_j| = -2 rot`, which `PlatDiagram.t_gradings` stores. It is computed as how far the Maslov potential is off after going once around the component, so it is also defined with 1-handles. The Maslov potential jumps by that amount at the base point, and with these gradings the differential is homogeneous over Z even when `rot != 0`.
+- Augmentations, bilinearized homology and cylinders are computed at `t_j = 1`, as before. The `DGA` argument `coefficient_subs` sets these values.
+- Moving the base point changes the DGA by replacing some generators `a` with `t^(+-1) a`.
 
 # Python interface
 
 Computing augmentations of DGAs with large numbers of generators can take hours or be impossible due to memory constraints. Even computing gradings for DGAs can be time consuming.
 
-Run the following code from inside the `main/` folder to setup the `PlatDiagram` object for a (5, 2) knot:
+Once the package is installed, run the following code from any folder to set up the `PlatDiagram` object for a (5, 2) knot:
 ```
 $ python
 >>> import legendrian_links as ll
@@ -109,6 +135,14 @@ $ python
 >>> import legendrian_links as ll
 >>> front = [1 for _ in range(5)]
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=2, lazy_disks=False, lazy_lch=False, lazy_rsft=True)
+```
+
+To check a DGA, `dga.check_d_squared()` lists the generators `g` with `d(d(g)) != 0`, so an empty list means `d^2 = 0`. `dga.apply_differential(expr)` applies `d` to any polynomial by the Leibniz rule, and `dga.degree(term)` gives the degree of a monomial, counting `|t_j|` for LCH:
+```
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False)
+>>> pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+>>> pd.lch_dga.check_d_squared()
+[]
 ```
 
 It can take a long time to compute augmentations and bilinearized homologies of DGAs. To store a DGA for later analysis, we use the `pickle` functions. Here is an example which assumes we have `pd` as above:
@@ -155,11 +189,11 @@ Now we can proceed with computing bilinearized homologies, etc. If the number of
 
 The classes `ChainComplex`, `MatrixChainComplex`, and `SpectralSequence` all have `poincare_polynomial()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. Our convention for polynomials of a chain complex yield
 ```latex
-P(t) = \sum dim(H_{k})t^{k}.
+P(q) = \sum dim(H_{k})q^{k}.
 ```
 For a spectral sequence, we set
 ```latex
-P^{spec}(r, p, t) = \sum dim(E^{page}_{filt, deg})r^{page - 1}p^{filt}t^{deg}
+P^{spec}(r, p, q) = \sum dim(E^{page}_{filt, deg})r^{page - 1}p^{filt}q^{deg}
 ```
 where `page >= 1` is the page number, `filt` is the filtration degree of variables, and `deg` is the homological degree. Note that this convention does not agree with the Leray-Serre convention. In particular, differentials go
 ```latex
@@ -168,11 +202,11 @@ E^{page}_{filt, deg} --> E^{page}_{filt - page + 1, deg-1}.
 
 The `SpectralSequence` class is available for filtered, Z-graded chain complexes (meaning `grading_mod = 0`). In the following example, we compute the spectral sequence for the Morse homology of a heart-shaped sphere. The dots are critical points and the thin lines are Morse trajectories.
 
-<img src="./main/static/heart_sphere.png" width="50%">
+<img src="./src/legendrian_links/web/static/heart_sphere.png" width="50%">
 
 ```python
 import sympy
-import algebra
+from legendrian_links import algebra
 
 w, x, y, z = sympy.symbols('w,x,y,z')
 gradings = {w: 2, x: 2, y: 1, z: 0}
@@ -188,17 +222,16 @@ p_poly = specseq.poincare_poly()
 ```
 The result we get can be verified by hand:
 ```python
-p_poly = p + (t * p**2) + (p**3 + p**4)*t**2 + (r + r**2 + r**3)*(p + (p**4)*(t**2)
+p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2)
 ```
 
 # Testing
 
-To run tests, navigate to the `main` folder and run `test_main.py` inside of the pipenv shell:
+To run the tests from the root of the project:
 ```
-$ pwd
-.../legendrian_links/main
-$ python test_main.py
+$ python -m pytest
 ```
+`python -m unittest discover -s tests` also works. The tests run on GitHub on every push and pull request.
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
 # Technical notes
@@ -234,7 +267,6 @@ I cannot guarantee that this is not a bad idea!
 
 - 1-handles: look into the finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12): the subalgebra generated by only the `c^0_{ij}` and `c^1_{ij}` is quasi-isomorphic to the full internal algebra of a 1-handle. This would be needed for gradings mod 2 or mod 2r, where infinitely many `c^p` fall in each degree and no degree cutoff works. It is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
 - Capping paths is storing too much info. We really only need this for rotation numbers.
-- Ability to import as a library (eg. for use in Jupyter).
 - Normalized euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?
 - Tools for decompressing augmentations. We want to control the order of augmentations so that we can track them by indices.
@@ -246,17 +278,15 @@ I cannot guarantee that this is not a bad idea!
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
 - Check if two augmentations are homotopic or not, by seeing if the bilinearized homology has non-zero hom to the base field.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
-- Introduce t coordinate in differentials. (This is not so important for augmentations where we can use t=1 for Z/2Z coeffs).
 - Orientations: Process disks into differentials for LCH with Z coefficients.
 - Carry out orientation processing for RSFT differentials. This requires theoretical work.
 - Algorithmically determine a plat diagram from a grid diagram.
 - Compute differentials for 2-copies and twisted 2-copies.
+  - Known error: the RSFT DGA of the 2-copy of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0` over Z/2 (`pd.rsft_dga.check_d_squared()`). It fails on the 4 rotations of the length-4 word `{6,11,10,12}`, each with 8 leftover terms, and the other 60 generators pass. The algebra is non-commutative, as in arXiv:2205.13031, so these terms do not cancel. Master (468933c) gives the same differential and the same failures, so this predates the 2026 reorganization. No change to the differentials of the 4 failing words alone fixes it, among sums of products of up to 3 generators with the right degree and filtration, so at least one shorter word's differential is probably also wrong. The cause is not yet known.
 - In the we interface, users can do basic input links, flip components, etc with HTML / javascript input.
 
 ## Cleanup, performance, and testing
 
-- Tests for different modules should have their own files in a `test/` directory.
-- `algebra.py` is too big and should be broken up into its own module with separate files.
 - dga.py test cases needed for more polynomials.
 - dga.py needs tests for differentials and DGA class methods.
 - Add pylint or something to ensure code cleanliness.

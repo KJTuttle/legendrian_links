@@ -1,0 +1,482 @@
+"""Differentials of single generators, and matrices and linear maps over Z or Z/m."""
+import numpy as np
+import sympy
+from .. import polynomials
+
+
+def prod(array):
+    """
+    Take a product of a list of algebraic objects, multiplying left to right (so the order of non-commutative
+    factors is kept). Does not modify the list. Returns 1 for an empty list.
+
+    :param array: list
+    :return: obj
+    """
+    if len(array) == 0:
+        return 1
+    output = array[0]
+    for factor in array[1:]:
+        output = output * factor
+    return output
+
+
+def num_inverse(n, coeff_mod):
+    if coeff_mod == 0:
+        return sympy.Rational(n)**(-1)
+    return pow(n, -1, coeff_mod)
+
+
+def one_hot_array(i, shape):
+    """Return an array of size shape with zeros everywhere except having a one at index i
+
+    :param i: Index of the 1
+    :param shape: length of the array
+    :return: numpy array of vector shape
+    """
+    output = np.zeros(shape)
+    output[i] = 1
+    return output
+
+
+class Differential(object):
+    """Differential of a sympy symbol."""
+
+    def __init__(self, expression, coeff_mod=2):
+        self.coeff_mod = coeff_mod
+        # store expression reduced modulo coeff_mod (so display and downstream agree)
+        self.expression = self._reduce_mod(expression) if coeff_mod != 0 else sympy.sympify(expression)
+
+
+    def __repr__(self):
+        # Always render reduced form when working over a finite field
+        if self.coeff_mod != 0:
+            return str(self._reduce_mod(self.expression))
+        return str(self.expression)
+
+    def is_linear(self):
+        """Returns True or False is the expression is linear"""
+        return polynomials.is_linear(self.expression)
+
+    def linearize(self, subs):
+        """Return linearized differential"""
+        return self.bilinearize(subs, subs)
+
+    def bilinearize(self, subs_1, subs_2):
+        """Return bilinearized differential using substitutions"""
+        poly = sympy.sympify(self.expression)
+        output = 0
+        if not poly.is_number:
+            # override use of defaultdict
+            coeff_dict = dict(poly.as_coefficients_dict())
+            output_summands = []
+            for monom, coeff in coeff_dict.items():
+                if monom.is_symbol:
+                    output_summands.append(coeff * monom)
+                elif not monom.is_number:
+                    args = monom.args
+                    # TODO: The reason that this works is because in the app an x^**2 term can never appear
+                    # in a differential. This method is not applicable in abstract algebraic settings :(
+                    for i in range(len(args)):
+                        factor_1 = prod([s.subs(subs_1) for s in args[:i]])
+                        linear_term = args[i]
+                        factor_2 = prod([s.subs(subs_2) for s in args[i+1:]])
+                        summand = coeff * factor_1 * linear_term * factor_2
+                        output_summands.append(summand)
+            output = sum(output_summands)
+        return Differential(expression=output, coeff_mod=self.coeff_mod)
+    
+    def _reduce_mod(self, expr):
+        poly = sympy.sympify(expr)
+        # constant term
+        if poly.is_number:
+            return sympy.Integer(int(poly) % self.coeff_mod)
+        # reduce each coefficient mod p
+        coeff_dict = dict(poly.as_coefficients_dict())
+        out = 0
+        for monom, coeff in coeff_dict.items():
+            try:
+                # integers
+                if getattr(coeff, 'q', 1) == 1:
+                    c = int(coeff) % self.coeff_mod
+                else:
+                    # rationals a/b -> a * b^{-1} mod p (rare here)
+                    a = int(coeff.p)
+                    b = int(coeff.q)
+                    inv_b = num_inverse(b, self.coeff_mod)
+                    c = (a * inv_b) % self.coeff_mod
+            except Exception:
+                c = int(sympy.Integer(coeff) % self.coeff_mod)
+            if c != 0:
+                out += c * monom
+        return sympy.sympify(out)
+
+class Matrix(object):
+    """Attributes:
+
+    values: np.array
+    n_rows: Int
+    n_cols: Int
+    coeff_mod: Consider as matrix with coeffs modulus this number
+    ref: Row echelon form
+    ref_q: Matrix such that ref_q * ref = self
+    ref_q_inv: Inverse of ref_q
+    ref_form: Is the matrix REF (row echelon form) or RREF (reduced row echeleon form)?
+    """
+    REF = 'REF'
+    RREF = 'RREF'
+
+    def __init__(self, values, coeff_mod=0):
+        self.values = np.array(values)
+
+        self.n_rows = self.values.shape[0]
+        self.n_cols = self.values.shape[1]
+        self.coeff_mod = coeff_mod
+        self._wierd_shape = False
+
+        wrong_shape = len(self.values.shape) != 2
+        wrong_shape |= self.values.shape[0] == 0
+        if wrong_shape:
+            self._init_wrong_shape()
+            return
+
+        if coeff_mod != 0:
+            self.values %= self.coeff_mod
+        self.ref_form = None
+        self.ref = None
+        self.ref_q = None
+        self.ref_q_inv = None
+        self.ref_free_indices = None
+        self.ref_pivot_indices = None
+        self._kernel = None
+        self._rank_im = None
+        self._rank_ker = None
+        self._det = None
+
+    def __repr__(self):
+        return str(self.values)
+
+    def __mul__(self, other):
+        """Allows us to use X * Y with X a matrix and Y a matrix or array"""
+        if isinstance(other, Matrix):
+            return self.multiply(other)
+        return self.multiply_array(other)
+
+    def _init_wrong_shape(self):
+        self._wierd_shape = True
+        if self.values.shape[0] == 0:
+            self.ref = self
+            self.ref_q = self
+            self.ref_q_inv = self
+            self._rank_im = 0
+            self._rank_ker = self.n_cols
+            self._det = 0
+            self.ref_pivot_indices = list()
+            self.ref_free_indices = list(range(self.n_cols))
+            return
+        else:
+            raise ValueError(f'Matrix has unfriendly shape {self.values.shape}')
+
+    def delete(self, rows=[], cols=[]):
+        """Return the Matrix obtained by deleting rows and columns"""
+        return Matrix(np.delete(np.delete(self.values, rows, 0), cols, 1), coeff_mod=self.coeff_mod)
+
+    def multiply(self, other):
+        """Multiply self with another Matrix. Must have appropriate dimensions and have the same coeff modulus.
+
+        :param other: Other instance of Matrix
+        :return: Matrix
+        """
+        if not isinstance(other, Matrix):
+            raise ValueError(f"Trying to multiply matrix with {other.__class__}")
+        if not self.coeff_mod == other.coeff_mod:
+            raise ValueError(f"Trying to multiply matrix having coeff_modulus={self.coeff_mod} "
+                             f"with other having coeff_modulus={other.coeff_mod}")
+        values = np.dot(self.values, other.values)
+        return Matrix(values=values, coeff_mod=self.coeff_mod)
+
+    def multiply_array(self, array):
+        """Multiple self with a 1-d array.
+
+        :param array: 1-d array (list or numpy array)
+        :return: 1-d numpy array
+        """
+        output = np.dot(self.values, array)
+        if self.coeff_mod != 0:
+            output %= self.coeff_mod
+        return output
+
+    def rank_im(self):
+        if self.n_rows == 0 or self.n_cols == 0:
+            return 0
+        if self._rank_im is None:
+            self.set_row_echelon()
+        return self._rank_im
+
+    def rank_ker(self):
+        if self.n_cols == 0:
+            return 0
+        if self.n_rows == 0:
+            return self.n_cols
+        if self._rank_ker is None:
+            self.set_row_echelon()
+        return self._rank_ker
+
+    def set_row_echelon(self):
+        """Set ref, ref_q, ref_q_inv, rank_im, rank_ker attributes for self. Sets self.ref_form = self.REF
+
+        :return: None
+        """
+        if self._wierd_shape:
+            return
+        ref = self.values.copy()
+        ref_q = np.identity(self.n_rows)
+        ref_q_inv = np.identity(self.n_rows)
+        row_num = 0
+        col_num = 0
+        while row_num < self.n_rows:
+            while col_num < self.n_cols and not (np.any(ref[row_num:, col_num])):
+                col_num += 1
+            if col_num == self.n_cols:
+                break
+            ref, ref_q, ref_q_inv = self._row_reduce(ref, ref_q, ref_q_inv, row_num, col_num)
+            row_num += 1
+        self.ref = Matrix(ref, coeff_mod=self.coeff_mod)
+        self.ref.ref_form = self.REF
+        self.ref_q = Matrix(ref_q, coeff_mod=self.coeff_mod)
+        self.ref_q_inv = Matrix(ref_q_inv, coeff_mod=self.coeff_mod)
+        self._rank_im = row_num
+        self._rank_ker = self.n_cols - row_num
+        # need to set pivots and free indices
+        pivot_indices = list()
+        free_indices = list()
+        loc_row = 0
+        loc_col = 0
+        while loc_col < self.n_cols:
+            pivot = False
+            if self.ref.values[loc_row, loc_col] == 0:
+                free_indices.append(loc_col)
+            elif loc_row not in [x[0] for x in pivot_indices]:
+                pivot_indices.append([loc_row, loc_col])
+                pivot = True
+            loc_col += 1
+            if pivot and loc_row < self.n_rows - 1:
+                loc_row += 1
+        self.ref_pivot_indices = pivot_indices
+        self.ref_free_indices = free_indices
+        self.ref_form = self.REF
+        if self.n_rows == self.n_cols:
+            det = prod([self.ref.values[k, k] for k in range(self.n_cols)])
+            if self.coeff_mod != 0:
+                det %= self.coeff_mod
+            self._det = det
+
+    def set_red_row_echelon(self):
+        """Override the ref variables with variables associated to reduced row echelon form,
+        Sets self.ref_form = self.RREF
+
+        :return: None
+        """
+        if self._wierd_shape:
+            return
+        if self.ref is None:
+            self.set_row_echelon()
+        ref, ref_q, ref_q_inv = self.ref.values, self.ref_q.values, self.ref_q_inv.values
+        for row_num, col_num in self.ref_pivot_indices:
+            if self.coeff_mod != 2:
+                ref, ref_q, ref_q_inv = self._rref_normalize(ref, ref_q, ref_q_inv, row_num, col_num)
+            ref, ref_q, ref_q_inv = self._rref_column_clean(ref, ref_q, ref_q_inv, row_num, col_num)
+        self.ref = Matrix(ref, coeff_mod=self.coeff_mod)
+        self.ref.ref_form = self.RREF
+        self.ref_q = Matrix(ref_q, coeff_mod=self.coeff_mod)
+        self.ref_q_inv = Matrix(ref_q_inv, coeff_mod=self.coeff_mod)
+        self.ref_form = self.RREF
+
+    def kernel(self):
+        """Sets and returns the kernel as a list of column vectors"""
+        if self._kernel is not None:
+            return self._kernel
+        if self.ref_form != self.RREF:
+            self.set_red_row_echelon()
+        # we can compute the span of the kernel using the free variable columns
+        kernel = list()
+        # sorted pivot indices with largest row coming first
+        pivot_indices = sorted(self.ref_pivot_indices, key=lambda t: t[0], reverse=True)
+        for i in self.ref_free_indices:
+            free_column = self.ref.values[:, i]
+            v = np.zeros(self.n_cols)
+            v[i] = 1
+            relevant_pivots = [[r, c] for r, c in pivot_indices if c < i]
+            for r, c in relevant_pivots:
+                coeff = -free_column[r]
+                v[c] = coeff
+                free_column += coeff*self.ref.values[:, c]
+            if self.coeff_mod != 0:
+                v %= self.coeff_mod
+            kernel.append(v)
+        self._kernel = kernel
+        return self._kernel
+
+    def is_square(self):
+        """Return True or False for if the matrix is square"""
+        return self.n_rows == self.n_cols
+
+    def det(self):
+        """Return determinant of matrix as element of Z/coeff_mod"""
+        if self.n_rows != self.n_cols:
+            return ValueError("Trying to compute det of non-square matrix")
+        if self._det is None:
+            self.set_row_echelon()
+        return self._det
+
+    def get_inverse(self):
+        """Return inverse if it exists, otherwise raise ValueError"""
+        if self.n_rows != self.n_cols:
+            return ValueError("Trying to invert non-square matrix")
+        if self.det() == 0:
+            raise ValueError(f"Trying to invert non-invertible matrix,\n{self}")
+        return self.ref_q_inv
+
+    def _row_reduce(self, ref, ref_q, ref_q_inv, k, l):
+        while np.any(ref[k + 1:, l]):
+            ref, ref_q, ref_q_inv = self._ref_swap(ref, ref_q, ref_q_inv, k, l)
+            ref, ref_q, ref_q_inv = self._ref_addition(ref, ref_q, ref_q_inv, k, l)
+        if self.coeff_mod != 0:
+            ref %= self.coeff_mod
+            ref_q %= self.coeff_mod
+            ref_q_inv %= self.coeff_mod
+        return ref, ref_q, ref_q_inv
+
+    def _ref_swap(self, ref, ref_q, ref_q_inv, row_num, col_num):
+        (a, i) = self._smallest_nonzero_index(ref[:, col_num], row_num)
+        ref[[i, row_num], :] = ref[[row_num, i], :]
+        ref_q_inv[[i, row_num], :] = ref_q_inv[[row_num, i], :]  # row swap
+        ref_q[:, [i, row_num]] = ref_q[:, [row_num, i]]  # column swap
+        if self.coeff_mod != 0:
+            ref %= self.coeff_mod
+            ref_q %= self.coeff_mod
+            ref_q_inv %= self.coeff_mod
+        return ref, ref_q, ref_q_inv
+
+    @staticmethod
+    def _smallest_nonzero_index(v, k):
+        # TODO: This pattern is bad
+        try:
+            alpha = min(abs(v[k:][np.nonzero(v[k:])]))
+            i = min(i for i in range(k, len(v)) if abs(v[i]) == alpha)
+            return alpha, i
+        except:
+            return 0, np.nan  # minNonZero causes this sometimes
+
+    def _ref_addition(self, ref, ref_q, ref_q_inv, row_num, col_num):
+        for i in range(row_num + 1, ref_q.shape[0]):
+            coeff = (ref[i, col_num] // ref[row_num, col_num])
+            if self.coeff_mod != 0:
+                coeff %= self.coeff_mod
+            # row add i,k,-q
+            ref[i] += (-coeff * ref[row_num])
+            ref_q_inv[i] += (-coeff * ref_q_inv[row_num])  # row add
+            ref_q[:, row_num] += (coeff * ref_q[:, i])  # column add (note i,k are switched)
+            if self.coeff_mod != 0:
+                ref[i] %= self.coeff_mod
+                ref_q_inv[i] %= self.coeff_mod
+                ref_q[:, row_num] %= self.coeff_mod
+        if self.coeff_mod != 0:
+            ref %= self.coeff_mod
+            ref_q %= self.coeff_mod
+            ref_q_inv %= self.coeff_mod
+        return ref, ref_q, ref_q_inv
+
+    def _rref_normalize(self, ref, ref_q, ref_q_inv, row_num, col_num):
+        coeff = ref[row_num, col_num]
+        coeff_inv = num_inverse(coeff, self.coeff_mod)
+        # divide ref and ref_q_inv row by coefficient at the pivot
+        ref[row_num, :] = coeff_inv * ref[row_num, :]
+        ref_q_inv[row_num, :] = coeff_inv * ref_q_inv[row_num, :]
+        # multiple ref_q column by coefficient at the pivot
+        ref_q[:, row_num] = coeff * ref_q[:, row_num]
+        if self.coeff_mod != 0:
+            ref %= self.coeff_mod
+            ref_q %= self.coeff_mod
+            ref_q_inv %= self.coeff_mod
+        return ref, ref_q, ref_q_inv
+
+    def _rref_column_clean(self, ref, ref_q, ref_q_inv, row_num, col_num):
+        # add rows to eliminate entries above the specified pivot entry
+        if not ref[row_num, col_num] == 1:
+            raise ValueError(f"ref[row_num, col_num] = {ref[row_num, col_num]} != 1")
+        if row_num == 0:
+            return ref, ref_q, ref_q_inv
+        for i in range(0, row_num):
+            coeff = ref[i, col_num]
+            ref[i, :] -= coeff * ref[row_num, :]
+            ref_q_inv[i, :] -= coeff * ref_q_inv[row_num, :]
+            ref_q[:, row_num] += coeff * ref_q[:, i]
+        if self.coeff_mod != 0:
+            ref %= self.coeff_mod
+            ref_q %= self.coeff_mod
+            ref_q_inv %= self.coeff_mod
+        return ref, ref_q, ref_q_inv
+
+
+class LinearMap(object):
+    """Interface to matrices for linear polynomial expressions"""
+
+    def __init__(self, coeff_dict, range_symbols, coeff_mod=2):
+        """
+        :param coeff_dict: Dict of the form {symbol: sympy expression}
+        :param range_symbols: Symbols of the target.
+        :param coeff_mod: Coefficient modulus to use
+        """
+        self.coeff_dict = coeff_dict
+        self.range_symbols = range_symbols
+        self.coeff_mod = coeff_mod
+        self._set_dims()
+        self._set_domain_symbols()
+        self._set_matrix()
+        self._kernel = None
+
+    def __repr__(self):
+        return str(self.coeff_dict)
+
+    def rank_ker(self):
+        return self.matrix.rank_ker()
+
+    def rank_im(self):
+        return self.matrix.rank_im()
+
+    def array_to_domain_expression(self, array):
+        array_len = len(array)
+        n_symbols = len(self.domain_symbols)
+        if not array_len == n_symbols:
+            raise ValueError(f"Trying to get expression for len(array)={array_len} from {n_symbols} symbols")
+        v_out = 0
+        for i in range(self.dim_domain):
+            v_out += array[i] * self.domain_symbols[i]
+        return v_out
+
+    def kernel(self):
+        if self._kernel is None:
+            mat_ker = self.matrix.kernel()
+            output = list()
+            for v in mat_ker:
+                output.append(self.array_to_domain_expression(v))
+            self._kernel = output
+        return self._kernel
+
+    def _set_dims(self):
+        self.dim_domain = len(self.coeff_dict.keys())
+        self.dim_range = len(self.range_symbols)
+
+    def _set_domain_symbols(self):
+        """Encode input and output symbols as `onehot` vectors so that they could be turned into a matrix"""
+        self.domain_symbols = sorted(list(self.coeff_dict.keys()), key=str)
+
+    def _set_matrix(self):
+        # The dtype should be essential to avoid float arithmetic errors
+        values = np.zeros((len(self.range_symbols), len(self.domain_symbols)), dtype=np.int64)
+        for i in range(len(self.domain_symbols)):
+            for j in range(len(self.range_symbols)):
+                temp_subs = {s: 0 if s != self.range_symbols[j] else 1 for s in self.range_symbols}
+                value = sympy.sympify(self.coeff_dict[self.domain_symbols[i]]).subs(temp_subs)
+                values[j][i] = value
+        self.matrix = Matrix(values=values, coeff_mod=self.coeff_mod)

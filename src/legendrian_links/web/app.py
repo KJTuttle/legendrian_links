@@ -7,14 +7,14 @@ from flask import (
     redirect,
     url_for)
 from jinja2 import Environment, FileSystemLoader, Template
-import utils
 import legendrian_links as ll
+from legendrian_links import utils
+from legendrian_links.data import LINKS
 
 
 LOG = utils.get_logger(__name__)
 
 # Link resources
-LINKS = utils.LINKS
 DEFAULT_LINK_KEY = 'm10_132_nv'
 
 # Static resources
@@ -128,6 +128,15 @@ def get_diagram_context(pd, increment=50, pad=10):
         'x_labels': [{"label": x, "x": int(increment + increment * x + increment / 2)} for x in range(n_segments)],
         'y_labels': [{"label": y, "y": int(pad + increment * y + increment / 2)} for y in range(n_strands - 1)],
         'handle_dots': handle_dots,
+        # Base point of component k, labeled t_k, at the right end (x = 1) of its t-labeled segment
+        'base_points': [
+            {
+                'x': increment + pad + int(increment * ls['array'][1][0]),
+                'y': pad + int(increment * ls['array'][1][1]),
+                'knot_label': ls['knot_label'],
+            }
+            for ls in line_segments if ls['t_label']
+        ],
     }
     return output
 

@@ -1,5 +1,4 @@
-import algebra
-import utils
+from legendrian_links import algebra, utils
 
 LOG = utils.LOG
 PK_NAME_IN = '10_46_double.pk'

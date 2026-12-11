@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "legendrian-links"
+version = "0.1.0"
+description = "Legendrian contact homology and RSFT DGAs of Legendrian links, computed from plat diagrams"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["flask", "jinja2", "numpy", "sympy"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+legendrian_links = ["data/*.json", "web/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

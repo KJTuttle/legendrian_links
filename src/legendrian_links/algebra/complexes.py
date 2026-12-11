@@ -1,0 +1,539 @@
+"""Chain complexes and spectral sequences, with their Poincare polynomials."""
+import numpy as np
+import sympy
+from .. import utils, polynomials
+from .linear import Differential, Matrix, LinearMap, one_hot_array
+
+LOG = utils.get_logger(__name__)
+PAGE_VAR = sympy.Symbol('r', commutative=True)
+FILTRATION_VAR = sympy.Symbol('p', commutative=True)
+# Not t, which would clash with the t_j of PlatDiagram.t_symbols
+DEGREE_VAR = sympy.Symbol('q', commutative=True)
+
+
+class DGBase(object):
+    """Base class for differential graded objects which are instantiated using sympy expressions for differentials"""
+
+    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0):
+        """
+        :param symbols: Dictionary mapping generator -> grading.
+        :param differentials: Dictionary mapping generator -> polynomial.
+        :param coeff_mod: m when using Z/mZ coeffs. Must be zero or prime.
+        :param grading_mod: m when using Z/mZ grading.
+        """
+        self.gradings = gradings
+        self.symbols = self.gradings.keys()
+        self.differentials = differentials
+        self.filtration_levels = filtration_levels
+        self.coeff_mod = coeff_mod
+        self.grading_mod = grading_mod
+        self._verify_init_args()
+        self._normalize_differentials_to_mod()
+        self._correct_gradings()
+        self._correct_filtration_levels()
+        self._set_min_max_gradings()
+
+    def get_generators_by_grading(self, grading):
+        return [k for k, v in self.gradings.items() if v == grading]
+
+    def get_generators_by_filtration(self, filtration):
+        if self.filtration_levels is None:
+            raise ValueError("Trying to access filtration levels where there are none")
+        return [k for k, v in self.filtration_levels.items() if v == filtration]
+
+    def _set_min_max_gradings(self):
+        grading_values = set(self.gradings.values())
+        self.max_grading = max(grading_values)
+        self.min_grading = min(grading_values)
+
+    def _correct_filtration_levels(self):
+        if self.filtration_levels is None:
+            self.filtration_levels = {k: 1 for k in self.gradings.keys()}
+            self.max_filtration = 1
+            return
+        self.max_filtration = max(self.filtration_levels.values())
+
+    def _verify_init_args(self):
+        if self.coeff_mod != 0:
+            if not sympy.isprime(self.coeff_mod):
+                raise ValueError(f"Coefficient modulus {self.coeff_mod} is not 0 or prime")
+        if self.symbols != self.differentials.keys():
+            raise ValueError("generators don't match in symbols and keys")
+        for g, d in self.differentials.items():
+            if not isinstance(d, Differential):
+                raise ValueError(f"Differential for {g} is not instance of class Differential.")
+    def _normalize_differentials_to_mod(self):
+        # Re-wrap differentials with this DGA’s coeff_mod so printing and algebra agree
+        self.differentials = {
+            g: Differential(d.expression, coeff_mod=self.coeff_mod)
+            for g, d in self.differentials.items()
+        }
+    def _correct_gradings(self):
+        if self.grading_mod != 0:
+            corrected_gradings = {g: self.gradings[g] % self.grading_mod for g in self.gradings.keys()}
+            self.gradings = corrected_gradings
+
+
+class ChainComplex(DGBase):
+    """Additive chain complex instantiated from sympy expressions for differentials.
+
+    Use this class to access chain complex homotopy invariants.
+    """
+
+    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0):
+        super(ChainComplex, self).__init__(
+            gradings=gradings,
+            differentials=differentials,
+            filtration_levels=filtration_levels,
+            coeff_mod=coeff_mod,
+            grading_mod=grading_mod
+        )
+        self._verify_linear_differentials()
+        self._set_matrix_cx()
+        self._poincare_poly = None
+
+    def rank_homology(self, grading):
+        """:return: int rank of homology at specified grading degree"""
+        return self.matrix_cx.rank_homology(grading)
+
+    def poincare_poly(self):
+        """:return: sympy expression for poincare polynomial"""
+        if self._poincare_poly is None:
+            self._poincare_poly = self.matrix_cx.poincare_poly()
+        return self._poincare_poly
+
+    def _verify_linear_differentials(self):
+        for k, v in self.differentials.items():
+            if not v.is_linear():
+                raise ValueError(f"Trying to instantiate ChainComplex with non-linear differential {k}: {v}")
+
+    def _set_matrix_cx(self):
+        differentials = dict()
+        ranks = dict()
+        if self.grading_mod != 0:
+            gradings = polynomials.finite_field_elements(self.grading_mod)
+        else:
+            gradings = range(self.min_grading, self.max_grading + 1)
+        for i in gradings:
+            i_min_1 = i - 1
+            if self.grading_mod != 0:
+                i_min_1 %= self.grading_mod
+            range_symbols = [s for s in self.symbols if self.gradings[s] == i_min_1]
+            domain_symbols = [s for s in self.symbols if self.gradings[s] == i]
+            ranks[i] = len(domain_symbols)
+            differentials[i] = LinearMap(
+                coeff_dict={s: self.differentials[s].expression for s in domain_symbols},
+                range_symbols=range_symbols,
+                coeff_mod=self.coeff_mod,
+            ).matrix
+        self.matrix_cx = MatrixChainComplex(
+            ranks=ranks,
+            differentials=differentials,
+            coeff_mod=self.coeff_mod,
+            grading_mod=self.grading_mod
+        )
+
+
+class MatrixChainComplex(object):
+    """Chain complex determined by a pair of dictionaries
+
+    ranks[deg] -> number of generators of degree deg space
+    differentials[deg] -> if ranks[deg] & ranks[deg - 1] are both non-zero, then gives differential as a Matrix
+    """
+
+    def __init__(self, ranks, differentials, coeff_mod=2, grading_mod=0):
+        self.ranks = ranks
+        self._set_chi()
+        self.grading_mod = grading_mod
+        self.coeff_mod = coeff_mod
+        if self.coeff_mod != 0:
+            if not sympy.isprime(self.coeff_mod):
+                raise ValueError(f"Coefficient modulus {self.coeff_mod} is not 0 or prime")
+        self.differentials = differentials
+        self._validate_differentials()
+        self.max_grading = max(ranks.keys())
+        self.min_grading = min(ranks.keys())
+        self._poincare_poly = None
+        self._dim_kers = dict()
+        self._dim_ims = dict()
+        self.qrs_decomposition = None
+
+    def poincare_poly(self):
+        """:return: sympy expression for poincare polynomial"""
+        if self._poincare_poly is not None:
+            return self._poincare_poly
+        output = 0
+        if self.grading_mod != 0:
+            gradings = polynomials.finite_field_elements(self.grading_mod)
+        else:
+            gradings = range(self.min_grading, self.max_grading + 1)
+        poincare_chi = 0
+        for grading in gradings:
+            poincare_chi += self.rank_homology(grading) * ((-1)**grading)
+            output += self.rank_homology(grading) * (DEGREE_VAR ** grading)
+        if poincare_chi != self.chi:
+            raise RuntimeError(f"chi={self.chi} computed from ranks "
+                               f"not matching chi={poincare_chi} computed "
+                               f"from poincare polynomial {output}\n"
+                               f"self.grading_mod={self.grading_mod}\n"
+                               f"ranks={self.ranks}\n"
+                               f"_dim_kers={self._dim_kers}\n"
+                               f"_dim_ims={self._dim_ims}\n"
+                               f"differentials={self.differentials}")
+        self._poincare_poly = output
+        return self._poincare_poly
+
+    def rank_im(self, grading):
+        """:return: int rank of image of differential at specified grading degree"""
+        if self.grading_mod != 0:
+            grading %= self.grading_mod
+        if grading in self._dim_ims.keys():
+            return self._dim_ims[grading]
+        if grading not in self.differentials.keys():
+            self._dim_ims[grading] = 0
+        else:
+            self._dim_ims[grading] = self.differentials[grading].rank_im()
+        return self._dim_ims[grading]
+
+    def rank_ker(self, grading):
+        """:return: int rank of kernel of differential at specified grading degree"""
+        if self.grading_mod != 0:
+            grading %= self.grading_mod
+        if grading in self._dim_kers.keys():
+            return self._dim_kers[grading]
+        if grading not in self.differentials.keys():
+            self._dim_kers[grading] = self.ranks.get(grading, 0)
+        else:
+            self._dim_kers[grading] = self.differentials[grading].rank_ker()
+        return self._dim_kers[grading]
+
+    def rank_homology(self, grading):
+        """:return: int rank of homology at specified grading degree"""
+        gr_plus_1 = grading + 1
+        if self.grading_mod != 0:
+            grading = grading % self.grading_mod
+            gr_plus_1 %= self.grading_mod
+        return self.rank_ker(grading) - self.rank_im(gr_plus_1)
+
+    @utils.log_start_stop
+    def set_qrs_decomposition(self):
+        """Compute qrs decomposition of the chain complex. Requires complex to be Z-graded"""
+        if self.grading_mod != 0:
+            raise ValueError(f"Trying to compute qrs decomposition of MatrixChainComplex"
+                             f" with grading_mod={self.grading_mod}")
+        if self.qrs_decomposition is not None:
+            return
+        current_grading = self.max_grading
+        qrs_decomposition = dict()
+        dim_ims = dict()
+        dim_kers = dict()
+        previous_ref_q = None
+        previous_im_rank = 0
+        while current_grading >= self.min_grading:
+            # current_matrix = M_n
+            current_matrix = self.differentials.get(current_grading)
+            if current_matrix is None or 0 in current_matrix.values.shape or current_matrix.n_cols == previous_im_rank:
+                dim_ims[current_grading] = 0
+                dim_kers[current_grading] = self.ranks.get(current_grading, 0)
+                current_grading -= 1
+                continue
+
+            # Set current matrix to M_n Q_{n+1}
+            if previous_ref_q is not None:
+                current_matrix = current_matrix * previous_ref_q
+
+            # Compute Q_n, R_n so that Q_n R_n = M_n Q_{n+1}.
+            # Then throw out the first columns of M_n Q_{n+1} which correspond to
+            # image of the previous del and compute RREF.
+            # We have to add back in the thrown out columns to recover R_n
+            truncated_matrix = Matrix(
+                current_matrix.values[:, previous_im_rank:],
+                coeff_mod=self.coeff_mod
+            )
+            truncated_matrix.set_red_row_echelon()
+            dim_ims[current_grading] = truncated_matrix.rank_im()
+            dim_kers[current_grading] = previous_im_rank + truncated_matrix.rank_ker()
+            if previous_im_rank > 0:
+                expanded_ref = Matrix(
+                    np.concatenate(
+                        (np.zeros((current_matrix.n_rows, previous_im_rank)), truncated_matrix.ref_q), axis=1),
+                    coeff_mod=self.coeff_mod
+                )
+            else:
+                expanded_ref = truncated_matrix.ref
+            # check that the expanded ref has the same dimensions as the original matrix
+            # the rediculous error message will help trouble shoot
+            if current_matrix.values.shape != expanded_ref.values.shape:
+                raise RuntimeError(f"current_matrix.values.shape={current_matrix.values.shape} != "
+                                   f"expanded_ref.values.shape={expanded_ref.values.shape}.\n"
+                                   f"previous_im_rank={previous_im_rank},\n"
+                                   f"truncated_matrix.values.shape={truncated_matrix.values.shape}")
+            # Update gradings
+            qrs_decomposition[current_grading] = {
+                "ref_q": truncated_matrix.ref_q,
+                "ref_q_inv": truncated_matrix.ref_q_inv,
+                "ref": expanded_ref
+            }
+
+            # compute the S_n matrix
+            s_matrix_rows = []
+            # kernels for the truncated R_n matrix, upgraded to have the correct dimension
+            for v in truncated_matrix.kernel():
+                s_matrix_rows.append(np.concatenate((np.zeros(previous_im_rank), v), axis=0))
+            # vectors spanning image of the previous differential
+            for i in range(previous_im_rank):
+                s_matrix_rows.append(one_hot_array(i, current_matrix.n_cols))
+            # vectors for the pivot indices of the truncated R_n matrix
+            r_n_pivots_cols = [ind[1] for ind in truncated_matrix.ref_pivot_indices]
+            for col_num in r_n_pivots_cols:
+                s_matrix_rows.append(one_hot_array(col_num + previous_im_rank, current_matrix.n_cols))
+            s_matrix = Matrix(s_matrix_rows, coeff_mod=self.coeff_mod)
+            if not s_matrix.n_cols == current_matrix.n_cols:
+                raise RuntimeError(f"s_matrix.n_cols = {s_matrix.n_cols} "
+                                   f"!= current_matrix.n_cols = {current_matrix.n_cols}")
+            if not s_matrix.n_rows == current_matrix.n_cols:
+                raise RuntimeError(f"s_matrix.n_rows = {s_matrix.n_rows} "
+                                   f"!= current_matrix.n_cols = {current_matrix.n_cols}")
+            qrs_decomposition[current_grading]["s"] = s_matrix
+            qrs_decomposition[current_grading]["s_inv"] = s_matrix.get_inverse()
+
+            # set up for next iteration
+            if current_grading - 1 in self.differentials.keys():
+                previous_ref_q = truncated_matrix.ref_q
+            current_grading -= 1
+        self.qrs_decomposition = qrs_decomposition
+
+    def _set_chi(self):
+        self.chi = sum([v*((-1)**k) for k, v in self.ranks.items()])
+
+    def _validate_differentials(self):
+        for k, d in self.differentials.items():
+            if not isinstance(d, Matrix):
+                raise ValueError(f"Differential {d} is not a matrix")
+            if not d.coeff_mod == self.coeff_mod:
+                raise ValueError(f"Coeff_mods disagree {d.coeff_mod} != {self.coeff_mod}.")
+        # Throw out matrices which have no rows
+        self.differentials = {k: v for k, v in self.differentials.items() if v.n_rows != 0}
+        for k, d in self.differentials.items():
+            if d.n_cols != self.ranks[k]:
+                raise ValueError(f"Differential at degree {k} "
+                                 f"has n_cols={d.n_cols} != self.ranks[k] = {self.ranks[k]}")
+            k_min_1 = k - 1
+            if self.grading_mod != 0:
+                k_min_1 %= self.grading_mod
+            k_min_1_rank = self.ranks.get(k_min_1, 0)
+            if d.n_rows != k_min_1_rank:
+                raise ValueError(f"Differential at degree k={k} "
+                                 f"has n_rows={d.n_rows} != self.ranks[{k_min_1}] = {k_min_1_rank}")
+
+
+class SpectralSequence(DGBase):
+    """Spectral sequence associated to a filtered chain complex. Only available for Z-gradings (grading_mod=0)"""
+
+    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=2, grading_mod=0):
+        super(SpectralSequence, self).__init__(
+            gradings=gradings,
+            differentials=differentials,
+            filtration_levels=filtration_levels,
+            coeff_mod=coeff_mod,
+            grading_mod=grading_mod
+        )
+        self._verify_z_grading()
+        self._rank_homology = None
+        self._poincare_poly = None
+        self._matrices = None
+
+    @utils.log_start_stop
+    def poincare_poly(self):
+        if self._poincare_poly is not None:
+            return self._poincare_poly
+
+        self._set_filtered_vars()
+        self._set_filtered_differentials()
+        self._set_initial_matrices()
+
+        rank_homology = dict()
+        poincare_poly = 0
+        page_num = 0
+        # ranks[(filt, deg)] = # variables with prescribed filtration level and degree
+        # on page r, this will be the rank of E^{p}_{filt, deg}
+        # We'll throw out the ones with zero rank
+        page_ranks = {k: len(v) for k, v in self._filtered_vars.items()}
+        page_ranks = {k: v for k, v in page_ranks.items() if v != 0}
+        while page_num < self.max_filtration:
+            shapes = {k: v.values.shape for k, v in self._matrices.items()}
+            LOG.info(f"Computing page={page_num} of spectral sequence using \n"
+                     f"ranks = {page_ranks},\n"
+                     f"matrix shapes = {shapes}")
+            self._verify_matrix_dimensions()
+            page_data = list()
+            untouched_indices = set(page_ranks.keys())
+            while len(untouched_indices) > 0:
+                # collect all of the data according to one line on the page and add it to page_data
+                # starting with some random unanalyzed index
+                filt, deg = untouched_indices.pop()
+                cx_indices = [(filt, deg)]
+                # Using a copy so we don't modify the list during iteration
+                for f, d in untouched_indices.copy():
+                    # (filt, deg) -> (filt - page_num, deg - 1) -> (filt - 2 (page_num), deg - 2)
+                    # f = filt + (d - deg)(page_num)
+                    if f == filt + (d - deg)*page_num:
+                        cx_indices.append((f, d))
+                        untouched_indices.remove((f, d))
+                # throw out these variables as I want to reuse their names
+                del filt
+                del deg
+                # sort the indices by their degrees (descending)
+                cx_indices.sort(key=lambda pair: pair[1], reverse=True)
+                LOG.info(f"Analyzing line on page_num={page_num} with indices {cx_indices}")
+
+                # organize differentials and ranks by degree to set up matrix chain complex
+                cx_differentials = {
+                    loc_dom[1]: self._matrices[(loc_dom, loc_target)]
+                    for loc_dom in cx_indices
+                    for loc_target in cx_indices
+                    if (loc_dom, loc_target) in self._matrices.keys()
+                }
+                cx_ranks = {deg: page_ranks[(filt, deg)] for filt, deg in cx_indices}
+                page_data.append(
+                    {
+                        'cx': MatrixChainComplex(
+                                ranks=cx_ranks,
+                                differentials=cx_differentials,
+                                coeff_mod=self.coeff_mod,
+                                grading_mod=self.grading_mod
+                            ),
+                        'indices': cx_indices
+                    }
+                )
+            # throw out the ranks and matrices which are used for the current page
+            # don't need these for computation of future pages
+            page_indices = list()
+            for data in page_data:
+                page_indices += data['indices']
+            this_page_indices = [((filt, deg), (filt - page_num, deg-1)) for filt, deg in page_indices]
+            self._matrices = {k: v for k, v in self._matrices.items() if k not in this_page_indices}
+
+            # compute qrs decomposition of each complex in the page and
+            # gather into transformation data for the next page
+            page_q = dict()
+            page_q_inv = dict()
+            page_s = dict()
+            page_s_inv = dict()
+            LOG.info(f"Computed {len(page_data)} chain complexes on page_num={page_num}")
+            new_ranks = dict()
+            while len(page_data) > 0:
+                data = page_data.pop()
+                data['cx'].set_qrs_decomposition()
+                for filt, deg in data['indices']:
+                    # add contributions to the specseq homology ranks and poincare polynomial
+                    betti = data['cx'].rank_homology(deg)
+                    rank_homology[(page_num + 1, filt, deg)] = betti
+                    new_ranks[(filt, deg)] = betti
+                    poincare_poly += betti * (DEGREE_VAR ** deg) * (FILTRATION_VAR ** filt) * (PAGE_VAR ** page_num)
+                    # add the transformation data going from
+                    # (filt, deg) -> (filt - page_num * deg, deg - 1)
+                    if deg in data['cx'].qrs_decomposition.keys():
+                        page_q[(filt, deg)] = data['cx'].qrs_decomposition[deg]['ref_q']
+                        page_q_inv[(filt, deg)] = data['cx'].qrs_decomposition[deg]['ref_q_inv']
+                        page_s[(filt, deg)] = data['cx'].qrs_decomposition[deg]['s']
+                        page_s_inv[(filt, deg)] = data['cx'].qrs_decomposition[deg]['s_inv']
+            page_ranks = new_ranks
+
+            # manual override prevents us from applying a bunch of unneeded transformations below
+            if page_num == self.max_filtration - 1:
+                break
+            # update self.matrices by applying matrix mult and slicing only the relevant indices
+            new_matrices = dict()
+            for loc_dom, loc_target in self._matrices.keys():
+                if page_ranks.get(loc_dom, 0) == 0 or page_ranks.get(loc_target, 0) == 0:
+                    continue
+                mat = self._matrices[(loc_dom, loc_target)]
+                if mat is None or 0 in mat.values.shape:
+                    continue
+                # now replace mat with
+                # S_{filt_target, deg - 1} * Q_{filt_target, deg}^{-1} * mat * Q_{filt, deg+1} * S_{filt, deg}^{-1}
+                # and slice to get the first b^{r}_{filt_target, deg-1} rows and first b^{r}_{filt, deg} columns
+                filt_dom, deg = loc_dom
+                filt_target, deg_target = loc_target
+                if not deg_target == deg - 1:
+                    raise ValueError()
+                try:
+                    if (filt_dom, deg + 1) in page_q.keys():
+                        mat *= page_q[(filt_dom, deg + 1)]
+                    if (filt_dom, deg) in page_s_inv.keys():
+                        mat *= page_s_inv[(filt_dom, deg)]
+                    if (filt_target, deg) in page_q_inv.keys():
+                        mat = page_q_inv[(filt_target, deg)] * mat
+                    if (filt_target, deg-1) in page_s.keys():
+                        mat = page_s[(filt_target, deg-1)] * mat
+                except ValueError as e:
+                    LOG.info(f"Failed at filt_dom, filt_target, deg = {filt_dom}, {filt_target}, {deg}")
+                    raise e
+                mat = mat.values[
+                      :rank_homology.get((page_num + 1, filt_target, deg - 1), 0),
+                      :rank_homology.get((page_num + 1, filt_dom, deg), 0),
+                      ]
+                new_matrices[(loc_dom, loc_target)] = Matrix(mat, coeff_mod=self.coeff_mod)
+            self._matrices = new_matrices
+            page_num += 1
+        self._poincare_poly = poincare_poly
+        return self._poincare_poly
+
+    def _verify_z_grading(self):
+        if self.grading_mod != 0:
+            raise NotImplementedError("Spectral sequences only implemented for Z graded complexes")
+
+    def _set_filtered_vars(self):
+        filtered_vars = dict()
+        for filt_level in range(1, self.max_filtration + 1):
+            for deg in range(self.min_grading, self.max_grading + 1):
+                fv = self.get_generators_by_filtration(filt_level)
+                vars = [v for v in self.get_generators_by_grading(deg) if v in fv]
+                filtered_vars[(filt_level, deg)] = sorted(vars, key=str)
+        self._filtered_vars = filtered_vars
+
+    def _set_filtered_differentials(self):
+        """Sets filtered differentials as expressions"""
+        diffs = dict()
+        for filt_dom, deg in self._filtered_vars.keys():
+            for filt_target in [f[0] for f in list(self._filtered_vars.keys()) if f[0] <= filt_dom]:
+                non_target_subs = {k: 0 for k, v in self.filtration_levels.items() if v != filt_target}
+                diffs[((filt_dom, deg), (filt_target, deg - 1))] = {
+                    k: sympy.sympify(v.expression).subs(non_target_subs)
+                    for k, v in self.differentials.items()
+                    if k in self._filtered_vars[(filt_dom, deg)]
+                }
+        self._filtered_diffs = diffs
+
+    def _set_initial_matrices(self):
+        mats = dict()
+        for k in self._filtered_diffs.keys():
+            loc_dom, loc_target = k
+            linear_map = LinearMap(
+                coeff_dict=self._filtered_diffs[k],
+                range_symbols=self._filtered_vars.get(loc_target, list()),
+                coeff_mod=self.coeff_mod
+            )
+            mats[k] = linear_map.matrix
+        self._matrices = mats
+
+    def _verify_matrix_dimensions(self):
+        ranks = dict()
+        for k in self._matrices.keys():
+            loc_dom, loc_target = k
+            mat = self._matrices[k]
+            if loc_dom not in ranks:
+                ranks[loc_dom] = mat.n_cols
+            else:
+                if ranks[loc_dom] != mat.n_cols:
+                    shapes = {k: v.values.shape for k, v in self._matrices.items() if k[0] == loc_dom}
+                    raise ValueError(f"Matrices have mimatching dimensions for domain (filt, deg)={loc_dom}:\n"
+                                     f"shapes={shapes}")
+            if loc_target not in ranks:
+                ranks[loc_target] = mat.n_rows
+            else:
+                if ranks[loc_target] != mat.n_rows:
+                    shapes = {k: v.values.shape for k, v in self._matrices.items() if k[1] == loc_target}
+                    raise ValueError(f"Matrices have mimatching dimensions for target (filt, deg)={loc_target}:\n"
+                                     f"shapes={shapes}")

@@ -1,0 +1,437 @@
+"""DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
+import pickle
+import sympy
+from .. import utils, polynomials
+from .complexes import DGBase, ChainComplex, SpectralSequence
+from .linear import Differential, prod
+
+LOG = utils.get_logger(__name__)
+
+
+class _Unpickler(pickle.Unpickler):
+    """Also loads pickles saved before the code became the legendrian_links package, when the classes lived in the
+    top-level modules algebra and polynomials."""
+    OLD_MODULES = {'algebra': 'legendrian_links.algebra', 'polynomials': 'legendrian_links.polynomials'}
+
+    def find_class(self, module, name):
+        return super().find_class(self.OLD_MODULES.get(module, module), name)
+
+
+class DGA(DGBase):
+
+    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
+                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None):
+        """
+        :param coefficient_subs: Values for commuting coefficient variables in the differentials, such as the t's of
+            LCH. Augmentations, bilinearized homology and the cylinder use the differentials after this substitution.
+        :param coefficient_gradings: Gradings of the coefficient variables, such as |t_j| = -2 rot. Used by degree.
+        """
+        super(DGA, self).__init__(
+            gradings=gradings,
+            differentials=differentials,
+            filtration_levels=filtration_levels,
+            coeff_mod=coeff_mod,
+            grading_mod=grading_mod
+        )
+        self.coefficient_subs = coefficient_subs or dict()
+        self.coefficient_gradings = coefficient_gradings or dict()
+        self.specialized_differentials = self.differentials if not self.coefficient_subs else {
+            g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
+            for g, d in self.differentials.items()}
+        if spec_poly and grading_mod != 0:
+            raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
+        self.spec_poly=spec_poly
+        self.augmentations = None
+        self.augmentations_compressed = None
+        self.n_augs = None
+        self.n_augs_compressed = None
+        self.bilin_polys = dict()
+        self.bilin_polys_dual = dict()
+        self.lin_poly_list = None
+        self.bilin_poly_list = None
+        self.lazy_augs = lazy_augs
+        self.lazy_bilin = lazy_bilin
+        self.aug_fill_na = aug_fill_na
+        if lazy_augs and not lazy_bilin:
+            raise ValueError("DGA cannot autocompute bilinearized polys without autocomputing augmentations")
+
+        # Variables needed to setup augs
+        self._aug_vars_set = False
+        self.aug_comm_symbols_to_symbols = None
+        self.aug_symbols_to_comm_symbols = None
+        self.aug_analysis_table = None
+        self.aug_polys = None
+        if not lazy_augs:
+            self.set_aug_data()
+            self.set_augmentations()
+            if not lazy_bilin:
+                self.set_all_bilin()
+
+    def degree(self, term):
+        """Degree of a monomial, from the gradings of its generators and coefficient variables, mod grading_mod.
+
+        :param term: sympy monomial
+        :return: int
+        """
+        degree = 0
+        for factor in sympy.Mul.make_args(term):
+            if factor.is_number:
+                continue
+            base, exp = factor.as_base_exp()
+            grading = self.gradings[base] if base in self.gradings else self.coefficient_gradings[base]
+            degree += grading * int(exp)
+        return degree % self.grading_mod if self.grading_mod else degree
+
+    def apply_differential(self, expr):
+        """d(expr) by the Leibniz rule d(xy) = d(x)y + (-1)^{|x|} x d(y), with coefficients reduced mod coeff_mod.
+        Uses the differentials before coefficient_subs. Factors that are not generators, such as integers and the t_j
+        of LCH, are coefficients with d = 0.
+
+        :param expr: sympy polynomial in the generators
+        :return: sympy expression
+        """
+        return self._apply_differential(expr, self._differential_expressions())
+
+    def check_d_squared(self):
+        """Generators g with d(d(g)) != 0. An empty list means d^2 = 0.
+
+        :return: list of generators
+        """
+        diff = self._differential_expressions()
+        return [g for g, d in diff.items() if self._apply_differential(d, diff) != 0]
+
+    def _differential_expressions(self):
+        return {g: sympy.sympify(d.expression) for g, d in self.differentials.items()}
+
+    def _apply_differential(self, expr, diff):
+        output = 0
+        for term in sympy.Add.make_args(sympy.expand(expr)):
+            commuting, non_commuting = term.args_cnc()
+            coeff = 1
+            factors = []
+            for f in commuting + non_commuting:
+                base, exp = f.as_base_exp()
+                if base in diff:
+                    factors += [base] * int(exp)
+                else:
+                    coeff *= f
+            degree_so_far = 0
+            for k, factor in enumerate(factors):
+                sign = (-1) ** (degree_so_far % 2)
+                output += sign * coeff * sympy.Mul(*factors[:k]) * diff[factor] * sympy.Mul(*factors[k + 1:])
+                degree_so_far += self.gradings[factor]
+        return Differential(sympy.expand(output), coeff_mod=self.coeff_mod).expression
+
+    def get_cylinder(self, spec_poly=False, lazy_augs=False, lazy_bilin=False, aug_fill_na=None):
+        """Return Baues-Lemair cylinder"""
+
+        symbols_l = {v: sympy.Symbol(v.name + 'L', commutative=False) for v in self.symbols}
+        symbols_r = {v: sympy.Symbol(v.name + 'R', commutative=False) for v in self.symbols}
+        symbols_h = {v: sympy.Symbol(v.name + 'H', commutative=False) for v in self.symbols}
+
+        cyl_gradings = dict()
+        for k, v in self.gradings.items():
+            cyl_gradings[symbols_l[k]] = v
+            cyl_gradings[symbols_r[k]] = v
+            cyl_gradings[symbols_h[k]] = v + 1
+
+        cyl_diffs = dict()
+        for k, v in self.specialized_differentials.items():
+            poly = sympy.sympify(v.expression)
+            diff_l = 0
+            diff_r = 0
+            diff_h = symbols_r[k] - symbols_l[k]
+            if poly.is_number:
+                diff_l = poly
+                diff_r = poly
+            else:
+                # override use of defaultdict
+                coeff_dict = dict(poly.as_coefficients_dict())
+                for monom, coeff in coeff_dict.items():
+                    if monom == 1:
+                        diff_l += coeff
+                        diff_r += coeff
+                    if monom.is_symbol:
+                        diff_l += coeff * symbols_l[monom]
+                        diff_r += coeff * symbols_r[monom]
+                        diff_h += coeff * symbols_h[monom]
+                    else:
+                        args = monom.args
+                        for i in range(len(args)):
+                            diff_l += coeff * monom.subs(symbols_l)
+                            diff_r += coeff * monom.subs(symbols_r)
+                            factor_1 = prod([s.subs(symbols_l) for s in args[:i]])
+                            linear_term = args[i].subs(symbols_h)
+                            factor_2 = prod([s.subs(symbols_r) for s in args[i + 1:]])
+                            diff_h += coeff * factor_1 * linear_term * factor_2
+            cyl_diffs[symbols_l[k]] = Differential(expression=diff_l, coeff_mod=self.coeff_mod)
+            cyl_diffs[symbols_r[k]] = Differential(expression=diff_r, coeff_mod=self.coeff_mod)
+            cyl_diffs[symbols_h[k]] = Differential(expression=diff_h, coeff_mod=self.coeff_mod)
+        return DGA(
+            gradings=cyl_gradings,
+            differentials=cyl_diffs,
+            filtration_levels=self.filtration_levels,
+            coeff_mod=self.coeff_mod,
+            grading_mod=self.grading_mod,
+            spec_poly=spec_poly,
+            lazy_augs=lazy_augs, lazy_bilin=lazy_bilin,
+            aug_fill_na=aug_fill_na
+        )
+
+
+    def pickle(self, file_name, compress=True):
+        storage = dict()
+        # Required for init
+        storage['gradings'] = self.gradings
+        storage['differentials'] = self.differentials
+        storage['filtration_levels'] = self.filtration_levels
+        storage['bilin_polys'] = self.bilin_polys
+        storage['lin_poly_list'] = self.lin_poly_list
+        storage['bilin_poly_list'] = self.bilin_poly_list
+        storage['coeff_mod'] = self.coeff_mod
+        storage['grading_mod'] = self.grading_mod
+        storage['coefficient_subs'] = self.coefficient_subs
+        storage['coefficient_gradings'] = self.coefficient_gradings
+        # Data we want to set up
+        storage['_aug_vars_set'] = self._aug_vars_set
+        storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
+        storage['aug_symbols_to_comm_symbols'] = self.aug_symbols_to_comm_symbols
+        storage['aug_analysis_table'] = self.aug_analysis_table
+        storage['aug_polys'] = self.aug_polys
+        storage['augmentations_compressed'] = self.augmentations_compressed
+        if compress:
+            storage['augmentations'] = None
+        else:
+            storage['augmentations'] = self.augmentations
+        with open(file_name, 'wb') as f:
+            pickle.dump(storage, f)
+
+    @classmethod
+    def from_pickle(cls, file_name, decompress=False):
+        with open(file_name, 'rb') as f:
+            storage = _Unpickler(f).load()
+        dga = DGA(
+            gradings=storage['gradings'],
+            differentials=storage['differentials'],
+            filtration_levels=storage['filtration_levels'],
+            coeff_mod=storage['coeff_mod'],
+            grading_mod=storage['grading_mod'],
+            lazy_augs=True,
+            lazy_bilin=True,
+            coefficient_subs=storage.get('coefficient_subs'),
+            coefficient_gradings=storage.get('coefficient_gradings')
+        )
+        dga._aug_vars_set = storage.get('_aug_vars_set')
+        dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
+        dga.aug_symbols_to_comm_symbols = storage.get('aug_symbols_to_comm_symbols')
+        dga.aug_analysis_table = storage.get('aug_analysis_table')
+        dga.aug_polys = storage.get('aug_polys')
+        dga.bilin_polys = storage.get('bilin_polys')
+        dga.lin_poly_list = storage.get('lin_poly_list')
+        dga.bilin_poly_list = storage.get('bilin_poly_list')
+        dga.augmentations_compressed = storage.get('augmentations_compressed')
+        dga.augmentations = storage.get('augmentations')
+        if decompress and dga.augmentations is None:
+            dga.decompress_augmentations()
+        return dga
+
+    def get_verbose_subs_from_aug(self, aug):
+        """Extend aug to all generators. This means setting non-zero graded generators to zero.
+
+        :param aug: dict
+        :return: dict
+        """
+        for s in self.symbols:
+            if s not in aug.keys():
+                aug[s] = 0
+        return aug
+
+    def get_bilin_differential(self, aug_1, aug_2):
+        subs_1 = self.get_verbose_subs_from_aug(aug_1)
+        subs_2 = self.get_verbose_subs_from_aug(aug_2)
+        output = dict()
+        for g, v in self.specialized_differentials.items():
+            bi_diff = v.bilinearize(subs_1, subs_2)
+            output[g] = bi_diff
+        return output
+
+    @utils.log_start_stop
+    def set_all_bilin(self):
+        bilin_counter = 0
+        for i in range(self.n_augs):
+            for j in range(self.n_augs):
+                aug_1 = self.augmentations[i]
+                aug_2 = self.augmentations[j]
+                bilin_diff = self.get_bilin_differential(aug_1, aug_2)
+                LOG.info(f"Computing bilinearized poincare poly for\n"
+                         f"gradings={self.gradings}\n"
+                         f"differentials={bilin_diff}")
+                if self.spec_poly:
+                    cx = SpectralSequence(
+                        gradings=self.gradings,
+                        filtration_levels=self.filtration_levels,
+                        differentials=bilin_diff,
+                        grading_mod=self.grading_mod,
+                        coeff_mod=self.coeff_mod,
+                    )
+                else:
+                    cx = ChainComplex(
+                        gradings=self.gradings,
+                        differentials=bilin_diff,
+                        grading_mod=self.grading_mod,
+                        coeff_mod=self.coeff_mod,
+                    )
+                self.bilin_polys[(i,j)] = cx.poincare_poly()
+                bilin_counter += 1
+                LOG.info(f"Computed {bilin_counter} of {self.n_augs ** 2} bilinearized Poincare polys so far")
+        self.lin_poly_list = sorted(
+            polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
+            key=str
+        )
+        self.bilin_poly_list = sorted(
+            polynomials.unique_elements(self.bilin_polys.values()),
+            key=str
+        )
+
+    def are_homotopy_equivalent(self, aug_1, aug_2):
+        """The augmentations are homotopy equivalent iff the induced map on bilinearized homology to the base field
+        given by aug = (aug_1 - aug_2) is zero. How do we figure this out using only generators of the underlying vector
+        spaces of generators? Since aug(del(x)) always vanishes, it is already zero on Image(del). Therefore aug == 0
+        on homology iff it vanishes on ker del. Another way to check is if the lin homologies agree and if the bilin
+        homologies agree with those of the lin homologies.
+
+        This is actually annoying to do in sympy and easy to do in sage :(
+        However, we can do a trick... Represent ker as the intersection of the varieties determined by the row vectors
+        of a marix representation of del. Say these linear equations are p_i. Since aug != 0 iff 1 in Im(aug), we see
+        that aug restricted to ker is non-zero iff there is a solution to [p_1, ..., p_k, aug + 1]. This can be worked
+        out with the equation solver using existence_only=True.
+
+        It would actually save time also to use transitivity to avoid checking all of the homotopy equiv classes.
+
+        :param aug_1:
+        :param aug_2:
+        :return:
+        """
+        raise NotImplementedError()
+
+    @utils.log_start_stop
+    def set_aug_data(self):
+        """Set variables needed to compute augmentations.
+
+        :return: None
+        """
+        zero_graded_symbols = [g for g in self.symbols if self.gradings[g] == 0]
+        LOG.info(f"DGA has {len(zero_graded_symbols)} generators with 0 grading")
+        self.aug_symbols_to_comm_symbols = {g: sympy.Symbol(str(g), commutative=True) for g in zero_graded_symbols}
+        self.aug_comm_symbols_to_symbols = {v: k for k, v in self.aug_symbols_to_comm_symbols.items()}
+        # Only need to mod out by differentials of degree 1 elements
+        d_expressions = {k: v.expression for k, v in self.specialized_differentials.items() if self.gradings[k] == 1}
+        LOG.info(f"Differentials required to compute augs: {len(d_expressions)}")
+        # Set all non-zero graded elements to zero.
+        zero_substitutions = {g: 0 for g in self.symbols if self.gradings[g] != 0}
+        # Make polynomials in commutative variables of the deg=0 generators.
+        # This is required to apply zero_set which only works with commuting variables!
+        LOG.info(f"Eliminating degree-non-zero terms from polys")
+        aug_polys = {
+            k: sympy.sympify(v).subs(zero_substitutions)
+            for k, v in d_expressions.items()
+        }
+        LOG.info(f"Replacing non-commutative symbols with commutative")
+        aug_polys = {
+            k: v.subs(self.aug_symbols_to_comm_symbols)
+            for k, v in aug_polys.items()
+        }
+        aug_polys = polynomials.unique_elements(aug_polys.values())
+        if 0 in aug_polys:
+            aug_polys.remove(0)
+        LOG.info(f"Polynomials required to compute augs after simplification: {len(aug_polys)}")
+        self.aug_polys = aug_polys
+        # Create table to help inform batch size
+        poly_to_symbols = {p: polynomials.poly_symbols(p) for p in aug_polys}
+        symbol_freq = polynomials.symbol_frequencies(poly_to_symbols, self.aug_comm_symbols_to_symbols.keys())
+        symbol_table = [
+            {
+                "symbol": k,
+                "freq": v
+            }
+            for k, v in symbol_freq.items()
+        ]
+        symbol_table.sort(key=lambda d: d["freq"], reverse=True)
+        running_symbol_set = set()
+        for i in range(len(symbol_table)):
+            running_symbol_set.add(symbol_table[i]["symbol"])
+            running_polys = [k for k, v in poly_to_symbols.items() if v.issubset(running_symbol_set)]
+            symbol_table[i]["n_cum_polys"] = len(running_polys)
+            symbol_table[i]["poly_to_sym_ratio"] = 1.0*len(running_polys) / (i+1)
+        self.aug_analysis_table = symbol_table
+        LOG.info(f"Aug analysis table: \n" + "\n".join([str(r) for r in symbol_table]))
+        self._aug_vars_set = True
+
+    @utils.log_start_stop
+    def set_augmentations(self, batch_size=None, filtered=False, decompress=True):
+        # this pattern is bad, because we allow 0 coeff_mod upon instance creation and then this method always runs
+        if self.coeff_mod == 0:
+            raise ValueError("We cannot search for augmentations over ZZ. It's too difficult :(")
+        if filtered and batch_size is not None:
+            raise ValueError("Cannot do batch and filtered simultaneously")
+        if not self._aug_vars_set:
+            self.set_aug_data()
+        zero_graded_symbols = list(self.aug_symbols_to_comm_symbols.keys())
+        comm_symbols = list(self.aug_symbols_to_comm_symbols.values())
+        if batch_size is not None:
+            comm_augmentations = polynomials.batch_zero_set(
+                polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod, batch_size=batch_size)
+        elif filtered:
+            comm_filtration_levels = {
+                v: self.filtration_levels[k]
+                for k, v in self.aug_symbols_to_comm_symbols.items()
+            }
+            comm_augmentations = polynomials.filtered_zero_set(
+                polys=self.aug_polys, symbols=comm_symbols,
+                filtration_levels=comm_filtration_levels, modulus=self.coeff_mod)
+        else:
+            comm_augmentations = polynomials.zero_set(
+                polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod)
+        self.augmentations_compressed = comm_augmentations
+        self.n_augs_compressed = len(self.augmentations_compressed)
+        LOG.info(f"Found {self.n_augs_compressed} compressed augmentations of DGA")
+        if decompress:
+            self.decompress_augmentations()
+        else:
+            self._set_n_augs_from_compressed()
+            LOG.info(f"Found {self.n_augs} (uncompressed) augmentations of DGA")
+
+    def get_decompressed_augmentations(self, start_i=None, end_i=None, fill_na=None):
+        if fill_na is None:
+            fill_na = self.aug_fill_na
+        if fill_na is not None:
+            LOG.info(f"Working with a subset of augmentations using default value {fill_na}")
+        if start_i is None:
+            start_i = 0
+        if end_i is None:
+            end_i = len(self.augmentations_compressed)
+        augs_compressed = self.augmentations_compressed[start_i:end_i]
+        augmentations = []
+        comm_augmentations = polynomials.expand_zero_set_from_unset(
+            augs_compressed, modulus=self.coeff_mod, fill_na=fill_na
+        )
+        for aug in comm_augmentations:
+            augmentations.append({self.aug_comm_symbols_to_symbols[k]: v for k, v in aug.items()})
+        return augmentations
+
+    @utils.log_start_stop
+    def decompress_augmentations(self, fill_na=None):
+        # comm_augs will be a list of dicts whose keys are the commutative symbols.
+        # We need to switch them back!
+        if fill_na is None:
+            fill_na = self.aug_fill_na
+        self.augmentations = self.get_decompressed_augmentations(fill_na=fill_na)
+        self.n_augs = len(self.augmentations)
+        LOG.info(f"Found {self.n_augs} augmentations of DGA")
+
+    def _set_n_augs_from_compressed(self):
+        count = 0
+        for aug_c in self.augmentations_compressed:
+            n_unset_vars = len([k for k, v in aug_c.items() if v is polynomials.UNSET_VAR])
+            count += self.coeff_mod ** n_unset_vars
+        self.n_augs = count

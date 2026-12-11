@@ -9,6 +9,11 @@
       {{ line['label']['marker'] }}
   </text>
   {% endfor %}
+  {% for bp in ctx["base_points"] %}
+  <circle cx="{{ bp.x }}" cy="{{ bp.y }}" r="5" fill="black" />
+  <text x="{{ bp.x - 22 }}" y="{{ bp.y + 28 }}" font-size="16" font-family="Arial" font-style="italic">t<tspan
+      font-size="11" dy="4">{{ bp.knot_label }}</tspan></text>
+  {% endfor %}
   {% for thing in ctx["x_labels"] %}
     <text x="{{ thing['x'] }}" y="{{ ctx["height"] }}">
       {{ thing["label"] }}
@@ -47,6 +52,8 @@ Knots with classical invariants:
     <th>Color</th>
     <th>tb</th>
     <th>rot</th>
+    <th>Base point</th>
+    <th>Grading of t</th>
   </tr>
   {% for knot in ctx["knots"] %}
   <tr>
@@ -58,6 +65,8 @@ Knots with classical invariants:
     </td>
     <td>{{ knot["tb"] if knot["tb"] is not none else "undefined" }}</td>
     <td>{{ knot["rot"] if knot["rot"] is not none else "undefined" }}</td>
+    <td>t_{{ knot["label"] }}</td>
+    <td>{{ knot.get("maslov_mismatch", "") }}</td>
   </tr>
   {% endfor %}
 </table>

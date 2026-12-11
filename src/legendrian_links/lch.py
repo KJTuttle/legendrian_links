@@ -1,0 +1,192 @@
+"""Builds the LCH DGA of a plat diagram, including the internal generators of 1-handles and the t_j base point
+variables. PlatDiagram inherits these methods; set_lch is the entry point."""
+import sympy
+from . import algebra, utils
+from .algebra.linear import prod
+from .generators import HandleGenerator, LCHGenerator
+
+
+LOG = utils.get_logger(__name__)
+
+
+class LCHMixin(object):
+    """LCH methods of PlatDiagram. They use the diagram's chords, line segments, knots and disks."""
+
+    def get_lch_generator_from_chord(self, chord):
+        if chord not in self._lch_generator_by_chord:
+            raise RuntimeError(f"Found no LCH generator for chord {chord}")
+        return self._lch_generator_by_chord[chord]
+
+    def _set_lch_grading_mod(self):
+        self.lch_grading_mod = 0
+
+    @utils.log_start_stop
+    def _set_lch_generators(self):
+        lch_generators = []
+        for chord in self.chords:
+            # Debug: verify parity at chord endpoints
+            top = chord.top_line_segment.maslov_potential
+            bot = chord.bottom_line_segment.maslov_potential
+            LOG.debug(f"[LCH] chord x={chord.x} maslov(top-bottom)={top}-{bot}={top-bot}")
+            lch_generators.append(
+                LCHGenerator(
+                    chord=chord,
+                    grading_mod=self.lch_grading_mod,
+                    capping_path=None)
+            )
+        self.lch_generators = lch_generators
+        self._lch_generator_by_chord = {g.chord: g for g in lch_generators}
+
+    def _set_handle_potentials(self):
+        """self.handle_potentials[l] maps each strand label of handle l (its y value at x=0, in increasing order)
+        to its Maslov potential."""
+        self.handle_potentials = [
+            {y: self.get_line_segment_by_left_xy(x=0, y=y).maslov_potential for y in self._get_handle_boundary_ys(h)[0]}
+            for h in range(len(self.num_strands_per_handle))
+        ]
+
+    def _handle_max_level(self, handle_index):
+        """Smallest cutoff P >= 1 such that every c^p_{ij} with degree <= self.handle_max_degree has p <= P.
+        |c^p_{ij}| = 2p - 1 + m(i) - m(j) <= D  <=>  p <= (D + 1 - m(i) + m(j)) / 2."""
+        potentials = self.handle_potentials[handle_index]
+        levels = [(self.handle_max_degree + 1 - potentials[i] + potentials[j]) // 2
+                  for i in potentials for j in potentials]
+        return max([1] + levels)
+
+    @utils.log_start_stop
+    def _set_handle_generators(self):
+        """self.handle_generators maps (p, i, j, l) to the generator c^p_{ij;l}: c^0_{ij} for i < j, and c^p_{ij}
+        for all i, j and 1 <= p <= P, with P = _handle_max_level(l). We always keep p = 1, which carries the 1
+        in d(c^1_{ii})."""
+        self._set_handle_potentials()
+        self.handle_generators = dict()
+        for h, potentials in enumerate(self.handle_potentials):
+            for p in range(0, self._handle_max_level(h) + 1):
+                for i in potentials:
+                    for j in potentials:
+                        if p == 0 and not i < j:
+                            continue
+                        self.handle_generators[(p, i, j, h)] = HandleGenerator(
+                            p=p, i=i, j=j, handle_index=h, maslov_i=potentials[i], maslov_j=potentials[j])
+
+    def _handle_differential(self, generator):
+        """Ekholm-Ng (arXiv:1307.8436, section 2.3), with sigma_i = (-1)^{m(i)} and c^0_{ij} = 0 for i >= j:
+            d(c^0_{ij}) = sum_m sigma_i sigma_m c^0_{im} c^0_{mj}
+            d(c^1_{ij}) = delta_{ij} + sum_m sigma_i sigma_m (c^0_{im} c^1_{mj} + c^1_{im} c^0_{mj})
+            d(c^p_{ij}) = sum_{l=0}^{p} sum_m sigma_i sigma_m c^l_{im} c^{p-l}_{mj}    (p >= 2)
+        The p = 0 and p = 1 cases are the general sum restricted to the terms that exist, plus delta_{ij}."""
+        p, i, j, h = generator.p, generator.i, generator.j, generator.handle_index
+        potentials = self.handle_potentials[h]
+        output = 1 if (p == 1 and i == j) else 0
+        for m in potentials:
+            sign = (-1) ** ((potentials[i] + potentials[m]) % 2)
+            for l in range(0, p + 1):
+                # c^0_{ab} = 0 for a >= b
+                if (l == 0 and not i < m) or (l == p and not m < j):
+                    continue
+                left = self.get_handle_generator(l, i, m, h)
+                right = self.get_handle_generator(p - l, m, j, h)
+                output += sign * left.symbol * right.symbol
+        return output
+
+    def get_handle_generator(self, p, i, j, handle_index):
+        generator = self.handle_generators.get((p, i, j, handle_index))
+        if generator is None:
+            raise RuntimeError(f"No generator c^{p}_{{{i}{j}}} for handle {handle_index}")
+        return generator
+
+    def _c0_label_of_disk_end(self, disk_segment):
+        """Return (i, j, l) naming the C0 generator where a disk ends in handle l.
+
+        Strand labels are y values at x=0. A right end has y values at x=max, which are sent to the label
+        of the strand they connect to through the handle (the pairing is reversed, see _one_handle_partner_y)."""
+        if not disk_segment.ends_on_one_handle:
+            raise RuntimeError(f"Disk segment {disk_segment} does not end in a 1-handle")
+        h = disk_segment.one_handle_index
+        ys = disk_segment.one_handle_indices
+        if disk_segment.x != 0:
+            ys = [self._one_handle_partner_y(h, y, from_side="right") for y in ys]
+        i, j = sorted(ys)
+        return i, j, h
+
+    def _c0_corner_orientation(self, disk_segment):
+        """Orientation sign of the C0 corner where a disk ends in a 1-handle (Ekholm-Ng, arXiv:1307.8436, 2.4.C):
+        +1 at the left end (x=0), and (-1)^{m(i) - m(j)} = (-1)^{|c^0_{ij}| + 1} at the right end."""
+        if disk_segment.x == 0:
+            return 1
+        i, j, h = self._c0_label_of_disk_end(disk_segment)
+        potentials = self.handle_potentials[h]
+        return (-1) ** ((potentials[i] - potentials[j]) % 2)
+
+    def get_lch_disk_orientation(self, disk):
+        """Sign of an LCH disk: the product of the orientation signs of its crossing corners and its C0 corners."""
+        orientation = disk.lch_orientation
+        for ds in disk.disk_segments:
+            if ds.ends_on_one_handle:
+                orientation *= self._c0_corner_orientation(ds)
+        return orientation
+
+    def _set_t_variables(self):
+        """One commuting variable t_j for each link component j, as in Etnyre-Ng (arXiv:1811.10966, section 3.1) and
+        Ekholm-Ng (arXiv:1307.8436, section 2.4.A). Component j has its base point at the right end (x = 1) of its
+        t-labeled segment, where its Maslov potential jumps (see assign_local_maslov_potentials). Gradings are
+        |t_j| = -2 rot = maslov_mismatch, which makes the differential homogeneous over Z when rot != 0."""
+        if any(ls.t_label and ls.x_left != 0 for ls in self.line_segments):
+            raise RuntimeError("A t-labeled segment is not in column 0, where get_lch_disk_t_monomial looks for it")
+        self.t_symbols = [sympy.Symbol(f"t_{j}") for j in range(self.n_components)]
+        self.t_gradings = {t: knot['maslov_mismatch'] for t, knot in zip(self.t_symbols, self.knots)}
+
+    def get_lch_disk_t_monomial(self, disk):
+        """Product of t_j^{n_j} over components j, where n_j counts the times the counterclockwise boundary of the disk
+        passes the base point of component j: +1 along the orientation of the component and -1 against it (Etnyre-Ng,
+        arXiv:1811.10966, section 3.1 and Examples 3.5, 3.6). A base point lies at x = 1 on a segment in column 0, so
+        the boundary passes it exactly when the disk's first segment is in column 0 and has that segment on top
+        (traversed right to left) or on the bottom (left to right)."""
+        output = 1
+        first = disk.disk_segments[0]
+        if first.x == 0:
+            for ls, direction in ((first.top_left_ls, 'l'), (first.bottom_left_ls, 'r')):
+                if ls.t_label:
+                    output *= self.t_symbols[ls.knot_label] ** (1 if ls.orientation == direction else -1)
+        return output
+
+    def get_lch_word(self, disk):
+        """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
+        C0 symbols appear in the word where the disk meets a 1-handle."""
+        boundary = disk.get_ccw_boundary()
+        pos_index = [k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+'][0]
+        pos_chord = boundary[pos_index][1].chord
+        neg_symbols = []
+        for kind, item in boundary[pos_index + 1:] + boundary[:pos_index]:
+            if kind == 'corner':
+                neg_symbols.append(self.get_lch_generator_from_chord(item.chord).symbol)
+            else:
+                neg_symbols.append(self.get_handle_generator(0, *self._c0_label_of_disk_end(item)).symbol)
+        return pos_chord, neg_symbols
+
+    @utils.log_start_stop
+    def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
+        lch_disks = [d for d in self.disks if d.is_lch()]
+        lch_del = {g: 0 for g in self.lch_generators}
+        for d in lch_disks:
+            pos_chord, neg_symbols = self.get_lch_word(d)
+            pos_generator = self.get_lch_generator_from_chord(pos_chord)
+            LOG.info(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
+            neg_monomial = prod(neg_symbols)
+            lch_del[pos_generator] += self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial
+
+        generators = self.lch_generators + list(self.handle_generators.values())
+        # Canonicalize gradings at build time (defensive)
+        if self.lch_grading_mod == 2:
+            gradings = {g.symbol: (int(g.grading) % 2) for g in generators}
+        else:
+            gradings = {g.symbol: int(g.grading) for g in generators}
+        lch_del = {g.symbol: algebra.Differential(lch_del[g], coeff_mod=coeff_mod) for g in lch_del.keys()}
+        for g in self.handle_generators.values():
+            lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
+
+        self.lch_dga = algebra.DGA(
+            gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
+            lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na,
+            coefficient_subs={t: 1 for t in self.t_symbols}, coefficient_gradings=self.t_gradings
+        )

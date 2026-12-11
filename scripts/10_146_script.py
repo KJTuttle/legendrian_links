@@ -1,6 +1,6 @@
 import sys
 import legendrian_links as ll
-import utils
+from legendrian_links import utils
 
 LOG = utils.LOG
 PK_NAME = '10_46_double.pk'
