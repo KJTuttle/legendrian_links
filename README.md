@@ -282,6 +282,7 @@ I cannot guarantee that this is not a bad idea!
 - Carry out orientation processing for RSFT differentials. This requires theoretical work.
 - Algorithmically determine a plat diagram from a grid diagram.
 - Compute differentials for 2-copies and twisted 2-copies.
+  - Known error: the RSFT DGA of the 2-copy of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0` over Z/2 (`pd.rsft_dga.check_d_squared()`). It fails on the 4 rotations of the length-4 word `{6,11,10,12}`, each with 8 leftover terms, and the other 60 generators pass. The algebra is non-commutative, as in arXiv:2205.13031, so these terms do not cancel. Master (468933c) gives the same differential and the same failures, so this predates the 2026 reorganization. Changing only the differentials of the 4 failing words cannot fix it, so at least one shorter word's differential is also wrong. The cause is not yet known.
 - In the we interface, users can do basic input links, flip components, etc with HTML / javascript input.
 
 ## Cleanup, performance, and testing
