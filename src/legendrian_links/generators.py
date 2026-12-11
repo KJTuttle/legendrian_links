@@ -93,7 +93,7 @@ class RSFTGenerator(object):
     def _validate_capping_paths(self):
         if self.grading_mod == 0:
             if self.capping_paths is None:
-                raise ValueError(f"Z graded RSFT generators need capping paths.")
+                raise ValueError("Z graded RSFT generators need capping paths.")
             if len(self.capping_paths) != len(self.word):
                 raise ValueError(f"len(capping_paths) = {len(self.capping_paths)} != len(word) = {len(self.word)}")
 

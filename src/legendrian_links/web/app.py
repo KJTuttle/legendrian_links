@@ -1,12 +1,7 @@
 # coding=utf-8
 import os
-from flask import (
-    Flask,
-    make_response,
-    request,
-    redirect,
-    url_for)
-from jinja2 import Environment, FileSystemLoader, Template
+from flask import Flask, make_response, request
+from jinja2 import Environment, FileSystemLoader
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.data import LINKS
@@ -236,7 +231,6 @@ def home():
             lch_signs = lch_signs.lower() == 'true'
         if lch_signs:
             LOG.info("Displaying LCH signs only")
-            # This is going to be broken...
             pd = ll.PlatDiagram(
                 n_strands=n_strands,
                 front_crossings=crossings,

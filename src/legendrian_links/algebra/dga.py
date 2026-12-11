@@ -331,12 +331,12 @@ class DGA(DGBase):
         zero_substitutions = {g: 0 for g in self.symbols if self.gradings[g] != 0}
         # Make polynomials in commutative variables of the deg=0 generators.
         # This is required to apply zero_set which only works with commuting variables!
-        LOG.info(f"Eliminating degree-non-zero terms from polys")
+        LOG.info("Eliminating degree-non-zero terms from polys")
         aug_polys = {
             k: sympy.sympify(v).subs(zero_substitutions)
             for k, v in d_expressions.items()
         }
-        LOG.info(f"Replacing non-commutative symbols with commutative")
+        LOG.info("Replacing non-commutative symbols with commutative")
         aug_polys = {
             k: v.subs(self.aug_symbols_to_comm_symbols)
             for k, v in aug_polys.items()
@@ -364,7 +364,7 @@ class DGA(DGBase):
             symbol_table[i]["n_cum_polys"] = len(running_polys)
             symbol_table[i]["poly_to_sym_ratio"] = 1.0*len(running_polys) / (i+1)
         self.aug_analysis_table = symbol_table
-        LOG.info(f"Aug analysis table: \n" + "\n".join([str(r) for r in symbol_table]))
+        LOG.info("Aug analysis table: \n" + "\n".join([str(r) for r in symbol_table]))
         self._aug_vars_set = True
 
     @utils.log_start_stop
@@ -376,7 +376,6 @@ class DGA(DGBase):
             raise ValueError("Cannot do batch and filtered simultaneously")
         if not self._aug_vars_set:
             self.set_aug_data()
-        zero_graded_symbols = list(self.aug_symbols_to_comm_symbols.keys())
         comm_symbols = list(self.aug_symbols_to_comm_symbols.values())
         if batch_size is not None:
             comm_augmentations = polynomials.batch_zero_set(

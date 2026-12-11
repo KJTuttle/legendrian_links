@@ -588,7 +588,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             chords = [c for c in self.chords
                       if c.bottom_line_segment in left_x_segments or c.top_line_segment in left_x_segments]
             if len(chords) > 1:
-                raise ValueError(f'More than 1 chord at a plat segment')
+                raise ValueError('More than 1 chord at a plat segment')
             chord = chords[0] if len(chords) == 1 else None
             ps = PlatSegment(left_x_segments, chord = chord, left_close=left_close, right_close=right_close)
             plat_segments.append(ps)
