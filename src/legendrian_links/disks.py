@@ -203,8 +203,7 @@ class Disk(object):
         return len(self.pos_corners) == 1
 
     def set_lch_orientation(self):
-        """TODO for lch_orientation: This function should return a +1 or -1 when the disk is of LCH type.
-        It can be computed from the lch_orientation's of the self.disk_corners"""
+        """Set self.lch_orientation to +1 or -1 for an LCH disk: the product of the orientations of its corners."""
         if not self.is_lch():
             raise RuntimeError("Trying to compute LCH orientation for non-LCH disk")
         orientation = 1

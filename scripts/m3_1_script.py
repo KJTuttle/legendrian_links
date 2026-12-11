@@ -4,10 +4,10 @@ from legendrian_links import utils
 LOG = utils.LOG
 PK_NAME = 'm3_1.pk'
 
-# Twisted two-copy of 10_146_1
+# Right handed trefoil
 front = [1,1,1]
 
-pd = ll.PlatDiagram(n_strands=16, front_crossings=front, n_copy=1, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
+pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=1, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
 pd.set_rsft(lazy_augs=True, lazy_bilin=True)
 dga = pd.rsft_dga
 LOG.info("Pickling after initial setup")
