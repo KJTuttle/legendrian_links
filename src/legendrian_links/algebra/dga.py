@@ -20,10 +20,11 @@ class _Unpickler(pickle.Unpickler):
 class DGA(DGBase):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
-                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None):
+                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None):
         """
         :param coefficient_subs: Values for commuting coefficient variables in the differentials, such as the t's of
             LCH. Augmentations, bilinearized homology and the cylinder use the differentials after this substitution.
+        :param coefficient_gradings: Gradings of the coefficient variables, such as |t_j| = -2 rot. Used by degree.
         """
         super(DGA, self).__init__(
             gradings=gradings,
@@ -33,6 +34,7 @@ class DGA(DGBase):
             grading_mod=grading_mod
         )
         self.coefficient_subs = coefficient_subs or dict()
+        self.coefficient_gradings = coefficient_gradings or dict()
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
             g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
             for g, d in self.differentials.items()}
@@ -64,6 +66,61 @@ class DGA(DGBase):
             self.set_augmentations()
             if not lazy_bilin:
                 self.set_all_bilin()
+
+    def degree(self, term):
+        """Degree of a monomial, from the gradings of its generators and coefficient variables, mod grading_mod.
+
+        :param term: sympy monomial
+        :return: int
+        """
+        degree = 0
+        for factor in sympy.Mul.make_args(term):
+            if factor.is_number:
+                continue
+            base, exp = factor.as_base_exp()
+            grading = self.gradings[base] if base in self.gradings else self.coefficient_gradings[base]
+            degree += grading * int(exp)
+        return degree % self.grading_mod if self.grading_mod else degree
+
+    def apply_differential(self, expr):
+        """d(expr) by the Leibniz rule d(xy) = d(x)y + (-1)^{|x|} x d(y), with coefficients reduced mod coeff_mod.
+        Uses the differentials before coefficient_subs. Factors that are not generators, such as integers and the t_j
+        of LCH, are coefficients with d = 0.
+
+        :param expr: sympy polynomial in the generators
+        :return: sympy expression
+        """
+        return self._apply_differential(expr, self._differential_expressions())
+
+    def check_d_squared(self):
+        """Generators g with d(d(g)) != 0. An empty list means d^2 = 0.
+
+        :return: list of generators
+        """
+        diff = self._differential_expressions()
+        return [g for g, d in diff.items() if self._apply_differential(d, diff) != 0]
+
+    def _differential_expressions(self):
+        return {g: sympy.sympify(d.expression) for g, d in self.differentials.items()}
+
+    def _apply_differential(self, expr, diff):
+        output = 0
+        for term in sympy.Add.make_args(sympy.expand(expr)):
+            commuting, non_commuting = term.args_cnc()
+            coeff = 1
+            factors = []
+            for f in commuting + non_commuting:
+                base, exp = f.as_base_exp()
+                if base in diff:
+                    factors += [base] * int(exp)
+                else:
+                    coeff *= f
+            degree_so_far = 0
+            for k, factor in enumerate(factors):
+                sign = (-1) ** (degree_so_far % 2)
+                output += sign * coeff * sympy.Mul(*factors[:k]) * diff[factor] * sympy.Mul(*factors[k + 1:])
+                degree_so_far += self.gradings[factor]
+        return Differential(sympy.expand(output), coeff_mod=self.coeff_mod).expression
 
     def get_cylinder(self, spec_poly=False, lazy_augs=False, lazy_bilin=False, aug_fill_na=None):
         """Return Baues-Lemair cylinder"""
@@ -134,6 +191,7 @@ class DGA(DGBase):
         storage['coeff_mod'] = self.coeff_mod
         storage['grading_mod'] = self.grading_mod
         storage['coefficient_subs'] = self.coefficient_subs
+        storage['coefficient_gradings'] = self.coefficient_gradings
         # Data we want to set up
         storage['_aug_vars_set'] = self._aug_vars_set
         storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
@@ -160,7 +218,8 @@ class DGA(DGBase):
             grading_mod=storage['grading_mod'],
             lazy_augs=True,
             lazy_bilin=True,
-            coefficient_subs=storage.get('coefficient_subs')
+            coefficient_subs=storage.get('coefficient_subs'),
+            coefficient_gradings=storage.get('coefficient_gradings')
         )
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')

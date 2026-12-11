@@ -1,9 +1,10 @@
 import os
 import tempfile
 import unittest
+import sympy
 import legendrian_links as ll
 from legendrian_links import algebra
-from helpers import at_t_equals_1, comparable_list_of_dicts as comparable
+from helpers import apply_differential, at_t_equals_1, comparable_list_of_dicts as comparable, mod_2, term_degree
 
 
 class TestDGA(unittest.TestCase):
@@ -17,6 +18,7 @@ class TestDGA(unittest.TestCase):
             new_dga = algebra.DGA.from_pickle(temp_name, decompress=True)
         self.assertEqual(dga.augmentations, new_dga.augmentations)
         self.assertEqual(dga.coefficient_subs, new_dga.coefficient_subs)
+        self.assertEqual(dga.coefficient_gradings, new_dga.coefficient_gradings)
 
     def test_pickle_from_old_modules(self):
         """A trefoil LCH DGA over Z/2 pickled before the package existed, when Differential lived in the top-level
@@ -50,6 +52,53 @@ class TestDGA(unittest.TestCase):
         self.assertEqual(dga.bilin_poly_list, at_1.bilin_poly_list)
         cylinder = dga.get_cylinder(lazy_augs=True, lazy_bilin=True)
         self.assertFalse(any(d.expression.free_symbols & set(pd.t_symbols) for d in cylinder.differentials.values()))
+
+
+    def test_leibniz_signs_and_degree(self):
+        a, b, c, e = sympy.symbols('a b c e', commutative=False)
+        t = sympy.Symbol('t')
+        dga = algebra.DGA(
+            gradings={a: 1, b: 1, c: 0, e: 0},
+            differentials={g: algebra.Differential(d, coeff_mod=0) for g, d in [(a, c), (b, e), (c, 0), (e, 0)]},
+            coeff_mod=0, lazy_augs=True, lazy_bilin=True, coefficient_gradings={t: -2})
+        self.assertEqual(dga.apply_differential(3 * t * a * b), 3 * t * c * b - 3 * t * a * e)
+        self.assertEqual(dga.degree(5 * t * a * b**2), 1)
+        self.assertEqual(dga.check_d_squared(), [])
+
+    def test_check_d_squared_finds_error(self):
+        x, y, z = sympy.symbols('x y z', commutative=False)
+        dga = algebra.DGA(
+            gradings={x: 2, y: 1, z: 0},
+            differentials={g: algebra.Differential(d, coeff_mod=0) for g, d in [(x, y), (y, z), (z, 0)]},
+            coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+        self.assertEqual(dga.check_d_squared(), [x])
+
+    def test_methods_match_test_helpers(self):
+        """DGA.apply_differential and DGA.degree agree with the test helpers, and d^2 = 0, on LCH DGAs with t
+        variables, 1-handles and a 2-copy, over Z and Z/2."""
+        cases = [
+            dict(n_strands=4, front_crossings=[1, 1, 1]),
+            dict(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 1, 1, 0, 2, 1, 1]),
+            dict(n_strands=4, front_crossings=[1, 1], n_copy=2),
+            dict(n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2]),
+            dict(n_strands=7, front_crossings=[], num_one_handle=2, num_strands_per_handle=[3, 2])]
+        for case in cases:
+            for coeff_mod in (0, 2):
+                pd = ll.PlatDiagram(lazy_disks=False, lazy_lch=True, lazy_rsft=True, **case)
+                pd.set_lch(coeff_mod=coeff_mod, lazy_augs=True, lazy_bilin=True)
+                dga = pd.lch_dga
+                msg = f"{case}, coeff_mod={coeff_mod}"
+                diff = {g: sympy.sympify(d.expression) for g, d in dga.differentials.items()}
+                gradings = {**dga.gradings, **pd.t_gradings}
+                for g, d in diff.items():
+                    expected = apply_differential(d, diff, dga.gradings)
+                    if coeff_mod == 2:
+                        expected = mod_2(expected)
+                    self.assertEqual(sympy.expand(dga.apply_differential(d) - expected), 0, f"d(d({g})), {msg}")
+                    for term in sympy.Add.make_args(sympy.expand(d)):
+                        if term != 0:
+                            self.assertEqual(dga.degree(term), term_degree(term, gradings), f"{term}, {msg}")
+                self.assertEqual(dga.check_d_squared(), [], msg)
 
 
 if __name__ == '__main__':

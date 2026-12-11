@@ -137,6 +137,14 @@ $ python
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=2, lazy_disks=False, lazy_lch=False, lazy_rsft=True)
 ```
 
+To check a DGA, `dga.check_d_squared()` lists the generators `g` with `d(d(g)) != 0`, so an empty list means `d^2 = 0`. `dga.apply_differential(expr)` applies `d` to any polynomial by the Leibniz rule, and `dga.degree(term)` gives the degree of a monomial, counting `|t_j|` for LCH:
+```
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False)
+>>> pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+>>> pd.lch_dga.check_d_squared()
+[]
+```
+
 It can take a long time to compute augmentations and bilinearized homologies of DGAs. To store a DGA for later analysis, we use the `pickle` functions. Here is an example which assumes we have `pd` as above:
 ```
 >>> lch = pd.lch_dga
