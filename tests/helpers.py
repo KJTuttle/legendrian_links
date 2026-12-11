@@ -54,3 +54,10 @@ def term_degree(term, gradings):
         base, exp = factor.as_base_exp()
         degree += gradings[base] * int(exp)
     return degree
+
+
+# sympy has difficulty with equality
+# https://docs.sympy.org/latest/explanation/gotchas.html#double-equals-signs
+
+def poly_equal(p1, p2):
+    return sympy.expand(p1 - p2) == 0

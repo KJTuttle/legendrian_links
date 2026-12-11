@@ -2,7 +2,7 @@
 import numpy as np
 import sympy
 from .. import utils, polynomials
-from .linear import Differential, Matrix, LinearMap
+from .linear import Differential, Matrix, LinearMap, one_hot_array
 
 LOG = utils.get_logger(__name__)
 PAGE_VAR = sympy.Symbol('r', commutative=True)
@@ -282,11 +282,11 @@ class MatrixChainComplex(object):
                 s_matrix_rows.append(np.concatenate((np.zeros(previous_im_rank), v), axis=0))
             # vectors spanning image of the previous differential
             for i in range(previous_im_rank):
-                s_matrix_rows.append(utils.one_hot_array(i, current_matrix.n_cols))
+                s_matrix_rows.append(one_hot_array(i, current_matrix.n_cols))
             # vectors for the pivot indices of the truncated R_n matrix
             r_n_pivots_cols = [ind[1] for ind in truncated_matrix.ref_pivot_indices]
             for col_num in r_n_pivots_cols:
-                s_matrix_rows.append(utils.one_hot_array(col_num + previous_im_rank, current_matrix.n_cols))
+                s_matrix_rows.append(one_hot_array(col_num + previous_im_rank, current_matrix.n_cols))
             s_matrix = Matrix(s_matrix_rows, coeff_mod=self.coeff_mod)
             if not s_matrix.n_cols == current_matrix.n_cols:
                 raise RuntimeError(f"s_matrix.n_cols = {s_matrix.n_cols} "

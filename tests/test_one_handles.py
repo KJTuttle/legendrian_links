@@ -3,8 +3,7 @@ import unittest
 import numpy as np
 import sympy
 import legendrian_links as ll
-from legendrian_links import utils
-from helpers import apply_differential, at_t_equals_1, mod_2, term_degree
+from helpers import apply_differential, at_t_equals_1, mod_2, poly_equal, term_degree
 
 
 class TestOneHandles(unittest.TestCase):
@@ -111,7 +110,7 @@ class TestOneHandles(unittest.TestCase):
         Naming the right end by its own y values gives C0_1_2_0 here, which has the wrong degree."""
         pd = self._pd(5, [2, 1, 3, 0, 2, 3, 1], [3])
         symbols = {str(s): s for s in pd.lch_dga.symbols}
-        self.assertTrue(utils.poly_equal(
+        self.assertTrue(poly_equal(
             pd.lch_dga.differentials[symbols['{10}']].expression, 1 - symbols['C0_0_1_0']))
         self.assertEqual(pd.lch_dga.gradings[symbols['C0_0_1_0']], 0)
         self.assertEqual(pd.lch_dga.gradings[symbols['C0_1_2_0']], -2)

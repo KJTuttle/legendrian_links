@@ -1,10 +1,9 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
-from collections import Counter
 import pickle
 import sympy
 from .. import utils, polynomials
 from .complexes import DGBase, ChainComplex, SpectralSequence
-from .linear import Differential
+from .linear import Differential, prod
 
 LOG = utils.get_logger(__name__)
 
@@ -104,9 +103,9 @@ class DGA(DGBase):
                         for i in range(len(args)):
                             diff_l += coeff * monom.subs(symbols_l)
                             diff_r += coeff * monom.subs(symbols_r)
-                            factor_1 = utils.prod([s.subs(symbols_l) for s in args[:i]])
+                            factor_1 = prod([s.subs(symbols_l) for s in args[:i]])
                             linear_term = args[i].subs(symbols_h)
-                            factor_2 = utils.prod([s.subs(symbols_r) for s in args[i + 1:]])
+                            factor_2 = prod([s.subs(symbols_r) for s in args[i + 1:]])
                             diff_h += coeff * factor_1 * linear_term * factor_2
             cyl_diffs[symbols_l[k]] = Differential(expression=diff_l, coeff_mod=self.coeff_mod)
             cyl_diffs[symbols_r[k]] = Differential(expression=diff_r, coeff_mod=self.coeff_mod)
@@ -227,11 +226,11 @@ class DGA(DGBase):
                 bilin_counter += 1
                 LOG.info(f"Computed {bilin_counter} of {self.n_augs ** 2} bilinearized Poincare polys so far")
         self.lin_poly_list = sorted(
-            utils.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
+            polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str
         )
         self.bilin_poly_list = sorted(
-            utils.unique_elements(self.bilin_polys.values()),
+            polynomials.unique_elements(self.bilin_polys.values()),
             key=str
         )
 
@@ -283,21 +282,14 @@ class DGA(DGBase):
             k: v.subs(self.aug_symbols_to_comm_symbols)
             for k, v in aug_polys.items()
         }
-        aug_polys = utils.unique_elements(aug_polys.values())
+        aug_polys = polynomials.unique_elements(aug_polys.values())
         if 0 in aug_polys:
             aug_polys.remove(0)
         LOG.info(f"Polynomials required to compute augs after simplification: {len(aug_polys)}")
         self.aug_polys = aug_polys
         # Create table to help inform batch size
-        # TODO: This is replicated in batch_zero_set. Should make into a function
         poly_to_symbols = {p: polynomials.poly_symbols(p) for p in aug_polys}
-        symbol_freq = Counter()
-        for symbol_set in poly_to_symbols.values():
-            symbol_freq.update(list(symbol_set))
-        symbol_freq = dict(symbol_freq)
-        for sym in self.aug_comm_symbols_to_symbols.keys():
-            if sym not in symbol_freq.keys():
-                symbol_freq[sym] = 0
+        symbol_freq = polynomials.symbol_frequencies(poly_to_symbols, self.aug_comm_symbols_to_symbols.keys())
         symbol_table = [
             {
                 "symbol": k,

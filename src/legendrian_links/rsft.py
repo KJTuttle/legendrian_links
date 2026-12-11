@@ -1,10 +1,40 @@
 """Builds the RSFT DGA of a plat diagram, whose generators are cyclic words of chords. PlatDiagram inherits these
 methods; set_rsft is the entry point."""
 from . import algebra, utils
+from .algebra.linear import prod
 from .generators import RSFTGenerator
 
 
 LOG = utils.get_logger(__name__)
+
+
+def is_nonrepeating(array):
+    """Are the elements in a tuple unique? Will have to do this over and over...
+    Faster and less memory expensive than `len(set(tuple)) == len(tuple)` for large arrays
+
+    :param array: list
+    :return: Bool
+    """
+    known = []
+    while len(array) > 0:
+        if array[0] in known:
+            return False
+        else:
+            known.append(array[0])
+            array = array[1:]
+    return True
+
+
+def rotate(array, n):
+    """Rotates a tuple so that the nth entry is in the 0th slot
+    rotate([0, 1, 2, 3, 4], 2) = [2, 3, 4, 0, 1]
+
+    :param array: list
+    :param n: how many times to rotate
+    :return: list
+    """
+    n %= len(array)
+    return array[n:] + array[:n]
 
 
 class DiskExtension(object):
@@ -39,7 +69,7 @@ class DiskExtension(object):
                     # False if consecutive positive punctures are not composable
                     if current_to_label != next_a['from_knot_label']:
                         return False
-        return utils.is_nonrepeating(to_knot_labels)
+        return is_nonrepeating(to_knot_labels)
 
     def get_word(self):
         return [a['chord'] for a in self.asymptotics]
@@ -122,7 +152,7 @@ class RSFTMixin(object):
             output = True
             output &= all([(word[i], word[i+1]) in self.composable_pairs for i in range(len(word) - 1)])
             endpoint_labels = [c.top_line_segment.knot_label for c in word]
-            output &= utils.is_nonrepeating(endpoint_labels)
+            output &= is_nonrepeating(endpoint_labels)
             if not cyclic:
                 return output
             output &= (word[-1], word[0]) in self.composable_pairs
@@ -210,7 +240,7 @@ class RSFTMixin(object):
             # and add these to our differentials.
             for ext in extensions:
                 for i in range(len(ext.asymptotics)):
-                    input_word = utils.rotate([a['chord'] for a in ext.asymptotics], i)
+                    input_word = rotate([a['chord'] for a in ext.asymptotics], i)
                     first_input_chord = input_word[0]
                     input_generator = self.get_rsft_generator_from_word(input_word)
                     if len(ext.output_gens) == 0:
@@ -230,20 +260,20 @@ class RSFTMixin(object):
                             # at a negative puncture of an index one disk.
                             output_w_next_neg = [g for g in ext.output_gens if next_negative_chord in g.word][0]
                             index_of_first_output_gen = ext.output_gens.index(output_w_next_neg)
-                            output_gens = utils.rotate(ext.output_gens, index_of_first_output_gen)
+                            output_gens = rotate(ext.output_gens, index_of_first_output_gen)
                         else:
                             # if the first chord in the input word is in one of the output words...
                             first_output_gen = [g for g in ext.output_gens if first_input_chord in g.word][0]
                             index_of_first_output_gen = ext.output_gens.index(first_output_gen)
-                            output_words = utils.rotate([g.word for g in ext.output_gens], index_of_first_output_gen)
+                            output_words = rotate([g.word for g in ext.output_gens], index_of_first_output_gen)
                             # rotate the first output word so that the first_input_chord leads
                             first_output_word = output_words[0]
                             index_of_chord_in_first_word = first_output_word.index(first_input_chord)
-                            first_output_word = utils.rotate(first_output_word, index_of_chord_in_first_word)
+                            first_output_word = rotate(first_output_word, index_of_chord_in_first_word)
                             output_words[0] = first_output_word
                             output_gens = [self.get_rsft_generator_from_word(w) for w in output_words]
                         output_symbols = [g.symbol for g in output_gens]
-                        output_monomial = utils.prod(output_symbols)
+                        output_monomial = prod(output_symbols)
                         rsft_del[input_generator] += output_monomial
         rsft_del = {
             g.symbol: algebra.Differential(rsft_del[g])

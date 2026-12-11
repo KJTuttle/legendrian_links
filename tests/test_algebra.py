@@ -2,6 +2,8 @@ import unittest
 import numpy as np
 import sympy
 from legendrian_links import algebra, utils
+from legendrian_links.algebra import linear
+from helpers import poly_equal
 
 LOG = utils.get_logger(__name__)
 
@@ -141,7 +143,7 @@ class TestSpectralSequence(unittest.TestCase):
         specseq = algebra.SpectralSequence(
             gradings=gradings, differentials=differentials, filtration_levels=filtration_levels, coeff_mod=0)
         p_poly = specseq.poincare_poly()
-        self.assertTrue(utils.poly_equal(p_poly, algebra.FILTRATION_VAR * (1 + algebra.DEGREE_VAR)))
+        self.assertTrue(poly_equal(p_poly, algebra.FILTRATION_VAR * (1 + algebra.DEGREE_VAR)))
 
     def test_sphere(self):
         # Morse function with a pair of critical points on S2 for north and south poles
@@ -162,7 +164,7 @@ class TestSpectralSequence(unittest.TestCase):
         LOG.info('sphere')
         LOG.info(p_poly)
         LOG.info(expected)
-        self.assertTrue(utils.poly_equal(p_poly, expected))
+        self.assertTrue(poly_equal(p_poly, expected))
 
     def test_heart_sphere(self):
         # Try the heart shaped sphere, wth one of the humps higher than the other,
@@ -186,7 +188,29 @@ class TestSpectralSequence(unittest.TestCase):
         LOG.info('heart sphere')
         LOG.info(p_poly)
         LOG.info(expected)
-        self.assertTrue(utils.poly_equal(p_poly, expected))
+        self.assertTrue(poly_equal(p_poly, expected))
+
+
+class TestLinearHelpers(unittest.TestCase):
+
+    def test_num_inverse(self):
+        self.assertEqual(sympy.Rational(1, 2), linear.num_inverse(2, 0))
+        self.assertEqual(sympy.Rational(3, 2), linear.num_inverse(sympy.Rational(2, 3), 0))
+        self.assertEqual(1, linear.num_inverse(1, 2))
+        self.assertEqual(2, linear.num_inverse(3, 5))
+
+    def test_prod(self):
+        a, b, c = sympy.symbols('a b c', commutative=False)
+        factors = [a, b, c]
+        self.assertEqual(linear.prod(factors), a * b * c)
+        self.assertNotEqual(linear.prod(factors), c * b * a)
+        self.assertEqual(factors, [a, b, c], "prod must not modify its argument")
+        self.assertEqual(linear.prod([]), 1)
+        self.assertEqual(linear.prod([2, 3, 5]), 30)
+
+    def test_one_hot(self):
+        self.assertTrue(np.array_equal(linear.one_hot_array(1, 2), [0, 1]))
+        self.assertTrue(np.array_equal(linear.one_hot_array(3, 5), [0, 0, 0, 1, 0]))
 
 
 if __name__ == '__main__':

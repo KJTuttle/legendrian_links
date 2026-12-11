@@ -1,7 +1,7 @@
 import unittest
 import sympy
 import legendrian_links as ll
-from legendrian_links import utils
+from legendrian_links.data import LINKS
 from helpers import apply_differential, at_t_equals_1, generators_by_index, mod_2
 
 
@@ -28,7 +28,7 @@ class TestSivekM10132(unittest.TestCase):
 
     @staticmethod
     def _pd(key, coeff_mod, lazy_augs=True):
-        data = {k: v for k, v in utils.LINKS[key].items() if k != 'comment'}
+        data = {k: v for k, v in LINKS[key].items() if k != 'comment'}
         pd = ll.PlatDiagram(**data, lazy_lch=True, lazy_rsft=True)
         pd.set_lch(lazy_augs=lazy_augs, lazy_bilin=True, coeff_mod=coeff_mod)
         return pd
@@ -71,8 +71,8 @@ class TestSivekM10132(unittest.TestCase):
 
     def test_plats_match_paper(self):
         for key, word in self.BRAID_WORDS.items():
-            self.assertEqual(utils.LINKS[key]['front_crossings'], [b - 1 for b in word])
-            self.assertEqual(utils.LINKS[key]['n_strands'], self.N_STRANDS[key])
+            self.assertEqual(LINKS[key]['front_crossings'], [b - 1 for b in word])
+            self.assertEqual(LINKS[key]['n_strands'], self.N_STRANDS[key])
 
     def test_differentials_match_mod_2(self):
         """Exact equality as non-commutative polynomials, so this also checks the counterclockwise word order."""

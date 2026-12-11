@@ -1,4 +1,10 @@
 from collections import Counter
+from contextlib import contextmanager
+import os
+import random
+import signal
+import string
+import threading
 import sympy
 from . import utils
 
@@ -7,6 +13,82 @@ LOG = utils.get_logger(__name__)
 # How long (in seconds) before we abandon computing Groebner bases?
 GROEBNER_TIMEOUT_DEFAULT = .1
 UNSET_VAR = None
+OS_IS_POSIX = os.name == 'posix'
+
+
+# Helpers
+
+def unique_elements(array):
+    """Get unique elements from list. Faster than list(set(array)) for large arrays
+
+    :param array: list
+    :return: list
+    """
+    output = list()
+    for x in array:
+        if x not in output:
+            output.append(x)
+    return list(output)
+
+
+def symbol_frequencies(poly_to_symbols, symbols):
+    """For each symbol, the number of polynomials it appears in. Symbols in no polynomial get 0.
+
+    :param poly_to_symbols: dict mapping each polynomial to its set of symbols
+    :param symbols: all symbols
+    :return: dict
+    """
+    symbol_freq = Counter()
+    for symbol_set in poly_to_symbols.values():
+        symbol_freq.update(list(symbol_set))
+    symbol_freq = dict(symbol_freq)
+    for sym in symbols:
+        if sym not in symbol_freq:
+            symbol_freq[sym] = 0
+    return symbol_freq
+
+
+def tiny_id(k=4):
+    """Generate an id string. Functional, but less safe than UUID. See https://stackoverflow.com/a/56398787.
+
+    :param k: length of the id
+    :return: str
+    """
+    return ''.join(random.choices(string.ascii_letters + string.digits, k=k))
+
+
+# Timeout context from https://www.jujens.eu/posts/en/2018/Jun/02/python-timeout-function/#:~:text=You%20can%20use%20signals%20and,alarm%20signal%20for%20the%20timeout.
+# It only works in main thread as `signal.signal` can only make calls from the main thread.
+
+def in_main_thread():
+    return threading.current_thread() == threading.main_thread()
+
+@contextmanager
+def timeout_ctx(time):
+    # The implementation also depends on usage of a unix system. See https://docs.python.org/3/library/signal.html
+    if not OS_IS_POSIX:
+        pass
+    if not in_main_thread():
+        raise RuntimeError("Trying to use timeout_ctx outside of main thread.")
+    # Register a function to raise a TimeoutError on the signal.
+    signal.signal(signal.SIGALRM, raise_timeout_error)
+    # Schedule the signal to be sent after ``time``.
+    # Using signal.alarm(time) requires time to be int while signal.setitimer allows float.
+    # This is essential as waiting 1 second can be extremely expensive.
+    signal.setitimer(signal.ITIMER_REAL, time)
+    try:
+        yield
+    except TimeoutError:
+        LOG.info(f"Timeout reached at {time}s")
+        pass
+    finally:
+        # Unregister the signal so it won't be triggered
+        # if the timeout is not reached.
+        signal.signal(signal.SIGALRM, signal.SIG_IGN)
+
+
+def raise_timeout_error(signum, frame):
+    raise TimeoutError
 
 
 def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
@@ -144,7 +226,7 @@ def zero_set(
         if existence_only:
             return len(solution_nodes) > 0
         output = [node.subs_node.full_subs() for node in solution_nodes]
-        n_unique = len(utils.unique_elements(output))
+        n_unique = len(unique_elements(output))
         if n_unique != len(output):
             raise RuntimeError(f"zero_set augs are not unique! n_unique={n_unique}, n={len(output)}")
         LOG.info(f"zero_set search statistics: {dict(counter)}")
@@ -161,7 +243,7 @@ def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_tim
         return []
     if len(symbols) == 0:
         return [dict()]
-    f_level_values = sorted(utils.unique_elements(list(filtration_levels.values())))
+    f_level_values = sorted(unique_elements(list(filtration_levels.values())))
     f_to_sym = {
         f: {sym for sym in symbols if filtration_levels[sym] == f}
         for f in f_level_values
@@ -233,13 +315,7 @@ def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_
     # Frequencies of symbols will help isolate those which occur most often
     ## Could just try to find zeros determined by polynomials having the most frequent symbols
     ## eg. take top 10 symbols appearing most frequently. then polys defined in terms of those symbols
-    symbol_freq = Counter()
-    for symbol_set in poly_to_symbols.values():
-        symbol_freq.update(list(symbol_set))
-    symbol_freq = dict(symbol_freq)
-    for sym in symbols:
-        if sym not in symbol_freq:
-            symbol_freq[sym] = 0
+    symbol_freq = symbol_frequencies(poly_to_symbols, symbols)
     analyzed_polys = []
     analyzed_symbols = set()
     subs_dicts = [dict()]
@@ -286,7 +362,7 @@ def ideal_basis(polys, symbols, modulus):
     # grlex is much faster than lex! This unbroke some aug searches.
     # sympy has 'buchberger' and 'f5b' methods for Groebner bases. It seems f5b is more up-to-date from googling...
     # https://github.com/sympy/sympy/blob/master/sympy/polys/groebnertools.py
-    return utils.unique_elements(
+    return unique_elements(
         sympy.GroebnerBasis(polys, *symbols, modulus=modulus, order='grlex', method='f5b').polys
     )
 
@@ -540,7 +616,7 @@ class SolutionSearchNode(object):
         self.spawn = output
 
     def _set_id(self):
-        self.id = "{" + f"D={self.depth}:id=" + utils.tiny_id() + "}"
+        self.id = "{" + f"D={self.depth}:id=" + tiny_id() + "}"
 
     def _cleanup_subs_and_symbols(self):
         if self.allow_unset:
@@ -621,7 +697,7 @@ class SolutionSearchNode(object):
         self.polys = output
 
     def _unique_polys(self):
-        self.polys = utils.unique_elements(self.polys)
+        self.polys = unique_elements(self.polys)
 
     def _simplify_polys(self):
         """Attempt to simplify ideal for polynomials using Groebner bases until timeout.
@@ -631,17 +707,16 @@ class SolutionSearchNode(object):
         :return: Bool
         """
         modified = False
-        in_main_thread = utils.in_main_thread()
         thread_timeout = False
         # If not running from the main thread, skip usage of Groebner.
         # For app usage (when we'll be in a worker thread), we have to assume that zero_set args are pretty simple...
-        # We need to be in the main thread in order to use utils.timeout_ctx
-        if not in_main_thread:
+        # We need to be in the main thread in order to use timeout_ctx
+        if not in_main_thread():
             return False
         def new_ideal_basis():
-            if not utils.OS_IS_POSIX:
+            if not OS_IS_POSIX:
                 return
-            with utils.timeout_ctx(self.groebner_timeout):
+            with timeout_ctx(self.groebner_timeout):
                 return ideal_basis(polys=self.polys, symbols=self.get_unset_vars(), modulus=self.modulus)
         try:
             grob_polys = new_ideal_basis()

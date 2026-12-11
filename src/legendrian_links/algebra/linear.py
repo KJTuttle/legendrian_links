@@ -1,7 +1,41 @@
 """Differentials of single generators, and matrices and linear maps over Z or Z/m."""
 import numpy as np
 import sympy
-from .. import utils, polynomials
+from .. import polynomials
+
+
+def prod(array):
+    """
+    Take a product of a list of algebraic objects, multiplying left to right (so the order of non-commutative
+    factors is kept). Does not modify the list. Returns 1 for an empty list.
+
+    :param array: list
+    :return: obj
+    """
+    if len(array) == 0:
+        return 1
+    output = array[0]
+    for factor in array[1:]:
+        output = output * factor
+    return output
+
+
+def num_inverse(n, coeff_mod):
+    if coeff_mod == 0:
+        return sympy.Rational(n)**(-1)
+    return pow(n, -1, coeff_mod)
+
+
+def one_hot_array(i, shape):
+    """Return an array of size shape with zeros everywhere except having a one at index i
+
+    :param i: Index of the 1
+    :param shape: length of the array
+    :return: numpy array of vector shape
+    """
+    output = np.zeros(shape)
+    output[i] = 1
+    return output
 
 
 class Differential(object):
@@ -43,9 +77,9 @@ class Differential(object):
                     # TODO: The reason that this works is because in the app an x^**2 term can never appear
                     # in a differential. This method is not applicable in abstract algebraic settings :(
                     for i in range(len(args)):
-                        factor_1 = utils.prod([s.subs(subs_1) for s in args[:i]])
+                        factor_1 = prod([s.subs(subs_1) for s in args[:i]])
                         linear_term = args[i]
-                        factor_2 = utils.prod([s.subs(subs_2) for s in args[i+1:]])
+                        factor_2 = prod([s.subs(subs_2) for s in args[i+1:]])
                         summand = coeff * factor_1 * linear_term * factor_2
                         output_summands.append(summand)
             output = sum(output_summands)
@@ -68,7 +102,7 @@ class Differential(object):
                     # rationals a/b -> a * b^{-1} mod p (rare here)
                     a = int(coeff.p)
                     b = int(coeff.q)
-                    inv_b = utils.num_inverse(b, self.coeff_mod)
+                    inv_b = num_inverse(b, self.coeff_mod)
                     c = (a * inv_b) % self.coeff_mod
             except Exception:
                 c = int(sympy.Integer(coeff) % self.coeff_mod)
@@ -231,7 +265,7 @@ class Matrix(object):
         self.ref_free_indices = free_indices
         self.ref_form = self.REF
         if self.n_rows == self.n_cols:
-            det = utils.prod([self.ref.values[k, k] for k in range(self.n_cols)])
+            det = prod([self.ref.values[k, k] for k in range(self.n_cols)])
             if self.coeff_mod != 0:
                 det %= self.coeff_mod
             self._det = det
@@ -354,7 +388,7 @@ class Matrix(object):
 
     def _rref_normalize(self, ref, ref_q, ref_q_inv, row_num, col_num):
         coeff = ref[row_num, col_num]
-        coeff_inv = utils.num_inverse(coeff, self.coeff_mod)
+        coeff_inv = num_inverse(coeff, self.coeff_mod)
         # divide ref and ref_q_inv row by coefficient at the pivot
         ref[row_num, :] = coeff_inv * ref[row_num, :]
         ref_q_inv[row_num, :] = coeff_inv * ref_q_inv[row_num, :]

@@ -9,12 +9,12 @@ from flask import (
 from jinja2 import Environment, FileSystemLoader, Template
 import legendrian_links as ll
 from legendrian_links import utils
+from legendrian_links.data import LINKS
 
 
 LOG = utils.get_logger(__name__)
 
 # Link resources
-LINKS = utils.LINKS
 DEFAULT_LINK_KEY = 'm10_132_nv'
 
 # Static resources
