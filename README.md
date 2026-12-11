@@ -6,35 +6,49 @@ The program focuses on enumerations of augmentations and computation of bilinear
 
 Currently everything described below works with Z/2 coefficients. Recently Flore Le Roux has added functionality to compute LCH differentials over the integers as part of her M2 thesis.
 
-Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations. We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink). The most developed parts of this software are performance optimized algorithms for enumerating points in varieties over finite fields (see `main/polynomials.py`) and algorithmic computations of spectral sequence Betti numbers (see `main/algebra.py`). For an explanation of the latter, see [this note](https://drive.google.com/file/d/1BmXbRcE-ZUWhSj6n8E_wcMgKTp2UKWvf/view?usp=sharing).
+Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations. We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink). The most developed parts of this software are performance optimized algorithms for enumerating points in varieties over finite fields (see `src/legendrian_links/polynomials.py`) and algorithmic computations of spectral sequence Betti numbers (see `src/legendrian_links/algebra/`). For an explanation of the latter, see [this note](https://drive.google.com/file/d/1BmXbRcE-ZUWhSj6n8E_wcMgKTp2UKWvf/view?usp=sharing).
 
 # Installation
 
-To install and run the server from your terminal from the root of the project:
+The code is a Python package, `legendrian_links`, and needs Python 3.12 or later. To install it from the root of the project:
 
 ```
-$ python3 -m pip install pipenv
-$ python3 -m pipenv install
-$ python3 -m pipenv shell
-$ cd main
-$ python app.py
+$ python3 -m venv .venv
+$ source .venv/bin/activate
+$ python -m pip install -e ".[dev]"
 ```
 
-You may need to modify the version of python in Pipfile so that this is compatible with your system.
+The `-e` flag installs it in editable mode, so changes to the code take effect without reinstalling. To run the web server:
+
+```
+$ flask --app legendrian_links.web.app run
+```
+
+or `python -m legendrian_links.web.app`.
+
+## Layout
+
+- `src/legendrian_links/`: the package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`.
+- `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`) and the `DGA` class (`dga.py`).
+- `src/legendrian_links/polynomials.py`: zero sets of polynomial systems over finite fields.
+- `src/legendrian_links/data/links.json`: the table of links shown in the web app.
+- `src/legendrian_links/web/`: the Flask app and its templates.
+- `tests/`: the tests, one file per area.
+- `scripts/`: longer computations.
 
 # Web interface
 
-When you run `app.py` as above, a URL should appear which you can access from your web browser. Parameters `n_strands` and `crossings` (indicating front crossings) can be added. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
+When you run the web server as above, a URL should appear which you can access from your web browser. Parameters `n_strands` and `crossings` (indicating front crossings) can be added. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` which computes the LCH algebra of the trefoil over the integers. Our convention for signs is given by Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
 
-![image info](./main/static/screenshot_trefoil_signs.png)
+![image info](./src/legendrian_links/web/static/screenshot_trefoil_signs.png)
 
 The LCH DGA has one commuting variable `t_j` for each component `j` of the link (see [t variables](#t-variables) below).
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft`, giving a [polyfillable link](https://arxiv.org/abs/1307.7998):
 
-![image info](./main/static/screenshot.png)
+![image info](./src/legendrian_links/web/static/screenshot.png)
 
 Here is a complete list of url arguments:
 - `n_strands`: How many strands of the plat? Must be a positive even integer.
@@ -52,7 +66,7 @@ Here is a complete list of url arguments:
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
 
-![image info](./main/static/spec_poly_screenshot.png)
+![image info](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
 When using the planar diagram algebra (`rsft` as in the above example), we always use the partition fully separates the link. Generators are words of chords written `{x_1,...,x_n}` where the `x_i` are the `x` coordinates of the chords in the diagram. In this case, we use `Z` gradings by default if the rotation numbers of the components of the link are all 0.
 
@@ -99,7 +113,7 @@ The LCH DGA is defined over `Z[t_0^(+-1), ..., t_(s-1)^(+-1)]`, with one variabl
 
 Computing augmentations of DGAs with large numbers of generators can take hours or be impossible due to memory constraints. Even computing gradings for DGAs can be time consuming.
 
-Run the following code from inside the `main/` folder to setup the `PlatDiagram` object for a (5, 2) knot:
+Once the package is installed, run the following code from any folder to set up the `PlatDiagram` object for a (5, 2) knot:
 ```
 $ python
 >>> import legendrian_links as ll
@@ -180,11 +194,11 @@ E^{page}_{filt, deg} --> E^{page}_{filt - page + 1, deg-1}.
 
 The `SpectralSequence` class is available for filtered, Z-graded chain complexes (meaning `grading_mod = 0`). In the following example, we compute the spectral sequence for the Morse homology of a heart-shaped sphere. The dots are critical points and the thin lines are Morse trajectories.
 
-<img src="./main/static/heart_sphere.png" width="50%">
+<img src="./src/legendrian_links/web/static/heart_sphere.png" width="50%">
 
 ```python
 import sympy
-import algebra
+from legendrian_links import algebra
 
 w, x, y, z = sympy.symbols('w,x,y,z')
 gradings = {w: 2, x: 2, y: 1, z: 0}
@@ -205,12 +219,11 @@ p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q*
 
 # Testing
 
-To run tests, navigate to the `main` folder and run `test_main.py` inside of the pipenv shell:
+To run the tests from the root of the project:
 ```
-$ pwd
-.../legendrian_links/main
-$ python test_main.py
+$ python -m pytest
 ```
+`python -m unittest discover -s tests` also works. The tests run on GitHub on every push and pull request.
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
 # Technical notes
@@ -246,7 +259,6 @@ I cannot guarantee that this is not a bad idea!
 
 - 1-handles: look into the finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12): the subalgebra generated by only the `c^0_{ij}` and `c^1_{ij}` is quasi-isomorphic to the full internal algebra of a 1-handle. This would be needed for gradings mod 2 or mod 2r, where infinitely many `c^p` fall in each degree and no degree cutoff works. It is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
 - Capping paths is storing too much info. We really only need this for rotation numbers.
-- Ability to import as a library (eg. for use in Jupyter).
 - Normalized euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?
 - Tools for decompressing augmentations. We want to control the order of augmentations so that we can track them by indices.
@@ -266,8 +278,6 @@ I cannot guarantee that this is not a bad idea!
 
 ## Cleanup, performance, and testing
 
-- Tests for different modules should have their own files in a `test/` directory.
-- `algebra.py` is too big and should be broken up into its own module with separate files.
 - dga.py test cases needed for more polynomials.
 - dga.py needs tests for differentials and DGA class methods.
 - Add pylint or something to ensure code cleanliness.
