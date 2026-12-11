@@ -1,0 +1,119 @@
+"""Generators of the LCH and RSFT DGAs: Reeb chords, words of chords, and the internal generators of 1-handles."""
+import sympy
+from .front import HALF, Chord
+
+
+def graded_by_valid_or_except(graded_by):
+    if not graded_by in [0, 2]:
+        raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{str(graded_by)}Z")
+
+
+class LCHGenerator(object):
+
+    def __init__(self, chord, grading_mod, capping_path=None):
+        self.chord = chord
+        self.capping_path = capping_path
+        graded_by_valid_or_except(grading_mod)
+        self.grading_mod = grading_mod
+        self._set_grading()
+        self._set_x()
+        self._set_symbol()
+
+    def __repr__(self):
+        return "{" + str(self.chord.x) + "}"
+
+    def _set_grading(self):
+        if self.grading_mod == 0:
+            top = self.chord.top_line_segment
+            bottom = self.chord.bottom_line_segment
+            maslov_grading = top.maslov_potential - bottom.maslov_potential
+            self.grading = maslov_grading
+        else:
+            top = self.chord.top_line_segment
+            bottom = self.chord.bottom_line_segment
+            maslov_grading = top.maslov_potential - bottom.maslov_potential
+            self.grading = maslov_grading % 2
+
+    def _set_x(self):
+        self.x = self.chord.x
+
+    def _set_symbol(self):
+        self.symbol = sympy.Symbol(str(self), commutative=False)
+
+
+class HandleGenerator(object):
+    """Internal generator c^p_{ij;l} of 1-handle l (Ekholm-Ng, arXiv:1307.8436, sections 2.3 and 2.4).
+
+    Generators are c^0_{ij} for i < j and c^p_{ij} for all i, j and p >= 1. There are infinitely many, so the
+    diagram keeps p <= P for a cutoff P (see PlatDiagram._set_handle_generators); since d(c^p) only involves
+    c^q with q <= p, this is a sub-DGA.
+
+    Strands through a handle are labeled by their y value at the left end (x=0), so i < j means strand i is
+    above strand j at x=0. Strands with the same label at x=0 and x=max are joined through the handle.
+    Grading is |c^p_{ij}| = 2p - 1 + m(i) - m(j), with m the Maslov potential (the same at both ends of the handle).
+    Symbols are non-commutative. Only the c^0 appear in disks, at the point where a disk meets the handle.
+    The differential is set in PlatDiagram._handle_differential.
+    """
+
+    def __init__(self, p, i, j, handle_index, maslov_i, maslov_j):
+        if p < 0 or (p == 0 and not i < j):
+            raise ValueError(f"Handle generator c^{p}_{{{i}{j}}} does not exist: need p >= 0, and i < j when p = 0")
+        self.p = p
+        self.i = i
+        self.j = j
+        self.handle_index = handle_index
+        # Z grading; PlatDiagram._set_lch_dga reduces it if the DGA is graded mod 2
+        self.grading = 2 * p - 1 + maslov_i - maslov_j
+        self.symbol = sympy.Symbol(str(self), commutative=False)
+
+    def __repr__(self):
+        return f"C{self.p}_{self.i}_{self.j}_{self.handle_index}"
+
+
+class RSFTGenerator(object):
+
+    def __init__(self, word, grading_mod, capping_paths=None):
+        for chord in word:
+            if not isinstance(chord, Chord):
+                raise ValueError("Trying to create WordOfChord object not from a list of chords")
+        self.word = word
+        self.filtration_level = len(word)
+        graded_by_valid_or_except(grading_mod)
+        self.grading_mod = grading_mod
+        self.capping_paths = capping_paths
+        self._validate_capping_paths()
+        self._set_grading()
+        self._set_knot_labels()
+        self._set_x()
+        self._set_symbol()
+
+    def __repr__(self):
+         return "{" + ",".join([str(chord.x) for chord in self.word]) + "}"
+
+    def _validate_capping_paths(self):
+        if self.grading_mod == 0:
+            if self.capping_paths is None:
+                raise ValueError(f"Z graded RSFT generators need capping paths.")
+            if len(self.capping_paths) != len(self.word):
+                raise ValueError(f"len(capping_paths) = {len(self.capping_paths)} != len(word) = {len(self.word)}")
+
+    def _set_grading(self):
+        if self.grading_mod == 0:
+            self.grading = -1 + HALF*len(self.word) + sum([path.rotation_number for path in self.capping_paths])
+        else:
+            self.grading = (-1 + len(self.word) + len([chord for chord in self.word if chord.sign == -1])) % 2
+
+    def _set_knot_labels(self):
+        knot_labels = []
+        for chord in self.word:
+            kl = chord.top_line_segment.knot_label
+            if kl is None:
+                raise RuntimeError(f"Trying to set knot labels for {str(self)} with unlabeled chord {chord}")
+            knot_labels.append(kl)
+        self.knot_labels = knot_labels
+
+    def _set_x(self):
+        self.x = [chord.x for chord in self.word]
+
+    def _set_symbol(self):
+        self.symbol = sympy.Symbol(str(self), commutative=False)
