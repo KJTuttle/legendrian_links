@@ -10,7 +10,7 @@ Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/
 
 # Installation
 
-The code is a Python package, `legendrian_links`, and needs Python 3.12 or later. To install it from the root of the project:
+The code is a Python package, `legendrian_links`, and needs Python 3.9 or later. To install it from the root of the project:
 
 ```
 $ python3 -m venv .venv

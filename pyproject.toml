@@ -7,7 +7,7 @@ name = "legendrian-links"
 version = "0.1.0"
 description = "Legendrian contact homology and RSFT DGAs of Legendrian links, computed from plat diagrams"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.9"
 dependencies = ["flask", "jinja2", "numpy", "sympy"]
 
 [project.optional-dependencies]
