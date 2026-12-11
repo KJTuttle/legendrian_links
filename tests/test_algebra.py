@@ -1,0 +1,193 @@
+import unittest
+import numpy as np
+import sympy
+from legendrian_links import algebra, utils
+
+LOG = utils.get_logger(__name__)
+
+
+class TestMatrix(unittest.TestCase):
+
+    def test_modulus(self):
+        self.assertFalse(
+            np.any(
+                algebra.Matrix([[4]], coeff_mod=3).values
+                - algebra.Matrix([[1]], coeff_mod=3).values
+            )
+        )
+        self.assertFalse(
+            np.any(
+                algebra.Matrix([[1, 2], [2, 2]], coeff_mod=2).values
+                - algebra.Matrix([[1, 0], [0, 0]], coeff_mod=2).values
+            )
+        )
+
+    def test_ref_methods(self):
+        ref_q = algebra.Matrix([[1, 0], [1, 1]], coeff_mod=2)
+        ref_q_inv = ref_q
+        ref = algebra.Matrix([[1, 1, 1, 0], [0, 1, 0, 0]], coeff_mod=2)
+        mat = ref_q_inv.multiply(ref)
+        mat.set_row_echelon()
+        self.assertTrue(np.array_equal(ref.values, mat.ref.values))
+        self.assertTrue(np.array_equal(ref_q_inv.values, mat.ref_q_inv.values))
+        self.assertTrue(np.array_equal(ref_q.values, mat.ref_q.values))
+
+        ref_q = algebra.Matrix([[1, 0], [1, 1]], coeff_mod=2)
+        ref_q_inv = ref_q
+        ref = algebra.Matrix([[1, 0, 1, 0], [0, 1, 0, 0]], coeff_mod=2)
+        mat = ref_q_inv.multiply(ref)
+        mat.set_red_row_echelon()
+        self.assertTrue(np.array_equal(ref.values, mat.ref.values))
+        self.assertTrue(np.array_equal(ref_q_inv.values, mat.ref_q_inv.values))
+        self.assertTrue(np.array_equal(ref_q.values, mat.ref_q.values))
+
+    def test_kernel(self):
+        mat = algebra.Matrix([[0, 1], [0, 0]])
+        ker = mat.kernel()
+        self.assertEqual(len(ker), 1)
+        self.assertTrue(np.array_equal([1, 0], ker[0]))
+
+        mat = algebra.Matrix([[1, 5], [0, 0]])
+        ker = mat.kernel()
+        self.assertEqual(len(ker), 1)
+        self.assertTrue(np.array_equal([-5, 1], ker[0]))
+
+        mat = algebra.Matrix(np.zeros([2, 2]))
+        ker = mat.kernel()
+        self.assertEqual(len(ker), 2)
+
+
+class TestMatrixChainComplex(unittest.TestCase):
+
+    def test_trivial(self):
+        ranks = {0: 1}
+        differentials = dict()
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=2)
+        self.assertEqual(cx.poincare_poly(), 1)
+
+    def test_stabilization(self):
+        ranks = {0: 1, 1: 1}
+        differentials = {1: algebra.Matrix([[1]], coeff_mod=0)}
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
+        self.assertEqual(cx.poincare_poly(), 0)
+
+    def test_circle(self):
+        ranks = {0: 1, 1: 1}
+        differentials = {1: algebra.Matrix([[0]], coeff_mod=0)}
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
+        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR)
+
+    def test_rp2(self):
+        ranks = {0: 1, 1: 1, 2: 1}
+        differentials = {
+            2: algebra.Matrix([[2]], coeff_mod=0),
+            1: algebra.Matrix([[0]], coeff_mod=0)
+        }
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
+        self.assertEqual(cx.poincare_poly(), 1)
+
+        ranks = {0: 1, 1: 1, 2: 1}
+        differentials = {
+            2: algebra.Matrix([[2]], coeff_mod=2),
+            1: algebra.Matrix([[0]], coeff_mod=2)
+        }
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=2)
+        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR + algebra.DEGREE_VAR ** 2)
+
+    def test_non_diag(self):
+        ranks = {0: 1, 1: 2}
+        differentials = {
+            1: algebra.Matrix([[1, 0]], coeff_mod=0)
+        }
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
+        self.assertEqual(cx.poincare_poly(), algebra.DEGREE_VAR)
+
+        ranks = {0: 2, 1: 2}
+        differentials = {
+            1: algebra.Matrix([[1, 0], [0, 0]], coeff_mod=0)
+        }
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
+        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR)
+
+        ranks = {0: 2, 1: 2}
+        differentials = {
+            1: algebra.Matrix([[0, 1], [0, 0]], coeff_mod=0)
+        }
+        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
+        cx.set_qrs_decomposition()
+        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR)
+
+
+class TestSpectralSequence(unittest.TestCase):
+
+    def test_trivial(self):
+        x = sympy.symbols('x')
+        gradings = {x: 0}
+        differentials = {x: algebra.Differential(0, coeff_mod=0)}
+        filtration_levels = {x: 1}
+        specseq = algebra.SpectralSequence(
+            gradings=gradings, differentials=differentials, filtration_levels=filtration_levels, coeff_mod=0)
+        p_poly = specseq.poincare_poly()
+        self.assertEqual(p_poly, algebra.FILTRATION_VAR)
+
+    def test_circle(self):
+        # Morse function on a circle
+        n, s = sympy.symbols('n, s')
+        gradings = {n: 1, s: 0}
+        differentials = {
+            n: algebra.Differential(0, coeff_mod=0),
+            s: algebra.Differential(0, coeff_mod=0)}
+        filtration_levels = {n: 1, s: 1}
+        specseq = algebra.SpectralSequence(
+            gradings=gradings, differentials=differentials, filtration_levels=filtration_levels, coeff_mod=0)
+        p_poly = specseq.poincare_poly()
+        self.assertTrue(utils.poly_equal(p_poly, algebra.FILTRATION_VAR * (1 + algebra.DEGREE_VAR)))
+
+    def test_sphere(self):
+        # Morse function with a pair of critical points on S2 for north and south poles
+        # This converges at the zeroth page
+        n, s = sympy.symbols('n, s')
+        gradings = {n: 2, s: 0}
+        differentials = {
+            n: algebra.Differential(0, coeff_mod=0),
+            s: algebra.Differential(0, coeff_mod=0)}
+        filtration_levels = {n: 2, s: 1}
+        specseq = algebra.SpectralSequence(
+            gradings=gradings, differentials=differentials, filtration_levels=filtration_levels, coeff_mod=0)
+        p_poly = specseq.poincare_poly()
+        expected = (
+                (algebra.PAGE_VAR + 1) * algebra.FILTRATION_VAR
+                * (1 + algebra.FILTRATION_VAR * algebra.DEGREE_VAR ** 2)
+        )
+        LOG.info('sphere')
+        LOG.info(p_poly)
+        LOG.info(expected)
+        self.assertTrue(utils.poly_equal(p_poly, expected))
+
+    def test_heart_sphere(self):
+        # Try the heart shaped sphere, wth one of the humps higher than the other,
+        # each critical point in its own filtration level
+        w, x, y, z = sympy.symbols('w,x,y,z')
+        gradings = {w: 2, x: 2, y: 1, z: 0}
+        differentials = {
+            w: algebra.Differential(y, coeff_mod=2),
+            x: algebra.Differential(y, coeff_mod=2),
+            y: algebra.Differential(0, coeff_mod=2),
+            z: algebra.Differential(0, coeff_mod=2)}
+        filtration_levels = {w: 4, x: 3, y: 2, z: 1}
+        specseq = algebra.SpectralSequence(
+            gradings=gradings, differentials=differentials, filtration_levels=filtration_levels, coeff_mod=2)
+        p_poly = specseq.poincare_poly()
+        # Checked by hand
+        p = algebra.FILTRATION_VAR
+        q = algebra.DEGREE_VAR
+        r = algebra.PAGE_VAR
+        expected = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2))
+        LOG.info('heart sphere')
+        LOG.info(p_poly)
+        LOG.info(expected)
+        self.assertTrue(utils.poly_equal(p_poly, expected))
+
+
+if __name__ == '__main__':
+    unittest.main()

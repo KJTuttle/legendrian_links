@@ -1,0 +1,171 @@
+import unittest
+import sympy
+from legendrian_links import polynomials
+from helpers import comparable_list_of_dicts
+
+
+class TestZeroSet(unittest.TestCase):
+
+    def setUp(self):
+        self.a, self.b, self.c = sympy.symbols('a,b,c')
+        self.symbols = [self.a, self.b, self.c]
+
+    def test_is_linear(self):
+        self.assertTrue(polynomials.is_linear(0))
+        self.assertFalse(polynomials.is_linear(1 + self.a))
+        self.assertTrue(polynomials.is_linear(self.a + self.b))
+        self.assertFalse(polynomials.is_linear(1 + self.a + self.b))
+        self.assertFalse(polynomials.is_linear(self.a * self.b))
+
+    def test_is_affine(self):
+        self.assertTrue(polynomials.is_affine(0))
+        self.assertTrue(polynomials.is_affine(1 + self.a))
+        self.assertTrue(polynomials.is_affine(self.a + self.b))
+        self.assertTrue(polynomials.is_affine(1 + self.a + self.b))
+        self.assertFalse(polynomials.is_affine(self.a * self.b))
+
+    def test_poly_symbols(self):
+        z = sympy.Poly(1 + self.a * self.b * self.c, *self.symbols)
+        self.assertEqual(polynomials.poly_symbols(z), set(self.symbols))
+
+        z = sympy.Poly(1, *self.symbols)
+        self.assertEqual(polynomials.poly_symbols(z), set())
+
+        z = sympy.Poly(1 + self.a * self.b, *self.symbols)
+        self.assertEqual(polynomials.poly_symbols(z), {self.a, self.b})
+
+    def test_expand_zero_set_from_unset(self):
+        z = []
+        output = polynomials.expand_zero_set_from_unset(z, 2)
+        self.assertEqual(output, [])
+
+        z = [{'a': polynomials.UNSET_VAR}]
+        output = polynomials.expand_zero_set_from_unset(z, 2)
+        self.assertEqual(comparable_list_of_dicts(output), comparable_list_of_dicts([{'a': 0}, {'a': 1}]))
+
+        z = [{'a': 1}]
+        output = polynomials.expand_zero_set_from_unset(z, 2)
+        self.assertEqual(output, z)
+
+        z = [{'a': 1, 'b': polynomials.UNSET_VAR}]
+        output = polynomials.expand_zero_set_from_unset(z, 2)
+        expected = [{'a': 1, 'b': 0}, {'a': 1, 'b': 1}]
+        self.assertEqual(comparable_list_of_dicts(output), comparable_list_of_dicts(expected))
+
+        z = [{self.a: 1, self.b: self.a}]
+        output = polynomials.expand_zero_set_from_unset(z, 2)
+        expected = [{self.a: 1, self.b: 1}]
+        self.assertEqual(comparable_list_of_dicts(output), comparable_list_of_dicts(expected))
+
+        z = [{self.a: 1, self.b: self.a, self.c: self.b}]
+        output = polynomials.expand_zero_set_from_unset(z, 2)
+        expected = [{self.a: 1, self.b: 1, self.c: 1}]
+        self.assertEqual(comparable_list_of_dicts(output), comparable_list_of_dicts(expected))
+
+        z = [{'a': 1, 'b': polynomials.UNSET_VAR}]
+        output = polynomials.expand_zero_set_from_unset(z, modulus=2, fill_na=0)
+        expected = [{'a': 1, 'b': 0}]
+        self.assertEqual(comparable_list_of_dicts(output), comparable_list_of_dicts(expected))
+
+        z = [{'a': 1, 'b': polynomials.UNSET_VAR}]
+        output = polynomials.expand_zero_set_from_unset(z, modulus=2, fill_na=1)
+        expected = [{'a': 1, 'b': 1}]
+        self.assertEqual(comparable_list_of_dicts(output), comparable_list_of_dicts(expected))
+
+        z = [{self.a: polynomials.UNSET_VAR, self.b: self.a, self.c: self.b}]
+        output = polynomials.expand_zero_set_from_unset(z, modulus=2, fill_na=0)
+        expected = [{self.a: 0, self.b: 0, self.c: 0}]
+        self.assertEqual(comparable_list_of_dicts(output), comparable_list_of_dicts(expected))
+
+    def test_non_zero_const(self):
+        polys = [1]
+        output = polynomials.zero_set(polys=polys, symbols=self.symbols)
+        self.assertEqual(len(output), 0)
+
+        output = polynomials.zero_set(polys=polys, symbols=[])
+        self.assertEqual(len(output), 0)
+
+    def test_zero_const(self):
+        polys = [0]
+        output = polynomials.zero_set(polys=polys, symbols=self.symbols, allow_unset=False)
+        self.assertEqual(len(output), 8)
+        output = polynomials.zero_set(polys=polys, symbols=self.symbols, allow_unset=True)
+        self.assertEqual(len(output), 1)
+
+        output = polynomials.zero_set(polys=polys, symbols=[])
+        self.assertEqual(output, [dict()])
+
+    def test_quad(self):
+        polys = [1 + self.a*self.b]
+        expected_output = [{self.a: 1, self.b: 1}]
+        results = polynomials.zero_set(polys=polys, symbols=[self.a, self.b], allow_unset=False)
+        self.assertEqual(expected_output, results)
+
+        expected_output = [{self.a: 1, self.b: 1, self.c: polynomials.UNSET_VAR}]
+        results = polynomials.zero_set(polys=polys, symbols=self.symbols, allow_unset=True)
+        self.assertEqual(comparable_list_of_dicts(expected_output), comparable_list_of_dicts(results))
+
+    def test_deg_three(self):
+        polys = [1 + self.a * self.b * self.c]
+        expected_output = [{self.a: 1, self.b: 1, self.c: 1}]
+        output = polynomials.zero_set(polys=polys, symbols=self.symbols, allow_unset=False)
+        self.assertEqual(expected_output, output)
+
+    def test_trefoil(self):
+        polys = [1 + self.a + self.c + self.a * self.b * self.c]
+        results = polynomials.zero_set(polys=polys, symbols=self.symbols, modulus=2)
+        results = polynomials.expand_zero_set_from_unset(results, modulus=2)
+        expected_results = [
+            {self.a: 0, self.c: 1, self.b: 0},
+            {self.a: 0, self.c: 1, self.b: 1},
+            {self.a: 1, self.b: 0, self.c: 0},
+            {self.a: 1, self.b: 1, self.c: 0},
+            {self.a: 1, self.b: 1, self.c: 1}
+        ]
+        self.assertEqual(comparable_list_of_dicts(results), comparable_list_of_dicts(expected_results))
+
+    def test_fivefold(self):
+        d, e = sympy.symbols('d, e')
+        polys = [1 + self.a + e + (self.a * self.b * self.c * d * e)]
+        symbols = self.symbols + [d, e]
+        results = polynomials.zero_set(polys=polys, symbols=symbols, modulus=2, allow_unset=False)
+        results = polynomials.expand_zero_set_from_unset(results, modulus=2)
+        self.assertEqual(len(results), 17)
+
+    def test_fivefold_plus_linear(self):
+        d, e = sympy.symbols('d, e')
+        polys = [1 + self.a + e + (self.a * self.b * self.c * d * e), self.a]
+        symbols = self.symbols + [d, e]
+        results = polynomials.zero_set(polys=polys, symbols=symbols, modulus=2, allow_unset=False)
+        results = polynomials.expand_zero_set_from_unset(results, modulus=2)
+        self.assertEqual(len(results), 8)
+
+        polys = [1 + self.a + e + (self.a * self.b * self.c * d * e), self.a + 1]
+        results = polynomials.zero_set(polys=polys, symbols=symbols, modulus=2, allow_unset=False)
+        results = polynomials.expand_zero_set_from_unset(results, modulus=2)
+        self.assertEqual(len(results), 9)
+
+        polys = [1 + self.a + e + (self.a * self.b * self.c * d * e), self.a + 1, e]
+        results = polynomials.zero_set(polys=polys, symbols=symbols, modulus=2, allow_unset=False)
+        results = polynomials.expand_zero_set_from_unset(results, modulus=2)
+        self.assertEqual(len(results), 8)
+
+        polys = [1 + self.a + e + (self.a * self.b * self.c * d * e), self.a + 1, e + 1]
+        results = polynomials.zero_set(polys=polys, symbols=symbols, modulus=2, allow_unset=False)
+        results = polynomials.expand_zero_set_from_unset(results, modulus=2)
+        self.assertEqual(len(results), 1)
+
+    def test_hopf_link(self):
+        polys = [self.a * self.b]
+        results = polynomials.zero_set(polys=polys, symbols=[self.a, self.b], modulus=2)
+        results = polynomials.expand_zero_set_from_unset(results, modulus=2)
+        expected_results = [
+            {self.a: 1, self.b: 0},
+            {self.a: 0, self.b: 0},
+            {self.a: 0, self.b: 1}
+        ]
+        self.assertEqual(comparable_list_of_dicts(results), comparable_list_of_dicts(expected_results))
+
+
+if __name__ == '__main__':
+    unittest.main()
