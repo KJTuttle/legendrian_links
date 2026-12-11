@@ -1,14 +1,14 @@
-import sympy
-from . import algebra, utils
+from . import utils
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
-from .generators import HandleGenerator, LCHGenerator, RSFTGenerator
+from .lch import LCHMixin
+from .rsft import RSFTMixin
 
 
 LOG = utils.get_logger(__name__)
 
 
-class PlatDiagram(object):
+class PlatDiagram(LCHMixin, RSFTMixin):
 
     def __init__(
             self, n_strands, front_crossings=[], n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
@@ -250,45 +250,6 @@ class PlatDiagram(object):
             raise ValueError(f"{len(search_results)} possible chords found with x={x}")
         return search_results[0]
 
-    def get_lch_generator_from_chord(self, chord):
-        if chord not in self._lch_generator_by_chord:
-            raise RuntimeError(f"Found no LCH generator for chord {chord}")
-        return self._lch_generator_by_chord[chord]
-
-    def get_rsft_generator_from_word(self, word, raise_if_not_found=True):
-        search_results = [w for w in self.rsft_generators if w.word == word]
-        n_results = len(search_results)
-        if n_results > 1:
-            raise RuntimeError(f"Found {n_results} possible RSFT generators for word {word}")
-        if n_results == 0:
-            if raise_if_not_found:
-                raise ValueError(f"No RSFT generator found matching word {word}")
-            return
-        return search_results[0]
-
-    def word_is_admissible(self, word, cyclic=True):
-        """Returns True / False for if the word of chords is `admissible`. This means that each pair of chords is
-        composable and that the endpoints of chords hit eat knot at most once.
-
-        :param word: list of chords
-        :param cyclic: Are we requiring that word[-1] is composable with word[0]?
-        :return: Boolean
-        """
-        if len(word) == 1:
-            if cyclic:
-                return (word[0], word[0]) in self.composable_pairs
-            else:
-                return True
-        else:
-            output = True
-            output &= all([(word[i], word[i+1]) in self.composable_pairs for i in range(len(word) - 1)])
-            endpoint_labels = [c.top_line_segment.knot_label for c in word]
-            output &= utils.is_nonrepeating(endpoint_labels)
-            if not cyclic:
-                return output
-            output &= (word[-1], word[0]) in self.composable_pairs
-            return output
-
     def set_disks_and_gradings(self):
         self._set_composable_pairs()
         #self._set_capping_paths() # Moved to _set_rsft_generators to avoid unnecessary computation for LCH
@@ -297,6 +258,7 @@ class PlatDiagram(object):
         self._set_disks()
 
     def set_lch(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
+        """Build self.lch_dga. The steps are in lch.py."""
         # Skip augmentations with 1-handles for now: bilinearized homology would need a degree window, since the
         # internal generators c^p are truncated at handle_max_degree.
         if self.has_one_handles():
@@ -309,6 +271,7 @@ class PlatDiagram(object):
         self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod)
 
     def set_rsft(self, lazy_augs=False, lazy_bilin=False):
+        """Build self.rsft_dga. The steps are in rsft.py."""
         self._set_composable_admissible_words()
         self._set_rsft_grading_mod()
         self._set_rsft_generators()
@@ -509,18 +472,6 @@ class PlatDiagram(object):
                 output[(end, start)] += HALF * c.sign
         self.linking_matrix = output
 
-
-    def _set_lch_grading_mod(self):
-        self.lch_grading_mod = 0
-
-    def _set_rsft_grading_mod(self):
-        """Only use Z gradings if all knot components have rot=0. This can be improved.
-        rot is None (undefined) when there are one handles, so we fall back to Z/2 gradings."""
-        if all([k['rot'] is not None and k['rot'] == 0 for k in self.knots]):
-            self.rsft_grading_mod = 0
-        else:
-            self.rsft_grading_mod = 2
-
     @utils.log_start_stop
     def _set_composable_pairs(self):
         self.composable_pairs = [
@@ -661,385 +612,18 @@ class PlatDiagram(object):
         LOG.info(f"Found {len(self.disks)} rigid holomorphic disks")
         for k, d in enumerate(self.disks):
             LOG.info(f"[Disk {k}] {d.debug_summary()}")
-    @utils.log_start_stop
-    def _set_lch_generators(self):
-        lch_generators = []
-        for chord in self.chords:
-            # Debug: verify parity at chord endpoints
-            top = chord.top_line_segment.maslov_potential
-            bot = chord.bottom_line_segment.maslov_potential
-            LOG.debug(f"[LCH] chord x={chord.x} maslov(top-bottom)={top}-{bot}={top-bot}")
-            lch_generators.append(
-                LCHGenerator(
-                    chord=chord,
-                    grading_mod=self.lch_grading_mod,
-                    capping_path=None)
-            )
-        self.lch_generators = lch_generators
-        self._lch_generator_by_chord = {g.chord: g for g in lch_generators}
 
-    def _set_handle_potentials(self):
-        """self.handle_potentials[l] maps each strand label of handle l (its y value at x=0, in increasing order)
-        to its Maslov potential."""
-        self.handle_potentials = [
-            {y: self.get_line_segment_by_left_xy(x=0, y=y).maslov_potential for y in self._get_handle_boundary_ys(h)[0]}
-            for h in range(len(self.num_strands_per_handle))
-        ]
 
-    def _handle_max_level(self, handle_index):
-        """Smallest cutoff P >= 1 such that every c^p_{ij} with degree <= self.handle_max_degree has p <= P.
-        |c^p_{ij}| = 2p - 1 + m(i) - m(j) <= D  <=>  p <= (D + 1 - m(i) + m(j)) / 2."""
-        potentials = self.handle_potentials[handle_index]
-        levels = [(self.handle_max_degree + 1 - potentials[i] + potentials[j]) // 2
-                  for i in potentials for j in potentials]
-        return max([1] + levels)
 
-    @utils.log_start_stop
-    def _set_handle_generators(self):
-        """self.handle_generators maps (p, i, j, l) to the generator c^p_{ij;l}: c^0_{ij} for i < j, and c^p_{ij}
-        for all i, j and 1 <= p <= P, with P = _handle_max_level(l). We always keep p = 1, which carries the 1
-        in d(c^1_{ii})."""
-        self._set_handle_potentials()
-        self.handle_generators = dict()
-        for h, potentials in enumerate(self.handle_potentials):
-            for p in range(0, self._handle_max_level(h) + 1):
-                for i in potentials:
-                    for j in potentials:
-                        if p == 0 and not i < j:
-                            continue
-                        self.handle_generators[(p, i, j, h)] = HandleGenerator(
-                            p=p, i=i, j=j, handle_index=h, maslov_i=potentials[i], maslov_j=potentials[j])
 
-    def _handle_differential(self, generator):
-        """Ekholm-Ng (arXiv:1307.8436, section 2.3), with sigma_i = (-1)^{m(i)} and c^0_{ij} = 0 for i >= j:
-            d(c^0_{ij}) = sum_m sigma_i sigma_m c^0_{im} c^0_{mj}
-            d(c^1_{ij}) = delta_{ij} + sum_m sigma_i sigma_m (c^0_{im} c^1_{mj} + c^1_{im} c^0_{mj})
-            d(c^p_{ij}) = sum_{l=0}^{p} sum_m sigma_i sigma_m c^l_{im} c^{p-l}_{mj}    (p >= 2)
-        The p = 0 and p = 1 cases are the general sum restricted to the terms that exist, plus delta_{ij}."""
-        p, i, j, h = generator.p, generator.i, generator.j, generator.handle_index
-        potentials = self.handle_potentials[h]
-        output = 1 if (p == 1 and i == j) else 0
-        for m in potentials:
-            sign = (-1) ** ((potentials[i] + potentials[m]) % 2)
-            for l in range(0, p + 1):
-                # c^0_{ab} = 0 for a >= b
-                if (l == 0 and not i < m) or (l == p and not m < j):
-                    continue
-                left = self.get_handle_generator(l, i, m, h)
-                right = self.get_handle_generator(p - l, m, j, h)
-                output += sign * left.symbol * right.symbol
-        return output
 
-    def get_handle_generator(self, p, i, j, handle_index):
-        generator = self.handle_generators.get((p, i, j, handle_index))
-        if generator is None:
-            raise RuntimeError(f"No generator c^{p}_{{{i}{j}}} for handle {handle_index}")
-        return generator
 
-    def _c0_label_of_disk_end(self, disk_segment):
-        """Return (i, j, l) naming the C0 generator where a disk ends in handle l.
 
-        Strand labels are y values at x=0. A right end has y values at x=max, which are sent to the label
-        of the strand they connect to through the handle (the pairing is reversed, see _one_handle_partner_y)."""
-        if not disk_segment.ends_on_one_handle:
-            raise RuntimeError(f"Disk segment {disk_segment} does not end in a 1-handle")
-        h = disk_segment.one_handle_index
-        ys = disk_segment.one_handle_indices
-        if disk_segment.x != 0:
-            ys = [self._one_handle_partner_y(h, y, from_side="right") for y in ys]
-        i, j = sorted(ys)
-        return i, j, h
 
-    def _c0_corner_orientation(self, disk_segment):
-        """Orientation sign of the C0 corner where a disk ends in a 1-handle (Ekholm-Ng, arXiv:1307.8436, 2.4.C):
-        +1 at the left end (x=0), and (-1)^{m(i) - m(j)} = (-1)^{|c^0_{ij}| + 1} at the right end."""
-        if disk_segment.x == 0:
-            return 1
-        i, j, h = self._c0_label_of_disk_end(disk_segment)
-        potentials = self.handle_potentials[h]
-        return (-1) ** ((potentials[i] - potentials[j]) % 2)
 
-    def get_lch_disk_orientation(self, disk):
-        """Sign of an LCH disk: the product of the orientation signs of its crossing corners and its C0 corners."""
-        orientation = disk.lch_orientation
-        for ds in disk.disk_segments:
-            if ds.ends_on_one_handle:
-                orientation *= self._c0_corner_orientation(ds)
-        return orientation
 
-    def _set_t_variables(self):
-        """One commuting variable t_j for each link component j, as in Etnyre-Ng (arXiv:1811.10966, section 3.1) and
-        Ekholm-Ng (arXiv:1307.8436, section 2.4.A). Component j has its base point at the right end (x = 1) of its
-        t-labeled segment, where its Maslov potential jumps (see assign_local_maslov_potentials). Gradings are
-        |t_j| = -2 rot = maslov_mismatch, which makes the differential homogeneous over Z when rot != 0."""
-        if any(ls.t_label and ls.x_left != 0 for ls in self.line_segments):
-            raise RuntimeError("A t-labeled segment is not in column 0, where get_lch_disk_t_monomial looks for it")
-        self.t_symbols = [sympy.Symbol(f"t_{j}") for j in range(self.n_components)]
-        self.t_gradings = {t: knot['maslov_mismatch'] for t, knot in zip(self.t_symbols, self.knots)}
 
-    def get_lch_disk_t_monomial(self, disk):
-        """Product of t_j^{n_j} over components j, where n_j counts the times the counterclockwise boundary of the disk
-        passes the base point of component j: +1 along the orientation of the component and -1 against it (Etnyre-Ng,
-        arXiv:1811.10966, section 3.1 and Examples 3.5, 3.6). A base point lies at x = 1 on a segment in column 0, so
-        the boundary passes it exactly when the disk's first segment is in column 0 and has that segment on top
-        (traversed right to left) or on the bottom (left to right)."""
-        output = 1
-        first = disk.disk_segments[0]
-        if first.x == 0:
-            for ls, direction in ((first.top_left_ls, 'l'), (first.bottom_left_ls, 'r')):
-                if ls.t_label:
-                    output *= self.t_symbols[ls.knot_label] ** (1 if ls.orientation == direction else -1)
-        return output
 
-    def get_lch_word(self, disk):
-        """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
-        C0 symbols appear in the word where the disk meets a 1-handle."""
-        boundary = disk.get_ccw_boundary()
-        pos_index = [k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+'][0]
-        pos_chord = boundary[pos_index][1].chord
-        neg_symbols = []
-        for kind, item in boundary[pos_index + 1:] + boundary[:pos_index]:
-            if kind == 'corner':
-                neg_symbols.append(self.get_lch_generator_from_chord(item.chord).symbol)
-            else:
-                neg_symbols.append(self.get_handle_generator(0, *self._c0_label_of_disk_end(item)).symbol)
-        return pos_chord, neg_symbols
 
-    @utils.log_start_stop
-    def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
-        lch_disks = [d for d in self.disks if d.is_lch()]
-        lch_del = {g: 0 for g in self.lch_generators}
-        for d in lch_disks:
-            pos_chord, neg_symbols = self.get_lch_word(d)
-            pos_generator = self.get_lch_generator_from_chord(pos_chord)
-            LOG.info(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
-            neg_monomial = utils.prod(neg_symbols)
-            lch_del[pos_generator] += self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial
 
-        generators = self.lch_generators + list(self.handle_generators.values())
-        # Canonicalize gradings at build time (defensive)
-        if self.lch_grading_mod == 2:
-            gradings = {g.symbol: (int(g.grading) % 2) for g in generators}
-        else:
-            gradings = {g.symbol: int(g.grading) for g in generators}
-        lch_del = {g.symbol: algebra.Differential(lch_del[g], coeff_mod=coeff_mod) for g in lch_del.keys()}
-        for g in self.handle_generators.values():
-            lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
 
-        self.lch_dga = algebra.DGA(
-            gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
-            lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na,
-            coefficient_subs={t: 1 for t in self.t_symbols}
-        )
-
-    @utils.log_start_stop
-    def _set_composable_admissible_words(self):
-        """Store all composable admissible (not necessarily cyclic) words in memory for lookup access"""
-        # length 1 composable words
-        composable_admissible_words = [[[chord] for chord in self.chords]]
-        # dynamic algo to find words of length n from words of length n-1
-        for _ in range(2, len(self.knots)+1):
-            largest_length_words = composable_admissible_words[-1]
-            new_words = [
-                word + [chord] for word in largest_length_words for chord in self.chords
-                if word[-1].is_composable_with(chord)]
-            # filter on admissibility
-            new_words = [word for word in new_words if self.word_is_admissible(word, cyclic=False)]
-            composable_admissible_words.append(new_words)
-        self.composable_admissible_words = composable_admissible_words
-
-    @utils.log_start_stop
-    def _set_rsft_generators(self):
-        # Only build capping paths if RSFT is Z-graded
-        if getattr(self, "rsft_grading_mod", None) is None:
-            self._set_rsft_grading_mod()
-        if self.rsft_grading_mod == 0:
-            self._ensure_capping_paths()
-
-        cyclic_composable_admissible_words = []
-        for wl in range(len(self.composable_admissible_words)):
-            for w in self.composable_admissible_words[wl]:
-                if w[-1].is_composable_with(w[0]):
-                    capping_paths = None
-                    if self.rsft_grading_mod == 0:
-                        if len(w) == 1:
-                            capping_paths = [self.get_capping_path(w[0], w[0])]
-                        else:
-                            capping_paths = [self.get_capping_path(w[i], w[i+1]) for i in range(len(w) - 1)]
-                            capping_paths.append(self.get_capping_path(w[-1], w[0]))
-                    cyclic_composable_admissible_words.append(
-                        RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, capping_paths=capping_paths)
-                    )
-        self.rsft_generators = cyclic_composable_admissible_words
-
-    @utils.log_start_stop
-    def _set_rsft_dga(self, lazy_augs=False, lazy_bilin=False):
-        disks = self.disks
-        rsft_del = {w: 0 for w in self.rsft_generators}
-
-        # Helper methods for dealing with extensions of disks to admissible cyclic words
-
-        class DiskExtension(object):
-            """Extension of a holomorphic disk obtained by attaching RSFT generators to negative punctures"""
-
-            def __init__(self, disk, output_gens=None):
-                """
-                :param disk: Disk instance
-                :param gens: list of RSFT generators
-                """
-                if output_gens is None:
-                    output_gens = []
-                self.disk = disk
-                self.output_gens = output_gens
-                self._set_disk_asymptotics()
-                self._set_asymptotics()
-                self._set_first_neg_chord()
-
-            def positive(self):
-                return self.n_neg_punctures == 0
-
-            def partially_admissible(self):
-                to_knot_labels = []
-                for i in range(len(self.asymptotics)):
-                    j = (i + 1) % len(self.asymptotics)
-                    current_a = self.asymptotics[i]
-                    next_a = self.asymptotics[j]
-                    if current_a['pos_neg'] == '+':
-                        current_to_label = current_a['to_knot_label']
-                        to_knot_labels.append(current_to_label)
-                        if next_a['pos_neg'] == '+':
-                            # False if consecutive positive punctures are not composable
-                            if current_to_label != next_a['from_knot_label']:
-                                return False
-                return utils.is_nonrepeating(to_knot_labels)
-
-            def get_word(self):
-                return [a['chord'] for a in self.asymptotics]
-
-            def _set_disk_asymptotics(self):
-                self.disk_asymptotics = [
-                    {
-                        'chord': dc.chord,
-                        'pos_neg': dc.pos_neg,
-                        'to_knot_label': dc.chord.top_line_segment.knot_label,
-                        'from_knot_label': dc.chord.bottom_line_segment.knot_label
-                    }
-                    for dc in self.disk.disk_corners
-                ]
-                self.disk_n_neg_punctures = len([a for a in self.disk_asymptotics if a['pos_neg'] == '-'])
-
-            def _set_asymptotics(self):
-                asymptotics = []
-                temp_output_words = [g.word for g in self.output_gens]
-                for a in self.disk_asymptotics:
-                    if a['pos_neg'] == '+':
-                        asymptotics.append(a)
-                    else:
-                        if a['chord'] in [w[0] for w in temp_output_words]:
-                            new_word = [w for w in temp_output_words if w[0] == a['chord']][0]
-                            for chord in new_word[1:]:
-                                asymptotics.append({
-                                    'chord': chord,
-                                    'pos_neg': '+',
-                                    'to_knot_label': chord.top_line_segment.knot_label,
-                                    'from_knot_label': chord.bottom_line_segment.knot_label
-                                })
-                            temp_output_words = temp_output_words[1:]
-                        else:
-                            asymptotics.append(a)
-                self.asymptotics = asymptotics
-                self.n_neg_punctures = len([a for a in self.asymptotics if a['pos_neg']=='-'])
-
-            def _set_first_neg_chord(self):
-                if self.positive():
-                    self.first_neg_index = None
-                    self.first_neg_chord = None
-                    return
-                for i in range(len(self.asymptotics)):
-                    a = self.asymptotics[i]
-                    if a['pos_neg'] == '-':
-                        self.first_neg_index = i
-                        self.first_neg_chord = a['chord']
-                        return
-
-        for d in disks:
-            # Create a list of possible extensions to cyclic words of chords
-            # while keeping track of the words we use to extend.
-            extensions = [DiskExtension(d, output_gens=[])]
-            while not all([de.positive() for de in extensions]):
-                updated_extensions = []
-                for ext in extensions:
-                    if ext.partially_admissible():
-                        if ext.positive():
-                            updated_extensions.append(ext)
-                        else:
-                            new_generators = [
-                                g for g in self.rsft_generators
-                                if g.word[0] == ext.first_neg_chord
-                            ]
-                            for new_gen in new_generators:
-                                new_ext = DiskExtension(d, output_gens=ext.output_gens + [new_gen])
-                                updated_extensions.append(new_ext)
-                extensions = [ext for ext in updated_extensions if ext.partially_admissible()]
-            # Now filter for those extensions which are RSFT generators
-            extensions = [
-                ext for ext in extensions
-                if self.get_rsft_generator_from_word(ext.get_word(), raise_if_not_found=False) is not None
-            ]
-            # At this point we have all extensions of the disk to cyclic words of chords.
-            # Now we want to cyclically rotate the input words in all possible ways
-            # and add these to our differentials.
-            for ext in extensions:
-                for i in range(len(ext.asymptotics)):
-                    input_word = utils.rotate([a['chord'] for a in ext.asymptotics], i)
-                    first_input_chord = input_word[0]
-                    input_generator = self.get_rsft_generator_from_word(input_word)
-                    if len(ext.output_gens) == 0:
-                        # if there are no negative chords, then we contribute 1 to the differential
-                        rsft_del[input_generator] += 1
-                    else:
-                        if first_input_chord in [a['chord'] for a in ext.disk_asymptotics if a['pos_neg'] == '+']:
-                            # if the first chord of the input word is in the holo disk,
-                            # get the appropriate order
-                            index_in_jdisk = [a['chord'] for a in ext.disk_asymptotics].index(first_input_chord)
-                            next_negative_puncture_index = index_in_jdisk
-                            while ext.disk_asymptotics[next_negative_puncture_index]['pos_neg'] == '+':
-                                next_negative_puncture_index += 1
-                                next_negative_puncture_index %= len(ext.disk.disk_corners)
-                            next_negative_chord = ext.disk_asymptotics[next_negative_puncture_index]['chord']
-                            # Here we use the fact that in a plat diagram, each chord can appear at most once
-                            # at a negative puncture of an index one disk.
-                            output_w_next_neg = [g for g in ext.output_gens if next_negative_chord in g.word][0]
-                            index_of_first_output_gen = ext.output_gens.index(output_w_next_neg)
-                            output_gens = utils.rotate(ext.output_gens, index_of_first_output_gen)
-                        else:
-                            # if the first chord in the input word is in one of the output words...
-                            first_output_gen = [g for g in ext.output_gens if first_input_chord in g.word][0]
-                            index_of_first_output_gen = ext.output_gens.index(first_output_gen)
-                            output_words = utils.rotate([g.word for g in ext.output_gens], index_of_first_output_gen)
-                            # rotate the first output word so that the first_input_chord leads
-                            first_output_word = output_words[0]
-                            index_of_chord_in_first_word = first_output_word.index(first_input_chord)
-                            first_output_word = utils.rotate(first_output_word, index_of_chord_in_first_word)
-                            output_words[0] = first_output_word
-                            output_gens = [self.get_rsft_generator_from_word(w) for w in output_words]
-                        output_symbols = [g.symbol for g in output_gens]
-                        output_monomial = utils.prod(output_symbols)
-                        rsft_del[input_generator] += output_monomial
-        rsft_del = {
-            g.symbol: algebra.Differential(rsft_del[g])
-            for g in rsft_del.keys()
-        }
-        gradings = {g.symbol: g.grading for g in self.rsft_generators}
-        filtration_levels = {g.symbol: g.filtration_level for g in self.rsft_generators}
-        self.rsft_dga = algebra.DGA(
-            gradings=gradings,
-            differentials=rsft_del,
-            filtration_levels=filtration_levels,
-            coeff_mod=2,
-            grading_mod=self.rsft_grading_mod,
-            lazy_augs=lazy_augs,
-            lazy_bilin=lazy_bilin,
-            aug_fill_na=self.aug_fill_na,
-            spec_poly=self.spec_poly
-        )
