@@ -312,7 +312,8 @@ class DGA(DGBase):
                     )
                 self.bilin_polys[(i,j)] = cx.poincare_poly()
                 bilin_counter += 1
-                LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys so far")
+                LOG.debug(f"Computed {bilin_counter} bilinearized Poincare polys so far")
+        LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys")
         self.lin_poly_list = sorted(
             polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str

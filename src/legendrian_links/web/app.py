@@ -42,6 +42,12 @@ KNOT_ORIENTATIONS_TO_ARROW = {
 }
 
 
+def flag(name, default=False):
+    """Read a true/false URL argument: 'true' (any case) is True, anything else False, and a missing one default."""
+    value = request.args.get(name)
+    return default if value is None else value.lower() == 'true'
+
+
 def get_template_context(pd, skip_augs=False):
     chords = [
         {
@@ -78,7 +84,7 @@ def get_diagram_context(pd, increment=50, pad=10):
     # --- One handle dot logic ---
     handle_dots = []
     y_cursor = 0
-    for i, n in enumerate(getattr(pd, "num_strands_per_handle", [])):
+    for i, n in enumerate(pd.num_strands_per_handle):
         for j in range(n):
             strand_idx = y_cursor + j
             y = pad + increment * strand_idx
@@ -119,9 +125,6 @@ def get_diagram_context(pd, increment=50, pad=10):
                     'y': pad + int(increment * (ls['array'][0][1] + ls['array'][1][1]) / 2),
                     'marker': KNOT_ORIENTATIONS_TO_ARROW[ls['orientation']] if ls['t_label'] else ''
                 },
-                # Optionally, mark if this segment ends at a one handle
-                'one_handle': ls.get('one_handle', False),
-                'handle_index': ls.get('handle_index', None),
             }
             for ls in line_segments
         ],
@@ -146,6 +149,8 @@ def get_dga_context(dga, name, skip_augs=False):
     output["name"] = name
     output["grading_mod"] = dga.grading_mod
     output["coeff_mod"] = dga.coeff_mod
+    # A commutative DGA (RSFT with rsft_algebra='commutative') only gets linearized polynomials, for i == j
+    output["commutative"] = dga.commutative
     generators = [
         {
             "symbol": g,
@@ -162,7 +167,6 @@ def get_dga_context(dga, name, skip_augs=False):
     if not skip_augs:
         output["lin_poly_list"] = dga.lin_poly_list
         output["bilin_poly_list"] = dga.bilin_poly_list
-        # --- Add this check ---
         if dga.augmentations is not None:
             output["n_augs"] = len(dga.augmentations)
             output["has_augs"] = len(dga.augmentations) > 0
@@ -174,7 +178,7 @@ def get_dga_context(dga, name, skip_augs=False):
             output["has_augs"] = False
             output["deg_0_gens"] = []
             output["augs"] = []
-        output["bilin_polys"] = dga.bilin_polys
+        output["bilin_polys"] = dga.bilin_polys or dict()
         output["bilin_polys_dual"] = dga.bilin_polys_dual
     return output
 
@@ -205,7 +209,7 @@ def get_surgery_context(pd, max_weight, degrees):
 @APP.route('/')
 def home():
     # Contact homology after surgery: parse and check the flags before any computation
-    surgery = request.args.get('surgery_ch', '').lower() == 'true'
+    surgery = flag('surgery_ch')
     if surgery:
         try:
             surgery_max_weight = int(request.args.get('surgery_max_weight', SURGERY_DEFAULT_MAX_WEIGHT))
@@ -218,57 +222,41 @@ def home():
                 f"web app computes. Use scripts/surgery_ch_script.py for larger caps.", 400)
     n_strands = request.args.get('n_strands')
     if n_strands is not None:
-        n_strands = int(n_strands)
-        crossings = request.args.get('crossings')
-        if crossings is None:
-            crossings = []
-        else:
-            crossings = [int(x) for x in crossings.split(",")]
-        # One handle input
-        num_one_handle = request.args.get('num_one_handle')
-        if num_one_handle is not None:
-            num_one_handle = int(num_one_handle)
-        else:
-            num_one_handle = 0
-
-        num_strands_per_handle = request.args.get('num_strands_per_handle')
-        if num_strands_per_handle:
-            num_strands_per_handle = [int(x) for x in num_strands_per_handle.split(',')]
-        else:
-            num_strands_per_handle = []
+        try:
+            n_strands = int(n_strands)
+            crossings = request.args.get('crossings')
+            crossings = [int(x) for x in crossings.split(",")] if crossings else []
+            num_one_handle = int(request.args.get('num_one_handle', 0))
+            num_strands_per_handle = request.args.get('num_strands_per_handle')
+            num_strands_per_handle = (
+                [int(x) for x in num_strands_per_handle.split(',')] if num_strands_per_handle else [])
+            n_copy = int(request.args.get('n_copy', 1))
+            aug_fill_na = request.args.get('aug_fill_na')
+            aug_fill_na = int(aug_fill_na) if aug_fill_na is not None else None
+        except ValueError as e:
+            return make_response(f"Bad link arguments: {e}", 400)
 
         # Validation
+        error = None
         if num_one_handle != len(num_strands_per_handle):
-            raise ValueError("num_one_handle does not match length of num_strands_per_handle")
-        if sum(num_strands_per_handle) > n_strands:
-            raise ValueError("Sum of strands per handle exceeds total number of strands")
-        if any(x <= 0 for x in num_strands_per_handle):
-            raise ValueError("All strands per handle must be positive")
-        if (n_strands - sum(num_strands_per_handle)) % 2 != 0:
-            raise ValueError("Cannot close the remaining strands into a plat")
+            error = "num_one_handle does not match length of num_strands_per_handle"
+        elif sum(num_strands_per_handle) > n_strands:
+            error = "Sum of strands per handle exceeds total number of strands"
+        elif any(x <= 0 for x in num_strands_per_handle):
+            error = "All strands per handle must be positive"
+        elif (n_strands - sum(num_strands_per_handle)) % 2 != 0:
+            error = "Cannot close the remaining strands into a plat"
+        if error is not None:
+            return make_response(error, 400)
 
-        
-        # Mirroring
-        mirror = False
-        mirror_flag = request.args.get('mirror')
-        if mirror_flag is not None:
-            mirror = mirror_flag.lower() == 'true'
+        mirror = flag('mirror')
         # Possibly modify orientations of link components
         orientation_flips = None
         orientations = request.args.get('orientation_flips')
         if orientations is not None:
             orientation_flips = [x.lower() == 'true' for x in orientations.split(',')]
-        # Take a multiple copy
-        n_copy = request.args.get('n_copy')
-        if n_copy is not None:
-            n_copy = int(n_copy)
-        else:
-            n_copy = 1
         # Display LCH diff with signs? If true, disregard other flags
-        lch_signs = request.args.get('lch_signs')
-        if lch_signs is not None:
-            lch_signs = lch_signs.lower() == 'true'
-        if lch_signs:
+        if flag('lch_signs'):
             LOG.info("Displaying LCH signs only")
             pd = ll.PlatDiagram(
                 n_strands=n_strands,
@@ -297,17 +285,8 @@ def home():
                     lazy_lch = False
                 if 'rsft' in auto_dgas:
                     lazy_rsft = False
-            lazy_disks = False
-            lazy_disks_flag = request.args.get('lazy_disks')
-            if lazy_disks_flag is not None:
-                lazy_disks = lazy_disks_flag.lower() == 'true'
-            aug_fill_na = request.args.get('aug_fill_na')
-            if aug_fill_na is not None:
-                aug_fill_na = int(aug_fill_na)
-            spec_poly = False
-            spec_poly_flag = request.args.get('spec_poly')
-            if spec_poly_flag is not None:
-                spec_poly = spec_poly_flag.lower() == 'true'
+            lazy_disks = flag('lazy_disks')
+            spec_poly = flag('spec_poly')
             pd = ll.PlatDiagram(
                 n_strands=n_strands,
                 front_crossings=crossings,
