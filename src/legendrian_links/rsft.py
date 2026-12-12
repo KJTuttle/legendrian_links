@@ -1,5 +1,6 @@
 """Builds the RSFT DGA of a plat diagram, whose generators are cyclic words of chords. PlatDiagram inherits these
 methods; set_rsft is the entry point."""
+import math
 import sympy
 from . import algebra, pda, utils
 from .algebra.linear import prod
@@ -172,13 +173,26 @@ class RSFTMixin(object):
             self._composable_pairs_cache = cached
         return cached[1]
 
-    def _set_rsft_grading_mod(self):
-        """Only use Z gradings if all knot components have rot=0. This can be improved.
-        rot is None (undefined) when there are one handles, so we fall back to Z/2 gradings."""
-        if all([k['rot'] is not None and k['rot'] == 0 for k in self.knots]):
+    def _set_rsft_grading_mod(self, h1_coefficients=False):
+        """Gradings of words come from Maslov potentials (see rsft_word_grading), which jump by -2 rot_j at the
+        base point of component j. So they are well defined in Z/(2 gcd of the rotation numbers), which is Z when
+        every rot is 0, and in Z when the T_j variables of F[H1] coefficients carry the jumps (|T_j| = -2 rot_j).
+        With 1-handles rot is undefined, and we fall back to Z/2 gradings."""
+        if any(k['rot'] is None for k in self.knots):
+            if h1_coefficients:
+                raise NotImplementedError("F[H1] coefficients for RSFT are not implemented with 1-handles")
+            self.rsft_grading_mod = 2
+        elif h1_coefficients:
             self.rsft_grading_mod = 0
         else:
-            self.rsft_grading_mod = 2
+            self.rsft_grading_mod = 2 * math.gcd(*[abs(k['rot']) for k in self.knots])
+
+    def rsft_word_grading(self, word):
+        """|w| = sum over letters of (mu(top) - mu(bottom)) + len(w) - 1, with mu the Maslov potentials. This is
+        Avdek's |w| = n - 3 + l + Mas(w) in the code's conventions (n = 2), checked against capping paths in the
+        tests when every rotation number is 0."""
+        return sum(c.top_line_segment.maslov_potential - c.bottom_line_segment.maslov_potential for c in word) \
+            + len(word) - 1
 
     @utils.log_start_stop
     def _set_composable_admissible_words(self):
@@ -198,28 +212,27 @@ class RSFTMixin(object):
 
     @utils.log_start_stop
     def _set_rsft_generators(self):
-        # Only build capping paths if RSFT is Z-graded
+        """Cyclic words among the composable admissible words, graded by rsft_word_grading mod rsft_grading_mod, or
+        by chord signs mod 2 when there are 1-handles."""
         if getattr(self, "rsft_grading_mod", None) is None:
             self._set_rsft_grading_mod()
-        if self.rsft_grading_mod == 0:
-            self._ensure_capping_paths()
-
-        cyclic_composable_admissible_words = []
-        for wl in range(len(self.composable_admissible_words)):
-            for w in self.composable_admissible_words[wl]:
+        use_potentials = all(k['rot'] is not None for k in self.knots)
+        generators = []
+        for words in self.composable_admissible_words:
+            for w in words:
                 if w[-1].is_composable_with(w[0]):
-                    capping_paths = None
-                    if self.rsft_grading_mod == 0:
-                        if len(w) == 1:
-                            capping_paths = [self.get_capping_path(w[0], w[0])]
-                        else:
-                            capping_paths = [self.get_capping_path(w[i], w[i+1]) for i in range(len(w) - 1)]
-                            capping_paths.append(self.get_capping_path(w[-1], w[0]))
-                    cyclic_composable_admissible_words.append(
-                        RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, capping_paths=capping_paths)
-                    )
-        self.rsft_generators = cyclic_composable_admissible_words
+                    grading = self.rsft_word_grading(w) if use_potentials else None
+                    generators.append(RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, grading=grading))
+        self.rsft_generators = generators
         self._rsft_generators_by_word = {tuple(g.word): g for g in self.rsft_generators}
+
+    def rsft_capping_path_grading(self, generator):
+        """Grading of a word from capping paths along the orientation (the original definition), in Z. Only
+        meaningful when every rotation number is 0; kept to check rsft_word_grading."""
+        self._ensure_capping_paths()
+        w = generator.word
+        capping_paths = [self.get_capping_path(w[i], w[(i + 1) % len(w)]) for i in range(len(w))]
+        return RSFTGenerator(word=w, grading_mod=0, capping_paths=capping_paths).grading
 
     def _rsft_disk_corners(self):
         """Corner lists [(chord, pos_neg), ...] of the disks, counterclockwise, cached."""
@@ -230,15 +243,23 @@ class RSFTMixin(object):
             self._rsft_disk_corners_cache = cached
         return cached[1]
 
+    def _rsft_disk_weights(self, h1_coefficients):
+        """Coefficient of each disk: the exponents of T_0, ..., T_{n-1}, the signed number of times its boundary
+        passes each component's base point (the same base points as the t_j of LCH). () without coefficients."""
+        if not h1_coefficients:
+            return [()] * len(self.disks)
+        return [tuple(self.get_disk_base_point_exponents(d)) for d in self.disks]
+
     @utils.log_start_stop
-    def _rsft_terms_pda(self):
-        """Differential in T(V) mod 2 by inscription: dict word -> set of monomials (tuples of words)."""
+    def _rsft_terms_pda(self, h1_coefficients=False):
+        """Differential in T(V) mod 2 by inscription: dict word -> set of terms (weight, monomial), the monomial a
+        tuple of words and the weight the exponents of the T variables (or ())."""
         words = [tuple(g.word) for g in self.rsft_generators]
-        return pda.differential(words, self._rsft_disk_corners())
+        return pda.differential(words, self._rsft_disk_corners(), weights=self._rsft_disk_weights(h1_coefficients))
 
     @utils.log_start_stop
     def _rsft_terms_legacy(self):
-        """Differential in T(V) mod 2 by the original method, in the same format as _rsft_terms_pda."""
+        """Differential in T(V) mod 2 by the original method, in the same format as _rsft_terms_pda (no T)."""
         symbol_to_word = {g.symbol: tuple(g.word) for g in self.rsft_generators}
         output = dict()
         for g, expr in self._legacy_rsft_differentials().items():
@@ -252,26 +273,39 @@ class RSFTMixin(object):
                     base, exp = f.as_base_exp()
                     monomial += [symbol_to_word[base]] * int(exp)
                 if int(coeff) % 2:
-                    terms ^= {tuple(monomial)}
+                    terms ^= {((), tuple(monomial))}
             output[tuple(g.word)] = terms
         return output
 
     @utils.log_start_stop
-    def _set_rsft_dga(self, lazy_augs=False, lazy_bilin=False, method='pda', rsft_algebra='commutative'):
+    def _set_rsft_dga(self, lazy_augs=False, lazy_bilin=False, method='pda', rsft_algebra='commutative',
+                      h1_coefficients=False):
         """Build self.rsft_dga, with self.rsft_terms the differential in T(V) and self.rsft_algebra_terms its image in
-        the chosen algebra, both as dicts word -> set of monomials (tuples of words)."""
+        the chosen algebra, both as dicts word -> set of terms (see _rsft_terms_pda).
+
+        With h1_coefficients the coefficients are F[H1] = F[T_0^{+-1}, ..., T_{n-1}^{+-1}], with commuting symbols
+        self.rsft_t_symbols of degree -2 rot_j. Augmentations and (bi)linearized homology set every T_j = 1."""
         if method not in RSFT_METHODS:
             raise ValueError(f"method must be one of {RSFT_METHODS}, not {method!r}")
+        if h1_coefficients and method != 'pda':
+            raise ValueError("F[H1] coefficients are only computed by method='pda'")
         self.rsft_method = method
         self.rsft_algebra = rsft_algebra
-        self.rsft_terms = self._rsft_terms_pda() if method == 'pda' else self._rsft_terms_legacy()
+        self.rsft_h1_coefficients = h1_coefficients
+        self.rsft_t_symbols = [sympy.Symbol(f"T_{j}") for j in range(len(self.knots))] if h1_coefficients else []
+        self.rsft_terms = self._rsft_terms_pda(h1_coefficients) if method == 'pda' else self._rsft_terms_legacy()
         self.rsft_algebra_terms = pda.to_algebra(self.rsft_terms, rsft_algebra, letter_key=lambda c: c.x)
         generators = [self.get_rsft_generator_from_word(w) for w in self.rsft_algebra_terms]
         symbols = {tuple(g.word): g.symbol for g in generators}
+
+        def coefficient(weight):
+            return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight) if e != 0])
+
         rsft_del = {
             symbols[w]: algebra.Differential(
-                sum(prod([symbols[f] for f in m]) for m in sorted(monomials, key=str)), coeff_mod=2)
-            for w, monomials in self.rsft_algebra_terms.items()
+                sum(coefficient(weight) * prod([symbols[f] for f in m]) for weight, m in sorted(terms, key=str)),
+                coeff_mod=2)
+            for w, terms in self.rsft_algebra_terms.items()
         }
         self.rsft_dga = algebra.DGA(
             gradings={g.symbol: g.grading for g in generators},
@@ -284,6 +318,8 @@ class RSFTMixin(object):
             aug_fill_na=self.aug_fill_na,
             spec_poly=self.spec_poly,
             commutative=rsft_algebra != 'tensor',
+            coefficient_subs={t: 1 for t in self.rsft_t_symbols},
+            coefficient_gradings={t: k['maslov_mismatch'] for t, k in zip(self.rsft_t_symbols, self.knots)},
         )
 
     def _legacy_rsft_differentials(self):

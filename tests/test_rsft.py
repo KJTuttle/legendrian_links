@@ -6,6 +6,7 @@ so the tests do not depend on how the code stores words. The empty tuple is the 
 are mod 2, so a monomial is either in the differential or not.
 """
 import logging
+import math
 import re
 
 import pytest
@@ -426,7 +427,7 @@ def test_cyclic_rejects_rotations_with_different_images():
             self.x = x
 
     a, b, c = Letter(1), Letter(2), Letter(3)
-    terms = {(a, b): {((c,),)}, (b, a): set()}
+    terms = {(a, b): {((), ((c,),))}, (b, a): set()}
     with pytest.raises(ValueError):
         to_algebra(terms, 'cyclic', letter_key=lambda letter: letter.x)
 
@@ -442,3 +443,135 @@ def test_polyfillable_in_quotient_algebras(rsft_algebra):
     p, q, r = sympy.symbols('p q r')
     for poly in dga.bilin_polys.values():
         assert sympy.expand(poly - 2 * (1 + r) * p * (1 + q)) == 0
+
+
+# --- Phase 3: F[H1] coefficients -------------------------------------------------------------------------------------
+
+def t_differentials(pd):
+    """Map generator name -> its differential as a commutative sympy expression in the generators and the T_j."""
+    to_commutative = {g.symbol: sympy.Symbol(str(g.symbol)) for g in pd.rsft_generators}
+    return {str(g): sympy.expand(sympy.sympify(d.expression).subs(to_commutative))
+            for g, d in pd.rsft_dga.differentials.items()}
+
+
+def test_hopf_link_with_h1_coefficients():
+    """Each T_j counts the passes of the disk boundary through component j's base point, as the t_j of LCH do.
+
+    Avdek's Section 6.2 (from OCR; the published Section 6 could not be fetched to check) has d(gamma_3) = 1 + T2^-1,
+    d(gamma_4) = 1 + T1 and d(12) = d(21) = T2^-1. With T2 = T_0 and T1 = T_1 these agree with ours after replacing
+    {4} by T_1 {4} and {1,2}, {2,1} by T_0^-1 {1,2}, T_0^-1 {2,1}. No Hopf generator appears in a differential, so
+    these rescalings are an isomorphism of DGAs. The difference is the choice of base points or capping paths."""
+    pd = build_rsft(rsft_algebra='commutative', rsft_h1_coefficients=True, n_strands=4, front_crossings=[1, 1])
+    T0, T1 = pd.rsft_t_symbols
+    d = t_differentials(pd)
+    assert d == {'{3}': 1 + 1 / T0, '{4}': 1 + 1 / T1, '{1,2}': 1, '{2,1}': 1}
+    avdek = {'{3}': 1 + 1 / T0, '{4}': 1 + T1, '{1,2}': 1 / T0, '{2,1}': 1 / T0}
+    rescale = {'{3}': 1, '{4}': T1, '{1,2}': 1 / T0, '{2,1}': 1 / T0}
+    assert all(sympy.expand(rescale[g] * d[g] - avdek[g]) == 0 for g in d)
+
+
+def test_h1_coefficients_specialize_to_t_equals_one():
+    pd = build_rsft(rsft_algebra='commutative', rsft_h1_coefficients=True, **POLYFILLABLE_ARGS)
+    plain = build_rsft(rsft_algebra='commutative', **POLYFILLABLE_ARGS)
+    subs = {t: 1 for t in pd.rsft_t_symbols}
+    d = {g: Poly2(expr.subs(subs)) for g, expr in t_differentials(pd).items()}
+    assert d == {g: Poly2(expr) for g, expr in t_differentials(plain).items()}
+
+
+def Poly2(expr):
+    """A polynomial mod 2 as the set of its monomials with odd coefficient."""
+    return {m for m, c in sympy.Poly(sympy.expand(expr), *sorted(expr.free_symbols, key=str) or [sympy.Symbol('x')])
+            .terms() if c % 2}
+
+
+def test_h1_coefficients_need_the_pda_method():
+    with pytest.raises(ValueError):
+        build_rsft(rsft_h1_coefficients=True, rsft_method='legacy', n_strands=4, front_crossings=[1, 1])
+
+
+@pytest.mark.parametrize('name', ['m3_1', '4_1', '6_1', 'm5_2_1', 'm6_1_2', 'm8_21', 'trefoil'])
+def test_knot_with_h1_coefficients_reduces_to_lch(name):
+    """For a knot the RSFT differential with T is the LCH differential mod 2 with t_0 = T_0, the same base point.
+    For a link, length-1 words give the LCH differential of pure chords only, so we check knots."""
+    args = EXTRA_LINKS[name] if name in EXTRA_LINKS else link_args(name)
+    pd = build_rsft(rsft_algebra='commutative', rsft_h1_coefficients=True, **args)
+    assert len(pd.knots) == 1
+    lch = ll.PlatDiagram(**args)
+    lch.set_lch(lazy_augs=True, lazy_bilin=True)
+    subs = {t: T for t, T in zip(lch.t_symbols, pd.rsft_t_symbols)}
+    to_commutative = {g: sympy.Symbol(str(g)) for g in lch.lch_dga.symbols}
+    ce = {str(g): Poly2(sympy.sympify(d.expression).subs(to_commutative).subs(subs) * pd.rsft_t_symbols[0] ** 20)
+          for g, d in lch.lch_dga.differentials.items()}
+    ours = {g: Poly2(expr * pd.rsft_t_symbols[0] ** 20) for g, expr in t_differentials(pd).items()}
+    assert ce == ours
+
+
+@pytest.mark.parametrize('name', ['hopf', 'polyfillable', 'poly_double_trefoil', 'm10_132_v', 'unknot_3_copy',
+                                  'hopf_2_copy', 'trefoil_2_copy'])
+@pytest.mark.parametrize('rsft_algebra', ['commutative', 'cyclic'])
+def test_d_squared_with_h1_coefficients(name, rsft_algebra):
+    args = EXTRA_LINKS[name] if name in EXTRA_LINKS else link_args(name)
+    pd = build_rsft(rsft_algebra=rsft_algebra, rsft_h1_coefficients=True, **args)
+    assert pd.rsft_dga.check_d_squared() == []
+
+
+# --- Phase 4: gradings when a rotation number is nonzero -------------------------------------------------------------
+
+# Random plats with nonzero rotation numbers, (n_strands, front_crossings) -> rotation numbers.
+ROTATING_LINKS = {
+    (2, (0,)): [-1],
+    (4, (0,)): [-1, 0],
+    (4, (2, 0)): [-1, -1],
+    (6, (0, 0, 4, 4, 0, 3, 4)): [-1, 1],
+    (6, (4, 2, 1, 2, 2, 4, 0, 2, 2)): [-2, 0],
+    (8, (4, 1, 0, 3, 0, 2, 5)): [2],
+    (6, (2, 0, 3, 3, 2, 4, 3, 2)): [-1, -2],
+    (8, (6, 4, 5, 5, 4, 5, 4)): [0, 0, -2],
+}
+
+
+def rotating_link(key, **kwargs):
+    n, crossings = key
+    return build_rsft(rsft_algebra='commutative', n_strands=n, front_crossings=list(crossings), **kwargs)
+
+
+def assert_homogeneous(pd):
+    """Every monomial of d(g), T's included, has degree |g| - 1 mod the grading modulus."""
+    dga = pd.rsft_dga
+    m = dga.grading_mod
+    for g in pd.rsft_generators:
+        for term in sympy.Add.make_args(sympy.expand(sympy.sympify(dga.differentials[g.symbol].expression))):
+            if term != 0:
+                assert dga.degree(term) == ((g.grading - 1) % m if m else g.grading - 1), (g, term)
+
+
+@pytest.mark.parametrize('key', list(ROTATING_LINKS))
+def test_grading_modulus_is_twice_gcd_of_rotation_numbers(key):
+    pd = rotating_link(key)
+    rots = [k['rot'] for k in pd.knots]
+    assert rots == ROTATING_LINKS[key]
+    assert pd.rsft_grading_mod == 2 * math.gcd(*map(abs, rots))
+    assert_homogeneous(pd)
+    assert pd.rsft_dga.check_d_squared() == []
+
+
+@pytest.mark.parametrize('key', list(ROTATING_LINKS))
+def test_h1_coefficients_give_integer_gradings(key):
+    """With T_j of degree -2 rot_j (the jump of the Maslov potential at the base point), gradings are in Z, and
+    reduce to the gradings without T."""
+    pd = rotating_link(key, rsft_h1_coefficients=True)
+    plain = rotating_link(key)
+    assert pd.rsft_grading_mod == 0
+    assert pd.rsft_dga.coefficient_gradings == {t: -2 * k['rot'] for t, k in zip(pd.rsft_t_symbols, pd.knots)}
+    m = plain.rsft_grading_mod
+    assert {str(g): g.grading % m for g in pd.rsft_generators} == {str(g): g.grading for g in plain.rsft_generators}
+    assert_homogeneous(pd)
+    assert pd.rsft_dga.check_d_squared() == []
+
+
+@pytest.mark.parametrize('name', ALL_QUICK)
+def test_maslov_gradings_agree_with_capping_paths(name):
+    """With every rotation number 0, the Maslov potential grading equals the original capping path grading."""
+    pd = quick_link(name)
+    for g in pd.rsft_generators:
+        assert g.grading == pd.rsft_capping_path_grading(g), str(g)

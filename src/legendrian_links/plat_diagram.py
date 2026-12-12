@@ -13,7 +13,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     def __init__(
             self, n_strands, front_crossings=[], n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
             lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
-            handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative'
+            handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative',
+            rsft_h1_coefficients=False
     ):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.
@@ -24,6 +25,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         :param rsft_method: How set_rsft computes the RSFT differential: 'pda' (default) or 'legacy'.
         :param rsft_algebra: The algebra of the RSFT DGA: 'tensor' (T(V)), 'commutative' (PDA^com) or 'cyclic'
             (PDA^cyc). See pda.to_algebra.
+        :param rsft_h1_coefficients: Give the RSFT DGA coefficients in F[H1], one variable T_j per component, using the
+            base points of the LCH t_j. The grading is then Z even when rotation numbers are nonzero.
         """
         self.lch_dga = None
         self.rsft_dga = None
@@ -46,6 +49,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.handle_max_degree = handle_max_degree
         self.rsft_method = rsft_method
         self.rsft_algebra = rsft_algebra
+        self.rsft_h1_coefficients = rsft_h1_coefficients
         LOG.info(
             f"PlatDiagram(n_strands={n_strands}, front_crossings={front_crossings}, mirror={mirror}, "
             f"n_copy={n_copy}, lazy_disks={lazy_disks}, lazy_lch={lazy_lch}, lazy_rsft={lazy_rsft}), "
@@ -288,21 +292,22 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_handle_generators()
         self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod)
 
-    def set_rsft(self, lazy_augs=False, lazy_bilin=False, method=None, rsft_algebra=None):
-        """Build self.rsft_dga. The steps are in rsft.py.
+    def set_rsft(self, lazy_augs=False, lazy_bilin=False, method=None, rsft_algebra=None, h1_coefficients=None):
+        """Build self.rsft_dga. The steps are in rsft.py. Arguments left as None take the values given to __init__.
 
         :param method: 'pda' (inscription into planar diagrams, pda.py) or 'legacy' (the original disk extensions).
-            Defaults to the rsft_method given to __init__.
-        :param rsft_algebra: 'tensor', 'commutative' or 'cyclic'. Defaults to the rsft_algebra given to __init__.
+        :param rsft_algebra: 'tensor', 'commutative' or 'cyclic'.
+        :param h1_coefficients: Use F[H1] coefficients, one T_j per component.
         """
         method = method or self.rsft_method
         rsft_algebra = rsft_algebra or self.rsft_algebra
+        h1_coefficients = self.rsft_h1_coefficients if h1_coefficients is None else h1_coefficients
         if not getattr(self, 'composable_admissible_words', None):
             self._set_composable_admissible_words()
-        self._set_rsft_grading_mod()
-        if not getattr(self, 'rsft_generators', None):
-            self._set_rsft_generators()
-        self._set_rsft_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, method=method, rsft_algebra=rsft_algebra)
+        self._set_rsft_grading_mod(h1_coefficients=h1_coefficients)
+        self._set_rsft_generators()
+        self._set_rsft_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, method=method, rsft_algebra=rsft_algebra,
+                           h1_coefficients=h1_coefficients)
 
     # Here is where we resolve the front diagram into a lagrangian projection, and in doing so
     # we create an extra crossing at the right cusp then close. 

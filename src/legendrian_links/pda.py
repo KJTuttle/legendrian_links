@@ -102,28 +102,33 @@ def disk_term(word, corners):
     return order_output_words(regions)
 
 
-def differential(words, disks):
+def differential(words, disks, weights=None):
     """d(w) for each word, mod 2.
 
     :param words: iterable of tuples of chords, the generators
     :param disks: iterable of corner lists [(chord, pos_neg), ...], counterclockwise
-    :return: dict mapping each word to the set of its monomials, each monomial a tuple of words. A monomial
-        appearing an even number of times cancels.
+    :param weights: optional list of hashable coefficients, one per disk, such as the exponents of the T variables
+        of F[H1]. Defaults to () for every disk.
+    :return: dict mapping each word to the set of its terms. A term is (weight, monomial), the monomial a tuple of
+        words. A term appearing an even number of times cancels.
     """
     words = list(words)
+    disks = list(disks)
+    if weights is None:
+        weights = [()] * len(disks)
     output = {w: set() for w in words}
     words_with_chord = dict()
     for w in words:
         for chord in w:
             words_with_chord.setdefault(chord, []).append(w)
-    for corners in disks:
+    for corners, weight in zip(disks, weights):
         positive = [chord for chord, pn in corners if pn == '+']
         if not positive:
             continue
         for w in words_with_chord.get(positive[0], []):
             term = disk_term(w, corners)
             if term is not None:
-                output[w] ^= {term}
+                output[w] ^= {(weight, term)}
     return output
 
 
@@ -145,10 +150,10 @@ def to_algebra(terms, algebra, letter_key):
     the factors. cyclic (PDA^cyc): also forget the cyclic order of the letters in each word, so a generator is a
     rotation class, represented by its canonical rotation.
 
-    :param terms: dict word -> set of monomials (tuples of words)
+    :param terms: dict word -> set of terms (weight, monomial), as returned by differential
     :param algebra: one of RSFT_ALGEBRAS
     :param letter_key: sort key of letters. Factors are sorted by length, then letter by letter.
-    :return: dict generator -> set of monomials. For cyclic, the keys are the canonical rotations, and every
+    :return: dict generator -> set of terms. For cyclic, the keys are the canonical rotations, and every
         rotation of a word must have the same image (ValueError otherwise).
     """
     if algebra not in RSFT_ALGEBRAS:
@@ -165,8 +170,8 @@ def to_algebra(terms, algebra, letter_key):
     output = dict()
     for w, monomials in terms.items():
         image = set()
-        for m in monomials:
-            image ^= {tuple(sorted((canon(f) for f in m), key=word_key))}
+        for weight, m in monomials:
+            image ^= {(weight, tuple(sorted((canon(f) for f in m), key=word_key)))}
         key = canon(w)
         if key in output and output[key] != image:
             raise ValueError(f"Rotations of {w} have different differentials in PDA^cyc")
