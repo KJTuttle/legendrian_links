@@ -76,9 +76,9 @@ class Differential(object):
                     # TODO: The reason that this works is because in the app an x^**2 term can never appear
                     # in a differential. This method is not applicable in abstract algebraic settings :(
                     for i in range(len(args)):
-                        factor_1 = prod([s.subs(subs_1) for s in args[:i]])
+                        factor_1 = prod([subs_1.get(s, s) for s in args[:i]])
                         linear_term = args[i]
-                        factor_2 = prod([s.subs(subs_2) for s in args[i+1:]])
+                        factor_2 = prod([subs_2.get(s, s) for s in args[i+1:]])
                         summand = coeff * factor_1 * linear_term * factor_2
                         output_summands.append(summand)
             output = sum(output_summands)
@@ -91,7 +91,7 @@ class Differential(object):
             return sympy.Integer(int(poly) % self.coeff_mod)
         # reduce each coefficient mod p
         coeff_dict = dict(poly.as_coefficients_dict())
-        out = 0
+        terms = []
         for monom, coeff in coeff_dict.items():
             try:
                 # integers
@@ -106,8 +106,8 @@ class Differential(object):
             except Exception:
                 c = int(sympy.Integer(coeff) % self.coeff_mod)
             if c != 0:
-                out += c * monom
-        return sympy.sympify(out)
+                terms.append(c * monom)
+        return sympy.Add(*terms)
 
 
 class Matrix(object):

@@ -307,7 +307,7 @@ class RSFTMixin(object):
         # list), so coeff_mod is fixed at 2 here and below.
         rsft_del = {
             symbols[w]: algebra.Differential(
-                sum(coefficient(weight) * prod([symbols[f] for f in m]) for weight, m in sorted(terms, key=str)),
+                sympy.Add(*[coefficient(weight) * prod([symbols[f] for f in m]) for weight, m in sorted(terms, key=str)]),
                 coeff_mod=2)
             for w, terms in self.rsft_algebra_terms.items()
         }

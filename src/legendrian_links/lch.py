@@ -188,14 +188,16 @@ class LCHMixin(object):
         :param coeff_mod: coefficient modulus passed to the DGA
         """
         lch_disks = [d for d in self.disks if d.is_lch()]
-        lch_del = {g: 0 for g in self.lch_generators}
+        lch_terms = {g: [] for g in self.lch_generators}
         for d in lch_disks:
             pos_chord, neg_symbols = self.get_lch_word(d)
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
             if LOG.isEnabledFor(logging.DEBUG):
                 LOG.debug(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
             neg_monomial = prod(neg_symbols)
-            lch_del[pos_generator] += self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial
+            lch_terms[pos_generator].append(
+                self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial)
+        lch_del = {g: sympy.Add(*terms) for g, terms in lch_terms.items()}
 
         generators = self.lch_generators + list(self.handle_generators.values())
         # Generator gradings may be sympy numbers; the DGA wants plain ints
