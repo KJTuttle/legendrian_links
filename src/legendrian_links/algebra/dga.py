@@ -15,6 +15,7 @@ class _Unpickler(pickle.Unpickler):
     OLD_MODULES = {'algebra': 'legendrian_links.algebra', 'polynomials': 'legendrian_links.polynomials'}
 
     def find_class(self, module, name):
+        """Map the old module names to their current homes before looking up the class."""
         return super().find_class(self.OLD_MODULES.get(module, module), name)
 
 
@@ -33,6 +34,11 @@ def _word_factors(monom):
 
 
 class DGA(DGBase):
+    """A non-commutative DGA over Z/coeff_mod (or Z when coeff_mod=0) with graded generators. On top of DGBase it
+    finds augmentations (graded algebra maps to Z/coeff_mod that kill the differential), the Poincare polynomials of
+    the (bi)linearized homologies for pairs of augmentations, and the Baues-Lemaire cylinder.
+
+    Augmentations are computed on construction unless lazy_augs, and bilinearized homologies unless lazy_bilin."""
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
                  lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None,
@@ -130,6 +136,7 @@ class DGA(DGBase):
         return output
 
     def _differential_expressions(self):
+        """The differentials as sympy expressions, keyed by generator."""
         return {g: sympy.sympify(d.expression) for g, d in self.differentials.items()}
 
     def _apply_differential(self, expr, diff):
@@ -199,6 +206,8 @@ class DGA(DGBase):
         )
 
     def pickle(self, file_name, compress=True):
+        """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
+        (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
         storage = dict()
         # Required for init
         storage['gradings'] = self.gradings
@@ -228,6 +237,9 @@ class DGA(DGBase):
 
     @classmethod
     def from_pickle(cls, file_name, decompress=False):
+        """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is
+        recomputed; with decompress, the augmentations are expanded from the compressed ones when they were not
+        stored."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
         dga = DGA(
@@ -269,6 +281,8 @@ class DGA(DGBase):
         return verbose
 
     def get_bilin_differential(self, aug_1, aug_2):
+        """The bilinearized differential for the augmentations aug_1 (left factors) and aug_2 (right factors), from
+        the differentials after coefficient_subs, keyed by generator."""
         subs_1 = self.get_verbose_subs_from_aug(aug_1)
         subs_2 = self.get_verbose_subs_from_aug(aug_2)
         output = dict()
@@ -398,6 +412,12 @@ class DGA(DGBase):
 
     @utils.log_start_stop
     def set_augmentations(self, batch_size=None, filtered=False, decompress=True):
+        """Find the augmentations by solving the polynomial equations in self.aug_polys over Z/coeff_mod.
+
+        :param batch_size: solve in batches of this many polys (batch_zero_set)
+        :param filtered: solve one filtration level at a time (filtered_zero_set); not together with batch_size
+        :param decompress: expand the compressed solutions into self.augmentations; otherwise only count them
+        """
         # this pattern is bad, because we allow 0 coeff_mod upon instance creation and then this method always runs
         if self.coeff_mod == 0:
             raise ValueError("We cannot search for augmentations over ZZ. It's too difficult :(")
@@ -430,6 +450,8 @@ class DGA(DGBase):
             LOG.info(f"Found {self.n_augs} (uncompressed) augmentations of DGA")
 
     def get_decompressed_augmentations(self, start_i=None, end_i=None, fill_na=None):
+        """Expand the compressed augmentations start_i to end_i into augmentations keyed by generator. Free
+        generators (UNSET_VAR) take every value, or only fill_na (default self.aug_fill_na) when it is set."""
         if fill_na is None:
             fill_na = self.aug_fill_na
         if fill_na is not None:
@@ -449,6 +471,7 @@ class DGA(DGBase):
 
     @utils.log_start_stop
     def decompress_augmentations(self, fill_na=None):
+        """Set self.augmentations and self.n_augs from all the compressed augmentations."""
         # comm_augs will be a list of dicts whose keys are the commutative symbols.
         # We need to switch them back!
         if fill_na is None:
@@ -458,6 +481,8 @@ class DGA(DGBase):
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
     def _set_n_augs_from_compressed(self):
+        """Count the augmentations without expanding them: each free generator multiplies the count by coeff_mod.
+        This is the full count even when aug_fill_na is set."""
         count = 0
         for aug_c in self.augmentations_compressed:
             n_unset_vars = len([k for k, v in aug_c.items() if v is polynomials.UNSET_VAR])

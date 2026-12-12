@@ -48,9 +48,12 @@ class DiskExtension(object):
         self._set_first_neg_chord()
 
     def positive(self):
+        """Does the extended disk have no negative punctures left?"""
         return self.n_neg_punctures == 0
 
     def partially_admissible(self):
+        """False if two consecutive positive punctures are not composable or if the positive punctures reach the
+        same component twice."""
         to_knot_labels = []
         for i in range(len(self.asymptotics)):
             j = (i + 1) % len(self.asymptotics)
@@ -66,9 +69,11 @@ class DiskExtension(object):
         return is_nonrepeating(to_knot_labels)
 
     def get_word(self):
+        """The chords at the punctures of the extended disk, in order."""
         return [a['chord'] for a in self.asymptotics]
 
     def _set_disk_asymptotics(self):
+        """The punctures of the original disk, with sign and the components at the top and bottom of each chord."""
         self.disk_asymptotics = [
             {
                 'chord': dc.chord,
@@ -81,6 +86,8 @@ class DiskExtension(object):
         self.disk_n_neg_punctures = len([a for a in self.disk_asymptotics if a['pos_neg'] == '-'])
 
     def _set_asymptotics(self):
+        """Replace each negative puncture that starts an output generator's word by positive punctures at the rest
+        of that word, using the output generators in order."""
         asymptotics = []
         temp_output_words = [g.word for g in self.output_gens]
         for a in self.disk_asymptotics:
@@ -103,6 +110,7 @@ class DiskExtension(object):
         self.n_neg_punctures = len([a for a in self.asymptotics if a['pos_neg']=='-'])
 
     def _set_first_neg_chord(self):
+        """Index and chord of the first negative puncture left, or None if there is none."""
         if self.positive():
             self.first_neg_index = None
             self.first_neg_chord = None
@@ -128,6 +136,7 @@ class RSFTMixin(object):
     """
 
     def get_rsft_generator_from_word(self, word, raise_if_not_found=True):
+        """The RSFT generator for a word of chords; ValueError if there is none, unless raise_if_not_found is False."""
         generator = self._rsft_generators_by_word.get(tuple(word))
         if generator is None and raise_if_not_found:
             raise ValueError(f"No RSFT generator found matching word {word}")
@@ -291,6 +300,7 @@ class RSFTMixin(object):
         symbols = {tuple(g.word): g.symbol for g in generators}
 
         def coefficient(weight):
+            """The monomial in the T symbols with exponents given by an H1 weight."""
             return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight) if e != 0])
 
         # Coefficients are Z/2 on purpose: orientation signs for RSFT are not worked out yet (see the README to-do

@@ -9,6 +9,7 @@ LOG_LEVEL = os.environ.get('LEGENDRIAN_LINKS_LOG_LEVEL', 'INFO').upper()
 
 
 def get_logger(name):
+    """A logger at level LOG_LEVEL, with time, module and line number in each record."""
     logging.basicConfig(format='%(asctime)s|%(name)s:%(lineno)d|%(levelname)s|%(message)s')
     logger = logging.getLogger(name)
     logger.setLevel(LOG_LEVEL)

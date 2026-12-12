@@ -49,6 +49,8 @@ def flag(name, default=False):
 
 
 def get_template_context(pd, skip_augs=False):
+    """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords and the
+    context of each DGA it has (LCH, RSFT)."""
     chords = [
         {
             "string": str(chord),
@@ -71,6 +73,8 @@ def get_template_context(pd, skip_augs=False):
 
 
 def get_diagram_context(pd, increment=50, pad=10):
+    """Coordinates for drawing the diagram as SVG, increment pixels per unit with pad pixels of margin. It also
+    gives each of pd.knots a label and a color, in place."""
     knots = pd.knots
     for k in range(len(knots)):
         knots[k]["label"] = k
@@ -145,6 +149,7 @@ def get_diagram_context(pd, increment=50, pad=10):
 
 
 def get_dga_context(dga, name, skip_augs=False):
+    """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
     output = dict()
     output["name"] = name
     output["grading_mod"] = dga.grading_mod
@@ -208,6 +213,8 @@ def get_surgery_context(pd, max_weight, degrees):
 
 @APP.route('/')
 def home():
+    """The main page. Without n_strands it shows the default link; otherwise it builds the plat diagram from the URL
+    arguments (400 on bad ones) and, if surgery_ch is set, the contact homology after surgery."""
     # Contact homology after surgery: parse and check the flags before any computation
     surgery = flag('surgery_ch')
     if surgery:

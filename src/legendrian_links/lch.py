@@ -14,6 +14,7 @@ class LCHMixin(object):
     """LCH methods of PlatDiagram. They use the diagram's chords, line segments, knots and disks."""
 
     def get_lch_generator_from_chord(self, chord):
+        """The LCH generator of a chord; RuntimeError if there is none."""
         if chord not in self._lch_generator_by_chord:
             raise RuntimeError(f"Found no LCH generator for chord {chord}")
         return self._lch_generator_by_chord[chord]
@@ -26,6 +27,7 @@ class LCHMixin(object):
 
     @utils.log_start_stop
     def _set_lch_generators(self):
+        """One LCH generator per chord (handle generators are made separately)."""
         lch_generators = []
         for chord in self.chords:
             lch_generators.append(
@@ -90,6 +92,7 @@ class LCHMixin(object):
         return output
 
     def get_handle_generator(self, p, i, j, handle_index):
+        """The 1-handle generator c^p_{ij} of handle handle_index; RuntimeError if there is none."""
         generator = self.handle_generators.get((p, i, j, handle_index))
         if generator is None:
             raise RuntimeError(f"No generator c^{p}_{{{i}{j}}} for handle {handle_index}")
@@ -176,6 +179,14 @@ class LCHMixin(object):
 
     @utils.log_start_stop
     def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
+        """Build self.lch_dga. Each LCH disk adds (orientation sign) * (t monomial) * (word of negative chords) to the
+        differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Augmentations take
+        t_j = -1 (coefficient_subs).
+
+        :param lazy_augs: skip computing augmentations
+        :param lazy_bilin: skip computing bilinearized homologies
+        :param coeff_mod: coefficient modulus passed to the DGA
+        """
         lch_disks = [d for d in self.disks if d.is_lch()]
         lch_del = {g: 0 for g in self.lch_generators}
         for d in lch_disks:

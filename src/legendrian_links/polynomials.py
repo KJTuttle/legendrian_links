@@ -68,6 +68,7 @@ def tiny_id(k=4):
 # It only works in main thread as `signal.signal` can only make calls from the main thread.
 
 def in_main_thread():
+    """Is this the main thread? timeout_ctx (SIGALRM) only works there."""
     return threading.current_thread() == threading.main_thread()
 
 
@@ -99,10 +100,22 @@ def timeout_ctx(time):
 
 
 def raise_timeout_error(signum, frame):
+    """Signal handler for timeout_ctx."""
     raise TimeoutError
 
 
 def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
+    """Turn zeros that may hold UNSET_VAR (free variables) or affine expressions into fully numeric zeros.
+
+    With fill_na=None each free variable is expanded over every element of Z/modulus, so one zero with k free
+    variables becomes modulus**k zeros; otherwise every free variable is set to fill_na. Values that are expressions
+    in other variables are then solved by substitution, and every value is reduced mod modulus.
+
+    :param zeros: list of dicts symbol -> value
+    :param modulus: int
+    :param fill_na: None or an element of Z/modulus
+    :return: list of dicts symbol -> int
+    """
     LOG.info(f"Expanding {len(zeros)} with modulus={modulus} and fill_na={fill_na}")
     ff_elements = finite_field_elements(modulus)
     output = list()
@@ -157,6 +170,7 @@ def reduce_mod(expr, modulus):
 
 
 def polys_have_nonzero_const(polys, modulus=2):
+    """Is a nonzero constant (an int in 1, ..., modulus - 1) one of polys? Then the system has no zeros."""
     ff_elements = finite_field_elements(modulus)
     ff_elements.remove(0)
     for i in ff_elements:
@@ -254,6 +268,17 @@ def zero_set(
 
 
 def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_DEFAULT):
+    """Zero set of polys over Z/modulus, solved one filtration level at a time: at level f, solve the polys whose
+    symbols all have level <= f, starting from the solutions of the levels below. Symbols that no poly constrains are
+    left as UNSET_VAR.
+
+    :param polys: list of sympy expressions
+    :param symbols: list of symbols
+    :param filtration_levels: dict symbol -> level
+    :param modulus: int, nonzero
+    :param groebner_timeout: seconds per Groebner basis attempt (speed only, see zero_set)
+    :return: list of dicts symbol -> value or UNSET_VAR
+    """
     if modulus == 0:
         raise ValueError("We can only solve for zero sets over Z/mZ with m!=0.")
     if polys_have_nonzero_const(polys=polys, modulus=modulus):
@@ -401,6 +426,7 @@ def ideal_basis(polys, symbols, modulus):
 
 
 def finite_field_elements(modulus):
+    """The elements 0, ..., modulus - 1 of Z/modulus as ints."""
     return [n for n in range(modulus)]
 
 
@@ -494,6 +520,8 @@ class SubsNode(object):
         self.parent = parent
 
     def full_subs(self):
+        """The substitutions of this node merged with those of all its ancestors. RuntimeError if two nodes give
+        different values for the same symbol. Note that this adds the ancestors' entries to self.subs in place."""
         output = self.subs
         current_node = self
         while True:
@@ -554,6 +582,8 @@ class SolutionSearchNode(object):
         self.state = self.STATE_INIT
 
     def run(self):
+        """Apply this node's substitutions, simplify the polys, mark the node terminal if every symbol is set (or the
+        polys are gone, when allow_unset), and otherwise make the child nodes in self.spawn."""
         self.state = self.STATE_RUNNING
         self._set_subs_dict_from_subs_node()
         # Substitute before marking unused symbols free: a value can bring in a symbol the polys did not contain
@@ -624,6 +654,8 @@ class SolutionSearchNode(object):
         self.subs_node = SubsNode(subs=subs, parent=self.initial_subs_node)
 
     def _set_spawn(self):
+        """Unless terminal, branch on the unset symbol that appears in the most monomials: one child node per value
+        in Z/modulus."""
         output = []
         if not self.TERMINAL:
             # We choose the symbol which appears in the most monomials
@@ -645,6 +677,7 @@ class SolutionSearchNode(object):
         self.id = "{" + f"D={self.depth}:id=" + tiny_id() + "}"
 
     def _cleanup_subs_and_symbols(self):
+        """With allow_unset, mark symbols no poly uses as UNSET_VAR and stop tracking them."""
         if self.allow_unset:
             used_symbols = self.get_symbols_in_polys()
             output_symbols = list()
@@ -657,6 +690,7 @@ class SolutionSearchNode(object):
             self.symbols = output_symbols
 
     def _check_unset_vars(self):
+        """Mark the node terminal if every symbol is set, or, with allow_unset, if no polys are left."""
         if len(self.get_unset_vars()) == 0:
             self.TERMINAL = True
         if self.allow_unset:
