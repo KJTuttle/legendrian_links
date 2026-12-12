@@ -329,3 +329,41 @@ def test_knot_reduces_to_chekanov_eliashberg(name):
     t_subs = {t: 1 for t in lch.t_symbols}
     ce = {str(g): expression_terms(sympy.sympify(d.expression).subs(t_subs)) for g, d in lch.lch_dga.differentials.items()}
     assert ce == differential_terms(pd)
+
+
+# --- Phase 1: direct inscription (pda.py) against the original method ----------------------------------------------
+
+def rsft_words(**kwargs):
+    """A diagram with its RSFT generators set, without building the DGA."""
+    pd = ll.PlatDiagram(**kwargs)
+    pd._set_composable_admissible_words()
+    pd._set_rsft_grading_mod()
+    pd._set_rsft_generators()
+    return pd
+
+
+@pytest.mark.parametrize('name', sorted(LINKS) + sorted(EXTRA_LINKS))
+def test_pda_agrees_with_legacy(name):
+    args = EXTRA_LINKS[name] if name in EXTRA_LINKS else link_args(name)
+    pd = rsft_words(**args)
+    assert pd._rsft_terms_pda() == pd._rsft_terms_legacy()
+
+
+def test_legacy_method_builds_the_same_dga():
+    new = build_rsft(**POLYFILLABLE_ARGS)
+    old = ll.PlatDiagram(**POLYFILLABLE_ARGS)
+    old.set_rsft(lazy_augs=True, lazy_bilin=True, method='legacy')
+    assert old.rsft_method == 'legacy' and new.rsft_method == 'pda'
+    assert differential_terms(old) == differential_terms(new)
+
+
+def test_order_output_words():
+    """Each word starts at its least position in the traversal from k_0; words are ordered by their starts."""
+    from legendrian_links.pda import order_output_words
+    # Word (a, b, c) of length 3. Region 1: negative chord x on arc 0 skipping b. Region 2: y on arc 1 skipping c.
+    regions = [[((0, 1, 0), 'x'), ((1, 0, 0), 'b')], [((1, 1, 1), 'y'), ((2, 0, 0), 'c')]]
+    assert order_output_words(regions) == (('x', 'b'), ('y', 'c'))
+    # The same disk read from (c, a, b): y on arc 2 skips c at 0, so its word contains k_0 and starts there.
+    regions = [[((1, 1, 0), 'x'), ((2, 0, 0), 'b')], [((2, 1, 1), 'y'), ((0, 0, 0), 'c')]]
+    assert order_output_words(regions) == (('c', 'y'), ('x', 'b'))
+    assert order_output_words([]) == ()

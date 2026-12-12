@@ -13,7 +13,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     def __init__(
             self, n_strands, front_crossings=[], n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
             lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
-            handle_max_degree=1
+            handle_max_degree=1, rsft_method='pda', rsft_algebra='tensor'
     ):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.
@@ -21,6 +21,9 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         :param handle_max_degree: The LCH DGA includes every internal 1-handle generator c^p_{ij;l} of degree
             <= handle_max_degree (Ekholm-Ng have infinitely many). Default 1 covers degrees 0 and 1, which is all
             augmentations need. Homology in degree d needs handle_max_degree >= d + 1.
+        :param rsft_method: How set_rsft computes the RSFT differential: 'pda' (default) or 'legacy'.
+        :param rsft_algebra: The algebra of the RSFT DGA: 'tensor' (T(V)), 'commutative' (PDA^com) or 'cyclic'
+            (PDA^cyc). See pda.to_algebra.
         """
         self.lch_dga = None
         self.rsft_dga = None
@@ -41,6 +44,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.num_one_handle = num_one_handle
         self.num_strands_per_handle = num_strands_per_handle or []
         self.handle_max_degree = handle_max_degree
+        self.rsft_method = rsft_method
+        self.rsft_algebra = rsft_algebra
         LOG.info(
             f"PlatDiagram(n_strands={n_strands}, front_crossings={front_crossings}, mirror={mirror}, "
             f"n_copy={n_copy}, lazy_disks={lazy_disks}, lazy_lch={lazy_lch}, lazy_rsft={lazy_rsft}), "
@@ -118,8 +123,21 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             }
             for ls in self.line_segments]
 
+    def _line_segments_at(self, side, x, y):
+        """Line segments whose left (side='left') or right end is at (x, y), from an index built once per list of
+        line segments. The coordinates of a line segment never change after it is made."""
+        cache = getattr(self, '_line_segment_index', None)
+        if cache is None or cache[0] is not self.line_segments or cache[1] != len(self.line_segments):
+            index = {'left': dict(), 'right': dict()}
+            for ls in self.line_segments:
+                index['left'].setdefault((ls.x_left, ls.y_left), []).append(ls)
+                index['right'].setdefault((ls.x_right, ls.y_right), []).append(ls)
+            cache = (self.line_segments, len(self.line_segments), index)
+            self._line_segment_index = cache
+        return cache[2][side].get((x, y), [])
+
     def get_line_segment_by_right_xy(self, x, y):
-        search_results = [ls for ls in self.line_segments if ls.x_right == x and ls.y_right == y]
+        search_results = self._line_segments_at('right', x, y)
         n_results = len(search_results)
         if n_results != 1:
             raise RuntimeError(
@@ -128,7 +146,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return search_results[0]
 
     def get_line_segment_by_left_xy(self, x, y):
-        search_results = [ls for ls in self.line_segments if ls.x_left == x and ls.y_left == y]
+        search_results = self._line_segments_at('left', x, y)
         n_results = len(search_results)
         if n_results != 1:
             raise RuntimeError(
@@ -270,12 +288,21 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_handle_generators()
         self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod)
 
-    def set_rsft(self, lazy_augs=False, lazy_bilin=False):
-        """Build self.rsft_dga. The steps are in rsft.py."""
-        self._set_composable_admissible_words()
+    def set_rsft(self, lazy_augs=False, lazy_bilin=False, method=None, rsft_algebra=None):
+        """Build self.rsft_dga. The steps are in rsft.py.
+
+        :param method: 'pda' (inscription into planar diagrams, pda.py) or 'legacy' (the original disk extensions).
+            Defaults to the rsft_method given to __init__.
+        :param rsft_algebra: 'tensor', 'commutative' or 'cyclic'. Defaults to the rsft_algebra given to __init__.
+        """
+        method = method or self.rsft_method
+        rsft_algebra = rsft_algebra or self.rsft_algebra
+        if not getattr(self, 'composable_admissible_words', None):
+            self._set_composable_admissible_words()
         self._set_rsft_grading_mod()
-        self._set_rsft_generators()
-        self._set_rsft_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin)
+        if not getattr(self, 'rsft_generators', None):
+            self._set_rsft_generators()
+        self._set_rsft_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, method=method, rsft_algebra=rsft_algebra)
 
     # Here is where we resolve the front diagram into a lagrangian projection, and in doing so
     # we create an extra crossing at the right cusp then close. 

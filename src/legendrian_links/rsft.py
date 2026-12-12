@@ -1,6 +1,7 @@
 """Builds the RSFT DGA of a plat diagram, whose generators are cyclic words of chords. PlatDiagram inherits these
 methods; set_rsft is the entry point."""
-from . import algebra, utils
+import sympy
+from . import algebra, pda, utils
 from .algebra.linear import prod
 from .generators import RSFTGenerator
 
@@ -121,19 +122,23 @@ class DiskExtension(object):
                 return
 
 
+RSFT_METHODS = ('pda', 'legacy')
+
+
 class RSFTMixin(object):
-    """RSFT methods of PlatDiagram. They use the diagram's chords, knots, capping paths and disks."""
+    """RSFT methods of PlatDiagram. They use the diagram's chords, knots, capping paths and disks.
+
+    The differential is computed by one of two methods. 'pda' (default) inscribes each disk into the planar
+    diagram PD(w) of each word, in pda.py. 'legacy' is the original extension of disks by words at their negative
+    punctures, kept for comparison. Both give the differential in the tensor algebra T(V), mod 2, which is then
+    projected onto the algebra chosen by rsft_algebra (see pda.to_algebra).
+    """
 
     def get_rsft_generator_from_word(self, word, raise_if_not_found=True):
-        search_results = [w for w in self.rsft_generators if w.word == word]
-        n_results = len(search_results)
-        if n_results > 1:
-            raise RuntimeError(f"Found {n_results} possible RSFT generators for word {word}")
-        if n_results == 0:
-            if raise_if_not_found:
-                raise ValueError(f"No RSFT generator found matching word {word}")
-            return
-        return search_results[0]
+        generator = self._rsft_generators_by_word.get(tuple(word))
+        if generator is None and raise_if_not_found:
+            raise ValueError(f"No RSFT generator found matching word {word}")
+        return generator
 
     def word_is_admissible(self, word, cyclic=True):
         """Returns True / False for if the word of chords is `admissible`. This means that each pair of chords is
@@ -143,20 +148,29 @@ class RSFTMixin(object):
         :param cyclic: Are we requiring that word[-1] is composable with word[0]?
         :return: Boolean
         """
+        pairs = self._composable_pair_set()
         if len(word) == 1:
             if cyclic:
-                return (word[0], word[0]) in self.composable_pairs
+                return (word[0], word[0]) in pairs
             else:
                 return True
         else:
             output = True
-            output &= all([(word[i], word[i+1]) in self.composable_pairs for i in range(len(word) - 1)])
+            output &= all([(word[i], word[i+1]) in pairs for i in range(len(word) - 1)])
             endpoint_labels = [c.top_line_segment.knot_label for c in word]
             output &= is_nonrepeating(endpoint_labels)
             if not cyclic:
                 return output
-            output &= (word[-1], word[0]) in self.composable_pairs
+            output &= (word[-1], word[0]) in pairs
             return output
+
+    def _composable_pair_set(self):
+        """composable_pairs as a set, for fast membership tests. Rebuilt if composable_pairs changes."""
+        cached = getattr(self, '_composable_pairs_cache', None)
+        if cached is None or cached[0] is not self.composable_pairs:
+            cached = (self.composable_pairs, set(self.composable_pairs))
+            self._composable_pairs_cache = cached
+        return cached[1]
 
     def _set_rsft_grading_mod(self):
         """Only use Z gradings if all knot components have rot=0. This can be improved.
@@ -205,9 +219,75 @@ class RSFTMixin(object):
                         RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, capping_paths=capping_paths)
                     )
         self.rsft_generators = cyclic_composable_admissible_words
+        self._rsft_generators_by_word = {tuple(g.word): g for g in self.rsft_generators}
+
+    def _rsft_disk_corners(self):
+        """Corner lists [(chord, pos_neg), ...] of the disks, counterclockwise, cached."""
+        cached = getattr(self, '_rsft_disk_corners_cache', None)
+        if cached is None or cached[0] is not self.disks:
+            corners = [[(dc.chord, dc.pos_neg) for dc in d.disk_corners] for d in self.disks]
+            cached = (self.disks, corners)
+            self._rsft_disk_corners_cache = cached
+        return cached[1]
 
     @utils.log_start_stop
-    def _set_rsft_dga(self, lazy_augs=False, lazy_bilin=False):
+    def _rsft_terms_pda(self):
+        """Differential in T(V) mod 2 by inscription: dict word -> set of monomials (tuples of words)."""
+        words = [tuple(g.word) for g in self.rsft_generators]
+        return pda.differential(words, self._rsft_disk_corners())
+
+    @utils.log_start_stop
+    def _rsft_terms_legacy(self):
+        """Differential in T(V) mod 2 by the original method, in the same format as _rsft_terms_pda."""
+        symbol_to_word = {g.symbol: tuple(g.word) for g in self.rsft_generators}
+        output = dict()
+        for g, expr in self._legacy_rsft_differentials().items():
+            terms = set()
+            for term in sympy.Add.make_args(sympy.expand(sympy.sympify(expr))):
+                if term == 0:
+                    continue
+                coeff, factors = term.as_coeff_mul()
+                monomial = []
+                for f in factors:
+                    base, exp = f.as_base_exp()
+                    monomial += [symbol_to_word[base]] * int(exp)
+                if int(coeff) % 2:
+                    terms ^= {tuple(monomial)}
+            output[tuple(g.word)] = terms
+        return output
+
+    @utils.log_start_stop
+    def _set_rsft_dga(self, lazy_augs=False, lazy_bilin=False, method='pda', rsft_algebra='tensor'):
+        """Build self.rsft_dga, with self.rsft_terms the differential in T(V) and self.rsft_algebra_terms its image in
+        the chosen algebra, both as dicts word -> set of monomials (tuples of words)."""
+        if method not in RSFT_METHODS:
+            raise ValueError(f"method must be one of {RSFT_METHODS}, not {method!r}")
+        self.rsft_method = method
+        self.rsft_algebra = rsft_algebra
+        self.rsft_terms = self._rsft_terms_pda() if method == 'pda' else self._rsft_terms_legacy()
+        self.rsft_algebra_terms = pda.to_algebra(self.rsft_terms, rsft_algebra, letter_key=lambda c: c.x)
+        generators = [self.get_rsft_generator_from_word(w) for w in self.rsft_algebra_terms]
+        symbols = {tuple(g.word): g.symbol for g in generators}
+        rsft_del = {
+            symbols[w]: algebra.Differential(
+                sum(prod([symbols[f] for f in m]) for m in sorted(monomials, key=str)), coeff_mod=2)
+            for w, monomials in self.rsft_algebra_terms.items()
+        }
+        self.rsft_dga = algebra.DGA(
+            gradings={g.symbol: g.grading for g in generators},
+            differentials=rsft_del,
+            filtration_levels={g.symbol: g.filtration_level for g in generators},
+            coeff_mod=2,
+            grading_mod=self.rsft_grading_mod,
+            lazy_augs=lazy_augs,
+            lazy_bilin=lazy_bilin,
+            aug_fill_na=self.aug_fill_na,
+            spec_poly=self.spec_poly,
+        )
+
+    def _legacy_rsft_differentials(self):
+        """The original computation: extend each disk by words at its negative punctures. Returns a dict mapping
+        each generator to its differential as a sympy expression in non-commuting symbols."""
         disks = self.disks
         rsft_del = {w: 0 for w in self.rsft_generators}
 
@@ -275,20 +355,4 @@ class RSFTMixin(object):
                         output_symbols = [g.symbol for g in output_gens]
                         output_monomial = prod(output_symbols)
                         rsft_del[input_generator] += output_monomial
-        rsft_del = {
-            g.symbol: algebra.Differential(rsft_del[g])
-            for g in rsft_del.keys()
-        }
-        gradings = {g.symbol: g.grading for g in self.rsft_generators}
-        filtration_levels = {g.symbol: g.filtration_level for g in self.rsft_generators}
-        self.rsft_dga = algebra.DGA(
-            gradings=gradings,
-            differentials=rsft_del,
-            filtration_levels=filtration_levels,
-            coeff_mod=2,
-            grading_mod=self.rsft_grading_mod,
-            lazy_augs=lazy_augs,
-            lazy_bilin=lazy_bilin,
-            aug_fill_na=self.aug_fill_na,
-            spec_poly=self.spec_poly
-        )
+        return rsft_del
