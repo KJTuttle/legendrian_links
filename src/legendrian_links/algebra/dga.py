@@ -1,4 +1,5 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
+import logging
 import pickle
 import sympy
 from .. import utils, polynomials
@@ -289,9 +290,10 @@ class DGA(DGBase):
                 aug_1 = self.augmentations[i]
                 aug_2 = self.augmentations[j]
                 bilin_diff = self.get_bilin_differential(aug_1, aug_2)
-                LOG.info(f"Computing bilinearized poincare poly for\n"
-                         f"gradings={self.gradings}\n"
-                         f"differentials={bilin_diff}")
+                if LOG.isEnabledFor(logging.DEBUG):
+                    LOG.debug(f"Computing bilinearized poincare poly for augmentations {i}, {j}\n"
+                              f"gradings={self.gradings}\n"
+                              f"differentials={bilin_diff}")
                 if self.spec_poly:
                     cx = SpectralSequence(
                         gradings=self.gradings,

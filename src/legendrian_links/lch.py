@@ -1,5 +1,6 @@
 """Builds the LCH DGA of a plat diagram, including the internal generators of 1-handles and the t_j base point
 variables. PlatDiagram inherits these methods; set_lch is the entry point."""
+import logging
 import sympy
 from . import algebra, utils
 from .algebra.linear import prod
@@ -181,7 +182,8 @@ class LCHMixin(object):
         for d in lch_disks:
             pos_chord, neg_symbols = self.get_lch_word(d)
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
-            LOG.info(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
+            if LOG.isEnabledFor(logging.DEBUG):
+                LOG.debug(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
             neg_monomial = prod(neg_symbols)
             lch_del[pos_generator] += self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial
 

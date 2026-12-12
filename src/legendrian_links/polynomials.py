@@ -749,12 +749,9 @@ class SolutionSearchNode(object):
         try:
             grob_polys = new_ideal_basis()
         except sympy.polys.polyerrors.CoercionFailed as e:
-            LOG.info("BIG PROBS")
-            LOG.info('\n'.join([str(p.as_expr()) for p in self.polys]))
-            LOG.info(self.get_unset_vars())
-            LOG.info(self.symbols)
-            LOG.info(self.subs_dict)
-            LOG.info(self.modulus)
+            LOG.error(f"SolutionSearchNode={self.id}: Groebner basis failed with a coercion error. "
+                      f"modulus={self.modulus}, unset variables={self.get_unset_vars()}, "
+                      f"subs_dict={self.subs_dict}, polys:\n" + '\n'.join([str(p.as_expr()) for p in self.polys]))
             raise e
         if grob_polys is None:
             thread_timeout = True

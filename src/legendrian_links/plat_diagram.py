@@ -1,3 +1,5 @@
+import logging
+
 from . import utils
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
@@ -30,8 +32,6 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """
         self.lch_dga = None
         self.rsft_dga = None
-        LOG.debug("Set self.lch_dga and self.rsft_dga to None")
-        LOG.debug("PlatDiagram __init__ START")
         self.n_strands = n_strands
         if mirror:
             self.front_crossings = list(reversed(front_crossings))
@@ -72,19 +72,14 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_knots()
         self._set_linking_matrix()
         if lazy_disks:
-            LOG.debug("Exiting __init__ early due to lazy_disks=True")
-            LOG.debug(f"At end of __init__, hasattr(self, 'lch_dga')={hasattr(self, 'lch_dga')}, id(self)={id(self)}")
+            LOG.debug("lazy_disks=True: skipping disks and DGAs")
             return
         self.assign_local_maslov_potentials()
         self.set_disks_and_gradings()
         if not lazy_lch:
-            LOG.debug("Calling set_lch()")
             self.set_lch()
         if not lazy_rsft:
-            LOG.debug("Calling set_rsft()")
             self.set_rsft()
-        LOG.debug("PlatDiagram __init__ END")
-        LOG.debug(f"At end of __init__, hasattr(self, 'lch_dga')={hasattr(self, 'lch_dga')}, id(self)={id(self)}")
 
     def copy_front_crossings(self, n):
         new_front_crossings = []
@@ -393,7 +388,6 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             if n_unlabeled_line_segments == 0:
                 break
             initial_ls = unlabeled_line_segments[0]
-            #LOG.info(f"Starting new component {knot_label} at segment {initial_ls.to_array()}")
             initial_ls.set_knot_label(knot_label)
             left_right = 'r'
             if self.orientation_flips is not None:
@@ -403,9 +397,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             initial_ls.set_orientation(left_right)
             ls = self._label_next_line_segment(initial_ls)
             while ls != initial_ls:
-                #LOG.info(f"Tracing component {knot_label}: at segment {ls.to_array()} with orientation {ls.orientation}")
                 ls = self._label_next_line_segment(ls)
-            LOG.info(f"Finished component {knot_label}")
+            LOG.debug(f"Finished component {knot_label}")
             knot_label += 1
         self.n_components = len(set([ls.knot_label for ls in self.line_segments]))
         # add a t label to exactly one line segment in each component of the link
@@ -526,7 +519,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             start = [ls for ls in knot if ls.t_label][0]
             current = start
             current.maslov_potential = 0
-            LOG.info(f"[Maslov] Start knot {knot_label} at segment {current.to_array()} (t_label={current.t_label}), set potential = 0")
+            LOG.debug(f"[Maslov] Start knot {knot_label} at segment {current.to_array()} (t_label={current.t_label}), set potential = 0")
             visited = set()
             while True:
                 visited.add(current)
@@ -536,16 +529,12 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                 # Apply cusp rules, right cusp rules are backwards as the resolution turns
                 # down cusps into up cusps via an extra crossing
                 if self.line_segment_is_incoming_to_left_down_cusp(current):
-                    #LOG.info(f"[Maslov] {current.to_array()} incoming to left down cusp: -1")
                     next_potential -= 1
                 if self.line_segment_is_incoming_to_right_up_cusp(current):
-                    #LOG.info(f"[Maslov] {current.to_array()} incoming to right up cusp: -1")
                     next_potential -= 1
                 if self.line_segment_is_incoming_to_left_up_cusp(current):
-                    #LOG.info(f"[Maslov] {current.to_array()} incoming to left up cusp: +1")
                     next_potential += 1
                 if self.line_segment_is_incoming_to_right_down_cusp(current):
-                    #LOG.info(f"[Maslov] {current.to_array()} incoming to right down cusp: +1")
                     next_potential += 1
                 if next_ls in visited:
                     mismatch = next_potential - next_ls.maslov_potential
@@ -554,11 +543,10 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                     # Move the jump to its right end, the base point.
                     if start.orientation == 'r':
                         start.maslov_potential += mismatch
-                    LOG.info(f"[Maslov] Finished knot {knot_label} loop at segment {next_ls.to_array()}, "
+                    LOG.debug(f"[Maslov] Finished knot {knot_label} loop at segment {next_ls.to_array()}, "
                              f"mismatch {mismatch}")
                     break  # Finished the loop
                 next_ls.maslov_potential = next_potential
-                #LOG.info(f"[Maslov] Set segment {next_ls.to_array()} potential = {next_potential}")
                 current = next_ls
         self._normalize_maslov_parity()
 
@@ -640,10 +628,10 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     @utils.log_start_stop
     def _set_disks(self):
         self.disks = self.disk_graph.compute_disks()
-        #For debug
         LOG.info(f"Found {len(self.disks)} rigid holomorphic disks")
-        for k, d in enumerate(self.disks):
-            LOG.info(f"[Disk {k}] {d.debug_summary()}")
+        if LOG.isEnabledFor(logging.DEBUG):
+            for k, d in enumerate(self.disks):
+                LOG.debug(f"[Disk {k}] {d.debug_summary()}")
 
 
 
