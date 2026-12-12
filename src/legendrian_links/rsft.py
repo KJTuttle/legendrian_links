@@ -11,20 +11,12 @@ LOG = utils.get_logger(__name__)
 
 
 def is_nonrepeating(array):
-    """Are the elements in a tuple unique? Will have to do this over and over...
-    Faster and less memory expensive than `len(set(tuple)) == len(tuple)` for large arrays
+    """Are the elements of a list or tuple (of hashable items) all different?
 
     :param array: list
     :return: Bool
     """
-    known = []
-    while len(array) > 0:
-        if array[0] in known:
-            return False
-        else:
-            known.append(array[0])
-            array = array[1:]
-    return True
+    return len(set(array)) == len(array)
 
 
 def rotate(array, n):
@@ -45,7 +37,7 @@ class DiskExtension(object):
     def __init__(self, disk, output_gens=None):
         """
         :param disk: Disk instance
-        :param gens: list of RSFT generators
+        :param output_gens: list of RSFT generators
         """
         if output_gens is None:
             output_gens = []
@@ -56,9 +48,12 @@ class DiskExtension(object):
         self._set_first_neg_chord()
 
     def positive(self):
+        """Does the extended disk have no negative punctures left?"""
         return self.n_neg_punctures == 0
 
     def partially_admissible(self):
+        """False if two consecutive positive punctures are not composable or if the positive punctures reach the
+        same component twice."""
         to_knot_labels = []
         for i in range(len(self.asymptotics)):
             j = (i + 1) % len(self.asymptotics)
@@ -74,9 +69,11 @@ class DiskExtension(object):
         return is_nonrepeating(to_knot_labels)
 
     def get_word(self):
+        """The chords at the punctures of the extended disk, in order."""
         return [a['chord'] for a in self.asymptotics]
 
     def _set_disk_asymptotics(self):
+        """The punctures of the original disk, with sign and the components at the top and bottom of each chord."""
         self.disk_asymptotics = [
             {
                 'chord': dc.chord,
@@ -89,6 +86,8 @@ class DiskExtension(object):
         self.disk_n_neg_punctures = len([a for a in self.disk_asymptotics if a['pos_neg'] == '-'])
 
     def _set_asymptotics(self):
+        """Replace each negative puncture that starts an output generator's word by positive punctures at the rest
+        of that word, using the output generators in order."""
         asymptotics = []
         temp_output_words = [g.word for g in self.output_gens]
         for a in self.disk_asymptotics:
@@ -111,6 +110,7 @@ class DiskExtension(object):
         self.n_neg_punctures = len([a for a in self.asymptotics if a['pos_neg']=='-'])
 
     def _set_first_neg_chord(self):
+        """Index and chord of the first negative puncture left, or None if there is none."""
         if self.positive():
             self.first_neg_index = None
             self.first_neg_chord = None
@@ -136,6 +136,7 @@ class RSFTMixin(object):
     """
 
     def get_rsft_generator_from_word(self, word, raise_if_not_found=True):
+        """The RSFT generator for a word of chords; ValueError if there is none, unless raise_if_not_found is False."""
         generator = self._rsft_generators_by_word.get(tuple(word))
         if generator is None and raise_if_not_found:
             raise ValueError(f"No RSFT generator found matching word {word}")
@@ -143,7 +144,7 @@ class RSFTMixin(object):
 
     def word_is_admissible(self, word, cyclic=True):
         """Returns True / False for if the word of chords is `admissible`. This means that each pair of chords is
-        composable and that the endpoints of chords hit eat knot at most once.
+        composable and that the endpoints of chords hit each knot at most once.
 
         :param word: list of chords
         :param cyclic: Are we requiring that word[-1] is composable with word[0]?
@@ -299,8 +300,11 @@ class RSFTMixin(object):
         symbols = {tuple(g.word): g.symbol for g in generators}
 
         def coefficient(weight):
+            """The monomial in the T symbols with exponents given by an H1 weight."""
             return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight) if e != 0])
 
+        # Coefficients are Z/2 on purpose: orientation signs for RSFT are not worked out yet (see the README to-do
+        # list), so coeff_mod is fixed at 2 here and below.
         rsft_del = {
             symbols[w]: algebra.Differential(
                 sum(coefficient(weight) * prod([symbols[f] for f in m]) for weight, m in sorted(terms, key=str)),

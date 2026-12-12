@@ -61,6 +61,23 @@ class TestDGA(unittest.TestCase):
             self.assertFalse(any(d.expression.free_symbols & set(pd.t_symbols)
                                  for d in cylinder.differentials.values()))
 
+    def test_cylinder_differentials(self):
+        x, y, z = sympy.symbols('x y z', commutative=False)
+        dga = algebra.DGA(
+            gradings={x: 1, y: 0, z: 0},
+            differentials={g: algebra.Differential(d, coeff_mod=2) for g, d in [(x, y * z * z), (y, 0), (z, 0)]},
+            coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        cyl = dga.get_cylinder(lazy_augs=True, lazy_bilin=True)
+        s = {str(g): g for g in cyl.symbols}
+        self.assertEqual(cyl.differentials[s['xL']].expression, s['yL'] * s['zL']**2)
+        self.assertEqual(cyl.differentials[s['xR']].expression, s['yR'] * s['zR']**2)
+        self.assertEqual(
+            sympy.expand(cyl.differentials[s['xH']].expression - (
+                s['xR'] + s['xL'] + s['yH'] * s['zR']**2 + s['yL'] * s['zH'] * s['zR'] + s['yL'] * s['zL'] * s['zH'])),
+            0)
+        self.assertEqual(cyl.gradings[s['xH']], 2)
+        self.assertEqual(cyl.check_d_squared(), [])
+
     def test_leibniz_signs_and_degree(self):
         a, b, c, e = sympy.symbols('a b c e', commutative=False)
         t = sympy.Symbol('t')

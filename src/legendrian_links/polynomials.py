@@ -10,7 +10,8 @@ from . import utils
 
 
 LOG = utils.get_logger(__name__)
-# How long (in seconds) before we abandon computing Groebner bases?
+# How long (in seconds) before we abandon computing a Groebner basis and go on splitting into cases instead. A tuning
+# choice: it changes speed, never which augmentations are found.
 GROEBNER_TIMEOUT_DEFAULT = .1
 UNSET_VAR = None
 OS_IS_POSIX = os.name == 'posix'
@@ -19,16 +20,22 @@ OS_IS_POSIX = os.name == 'posix'
 # Helpers
 
 def unique_elements(array):
-    """Get unique elements from list. Faster than list(set(array)) for large arrays
+    """Return the distinct elements of array, in order of first appearance.
 
-    :param array: list
+    Unhashable elements (such as dicts) fall back to a slower comparison by ==.
+
+    :param array: iterable
     :return: list
     """
-    output = list()
-    for x in array:
-        if x not in output:
-            output.append(x)
-    return list(output)
+    array = list(array)
+    try:
+        return list(dict.fromkeys(array))
+    except TypeError:
+        output = list()
+        for x in array:
+            if x not in output:
+                output.append(x)
+        return output
 
 
 def symbol_frequencies(poly_to_symbols, symbols):
@@ -61,13 +68,18 @@ def tiny_id(k=4):
 # It only works in main thread as `signal.signal` can only make calls from the main thread.
 
 def in_main_thread():
+    """Is this the main thread? timeout_ctx (SIGALRM) only works there."""
     return threading.current_thread() == threading.main_thread()
+
 
 @contextmanager
 def timeout_ctx(time):
-    # The implementation also depends on usage of a unix system. See https://docs.python.org/3/library/signal.html
+    """Stop the body of the with block, without an error, after time seconds.
+
+    It uses SIGALRM, so it needs a POSIX system and the main thread. See https://docs.python.org/3/library/signal.html
+    """
     if not OS_IS_POSIX:
-        pass
+        raise RuntimeError("timeout_ctx needs SIGALRM, which only POSIX systems have.")
     if not in_main_thread():
         raise RuntimeError("Trying to use timeout_ctx outside of main thread.")
     # Register a function to raise a TimeoutError on the signal.
@@ -79,19 +91,31 @@ def timeout_ctx(time):
     try:
         yield
     except TimeoutError:
-        LOG.info(f"Timeout reached at {time}s")
+        LOG.debug(f"Timeout reached at {time}s")
         pass
     finally:
-        # Unregister the signal so it won't be triggered
-        # if the timeout is not reached.
+        # Cancel the timer and unregister the signal so it won't be triggered if the timeout is not reached.
+        signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, signal.SIG_IGN)
 
 
 def raise_timeout_error(signum, frame):
+    """Signal handler for timeout_ctx."""
     raise TimeoutError
 
 
 def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
+    """Turn zeros that may hold UNSET_VAR (free variables) or affine expressions into fully numeric zeros.
+
+    With fill_na=None each free variable is expanded over every element of Z/modulus, so one zero with k free
+    variables becomes modulus**k zeros; otherwise every free variable is set to fill_na. Values that are expressions
+    in other variables are then solved by substitution, and every value is reduced mod modulus.
+
+    :param zeros: list of dicts symbol -> value
+    :param modulus: int
+    :param fill_na: None or an element of Z/modulus
+    :return: list of dicts symbol -> int
+    """
     LOG.info(f"Expanding {len(zeros)} with modulus={modulus} and fill_na={fill_na}")
     ff_elements = finite_field_elements(modulus)
     output = list()
@@ -135,7 +159,8 @@ def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
                 subs[k] = subs_copy[k].subs(subs_copy_clean)
         output.append({k: v % modulus for k, v in subs.items()})
         z_counter += 1
-        LOG.info(f"Completed expansion of {z_counter} zeros")
+        LOG.debug(f"Completed expansion of {z_counter} zeros")
+    LOG.info(f"Completed expansion of {z_counter} zeros")
     return output
 
 
@@ -145,6 +170,7 @@ def reduce_mod(expr, modulus):
 
 
 def polys_have_nonzero_const(polys, modulus=2):
+    """Is a nonzero constant (an int in 1, ..., modulus - 1) one of polys? Then the system has no zeros."""
     ff_elements = finite_field_elements(modulus)
     ff_elements.remove(0)
     for i in ff_elements:
@@ -242,6 +268,17 @@ def zero_set(
 
 
 def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_DEFAULT):
+    """Zero set of polys over Z/modulus, solved one filtration level at a time: at level f, solve the polys whose
+    symbols all have level <= f, starting from the solutions of the levels below. Symbols that no poly constrains are
+    left as UNSET_VAR.
+
+    :param polys: list of sympy expressions
+    :param symbols: list of symbols
+    :param filtration_levels: dict symbol -> level
+    :param modulus: int, nonzero
+    :param groebner_timeout: seconds per Groebner basis attempt (speed only, see zero_set)
+    :return: list of dicts symbol -> value or UNSET_VAR
+    """
     if modulus == 0:
         raise ValueError("We can only solve for zero sets over Z/mZ with m!=0.")
     if polys_have_nonzero_const(polys=polys, modulus=modulus):
@@ -389,6 +426,7 @@ def ideal_basis(polys, symbols, modulus):
 
 
 def finite_field_elements(modulus):
+    """The elements 0, ..., modulus - 1 of Z/modulus as ints."""
     return [n for n in range(modulus)]
 
 
@@ -425,21 +463,13 @@ def is_affine(poly):
 
 
 def poly_symbols(poly):
-    """Return a set of symbols which appears in a polynomial expression
+    """Return the set of symbols which appear in a polynomial (a sympy expression or Poly).
 
     :param poly:
-    :return:
+    :return: set of symbols
     """
-    # TODO: Requires testing
-    output = set()
-    poly = sympy.sympify(poly)
-    coeff_dict = dict(poly.as_expr().as_coefficients_dict())
-    for k in list(coeff_dict.keys()):
-        if k.is_number:
-            continue
-        for x in k.as_terms()[-1]:
-            output.add(x)
-    return output
+    return sympy.sympify(poly).as_expr().free_symbols
+
 
 def many_poly_symbols(polys):
     """Return a set of symbols which appears in a tuple of polynomial expressions
@@ -490,6 +520,8 @@ class SubsNode(object):
         self.parent = parent
 
     def full_subs(self):
+        """The substitutions of this node merged with those of all its ancestors. RuntimeError if two nodes give
+        different values for the same symbol. Note that this adds the ancestors' entries to self.subs in place."""
         output = self.subs
         current_node = self
         while True:
@@ -550,6 +582,8 @@ class SolutionSearchNode(object):
         self.state = self.STATE_INIT
 
     def run(self):
+        """Apply this node's substitutions, simplify the polys, mark the node terminal if every symbol is set (or the
+        polys are gone, when allow_unset), and otherwise make the child nodes in self.spawn."""
         self.state = self.STATE_RUNNING
         self._set_subs_dict_from_subs_node()
         # Substitute before marking unused symbols free: a value can bring in a symbol the polys did not contain
@@ -620,6 +654,8 @@ class SolutionSearchNode(object):
         self.subs_node = SubsNode(subs=subs, parent=self.initial_subs_node)
 
     def _set_spawn(self):
+        """Unless terminal, branch on the unset symbol that appears in the most monomials: one child node per value
+        in Z/modulus."""
         output = []
         if not self.TERMINAL:
             # We choose the symbol which appears in the most monomials
@@ -641,6 +677,7 @@ class SolutionSearchNode(object):
         self.id = "{" + f"D={self.depth}:id=" + tiny_id() + "}"
 
     def _cleanup_subs_and_symbols(self):
+        """With allow_unset, mark symbols no poly uses as UNSET_VAR and stop tracking them."""
         if self.allow_unset:
             used_symbols = self.get_symbols_in_polys()
             output_symbols = list()
@@ -652,8 +689,8 @@ class SolutionSearchNode(object):
                         self.subs_dict[g] = UNSET_VAR
             self.symbols = output_symbols
 
-
     def _check_unset_vars(self):
+        """Mark the node terminal if every symbol is set, or, with allow_unset, if no polys are left."""
         if len(self.get_unset_vars()) == 0:
             self.TERMINAL = True
         if self.allow_unset:
@@ -672,8 +709,8 @@ class SolutionSearchNode(object):
         n_polys = len(self.polys)
         if n_polys == 0:
             return
-        LOG.info(f"SolutionSearchNode={self.id}: "
-                 f"{n_unset_vars} unset vars & {n_polys} polys")
+        LOG.debug(f"SolutionSearchNode={self.id}: "
+                  f"{n_unset_vars} unset vars & {n_polys} polys")
         while not self.UNSOLVEABLE:
             self._manually_reduce_polys()
             n_old_unset_vars = n_unset_vars
@@ -743,23 +780,20 @@ class SolutionSearchNode(object):
         try:
             grob_polys = new_ideal_basis()
         except sympy.polys.polyerrors.CoercionFailed as e:
-            LOG.info("BIG PROBS")
-            LOG.info('\n'.join([str(p.as_expr()) for p in self.polys]))
-            LOG.info(self.get_unset_vars())
-            LOG.info(self.symbols)
-            LOG.info(self.subs_dict)
-            LOG.info(self.modulus)
+            LOG.error(f"SolutionSearchNode={self.id}: Groebner basis failed with a coercion error. "
+                      f"modulus={self.modulus}, unset variables={self.get_unset_vars()}, "
+                      f"subs_dict={self.subs_dict}, polys:\n" + '\n'.join([str(p.as_expr()) for p in self.polys]))
             raise e
         if grob_polys is None:
             thread_timeout = True
         if thread_timeout:
-            LOG.info(f"SolutionSearchNode={self.id}: Failed to compute Groebner basis")
+            LOG.debug(f"SolutionSearchNode={self.id}: Failed to compute Groebner basis")
         else:
             n_polys = len(self.polys)
             n_grob_polys = len(grob_polys)
             if set(self.polys) != set(grob_polys):
-                LOG.info(f"SolutionSearchNode={self.id}: "
-                         f"Groebner simplified {n_polys} polys to {n_grob_polys}")
+                LOG.debug(f"SolutionSearchNode={self.id}: "
+                          f"Groebner simplified {n_polys} polys to {n_grob_polys}")
                 # Groebner can increase sizes of generating sets
                 if n_grob_polys <= n_polys:
                     self.polys = grob_polys

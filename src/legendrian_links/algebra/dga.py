@@ -1,4 +1,5 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
+import logging
 import pickle
 import sympy
 from .. import utils, polynomials
@@ -14,10 +15,30 @@ class _Unpickler(pickle.Unpickler):
     OLD_MODULES = {'algebra': 'legendrian_links.algebra', 'polynomials': 'legendrian_links.polynomials'}
 
     def find_class(self, module, name):
+        """Map the old module names to their current homes before looking up the class."""
         return super().find_class(self.OLD_MODULES.get(module, module), name)
 
 
+def _word_factors(monom):
+    """Return the generators of a non-commutative monomial in order, with powers written out:
+    x**2*y -> [x, x, y]. The constant monomial 1 gives []."""
+    if monom == 1:
+        return []
+    factors = []
+    for arg in (monom.args if monom.is_Mul else (monom,)):
+        if arg.is_Pow:
+            factors.extend([arg.base] * int(arg.exp))
+        else:
+            factors.append(arg)
+    return factors
+
+
 class DGA(DGBase):
+    """A non-commutative DGA over Z/coeff_mod (or Z when coeff_mod=0) with graded generators. On top of DGBase it
+    finds augmentations (graded algebra maps to Z/coeff_mod that kill the differential), the Poincare polynomials of
+    the (bi)linearized homologies for pairs of augmentations, and the Baues-Lemaire cylinder.
+
+    Augmentations are computed on construction unless lazy_augs, and bilinearized homologies unless lazy_bilin."""
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
                  lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None,
@@ -115,6 +136,7 @@ class DGA(DGBase):
         return output
 
     def _differential_expressions(self):
+        """The differentials as sympy expressions, keyed by generator."""
         return {g: sympy.sympify(d.expression) for g, d in self.differentials.items()}
 
     def _apply_differential(self, expr, diff):
@@ -137,8 +159,15 @@ class DGA(DGBase):
         return Differential(sympy.expand(output), coeff_mod=self.coeff_mod).expression
 
     def get_cylinder(self, spec_poly=False, lazy_augs=False, lazy_bilin=False, aug_fill_na=None):
-        """Return Baues-Lemair cylinder"""
+        """Return the Baues-Lemaire cylinder of this DGA.
 
+        Each generator x gets three copies: xL and xR in the same degree as x, and xH one degree higher. The
+        differentials are d(xL) = d(x) with every generator replaced by its L copy (likewise for R), and
+        d(xH) = xR - xL + the sum over monomials x_1...x_n of d(x) of x_1L ... x_(i-1)L x_iH x_(i+1)R ... x_nR.
+        No Koszul signs are inserted, so d^2 = 0 is only guaranteed with coeff_mod=2.
+        The specialized differentials are used, so the coefficient variables (such as the t's) are already
+        substituted.
+        """
         symbols_l = {v: sympy.Symbol(v.name + 'L', commutative=False) for v in self.symbols}
         symbols_r = {v: sympy.Symbol(v.name + 'R', commutative=False) for v in self.symbols}
         symbols_h = {v: sympy.Symbol(v.name + 'H', commutative=False) for v in self.symbols}
@@ -152,32 +181,16 @@ class DGA(DGBase):
         cyl_diffs = dict()
         for k, v in self.specialized_differentials.items():
             poly = sympy.sympify(v.expression)
-            diff_l = 0
-            diff_r = 0
+            diff_l = poly.subs(symbols_l, simultaneous=True)
+            diff_r = poly.subs(symbols_r, simultaneous=True)
             diff_h = symbols_r[k] - symbols_l[k]
-            if poly.is_number:
-                diff_l = poly
-                diff_r = poly
-            else:
-                # override use of defaultdict
-                coeff_dict = dict(poly.as_coefficients_dict())
-                for monom, coeff in coeff_dict.items():
-                    if monom == 1:
-                        diff_l += coeff
-                        diff_r += coeff
-                    if monom.is_symbol:
-                        diff_l += coeff * symbols_l[monom]
-                        diff_r += coeff * symbols_r[monom]
-                        diff_h += coeff * symbols_h[monom]
-                    else:
-                        args = monom.args
-                        for i in range(len(args)):
-                            diff_l += coeff * monom.subs(symbols_l)
-                            diff_r += coeff * monom.subs(symbols_r)
-                            factor_1 = prod([s.subs(symbols_l) for s in args[:i]])
-                            linear_term = args[i].subs(symbols_h)
-                            factor_2 = prod([s.subs(symbols_r) for s in args[i + 1:]])
-                            diff_h += coeff * factor_1 * linear_term * factor_2
+            if not poly.is_number:
+                for monom, coeff in dict(poly.as_coefficients_dict()).items():
+                    factors = _word_factors(monom)
+                    for i in range(len(factors)):
+                        factor_1 = prod([symbols_l[s] for s in factors[:i]])
+                        factor_2 = prod([symbols_r[s] for s in factors[i + 1:]])
+                        diff_h += coeff * factor_1 * symbols_h[factors[i]] * factor_2
             cyl_diffs[symbols_l[k]] = Differential(expression=diff_l, coeff_mod=self.coeff_mod)
             cyl_diffs[symbols_r[k]] = Differential(expression=diff_r, coeff_mod=self.coeff_mod)
             cyl_diffs[symbols_h[k]] = Differential(expression=diff_h, coeff_mod=self.coeff_mod)
@@ -192,8 +205,9 @@ class DGA(DGBase):
             aug_fill_na=aug_fill_na
         )
 
-
     def pickle(self, file_name, compress=True):
+        """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
+        (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
         storage = dict()
         # Required for init
         storage['gradings'] = self.gradings
@@ -223,6 +237,9 @@ class DGA(DGBase):
 
     @classmethod
     def from_pickle(cls, file_name, decompress=False):
+        """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is
+        recomputed; with decompress, the augmentations are expanded from the compressed ones when they were not
+        stored."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
         dga = DGA(
@@ -252,17 +269,20 @@ class DGA(DGBase):
         return dga
 
     def get_verbose_subs_from_aug(self, aug):
-        """Extend aug to all generators. This means setting non-zero graded generators to zero.
+        """Return a copy of aug extended to all generators, with value 0 on generators aug leaves out (those of nonzero
+        degree). aug itself is not changed.
 
         :param aug: dict
         :return: dict
         """
+        verbose = dict(aug)
         for s in self.symbols:
-            if s not in aug.keys():
-                aug[s] = 0
-        return aug
+            verbose.setdefault(s, 0)
+        return verbose
 
     def get_bilin_differential(self, aug_1, aug_2):
+        """The bilinearized differential for the augmentations aug_1 (left factors) and aug_2 (right factors), from
+        the differentials after coefficient_subs, keyed by generator."""
         subs_1 = self.get_verbose_subs_from_aug(aug_1)
         subs_2 = self.get_verbose_subs_from_aug(aug_2)
         output = dict()
@@ -284,9 +304,10 @@ class DGA(DGBase):
                 aug_1 = self.augmentations[i]
                 aug_2 = self.augmentations[j]
                 bilin_diff = self.get_bilin_differential(aug_1, aug_2)
-                LOG.info(f"Computing bilinearized poincare poly for\n"
-                         f"gradings={self.gradings}\n"
-                         f"differentials={bilin_diff}")
+                if LOG.isEnabledFor(logging.DEBUG):
+                    LOG.debug(f"Computing bilinearized poincare poly for augmentations {i}, {j}\n"
+                              f"gradings={self.gradings}\n"
+                              f"differentials={bilin_diff}")
                 if self.spec_poly:
                     cx = SpectralSequence(
                         gradings=self.gradings,
@@ -304,7 +325,8 @@ class DGA(DGBase):
                     )
                 self.bilin_polys[(i,j)] = cx.poincare_poly()
                 bilin_counter += 1
-                LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys so far")
+                LOG.debug(f"Computed {bilin_counter} bilinearized Poincare polys so far")
+        LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys")
         self.lin_poly_list = sorted(
             polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str
@@ -390,6 +412,12 @@ class DGA(DGBase):
 
     @utils.log_start_stop
     def set_augmentations(self, batch_size=None, filtered=False, decompress=True):
+        """Find the augmentations by solving the polynomial equations in self.aug_polys over Z/coeff_mod.
+
+        :param batch_size: solve in batches of this many polys (batch_zero_set)
+        :param filtered: solve one filtration level at a time (filtered_zero_set); not together with batch_size
+        :param decompress: expand the compressed solutions into self.augmentations; otherwise only count them
+        """
         # this pattern is bad, because we allow 0 coeff_mod upon instance creation and then this method always runs
         if self.coeff_mod == 0:
             raise ValueError("We cannot search for augmentations over ZZ. It's too difficult :(")
@@ -422,6 +450,8 @@ class DGA(DGBase):
             LOG.info(f"Found {self.n_augs} (uncompressed) augmentations of DGA")
 
     def get_decompressed_augmentations(self, start_i=None, end_i=None, fill_na=None):
+        """Expand the compressed augmentations start_i to end_i into augmentations keyed by generator. Free
+        generators (UNSET_VAR) take every value, or only fill_na (default self.aug_fill_na) when it is set."""
         if fill_na is None:
             fill_na = self.aug_fill_na
         if fill_na is not None:
@@ -441,6 +471,7 @@ class DGA(DGBase):
 
     @utils.log_start_stop
     def decompress_augmentations(self, fill_na=None):
+        """Set self.augmentations and self.n_augs from all the compressed augmentations."""
         # comm_augs will be a list of dicts whose keys are the commutative symbols.
         # We need to switch them back!
         if fill_na is None:
@@ -450,6 +481,8 @@ class DGA(DGBase):
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
     def _set_n_augs_from_compressed(self):
+        """Count the augmentations without expanding them: each free generator multiplies the count by coeff_mod.
+        This is the full count even when aug_fill_na is set."""
         count = 0
         for aug_c in self.augmentations_compressed:
             n_unset_vars = len([k for k, v in aug_c.items() if v is polynomials.UNSET_VAR])

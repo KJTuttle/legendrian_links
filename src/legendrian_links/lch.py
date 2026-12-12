@@ -1,5 +1,6 @@
 """Builds the LCH DGA of a plat diagram, including the internal generators of 1-handles and the t_j base point
 variables. PlatDiagram inherits these methods; set_lch is the entry point."""
+import logging
 import sympy
 from . import algebra, utils
 from .algebra.linear import prod
@@ -13,21 +14,22 @@ class LCHMixin(object):
     """LCH methods of PlatDiagram. They use the diagram's chords, line segments, knots and disks."""
 
     def get_lch_generator_from_chord(self, chord):
+        """The LCH generator of a chord; RuntimeError if there is none."""
         if chord not in self._lch_generator_by_chord:
             raise RuntimeError(f"Found no LCH generator for chord {chord}")
         return self._lch_generator_by_chord[chord]
 
     def _set_lch_grading_mod(self):
+        """The LCH DGA is always Z graded, on purpose: the t_j carry the rotation numbers (|t_j| = -2 rot), so the
+        grading is well defined over Z even when rot != 0. The grading_mod == 2 branch in _set_lch_dga is kept for a
+        future mod 2 option (see the 1-handle item in the README to-do list)."""
         self.lch_grading_mod = 0
 
     @utils.log_start_stop
     def _set_lch_generators(self):
+        """One LCH generator per chord (handle generators are made separately)."""
         lch_generators = []
         for chord in self.chords:
-            # Debug: verify parity at chord endpoints
-            top = chord.top_line_segment.maslov_potential
-            bot = chord.bottom_line_segment.maslov_potential
-            LOG.debug(f"[LCH] chord x={chord.x} maslov(top-bottom)={top}-{bot}={top-bot}")
             lch_generators.append(
                 LCHGenerator(
                     chord=chord,
@@ -90,6 +92,7 @@ class LCHMixin(object):
         return output
 
     def get_handle_generator(self, p, i, j, handle_index):
+        """The 1-handle generator c^p_{ij} of handle handle_index; RuntimeError if there is none."""
         generator = self.handle_generators.get((p, i, j, handle_index))
         if generator is None:
             raise RuntimeError(f"No generator c^{p}_{{{i}{j}}} for handle {handle_index}")
@@ -176,17 +179,26 @@ class LCHMixin(object):
 
     @utils.log_start_stop
     def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
+        """Build self.lch_dga. Each LCH disk adds (orientation sign) * (t monomial) * (word of negative chords) to the
+        differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Augmentations take
+        t_j = -1 (coefficient_subs).
+
+        :param lazy_augs: skip computing augmentations
+        :param lazy_bilin: skip computing bilinearized homologies
+        :param coeff_mod: coefficient modulus passed to the DGA
+        """
         lch_disks = [d for d in self.disks if d.is_lch()]
         lch_del = {g: 0 for g in self.lch_generators}
         for d in lch_disks:
             pos_chord, neg_symbols = self.get_lch_word(d)
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
-            LOG.info(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
+            if LOG.isEnabledFor(logging.DEBUG):
+                LOG.debug(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
             neg_monomial = prod(neg_symbols)
             lch_del[pos_generator] += self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial
 
         generators = self.lch_generators + list(self.handle_generators.values())
-        # Canonicalize gradings at build time (defensive)
+        # Generator gradings may be sympy numbers; the DGA wants plain ints
         if self.lch_grading_mod == 2:
             gradings = {g.symbol: (int(g.grading) % 2) for g in generators}
         else:

@@ -59,6 +59,18 @@ class TestMatrix(unittest.TestCase):
         self.assertEqual(len(ker), 2)
 
 
+    def test_non_square_det_and_inverse_raise(self):
+        mat = algebra.Matrix([[1, 0, 1]], coeff_mod=2)
+        with self.assertRaises(ValueError):
+            mat.det()
+        with self.assertRaises(ValueError):
+            mat.get_inverse()
+
+    def test_linear_map_matrix(self):
+        x, y, a, b = sympy.symbols('x y a b')
+        lin = linear.LinearMap(coeff_dict={x: 2 * a - b, y: b}, range_symbols=[a, b], coeff_mod=0)
+        self.assertTrue(np.array_equal(lin.matrix.values, [[2, 0], [-1, 1]]))
+
 class TestMatrixChainComplex(unittest.TestCase):
 
     def test_trivial(self):

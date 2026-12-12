@@ -3,9 +3,10 @@
 *.pyc
 *__pycache__*
 Pipfile.lock
-# Do not store the pickly stuff of nohup outfiles
+# Do not store pickles or nohup output files
 *.pk
-*.out# Build and install artifacts
+*.out
+# Build and install artifacts
 *.egg-info
 build/
 dist/
