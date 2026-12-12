@@ -101,6 +101,8 @@ def rank_q(matrix, primes=DEFAULT_PRIMES, certify_below=2000):
     """The rank over Q. The rank modulo p never exceeds it, and equals it for all but finitely many p, so the largest
     value over the primes is taken. When the matrix has at most certify_below columns it is recomputed exactly and
     certified; a disagreement raises."""
+    if not any(matrix.columns):
+        return RankResult(0, True)
     value = max(rank_mod_p(matrix, p) for p in primes) if primes else None
     if matrix.n_columns <= certify_below or value is None:
         exact = rank_exact(matrix)

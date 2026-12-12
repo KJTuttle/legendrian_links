@@ -1,9 +1,15 @@
 """Homology of the cyclic complex against the prototype's numbers and known answers (milestones M5 onwards)."""
 import unittest
 import pytest
+import json
+import logging
+import legendrian_links as ll
+from legendrian_links.surgery import QuiverDGA, ch_b4_rank, compute_surgery_ch
+from legendrian_links.surgery.assemble import ch_bounds
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
 from legendrian_links.surgery.necklace import necklace_series
 from legendrian_links.surgery.sparse_rank import persistence_rank
+from surgery_examples import PLATS, TREFOIL
 from test_surgery_dga import converted
 
 
@@ -60,6 +66,65 @@ class TestNecklaceIsHomologyWhenDIsZero(unittest.TestCase):
         h = [persistence_rank(cx, k, 9, 9).value for k in range(10)]
         self.assertEqual(h, necklace_series(dga, 9))
         self.assertEqual(h, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
+
+
+def plat(name):
+    logging.disable(logging.CRITICAL)
+    n, crossings = PLATS[name]
+    return ll.PlatDiagram(n_strands=n, front_crossings=crossings)
+
+
+class TestComputeSurgeryCH(unittest.TestCase):
+
+    def test_ch_b4_and_bounds(self):
+        self.assertEqual([ch_b4_rank(k) for k in range(-1, 9)], [0, 0, 0, 0, 1, 0, 1, 0, 1, 0])
+        c = {k: ch_b4_rank(k) for k in range(0, 6)}
+        self.assertEqual(ch_bounds(2, {1: 0, 2: 1}, c), (0, 1))     # delta_3 may kill the degree-2 class
+        self.assertEqual(ch_bounds(3, {2: 1, 3: 0}, c), (0, 1))     # or the degree-3 class of CH(B^4)
+        self.assertEqual(ch_bounds(3, {2: 0, 3: 1}, c), (2, 2))     # nothing for delta to hit
+
+    def test_unknot_gives_ch_of_t_star_s2(self):
+        """Surgery on the tb = -1 unknot gives T*S^2: Q in degree 1 and Q^2 in degrees 3, 5, 7, exactly."""
+        result = compute_surgery_ch(plat('unknot'), degrees=range(0, 8), max_weight=8, window=2)
+        self.assertEqual({k: result.ch_bounds[k] for k in range(0, 8)},
+                         {0: (0, 0), 1: (1, 1), 2: (0, 0), 3: (2, 2), 4: (0, 0), 5: (2, 2), 6: (0, 0), 7: (2, 2)})
+        self.assertTrue(all(result.h_stable[k] for k in range(0, 8)))
+        self.assertTrue(all(result.exact(k) for k in range(0, 8)))
+        self.assertEqual(result.necklace, {k: k % 2 for k in range(0, 8)})
+
+    def test_unknot_n4(self):
+        """The other tb = -1 unknot diagram gives the same answer once the cap reaches degree 3."""
+        result = compute_surgery_ch(plat('unknot_n4'), degrees=range(0, 4), max_weight=6, window=3)
+        self.assertEqual([result.ch_bounds[k] for k in range(0, 4)], [(0, 0), (1, 1), (0, 0), (2, 2)])
+
+    def test_computes_h_of_k_minus_1(self):
+        result = compute_surgery_ch(plat('hopf'), degrees=[3], max_weight=6, window=1)
+        self.assertEqual(sorted(result.h), [2, 3])
+        self.assertIsNone(result.h_ranks[2][1])
+        self.assertEqual(list(result.ch_bounds), [3])
+
+    def test_unstable_degrees_are_marked(self):
+        """The trefoil's degree-1 homology keeps growing with the cap, so it is marked unstable."""
+        result = compute_surgery_ch(plat('trefoil'), degrees=range(0, 5), max_weight=8, window=2)
+        self.assertFalse(result.h_stable[1])
+        self.assertTrue(any('degrees 0, 1' in w for w in result.warnings))
+        self.assertIn('no', result.table())
+        json.dumps(result.to_dict())
+
+    def test_hand_trefoil_agrees_with_plat_trefoil(self):
+        """Etnyre-Ng's trefoil and the plat trefoil differ by x -> -x on the degree-0 chords, an isomorphism."""
+        a = compute_surgery_ch(QuiverDGA.from_terms(*TREFOIL), degrees=range(0, 4), max_weight=8, window=2)
+        b = compute_surgery_ch(plat('trefoil'), degrees=range(0, 4), max_weight=8, window=2)
+        self.assertEqual((a.h, a.h_ranks, a.ch_bounds), (b.h, b.h_ranks, b.ch_bounds))
+
+    @pytest.mark.slow
+    def test_trefoil_interval_in_degrees_2_and_3(self):
+        """At cap 12 the trefoil has a degree-2 class, so delta_3 may be nonzero and CH_2, CH_3 are each known to
+        within 1 (about 10 seconds)."""
+        result = compute_surgery_ch(plat('trefoil'), degrees=[2, 3], max_weight=12, window=3)
+        self.assertEqual(result.h[2], 1)
+        self.assertEqual(result.h[3], 0)
+        self.assertEqual(result.ch_bounds, {2: (0, 1), 3: (0, 1)})
 
 
 if __name__ == '__main__':
