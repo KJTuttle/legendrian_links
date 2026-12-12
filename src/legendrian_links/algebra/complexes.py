@@ -2,6 +2,7 @@
 import numpy as np
 import sympy
 from .. import utils, polynomials
+from ..surgery.sparse_rank import SparseMatrix, rank_exact, rank_mod_p
 from .linear import Differential, Matrix, LinearMap, one_hot_array
 
 LOG = utils.get_logger(__name__)
@@ -134,6 +135,50 @@ class ChainComplex(DGBase):
             coeff_mod=self.coeff_mod,
             grading_mod=self.grading_mod
         )
+
+
+def sparse_poincare_poly(gradings, columns, coeff_mod=0, grading_mod=0):
+    """Poincare polynomial of the chain complex with generators graded by gradings whose differential sends each
+    generator g to the linear combination columns[g] ({generator: int}); entries outside degree |g| - 1 are ignored, as
+    LinearMap ignores them. It equals ChainComplex(gradings, differentials, coeff_mod, grading_mod).poincare_poly() for
+    the same differential, but needs no sympy: dim H_k = dim C_k - rank d_k - rank d_{k+1}, with each rank found by
+    sparse elimination mod coeff_mod (or exactly over Q when coeff_mod is 0).
+
+    :param gradings: dict generator -> int, already reduced mod grading_mod
+    :param columns: dict generator -> dict generator -> int
+    :param coeff_mod: 0 or a prime
+    :param grading_mod: int
+    :return: sympy expression in DEGREE_VAR
+    """
+    if coeff_mod != 0 and not sympy.isprime(coeff_mod):
+        raise ValueError(f"Coefficient modulus {coeff_mod} is not 0 or prime")
+    by_grading = dict()
+    for g, k in gradings.items():
+        by_grading.setdefault(k, []).append(g)
+    if grading_mod != 0:
+        all_gradings = polynomials.finite_field_elements(grading_mod)
+    else:
+        all_gradings = range(min(by_grading), max(by_grading) + 1)
+
+    def rank_d(k):
+        """Rank of the differential out of degree k."""
+        domain = by_grading.get(k, [])
+        k_min_1 = (k - 1) % grading_mod if grading_mod != 0 else k - 1
+        row_index = {g: i for i, g in enumerate(by_grading.get(k_min_1, []))}
+        if not domain or not row_index:
+            return 0
+        matrix = SparseMatrix(
+            columns=[{row_index[x]: c for x, c in columns[g].items() if x in row_index} for g in domain],
+            n_rows=len(row_index))
+        return rank_mod_p(matrix, coeff_mod) if coeff_mod != 0 else rank_exact(matrix)
+
+    ranks = {k: rank_d(k) for k in all_gradings}
+    output = 0
+    for k in all_gradings:
+        k_plus_1 = (k + 1) % grading_mod if grading_mod != 0 else k + 1
+        rank_homology = len(by_grading.get(k, [])) - ranks[k] - ranks.get(k_plus_1, 0)
+        output += rank_homology * (DEGREE_VAR ** k)
+    return output
 
 
 class MatrixChainComplex(object):
