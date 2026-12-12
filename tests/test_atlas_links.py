@@ -17,8 +17,8 @@ from legendrian_links.grid_diagrams import GridDiagram, jones_polynomial_plat
 
 logging.disable(logging.INFO)
 
-# The Jones polynomials of the Knot Atlas (katlas.org/wiki/<link type>), {power of q: coefficient}, for one choice of
-# orientation. The atlas links are unoriented, so a grid matches when one of its two relative orientations does. The
+# The Jones polynomials of the Knot Atlas (katlas.org/wiki/<link type>; for L10n56, whose page does not print it,
+# katlas.org/wiki/Data:L10n56/Jones_Polynomial), {power of q: coefficient}, for one choice of orientation. The atlas links are unoriented, so a grid matches when one of its two relative orientations does. The
 # Jones polynomial of m(L) is that of L with q -> 1/q.
 KNOT_ATLAS_JONES = {
     'L2a1': {F(-5, 2): -1, F(-1, 2): -1},
@@ -31,14 +31,81 @@ KNOT_ATLAS_JONES = {
     'L7a2': {F(-17, 2): 1, F(-15, 2): -2, F(-13, 2): 3, F(-11, 2): -4, F(-9, 2): 3, F(-7, 2): -4, F(-5, 2): 2,
              F(-3, 2): -1},
     'L7a3': {F(-1, 2): -1, F(1, 2): 1, F(3, 2): -3, F(5, 2): 2, F(7, 2): -3, F(9, 2): 3, F(11, 2): -2, F(13, 2): 1},
+    'L7a4': {F(-3, 2): -1, F(-1, 2): 1, F(1, 2): -3, F(3, 2): 3, F(5, 2): -3, F(7, 2): 2, F(9, 2): -2, F(11, 2): 1},
+    'L7a5': {F(-11, 2): 1, F(-9, 2): -2, F(-7, 2): 2, F(-5, 2): -4, F(-3, 2): 3, F(-1, 2): -3, F(1, 2): 2, F(3, 2): -1},
+    'L7a6': {F(-1, 2): -1, F(1, 2): 1, F(3, 2): -2, F(5, 2): 2, F(7, 2): -3, F(9, 2): 2, F(11, 2): -2, F(13, 2): 1},
+    'L7n1': {F(-15, 2): 1, F(-13, 2): -1, F(-9, 2): -1, F(-5, 2): -1},
+    'L7n2': {F(-11, 2): 1, F(-9, 2): -1, F(-7, 2): 1, F(-5, 2): -2, F(-3, 2): 1, F(-1, 2): -2},
+    'L8n1': {F(-11, 2): -2, F(-9, 2): 2, F(-7, 2): -2, F(-5, 2): 2, F(-3, 2): -2, F(-1, 2): 1, F(1, 2): -1},
+    'L8n2': {F(-7, 2): -1, F(-5, 2): 1, F(-3, 2): -1, F(-1, 2): 1, F(1, 2): -2, F(3, 2): 1, F(5, 2): -1},
+    'L9n1': {F(-19, 2): 1, F(-17, 2): -1, F(-15, 2): 2, F(-13, 2): -3, F(-11, 2): 1, F(-9, 2): -2, F(-7, 2): 1,
+             F(-5, 2): -1},
+    'L9n2': {F(-15, 2): 1, F(-13, 2): -1, F(-11, 2): 2, F(-9, 2): -3, F(-7, 2): 2, F(-5, 2): -3, F(-3, 2): 2,
+             F(-1, 2): -2},
+    'L9n3': {F(-15, 2): 1, F(-13, 2): -1, F(-11, 2): 1, F(-9, 2): -1, F(-7, 2): 1, F(-5, 2): -2, F(-1, 2): -1},
+    'L9n4': {F(-21, 2): 1, F(-15, 2): -1, F(-11, 2): -1, F(-7, 2): -1},
+    'L9n5': {F(-17, 2): 1, F(-15, 2): -1, F(-13, 2): 2, F(-11, 2): -3, F(-9, 2): 3, F(-7, 2): -3, F(-5, 2): 1,
+             F(-3, 2): -2},
+    'L9n6': {F(-17, 2): 1, F(-15, 2): -2, F(-13, 2): 4, F(-11, 2): -4, F(-9, 2): 4, F(-7, 2): -5, F(-5, 2): 2,
+             F(-3, 2): -2},
+    'L9n7': {F(-19, 2): 2, F(-17, 2): -3, F(-15, 2): 3, F(-13, 2): -4, F(-11, 2): 3, F(-9, 2): -3, F(-7, 2): 1,
+             F(-5, 2): -1},
+    'L9n8': {F(-13, 2): 2, F(-11, 2): -3, F(-9, 2): 4, F(-7, 2): -5, F(-5, 2): 3, F(-3, 2): -4, F(-1, 2): 2,
+             F(1, 2): -1},
+    'L9n9': {F(-21, 2): 1, F(-19, 2): -1, F(-17, 2): 1, F(-15, 2): -1, F(-11, 2): -1, F(-5, 2): -1},
+    'L9n10': {F(-9, 2): -2, F(-7, 2): 3, F(-5, 2): -5, F(-3, 2): 5, F(-1, 2): -5, F(1, 2): 4, F(3, 2): -3, F(5, 2): 1},
+    'L9n11': {F(-13, 2): 1, F(-11, 2): -3, F(-9, 2): 3, F(-7, 2): -4, F(-5, 2): 3, F(-3, 2): -3, F(-1, 2): 2,
+              F(1, 2): -1},
+    'L9n12': {F(-5, 2): -1, F(-1, 2): -1, F(1, 2): -1, F(3, 2): 1, F(5, 2): -1, F(7, 2): 1, F(9, 2): -1, F(11, 2): 1},
+    'L9n13': {F(-13, 2): -1, F(-11, 2): 2, F(-9, 2): -2, F(-7, 2): 3, F(-5, 2): -4, F(-3, 2): 2, F(-1, 2): -3,
+              F(1, 2): 1},
+    'L9n14': {F(-5, 2): -1, F(-3, 2): 1, F(-1, 2): -2, F(1, 2): 1, F(3, 2): -2, F(5, 2): 1, F(7, 2): -1, F(9, 2): 1},
+    'L9n15': {F(-11, 2): -1, F(-7, 2): -1},
+    'L9n16': {F(-13, 2): -1, F(-11, 2): 1, F(-9, 2): -2, F(-7, 2): 2, F(-5, 2): -3, F(-3, 2): 2, F(-1, 2): -2,
+              F(1, 2): 1},
+    'L9n17': {F(-17, 2): 1, F(-15, 2): -2, F(-13, 2): 3, F(-11, 2): -4, F(-9, 2): 4, F(-7, 2): -4, F(-5, 2): 2,
+              F(-3, 2): -2},
+    'L9n18': {F(-21, 2): -1, F(-15, 2): 1, F(-11, 2): -1, F(-7, 2): -1},
+    'L9n19': {F(-19, 2): -1, F(-5, 2): -1},
+    'L10n23': {F(1, 2): -1, F(3, 2): 1, F(5, 2): -3, F(7, 2): 2, F(9, 2): -3, F(11, 2): 2, F(13, 2): -2, F(15, 2): 2},
+    'L10n24': {F(-5, 2): -1, F(-3, 2): 2, F(-1, 2): -3, F(1, 2): 2, F(3, 2): -3, F(5, 2): 2, F(7, 2): -2, F(9, 2): 1},
+    'L10n34': {F(1, 2): -3, F(3, 2): 3, F(5, 2): -4, F(7, 2): 4, F(9, 2): -4, F(11, 2): 3, F(13, 2): -2, F(15, 2): 1},
+    'L10n42': {F(1, 2): -1, F(3, 2): 1, F(5, 2): -2, F(7, 2): 1, F(9, 2): -2, F(11, 2): 1, F(13, 2): -1, F(15, 2): 1},
+    'L10n44': {F(-15, 2): 1, F(-13, 2): -2, F(-11, 2): 2, F(-9, 2): -3, F(-7, 2): 3, F(-5, 2): -3, F(-3, 2): 2,
+               F(-1, 2): -2},
+    'L10n45': {F(-7, 2): -1, F(-3, 2): -1, F(-1, 2): 1, F(1, 2): -1, F(3, 2): 1, F(5, 2): -1},
+    'L10n46': {F(-15, 2): -2, F(-13, 2): 2, F(-11, 2): -3, F(-9, 2): 4, F(-7, 2): -3, F(-5, 2): 2, F(-3, 2): -2},
+    'L10n54': {F(1, 2): -1, F(3, 2): 1, F(5, 2): -2, F(7, 2): 2, F(9, 2): -2, F(11, 2): 1, F(13, 2): -2, F(15, 2): 1},
+    'L10n56': {F(-11, 2): 1, F(-9, 2): -1, F(-5, 2): -1, F(1, 2): -1, F(3, 2): 1, F(5, 2): -1},
+    'L10n57': {F(-9, 2): 1, F(-7, 2): -1, F(-3, 2): -1, F(-1, 2): -1, F(5, 2): 1, F(7, 2): -1},
+    'L11n119': {F(3, 2): -3, F(5, 2): 4, F(7, 2): -7, F(9, 2): 7, F(11, 2): -7, F(13, 2): 6, F(15, 2): -4, F(17, 2): 2},
+    'L11n132': {F(-21, 2): 1, F(-19, 2): -1, F(-17, 2): 1, F(-15, 2): -1, F(-13, 2): 1, F(-11, 2): -1, F(-7, 2): -1,
+                F(-5, 2): -1},
+    'L11n133': {F(-25, 2): 1, F(-23, 2): -1, F(-21, 2): 1, F(-19, 2): -1, F(-13, 2): -1, F(-9, 2): -1},
+    'L11n139': {F(-3, 2): -1, F(1, 2): -1, F(7, 2): -1, F(9, 2): 1, F(11, 2): -1, F(13, 2): 1},
+    'L11n140': {F(-17, 2): 2, F(-15, 2): -3, F(-13, 2): 4, F(-11, 2): -6, F(-9, 2): 5, F(-7, 2): -5, F(-5, 2): 3,
+                F(-3, 2): -2},
+    'L11n148': {F(-11, 2): -1, F(-5, 2): -1, F(-3, 2): 1, F(-1, 2): -2, F(1, 2): 1, F(3, 2): -1, F(5, 2): 1},
+    'L11n204': {F(-23, 2): -1, F(-21, 2): 1, F(-13, 2): -1, F(-9, 2): -1},
+    'L11n205': {F(-17, 2): -1, F(-7, 2): -1},
+    'L11n218': {F(-3, 2): -1, F(-1, 2): 1, F(1, 2): -1, F(5, 2): -1, F(7, 2): -1, F(9, 2): 1, F(11, 2): -1,
+                F(13, 2): 1},
+    'L11n219': {F(-1, 2): -1, F(3, 2): -1, F(5, 2): 1, F(7, 2): -2, F(9, 2): 1, F(11, 2): -1, F(13, 2): 1},
+    'L11n226': {F(-15, 2): 1, F(-13, 2): -1, F(-3, 2): -1, F(1, 2): -1},
 }
 
 # Links whose Jones polynomial, in either orientation, cannot tell them from their mirror. For these the Jones check
 # confirms the link type up to mirror only, and the chirality rests on the tb numbers matching the atlas.
-JONES_BLIND_TO_MIRROR = {'L2a1', 'L6a2'}
+JONES_BLIND_TO_MIRROR = {'L2a1', 'L6a2', 'L9n15', 'L9n19', 'L10n46', 'L11n205'}
 
 # The atlas prints these tb pairs next to the two m(L4a1) diagrams in the opposite order to the grids drawn there.
 SWAPPED_LABELS = {'m(L4a1)_1', 'm(L4a1)_2'}
+
+# The atlas prints (tb1, tb2) = (-3, -1) next to this diagram, but its red component has tb -1 and its blue one -3.
+SWAPPED_COMPONENTS = {'m(L10n57)_1'}
+
+# The second L10n57 diagram has the Jones polynomial of m(L10n57), not of L10n57, in both orientations.
+MIRROR_OF_ITS_LABEL = {'L10n57_2'}
 
 
 def mirror(jones):
@@ -57,6 +124,8 @@ class TestAtlasData(unittest.TestCase):
             self.assertEqual(tb, e['tb'], name)
             if name in SWAPPED_LABELS:
                 self.assertNotEqual(tb, e['atlas_tb'], name)
+            elif name in SWAPPED_COMPONENTS:
+                self.assertEqual(tb, e['atlas_tb'][::-1], name)
             else:
                 self.assertEqual(tb, e['atlas_tb'], name)
         printed = sorted(atlas.ATLAS_LINKS[n]['atlas_tb'] for n in SWAPPED_LABELS)
@@ -78,7 +147,10 @@ class TestAtlasData(unittest.TestCase):
             to_grid = atlas.grid_component_of_knot(name, pd)
             by_grid = sorted(to_grid, key=to_grid.get)
             self.assertEqual([pd.knots[k]['tb'] for k in by_grid], e['tb'], name)
-            self.assertEqual([pd.knots[k]['rot'] for k in by_grid], e['rot'], name)
+            # The components are unoriented; the grid and the plat code may orient one differently, which flips
+            # the sign of its rot (this happens for m(L10n23)_1, whose grid starts at a corner that is not the
+            # left-most cusp of its red component).
+            self.assertEqual([abs(pd.knots[k]['rot']) for k in by_grid], [abs(r) for r in e['rot']], name)
             self.assertEqual(abs(pd.linking_matrix[(0, 1)]), abs(e['linking_number']), name)
 
     def test_jones_polynomial_matches_the_knot_atlas(self):
@@ -87,6 +159,8 @@ class TestAtlasData(unittest.TestCase):
             expected = KNOT_ATLAS_JONES[base_type(link_type)]
             wrong = mirror(expected)
             if link_type.startswith('m('):
+                expected, wrong = wrong, expected
+            if name in MIRROR_OF_ITS_LABEL:
                 expected, wrong = wrong, expected
             n, crossings = e['n_strands'], e['front_crossings']
             jones = [jones_polynomial_plat(n, crossings), jones_polynomial_plat(n, crossings, flip=[1])]
