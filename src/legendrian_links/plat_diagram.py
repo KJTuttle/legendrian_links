@@ -13,7 +13,7 @@ LOG = utils.get_logger(__name__)
 class PlatDiagram(LCHMixin, RSFTMixin):
 
     def __init__(
-            self, n_strands, front_crossings=[], n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
+            self, n_strands, front_crossings=None, n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
             lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
             handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative',
             rsft_h1_coefficients=False
@@ -33,10 +33,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.lch_dga = None
         self.rsft_dga = None
         self.n_strands = n_strands
-        if mirror:
-            self.front_crossings = list(reversed(front_crossings))
-        else:
-            self.front_crossings = front_crossings
+        front_crossings = list(front_crossings or [])
+        self.front_crossings = list(reversed(front_crossings)) if mirror else front_crossings
         self.spec_poly = spec_poly
         self.n_copy = n_copy
         self.orientation_flips = orientation_flips
@@ -161,11 +159,11 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             return self._handle_boundary_ys[handle_idx]
         left_ys = sorted({
             ls.y_left for ls in self.line_segments
-            if getattr(ls, "one_handle_index", None) == handle_idx and ls.x_left == 0
+            if ls.one_handle_index == handle_idx and ls.x_left == 0
         })
         right_ys = sorted({
             ls.y_left for ls in self.line_segments
-            if getattr(ls, "one_handle_index", None) == handle_idx and ls.x_left == self.max_x_left
+            if ls.one_handle_index == handle_idx and ls.x_left == self.max_x_left
         })
         self._handle_boundary_ys[handle_idx] = (left_ys, right_ys)
         return left_ys, right_ys
@@ -190,17 +188,17 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """The line segment after ls when traveling in direction orientation, and the direction of travel there,
         which reverses at a cusp."""
         # One handle teleports (reversed strand pairing)
-        if getattr(ls, "one_handle_index", None) is not None:
+        if ls.one_handle_index is not None:
             h = ls.one_handle_index
             if orientation == 'r' and ls.x_left == self.max_x_left:
                 partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="right")
                 next_ls = [seg for seg in self.line_segments
-                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == 0 and seg.y_left == partner_y][0]
+                           if seg.one_handle_index == h and seg.x_left == 0 and seg.y_left == partner_y][0]
                 return next_ls, 'r'
             elif orientation == 'l' and ls.x_left == 0:
                 partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="left")
                 next_ls = [seg for seg in self.line_segments
-                           if getattr(seg, "one_handle_index", None) == h and seg.x_left == self.max_x_left and seg.y_left == partner_y][0]
+                           if seg.one_handle_index == h and seg.x_left == self.max_x_left and seg.y_left == partner_y][0]
                 return next_ls, 'l'
 
         if orientation == 'r':
@@ -220,37 +218,31 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             else:
                 return self.get_line_segment_by_right_xy(x=ls.x_left, y=ls.y_left), 'l'
 
+    def _cusp_direction(self, line_segment):
+        """If line_segment runs into a cusp (a closing column strand, not on a 1-handle, traveling toward the edge of
+        the diagram), return 'up' or 'down' according to whether the strand continues above or below it after the
+        cusp. Otherwise return None."""
+        if line_segment.one_handle_index is not None:
+            return None
+        if line_segment.x_left == 0 and line_segment.orientation == 'l':
+            y, next_y = line_segment.y_right, self.get_next_line_segment(line_segment).y_right
+        elif line_segment.x_left == self.max_x_left and line_segment.orientation == 'r':
+            y, next_y = line_segment.y_left, self.get_next_line_segment(line_segment).y_left
+        else:
+            return None
+        return 'up' if next_y < y else 'down' if next_y > y else None
+
     def line_segment_is_incoming_to_left_up_cusp(self, line_segment):
-        if not (line_segment.x_left == 0 and line_segment.orientation == 'l'):
-            return False
-        if getattr(line_segment, 'one_handle_index', None) is not None:
-            return False
-        next_ls = self.get_next_line_segment(line_segment)
-        return next_ls.y_right < line_segment.y_right
+        return line_segment.x_left == 0 and self._cusp_direction(line_segment) == 'up'
 
     def line_segment_is_incoming_to_left_down_cusp(self, line_segment):
-        if not (line_segment.x_left == 0 and line_segment.orientation == 'l'):
-            return False
-        if getattr(line_segment, 'one_handle_index', None) is not None:
-            return False
-        next_ls = self.get_next_line_segment(line_segment)
-        return next_ls.y_right > line_segment.y_right
+        return line_segment.x_left == 0 and self._cusp_direction(line_segment) == 'down'
 
     def line_segment_is_incoming_to_right_up_cusp(self, line_segment):
-        if not (line_segment.x_left == self.max_x_left and line_segment.orientation == 'r'):
-            return False
-        if getattr(line_segment, 'one_handle_index', None) is not None:
-            return False
-        next_ls = self.get_next_line_segment(line_segment)
-        return next_ls.y_left < line_segment.y_left
+        return line_segment.x_left == self.max_x_left and self._cusp_direction(line_segment) == 'up'
 
     def line_segment_is_incoming_to_right_down_cusp(self, line_segment):
-        if not (line_segment.x_left == self.max_x_left and line_segment.orientation == 'r'):
-            return False
-        if getattr(line_segment, 'one_handle_index', None) is not None:
-            return False
-        next_ls = self.get_next_line_segment(line_segment)
-        return next_ls.y_left > line_segment.y_left
+        return line_segment.x_left == self.max_x_left and self._cusp_direction(line_segment) == 'down'
 
     def get_capping_path(self, start_chord, end_chord):
         search_results = [p for p in self.capping_paths if p.start_chord == start_chord and p.end_chord == end_chord]
@@ -269,7 +261,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
     def set_disks_and_gradings(self):
         self._set_composable_pairs()
-        #self._set_capping_paths() # Moved to _set_rsft_generators to avoid unnecessary computation for LCH
+        # Capping paths are only needed for RSFT gradings; _ensure_capping_paths builds them when needed.
         self._set_plat_segments()
         self._set_disk_graph()
         self._set_disks()
@@ -352,16 +344,15 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             lines.append(LineSegment(x_left=x, y_left=y2 - .5, x_right=x+1, y_right=y2))
 
         # --- Segments at x values where there are crossings ---
-        if lag_crossings is not None:
-            for fcy in lag_crossings:
-                x += 1
-                for s in range(self.n_strands):
-                    if s == fcy:
-                        lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s + 1))
-                    elif s == fcy + 1:
-                        lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s - 1))
-                    else:
-                        lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s))
+        for fcy in lag_crossings:
+            x += 1
+            for s in range(self.n_strands):
+                if s == fcy:
+                    lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s + 1))
+                elif s == fcy + 1:
+                    lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s - 1))
+                else:
+                    lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s))
         
         # --- RIGHT closing part ---
         x += 1
@@ -632,18 +623,3 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         if LOG.isEnabledFor(logging.DEBUG):
             for k, d in enumerate(self.disks):
                 LOG.debug(f"[Disk {k}] {d.debug_summary()}")
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
