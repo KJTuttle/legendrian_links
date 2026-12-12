@@ -11,20 +11,12 @@ LOG = utils.get_logger(__name__)
 
 
 def is_nonrepeating(array):
-    """Are the elements in a tuple unique? Will have to do this over and over...
-    Faster and less memory expensive than `len(set(tuple)) == len(tuple)` for large arrays
+    """Are the elements of a list or tuple (of hashable items) all different?
 
     :param array: list
     :return: Bool
     """
-    known = []
-    while len(array) > 0:
-        if array[0] in known:
-            return False
-        else:
-            known.append(array[0])
-            array = array[1:]
-    return True
+    return len(set(array)) == len(array)
 
 
 def rotate(array, n):
@@ -143,7 +135,7 @@ class RSFTMixin(object):
 
     def word_is_admissible(self, word, cyclic=True):
         """Returns True / False for if the word of chords is `admissible`. This means that each pair of chords is
-        composable and that the endpoints of chords hit eat knot at most once.
+        composable and that the endpoints of chords hit each knot at most once.
 
         :param word: list of chords
         :param cyclic: Are we requiring that word[-1] is composable with word[0]?

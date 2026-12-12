@@ -19,16 +19,22 @@ OS_IS_POSIX = os.name == 'posix'
 # Helpers
 
 def unique_elements(array):
-    """Get unique elements from list. Faster than list(set(array)) for large arrays
+    """Return the distinct elements of array, in order of first appearance.
 
-    :param array: list
+    Unhashable elements (such as dicts) fall back to a slower comparison by ==.
+
+    :param array: iterable
     :return: list
     """
-    output = list()
-    for x in array:
-        if x not in output:
-            output.append(x)
-    return list(output)
+    array = list(array)
+    try:
+        return list(dict.fromkeys(array))
+    except TypeError:
+        output = list()
+        for x in array:
+            if x not in output:
+                output.append(x)
+        return output
 
 
 def symbol_frequencies(poly_to_symbols, symbols):
