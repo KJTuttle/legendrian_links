@@ -103,6 +103,20 @@ class TestDGA(unittest.TestCase):
         self.assertEqual(dga(2 * y, 0).bilin_poincare_poly({}, {}), 1)
         self.assertEqual(dga(y, 2, grading_mod=2).bilin_poincare_poly({}, {}), 1)
 
+    def test_lin_only(self):
+        """lin_only computes the diagonal pairs (i, i) alone, with the same polynomials as a full computation."""
+        def lch_dga(lin_only):
+            pd = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3], lazy_disks=False, lin_only=lin_only)
+            pd.set_lch(coeff_mod=2)
+            return pd.lch_dga
+        full, lin = lch_dga(False), lch_dga(True)
+        self.assertGreater(full.n_augs, 1)
+        self.assertEqual(set(lin.bilin_polys), {(i, i) for i in range(lin.n_augs)})
+        self.assertEqual(lin.bilin_polys, {k: v for k, v in full.bilin_polys.items() if k[0] == k[1]})
+        self.assertEqual(lin.lin_poly_list, full.lin_poly_list)
+        self.assertIsNone(lin.bilin_poly_list)
+        self.assertIsNotNone(full.bilin_poly_list)
+
     def test_bilin_poincare_poly_needs_numeric_coefficients(self):
         x, y = sympy.symbols('x y', commutative=False)
         t = sympy.Symbol('t')

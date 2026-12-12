@@ -321,6 +321,7 @@ class RSFTMixin(object):
             lazy_bilin=lazy_bilin,
             aug_fill_na=self.aug_fill_na,
             spec_poly=self.spec_poly,
+            lin_only=self.lin_only,
             commutative=rsft_algebra != 'tensor',
             coefficient_subs={t: 1 for t in self.rsft_t_symbols},
             coefficient_gradings={t: k['maslov_mismatch'] for t, k in zip(self.rsft_t_symbols, self.knots)},

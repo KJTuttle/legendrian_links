@@ -20,7 +20,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             self, n_strands, front_crossings=None, n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
             lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
             handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative',
-            rsft_h1_coefficients=False
+            rsft_h1_coefficients=False, lin_only=False
     ):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.
@@ -33,6 +33,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             (PDA^cyc). See pda.to_algebra.
         :param rsft_h1_coefficients: Give the RSFT DGA coefficients in F[H1], one variable T_j per component, using the
             base points of the LCH t_j. The grading is then Z even when rotation numbers are nonzero.
+        :param lin_only: The LCH and RSFT DGAs compute only linearized homology, one complex per augmentation, and
+            not bilinearized homology for pairs of augmentations. See DGA.
         """
         self.lch_dga = None
         self.rsft_dga = None
@@ -46,6 +48,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.lazy_lch = lazy_lch
         self.lazy_rsft = lazy_rsft
         self.aug_fill_na = aug_fill_na
+        self.lin_only = lin_only
         self.num_one_handle = num_one_handle
         self.num_strands_per_handle = num_strands_per_handle or []
         self.handle_max_degree = handle_max_degree

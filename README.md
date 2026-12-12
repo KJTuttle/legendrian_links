@@ -63,6 +63,7 @@ Here is a complete list of url arguments:
 - `aug_fill_na`: 0 or 1 if used. Use only if there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
 - `lazy_disks`: If True, only draw the diagram, without computing disks or DGAs.
 - `spec_poly`: If True and `auto_dgas=rsft`, will compute the spectral sequence polynomials associated to bilinearizations as described in [the article](https://arxiv.org/abs/2205.13031).
+- `lin_only`: If True, compute only the linearized Poincaré polynomials, one per augmentation, and not the bilinearized ones for pairs of augmentations. With many augmentations this is much faster (n complexes instead of n²).
 - `surgery_ch`: If True, add a table of bounds on the contact homology of the Legendrian surgery on the link. See [Surgery contact homology](#surgery-contact-homology) below. Nothing is computed unless this is set.
 - `surgery_max_weight`: The action weight cap for `surgery_ch`. Defaults to 8. Caps above 10 are refused; use the script for those.
 - `surgery_degrees`: The degrees for `surgery_ch`, as a range or a comma separated list, e.g. `0-4` (the default) or `1,3`.

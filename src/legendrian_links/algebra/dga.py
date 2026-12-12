@@ -42,7 +42,7 @@ class DGA(DGBase):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
                  lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None,
-                 commutative=False):
+                 commutative=False, lin_only=False):
         """
         :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
             check_d_squared then compares terms up to the order of their factors (signs are not tracked, so this is
@@ -51,6 +51,9 @@ class DGA(DGBase):
         :param coefficient_subs: Values for commuting coefficient variables in the differentials, such as the t's of
             LCH. Augmentations, bilinearized homology and the cylinder use the differentials after this substitution.
         :param coefficient_gradings: Gradings of the coefficient variables, such as |t_j| = -2 rot. Used by degree.
+        :param lin_only: set_all_bilin computes only the linearized polynomials (pairs (i, i)), not the bilinearized
+            ones for pairs of different augmentations, and leaves bilin_poly_list as None. With n augmentations that
+            is n complexes instead of n**2.
         """
         super(DGA, self).__init__(
             gradings=gradings,
@@ -60,6 +63,7 @@ class DGA(DGBase):
             grading_mod=grading_mod
         )
         self.commutative = commutative
+        self.lin_only = lin_only
         self.coefficient_subs = coefficient_subs or dict()
         self.coefficient_gradings = coefficient_gradings or dict()
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
@@ -223,6 +227,7 @@ class DGA(DGBase):
         storage['coefficient_subs'] = self.coefficient_subs
         storage['coefficient_gradings'] = self.coefficient_gradings
         storage['commutative'] = self.commutative
+        storage['lin_only'] = self.lin_only
         # Data we want to set up
         storage['_aug_vars_set'] = self._aug_vars_set
         storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
@@ -254,7 +259,8 @@ class DGA(DGBase):
             lazy_bilin=True,
             coefficient_subs=storage.get('coefficient_subs'),
             coefficient_gradings=storage.get('coefficient_gradings'),
-            commutative=storage.get('commutative', False)
+            commutative=storage.get('commutative', False),
+            lin_only=storage.get('lin_only', False)
         )
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
@@ -370,13 +376,14 @@ class DGA(DGBase):
     def set_all_bilin(self):
         """Poincare polynomials of the (bi)linearized homologies for all pairs of augmentations. In a commutative DGA
         only the linearized ones (i == j) are computed: bilinearizing with two different augmentations depends on the
-        order of the factors, which the commutative quotient forgets."""
+        order of the factors, which the commutative quotient forgets. With lin_only, likewise only the linearized
+        ones are computed, and bilin_poly_list is left as None."""
         bilin_counter = 0
         if not self.spec_poly:
             aug_values = [self.augmentation_values(aug) for aug in self.augmentations]
         for i in range(self.n_augs):
             for j in range(self.n_augs):
-                if self.commutative and i != j:
+                if (self.commutative or self.lin_only) and i != j:
                     continue
                 aug_1 = self.augmentations[i]
                 aug_2 = self.augmentations[j]
@@ -403,10 +410,13 @@ class DGA(DGBase):
             polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str
         )
-        self.bilin_poly_list = sorted(
-            polynomials.unique_elements(self.bilin_polys.values()),
-            key=str
-        )
+        if self.lin_only:
+            self.bilin_poly_list = None
+        else:
+            self.bilin_poly_list = sorted(
+                polynomials.unique_elements(self.bilin_polys.values()),
+                key=str
+            )
 
     def are_homotopy_equivalent(self, aug_1, aug_2):
         """The augmentations are homotopy equivalent iff the induced map on bilinearized homology to the base field
