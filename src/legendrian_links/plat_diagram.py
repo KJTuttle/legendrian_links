@@ -16,6 +16,37 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     labels components and orientations, computes tb, rot and linking numbers, Maslov potentials and the rigid disks,
     and, unless lazy, the LCH and RSFT DGAs."""
 
+    @classmethod
+    def from_grid(cls, grid=None, X=None, O=None, one_based=True, rows_from_bottom=True, **kwargs):
+        """The PlatDiagram of a Legendrian link given by a grid diagram, converted to plat position by
+        GridDiagram.to_plat (which checks the plat's tb and linking numbers against the grid's).
+
+        Give the grid either as grid, a list of components, each a list of vertices (column, row) in cyclic order with
+        columns from the left and rows from the top, numbered from 0 (as in GridDiagram); or as X and O, where entry
+        i is the row of the X (or O) in column i, read by default as the Chongchitmate-Ng atlas and gridlink write
+        them, numbered from 1 with rows from the bottom (see GridDiagram.from_xo). Other keyword arguments go to
+        PlatDiagram. The grid is kept as pd.grid_diagram.
+
+        >>> pd = PlatDiagram.from_grid(X=[5, 4, 3, 2, 1], O=[2, 1, 5, 4, 3])  # m(3_1) #1 of the atlas
+        >>> pd.n_strands, pd.front_crossings
+        (4, [1, 2, 0, 2, 0, 2, 1])
+        >>> [(k['tb'], k['rot']) for k in pd.knots]
+        [(1, 0)]
+        """
+        from .grid_diagrams import GridDiagram
+        if (grid is None) == (X is None and O is None):
+            raise ValueError("give either grid or X and O")
+        if grid is not None:
+            g = GridDiagram(grid)
+        else:
+            if X is None or O is None:
+                raise ValueError("give both X and O")
+            g = GridDiagram.from_xo(X, O, one_based=one_based, rows_from_bottom=rows_from_bottom)
+        n_strands, front_crossings, _ = g.to_plat()
+        pd = cls(n_strands=n_strands, front_crossings=front_crossings, **kwargs)
+        pd.grid_diagram = g
+        return pd
+
     def __init__(
             self, n_strands, front_crossings=None, n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
             lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,

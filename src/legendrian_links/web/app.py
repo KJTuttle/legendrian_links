@@ -1,10 +1,12 @@
 # coding=utf-8
+import json
 import os
 from flask import Flask, make_response, request
 from jinja2 import Environment, FileSystemLoader
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.data import LINKS
+from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.surgery import compute_surgery_ch, parse_degrees
 
 
@@ -46,6 +48,35 @@ def flag(name, default=False):
     """Read a true/false URL argument: 'true' (any case) is True, anything else False, and a missing one default."""
     value = request.args.get(name)
     return default if value is None else value.lower() == 'true'
+
+
+def parse_grid_vertices(text):
+    """Components of a grid diagram from a URL argument: components separated by '|', vertices 'column,row'
+    separated by ';', e.g. '0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3' (or the same list as JSON)."""
+    text = text.strip()
+    if text.startswith('['):
+        return json.loads(text)
+    return [[[int(x) for x in v.split(',')] for v in comp.split(';') if v.strip()]
+            for comp in text.split('|') if comp.strip()]
+
+
+def grid_from_args():
+    """(GridDiagram, description) from the URL arguments grid, or grid_x and grid_o; None if none is given.
+    Raises ValueError on a bad grid."""
+    grid_text = request.args.get('grid')
+    grid_x, grid_o = request.args.get('grid_x'), request.args.get('grid_o')
+    if grid_text is None and grid_x is None and grid_o is None:
+        return None
+    if grid_text is not None:
+        if grid_x is not None or grid_o is not None:
+            raise ValueError("give grid or grid_x and grid_o, not both")
+        g = GridDiagram(parse_grid_vertices(grid_text))
+        return g, f"the grid diagram with vertices {g.components}"
+    if grid_x is None or grid_o is None:
+        raise ValueError("give both grid_x and grid_o")
+    X = [int(x) for x in grid_x.split(',')]
+    O = [int(x) for x in grid_o.split(',')]
+    return GridDiagram.from_xo(X, O), f"the grid diagram with X = {X} and O = {O}"
 
 
 def get_template_context(pd, skip_augs=False):
@@ -228,10 +259,25 @@ def home():
                 f"surgery_max_weight={surgery_max_weight} is outside 1 to {SURGERY_LARGEST_MAX_WEIGHT}, the range the "
                 f"web app computes. Use scripts/surgery_ch_script.py for larger caps.", 400)
     n_strands = request.args.get('n_strands')
+    crossings = request.args.get('crossings')
+    # A grid diagram (grid, or grid_x and grid_o) is converted to a plat and replaces n_strands and crossings
+    grid_note = None
+    try:
+        grid = grid_from_args()
+        if grid is not None:
+            grid_plat = grid[0].to_plat()
+    except (ValueError, KeyError, TypeError, RuntimeError) as e:
+        return make_response(f"Bad grid diagram: {e}", 400)
+    if grid is not None:
+        if n_strands is not None or crossings is not None:
+            return make_response("Give a grid diagram or n_strands and crossings, not both", 400)
+        grid_note = grid[1]
+        n_grid, crossings_grid, _ = grid_plat
+        n_strands = str(n_grid)
+        crossings = ','.join(str(c) for c in crossings_grid)
     if n_strands is not None:
         try:
             n_strands = int(n_strands)
-            crossings = request.args.get('crossings')
             crossings = [int(x) for x in crossings.split(",")] if crossings else []
             num_one_handle = int(request.args.get('num_one_handle', 0))
             num_strands_per_handle = request.args.get('num_strands_per_handle')
@@ -317,6 +363,7 @@ def home():
         data['lazy_rsft'] = False
         pd = ll.PlatDiagram(**data)
         template_context = get_template_context(pd=pd)
+    template_context['grid_note'] = grid_note
     if surgery:
         template_context['surgery'] = get_surgery_context(pd, surgery_max_weight, surgery_degrees)
     context = INDEX_TEMPLATE.render(**template_context)
