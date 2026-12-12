@@ -4,11 +4,14 @@ from .front import HALF, Chord
 
 
 def graded_by_valid_or_except(graded_by):
+    """Raise a ValueError unless graded_by is 0 (Z grading) or 2 (Z/2 grading)."""
     if graded_by not in [0, 2]:
         raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{str(graded_by)}Z")
 
 
 class LCHGenerator(object):
+    """A Reeb chord as a generator of the LCH DGA, with its grading (from Maslov potentials) and a non-commutative
+    sympy symbol named after the chord's column."""
 
     def __init__(self, chord, grading_mod, capping_path=None):
         self.chord = chord

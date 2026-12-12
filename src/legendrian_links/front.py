@@ -8,9 +8,10 @@ HALF = sympy.Rational(1, 2)
 
 
 class Chord(object):
-    """Object which carries crossing information.
-    Should be able to see the line segments at the positive and negative ends of a chord.
-    From this we should be able to implement signs for holomorphic disks."""
+    """A crossing of the Lagrangian projection, which is a Reeb chord. It is made from the two line segments that
+    cross in column x: top_line_segment enters the column at height y and goes down to y + 1, and
+    bottom_line_segment enters at y + 1 and goes up to y. sign is +1 when the two strands are oriented the same way
+    and -1 otherwise."""
 
     def __init__(self, top_line_segment, bottom_line_segment):
         self.top_line_segment = top_line_segment
@@ -22,9 +23,12 @@ class Chord(object):
         return str(self.x)
 
     def is_composable_with(self, chord):
+        """Can chord follow this one in a word: does this chord end (top) on the component where chord starts
+        (bottom)?"""
         return self.top_line_segment.knot_label == chord.bottom_line_segment.knot_label
 
     def is_pure(self):
+        """Do both ends of the chord lie on the same component?"""
         return self.is_composable_with(self)
 
     def _set_xy(self):
@@ -40,6 +44,9 @@ class Chord(object):
 
 
 class LineSegment(object):
+    """A piece of strand from (x_left, y_left) to (x_right, y_right), crossing one column of the diagram. y grows
+    downwards. It carries its component (knot_label), its direction of travel (orientation, 'l' or 'r'), whether it
+    holds its component's base point (t_label), its Maslov potential, and the 1-handle it enters, if any."""
     ORIENTATIONS = ['l', 'r']
 
     def __init__(self, x_left, y_left, x_right, y_right):
@@ -118,6 +125,8 @@ class CappingPath(object):
 
 
 class PlatSegment(object):
+    """One column of the diagram, from x to x + 1: its line segments and the chord in it, if any. The first and last
+    columns (left_close, right_close) hold the cusps and the 1-handle ends."""
 
     def __init__(self, line_segments, chord=None, left_close=False, right_close=False):
         self.line_segments = line_segments

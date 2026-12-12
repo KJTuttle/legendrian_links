@@ -11,6 +11,10 @@ LOG = utils.get_logger(__name__)
 
 
 class PlatDiagram(LCHMixin, RSFTMixin):
+    """A Legendrian link given by a plat diagram: n_strands strands, closed by cusps (or 1-handles) at both ends,
+    with the given front crossings. On construction it builds the Lagrangian resolution (line segments and chords),
+    labels components and orientations, computes tb, rot and linking numbers, Maslov potentials and the rigid disks,
+    and, unless lazy, the LCH and RSFT DGAs."""
 
     def __init__(
             self, n_strands, front_crossings=None, n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
@@ -80,6 +84,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             self.set_rsft()
 
     def copy_front_crossings(self, n):
+        """Front crossings of the n-copy of the diagram, which has n * n_strands strands: each cusp and each crossing
+        is replaced by the crossings of n parallel copies."""
         new_front_crossings = []
 
         # Each left cusp creates these new crossings
@@ -111,6 +117,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return new_front_crossings
 
     def get_line_segment_array(self):
+        """Line segments as dicts (endpoints, component, orientation, base point), for drawing in the web app."""
         return [
             {
                 'array': ls.to_array(),
@@ -134,6 +141,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return cache[2][side].get((x, y), [])
 
     def get_line_segment_by_right_xy(self, x, y):
+        """The unique line segment whose right end is at (x, y); RuntimeError if there is not exactly one."""
         search_results = self._line_segments_at('right', x, y)
         n_results = len(search_results)
         if n_results != 1:
@@ -143,6 +151,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return search_results[0]
 
     def get_line_segment_by_left_xy(self, x, y):
+        """The unique line segment whose left end is at (x, y); RuntimeError if there is not exactly one."""
         search_results = self._line_segments_at('left', x, y)
         n_results = len(search_results)
         if n_results != 1:
@@ -153,6 +162,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
     # --- One-handle helper: boundary y-orders and reversed partner mapping ---
     def _get_handle_boundary_ys(self, handle_idx):
+        """y values of the strands of 1-handle handle_idx at the left end (x = 0) and at the right end, each sorted."""
         if not hasattr(self, "_handle_boundary_ys"):
             self._handle_boundary_ys = {}
         if handle_idx in self._handle_boundary_ys:
@@ -169,6 +179,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return left_ys, right_ys
 
     def _one_handle_partner_y(self, handle_idx, y, from_side):
+        """Where the strand at height y on one side of a 1-handle comes out on the other side. The order is reversed:
+        the i-th strand from the top on one side is the i-th from the bottom on the other."""
         # from_side: "left" means mapping from x=0 -> x=max; "right" means from x=max -> x=0
         left_ys, right_ys = self._get_handle_boundary_ys(handle_idx)
         if from_side == "right":
@@ -179,6 +191,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             return right_ys[-1 - idx]
 
     def get_next_line_segment(self, ls, reverse=False):
+        """The line segment after ls along its component, following its orientation (or against it if reverse)."""
         orientation = ls.orientation
         if reverse:
             orientation = 'l' if orientation == 'r' else 'r'
@@ -245,6 +258,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return line_segment.x_left == self.max_x_left and self._cusp_direction(line_segment) == 'down'
 
     def get_capping_path(self, start_chord, end_chord):
+        """The capping path from start_chord to end_chord; RuntimeError if there is not exactly one."""
         search_results = [p for p in self.capping_paths if p.start_chord == start_chord and p.end_chord == end_chord]
         n_results = len(search_results)
         if n_results != 1:
@@ -254,12 +268,14 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return search_results[0]
 
     def get_chord_from_x(self, x):
+        """The chord in column x; ValueError if there is not exactly one."""
         search_results = [c for c in self.chords if c.x == x]
         if len(search_results) != 1:
             raise ValueError(f"{len(search_results)} possible chords found with x={x}")
         return search_results[0]
 
     def set_disks_and_gradings(self):
+        """Find composable pairs of chords and all rigid disks (via the graph of disk segments)."""
         self._set_composable_pairs()
         # Capping paths are only needed for RSFT gradings; _ensure_capping_paths builds them when needed.
         self._set_plat_segments()
@@ -299,6 +315,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     # Here is where we resolve the front diagram into a lagrangian projection, and in doing so
     # we create an extra crossing at the right cusp then close.
     def _set_line_segments(self):
+        """Build self.line_segments, the Lagrangian resolution of the front: the closing columns, then one column per
+        crossing (front crossings, the half twists of the 1-handles, and one crossing for each right cusp)."""
         lines = []
         #Right cusps generate a crossing when converting to lagrangian projection
         lag_crossings_from_right_cusps = [
@@ -372,6 +390,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.line_segments = lines
 
     def _label_line_segments(self):
+        """Walk each component, giving its line segments a knot_label and an orientation (left to right at the start
+        unless orientation_flips says otherwise), and put the base point (t_label) on its first line segment."""
         knot_label = 0
         while True:
             unlabeled_line_segments = [ls for ls in self.line_segments if ls.knot_label is None]
@@ -413,6 +433,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return next_ls
 
     def _set_chords(self):
+        """Build self.chords, one Chord for each crossing of the Lagrangian resolution."""
         chords = []
         for x in range(0, self.max_x_left):
             x_segments = [ls for ls in self.line_segments if ls.x_left == x]
@@ -429,9 +450,13 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.chords = chords
 
     def has_one_handles(self):
+        """Does any strand pass through a 1-handle?"""
         return sum(self.num_strands_per_handle) > 0
 
     def _set_knots(self):
+        """Build self.knots, one dict per component with its line segments, tb (the writhe of its self crossings) and
+        rot (from its cusps). With 1-handles tb and rot are None, since they are only defined for null-homologous
+        components."""
         knot_labels = sorted(list(set([ls.knot_label for ls in self.line_segments])))
         knots = list()
         for kl in knot_labels:
@@ -472,6 +497,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.link_is_connected = len(self.knots) == 1
 
     def _set_linking_matrix(self):
+        """Build self.linking_matrix[(i, j)], half the signed count of crossings between components i and j (None with
+        1-handles)."""
         # Linking numbers are only defined for null-homologous components when there are one handles.
         if self.has_one_handles():
             self.linking_matrix = None
@@ -562,6 +589,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                     ls.maslov_potential += 1
 
     def _ensure_capping_paths(self):
+        """Build the capping paths if they have not been built yet. Only RSFT gradings need them."""
         if hasattr(self, "capping_paths") and isinstance(self.capping_paths, list) and len(self.capping_paths) > 0:
             return
         LOG.debug("[Capping] ensuring capping paths (lazy build)")
@@ -569,6 +597,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
     @utils.log_start_stop
     def _set_capping_paths(self):
+        """Build self.capping_paths, one for each composable pair of chords: the path along the component from the
+        top of the first chord to the bottom of the second."""
         self.capping_paths = []
         for start_chord, end_chord in self.composable_pairs:
             start_segment = start_chord.top_line_segment
@@ -591,6 +621,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
     @utils.log_start_stop
     def _set_plat_segments(self):
+        """Build self.plat_segments, one PlatSegment per column."""
         max_left_x = max([ls.x_left for ls in self.line_segments])
         plat_segments = []
         for x in range(0, max_left_x + 1):
@@ -608,6 +639,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
     @utils.log_start_stop
     def _set_disk_graph(self):
+        """Build the graph whose vertices are the disk segments of every column and whose edges join segments that fit
+        together."""
         disk_graph = DiskSegmentGraph(n_segments=len(self.plat_segments))
         for x in range(len(self.plat_segments)):
             segment = self.plat_segments[x]
@@ -619,6 +652,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
     @utils.log_start_stop
     def _set_disks(self):
+        """Set self.disks, the paths through the disk graph from an initial to a terminal segment."""
         self.disks = self.disk_graph.compute_disks()
         LOG.info(f"Found {len(self.disks)} rigid holomorphic disks")
         if LOG.isEnabledFor(logging.DEBUG):
