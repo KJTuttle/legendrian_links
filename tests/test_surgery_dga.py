@@ -5,6 +5,7 @@ import unittest
 import legendrian_links as ll
 from legendrian_links.data import LINKS
 from legendrian_links.surgery.quiver_dga import Generator, InvalidDGA, QuiverDGA
+from legendrian_links.surgery.weights import NotActionDecreasing, action_weights, word_weight
 from surgery_examples import EXAMPLES, PLATS, TREFOIL
 
 FAST_KNOTS = ['m3_1', '4_1', '6_1', 'm5_2_1', 'm6_1_2', 'm8_21']   # as in test_lch_invariants.py
@@ -133,6 +134,40 @@ class TestConverter(unittest.TestCase):
                             lazy_lch=True)
         with self.assertRaisesRegex(InvalidDGA, '1-handles'):
             QuiverDGA.from_plat_diagram(pd)
+
+
+class TestActionWeights(unittest.TestCase):
+
+    def all_dgas(self):
+        dgas = {name: converted(name)[1] for name in list(PLATS) + FAST_KNOTS}
+        dgas.update({'hand ' + name: QuiverDGA.from_terms(*ex) for name, ex in EXAMPLES.items()})
+        return dgas
+
+    def test_reference_weights(self):
+        self.assertEqual(action_weights(converted('trefoil')[1]), (1, 1, 1, 4, 4))
+        self.assertEqual(action_weights(converted('hopf')[1]), (1, 1, 3, 3))
+        self.assertEqual(action_weights(converted('unknot_n4')[1]), (1, 2, 2))
+
+    def test_decreasing_and_least(self):
+        """Every word of d(c) is strictly lighter than c, and lowering any one weight by 1 breaks that or positivity."""
+        for name, dga in self.all_dgas().items():
+            w = action_weights(dga)
+            for c in range(len(dga.generators)):
+                for _, word in dga.differential[c]:
+                    self.assertLess(word_weight(w, word), w[c], (name, c, word))
+            for c in range(len(w)):
+                lower = list(w)
+                lower[c] -= 1
+                broken = lower[c] < 1 or any(
+                    word_weight(lower, word) >= lower[d] for d in range(len(w)) for _, word in dga.differential[d])
+                self.assertTrue(broken, (name, c))
+
+    def test_cycle_raises(self):
+        """d a = b x and d b = a y, with |x| = |y| = 0, is not action-decreasing (d^2 = 0 is not checked here)."""
+        dga = QuiverDGA.from_terms([('x', 0, 0, 0), ('y', 0, 0, 0), ('a', 1, 0, 0), ('b', 1, 0, 0)],
+                                   {'a': [(1, ('b', 'x'))], 'b': [(1, ('a', 'y'))]}, validate=False)
+        with self.assertRaisesRegex(NotActionDecreasing, 'a -> b -> a|b -> a -> b'):
+            action_weights(dga)
 
 
 if __name__ == '__main__':
