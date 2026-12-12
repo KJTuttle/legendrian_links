@@ -65,7 +65,7 @@ class TestRanks(unittest.TestCase):
             self.assertEqual(rank_q(m).value, expected, trial)
             self.assertTrue(rank_q(m).certified)
             uncertified = rank_q(m, certify_below=0)
-            self.assertFalse(uncertified.certified)
+            self.assertEqual(uncertified.certified, not any(m.columns))     # a zero matrix is certified anyway
             self.assertEqual(uncertified.value, expected, trial)
             if kind != 1:
                 for q in DEFAULT_PRIMES:
