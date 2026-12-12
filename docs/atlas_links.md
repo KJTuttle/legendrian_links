@@ -17,9 +17,13 @@ is pages 1 to 5, L2a1 to L7a3, 33 diagrams). The table draws each Legendrian lin
 prints (tb1, tb2) beside it. Its legend says the links are unoriented but ordered, and that for links whose
 components can be exchanged topologically only tb1 ≤ tb2 is shown.
 
-The PDF and arXiv could not be downloaded from this environment, so the grids were transcribed by hand from
+The PDF and arXiv could not be downloaded from this environment, so the grids were first transcribed by hand from
 enlarged screenshots of the PDF, one diagram at a time, checking that every row and column holds exactly two
-vertices. Jones polynomials for checking link types come from the Knot Atlas (katlas.org/wiki/L2a1 and so on).
+vertices. Later a copy of the PDF was supplied, and all 33 grids were checked against the images embedded in it,
+read by machine (line positions from the red and blue pixels, then the colour of each grid edge). Every
+transcribed grid matches its image exactly, colours included, and pages 1 to 5 hold no other grids. Reading the
+text positions in the PDF also confirms that each (tb1, tb2) sits at the bottom of its own diagram, so the m(L4a1)
+labels below are as printed, not a misreading of the layout. Jones polynomials for checking link types come from the Knot Atlas (katlas.org/wiki/L2a1 and so on).
 
 ## Grid to front to plat
 
