@@ -19,15 +19,15 @@ converted to plats and run through the code, with the checks made on each conver
 - The printed (tb1, tb2) matches the grid for 212 diagrams. The two m(L4a1) labels are swapped (the atlas's web
   page says the two m(L4a1) diagrams are switched by mistake), and the first m(L10n57) diagram has its two
   components the other way round from its label.
-- LCH was run with a 20-minute limit per diagram: 197 diagrams finished all nine offsets and 8 were stopped at
-  20 minutes. The scan was paused on request with 8 diagrams part way through and 2 not yet started. These 18
-  diagrams still need to be completed (listed under "The run").
+- LCH was run on every diagram at all nine offsets. 197 finished in the first scan; the other 18 were finished in a
+  second scan after the speed-ups in pull request 7, each in under 5 minutes.
 - Every diagram the atlas marks switchable, and whose LCH has graded augmentations, has a symmetric profile, as it
   must. L7a6 (which the atlas says LCH proves cannot be switched) has an asymmetric one, as the atlas says.
 - **L10n54**, which the atlas marks "✗?" (believed not switchable, checked by its program only on grids up to size
   10), also has an asymmetric profile, so its two components cannot be exchanged by a Legendrian isotopy.
-- Among diagrams of the same type with the same tb and rot, LCH separates 12 pairs (including the two L6a1
-  links, which the atlas says LCH separates); 6 pairs have the same profile, so LCH does not separate them.
+- Among diagrams of the same type with the same tb and rot, LCH separates 21 pairs (including the two L6a1
+  links, which the atlas says LCH separates, and all four m(L11n140) diagrams from each other); 7 pairs have the
+  same profile, so LCH does not separate them.
 
 ## Source
 
@@ -114,218 +114,218 @@ of its mirror; "mirror-blind" when the two are equal. LCH: how far the scan belo
 | L2a1_1 | 1 | (−1, −1) | (−1, −1) | (0, 0) | 1 | 4, 6 | yes, mirror-blind | all 9 offsets, 0 s |
 | L4a1_1 | 1 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 4, 8 | yes | all 9 offsets, 13 s |
 | m(L4a1)_1 | 1 | (−2, −2) | (−3, −1), label swapped | (0, 0) | 2 | 4, 10 | yes | all 9 offsets, 0 s |
-| m(L4a1)_2 | 1 | (−3, −1) | (−2, −2), label swapped | (−1, 1) | 2 | 6, 11 | yes | none at any offset (0 s s) |
-| L5a1_1 | 1 | (−3, −2) | (−3, −2) | (0, −1) | 0 | 6, 16 | yes | none at any offset (0 s s) |
-| L5a1_2 | 1 | (−4, −1) | (−4, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s s) |
+| m(L4a1)_2 | 1 | (−3, −1) | (−2, −2), label swapped | (−1, 1) | 2 | 6, 11 | yes | none at any offset (0 s) |
+| L5a1_1 | 1 | (−3, −2) | (−3, −2) | (0, −1) | 0 | 6, 16 | yes | none at any offset (0 s) |
+| L5a1_2 | 1 | (−4, −1) | (−4, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s) |
 | m(L5a1)_1 | 1 | (−1, −1) | (−1, −1) | (0, 0) | 0 | 6, 17 | yes | all 9 offsets, 60 s |
 | L6a1_1 | 2 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 8, 22 | yes | all 9 offsets, 3 s |
 | L6a1_2 | 2 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 4, 12 | yes | all 9 offsets, 84 s |
 | m(L6a1)_1 | 2 | (−3, −3) | (−3, −3) | (0, 0) | 2 | 8, 30 | yes | all 9 offsets, 5 s |
-| m(L6a1)_2 | 2 | (−4, −2) | (−4, −2) | (−1, −1) | 2 | 6, 21 | yes | none at any offset (0 s s) |
+| m(L6a1)_2 | 2 | (−4, −2) | (−4, −2) | (−1, −1) | 2 | 6, 21 | yes | none at any offset (0 s) |
 | m(L6a1)_3 | 2 | (−5, −1) | (−5, −1) | (0, 0) | 2 | 6, 21 | yes | all 9 offsets, 1 s |
-| L6a2_1 | 2 | (−2, −2) | (−2, −2) | (−1, 1) | 3 | 6, 13 | yes, mirror-blind | none at any offset (0 s s) |
+| L6a2_1 | 2 | (−2, −2) | (−2, −2) | (−1, 1) | 3 | 6, 13 | yes, mirror-blind | none at any offset (0 s) |
 | L6a2_2 | 2 | (−3, −1) | (−3, −1) | (0, 0) | 3 | 4, 12 | yes, mirror-blind | all 9 offsets, 31 s |
 | L6a3_1 | 3 | (−3, −3) | (−3, −3) | (0, 0) | 3 | 4, 14 | yes | all 9 offsets, 2 s |
-| L6a3_2 | 3 | (−3, −3) | (−3, −3) | (−2, 2) | 3 | 10, 21 | yes | none at any offset (0 s s) |
-| L6a3_3 | 3 | (−4, −2) | (−4, −2) | (1, −1) | 3 | 6, 15 | yes | none at any offset (0 s s) |
+| L6a3_2 | 3 | (−3, −3) | (−3, −3) | (−2, 2) | 3 | 10, 21 | yes | none at any offset (0 s) |
+| L6a3_3 | 3 | (−4, −2) | (−4, −2) | (1, −1) | 3 | 6, 15 | yes | none at any offset (0 s) |
 | L6a3_4 | 3 | (−5, −1) | (−5, −1) | (0, 0) | 3 | 6, 19 | yes | all 9 offsets, 29 s |
 | m(L6a3)_1 | 3 | (−1, −1) | (−1, −1) | (0, 0) | 3 | 4, 10 | yes | all 9 offsets, 12 s |
-| L7a1_1 | 3 | (−1, −2) | (−1, −2) | (0, −1) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| L7a1_2 | 3 | (−2, −1) | (−2, −1) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| m(L7a1)_1 | 4 | (−3, −3) | (−3, −3) | (0, 0) | 0 | 6, 21 | yes | none at any offset (0 s s) |
-| m(L7a1)_2 | 4 | (−4, −2) | (−4, −2) | (−1, −1) | 0 | 6, 25 | yes | none at any offset (0 s s) |
-| m(L7a1)_3 | 4 | (−5, −1) | (−5, −1) | (0, 0) | 0 | 6, 29 | yes | none at any offset (0 s s) |
-| m(L7a1)_4 | 4 | (−5, −1) | (−5, −1) | (0, 0) | 0 | 6, 25 | yes | none at any offset (0 s s) |
-| m(L7a1)_5 | 4 | (−5, −1) | (−5, −1) | (−2, 0) | 0 | 8, 34 | yes | none at any offset (0 s s) |
-| L7a2_1 | 4 | (−6, −1) | (−6, −1) | (1, 0) | 2 | 8, 23 | yes | none at any offset (0 s s) |
-| L7a2_2 | 4 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s s) |
+| L7a1_1 | 3 | (−1, −2) | (−1, −2) | (0, −1) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| L7a1_2 | 3 | (−2, −1) | (−2, −1) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| m(L7a1)_1 | 4 | (−3, −3) | (−3, −3) | (0, 0) | 0 | 6, 21 | yes | none at any offset (0 s) |
+| m(L7a1)_2 | 4 | (−4, −2) | (−4, −2) | (−1, −1) | 0 | 6, 25 | yes | none at any offset (0 s) |
+| m(L7a1)_3 | 4 | (−5, −1) | (−5, −1) | (0, 0) | 0 | 6, 29 | yes | none at any offset (0 s) |
+| m(L7a1)_4 | 4 | (−5, −1) | (−5, −1) | (0, 0) | 0 | 6, 25 | yes | none at any offset (0 s) |
+| m(L7a1)_5 | 4 | (−5, −1) | (−5, −1) | (−2, 0) | 0 | 8, 34 | yes | none at any offset (0 s) |
+| L7a2_1 | 4 | (−6, −1) | (−6, −1) | (1, 0) | 2 | 8, 23 | yes | none at any offset (0 s) |
+| L7a2_2 | 4 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s) |
 | m(L7a2)_1 | 5 | (1, −3) | (1, −3) | (0, 0) | 2 | 8, 34 | yes | all 9 offsets, 4 min |
-| m(L7a2)_2 | 5 | (0, −2) | (0, −2) | (−1, 1) | 2 | 8, 30 | yes | none at any offset (0 s s) |
+| m(L7a2)_2 | 5 | (0, −2) | (0, −2) | (−1, 1) | 2 | 8, 30 | yes | none at any offset (0 s) |
 | m(L7a2)_3 | 5 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 8, 26 | yes | all 9 offsets, 1 s |
 | m(L7a2)_4 | 5 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 6, 25 | yes | all 9 offsets, 19 s |
 | L7a3_1 | 5 | (1, −1) | (1, −1) | (0, 0) | 0 | 6, 19 | yes | all 9 offsets, 72 s |
-| m(L7a3)_1 | 6 | (−6, −3) | (−6, −3) | (−1, 0) | 0 | 6, 28 | yes | none at any offset (0 s s) |
-| m(L7a3)_2 | 6 | (−7, −2) | (−7, −2) | (0, −1) | 0 | 6, 24 | yes | none at any offset (0 s s) |
-| m(L7a3)_3 | 6 | (−7, −2) | (−7, −2) | (0, 1) | 0 | 8, 33 | yes | none at any offset (0 s s) |
-| m(L7a3)_4 | 6 | (−7, −2) | (−7, −2) | (−2, −1) | 0 | 8, 29 | yes | none at any offset (0 s s) |
-| m(L7a3)_5 | 6 | (−8, −1) | (−8, −1) | (1, 0) | 0 | 6, 24 | yes | none at any offset (0 s s) |
-| m(L7a3)_6 | 6 | (−8, −1) | (−8, −1) | (−3, 0) | 0 | 10, 38 | yes | none at any offset (0 s s) |
+| m(L7a3)_1 | 6 | (−6, −3) | (−6, −3) | (−1, 0) | 0 | 6, 28 | yes | none at any offset (0 s) |
+| m(L7a3)_2 | 6 | (−7, −2) | (−7, −2) | (0, −1) | 0 | 6, 24 | yes | none at any offset (0 s) |
+| m(L7a3)_3 | 6 | (−7, −2) | (−7, −2) | (0, 1) | 0 | 8, 33 | yes | none at any offset (0 s) |
+| m(L7a3)_4 | 6 | (−7, −2) | (−7, −2) | (−2, −1) | 0 | 8, 29 | yes | none at any offset (0 s) |
+| m(L7a3)_5 | 6 | (−8, −1) | (−8, −1) | (1, 0) | 0 | 6, 24 | yes | none at any offset (0 s) |
+| m(L7a3)_6 | 6 | (−8, −1) | (−8, −1) | (−3, 0) | 0 | 10, 38 | yes | none at any offset (0 s) |
 | L7a4_1 | 6 | (−1, −1) | (−1, −1) | (0, 0) | 0 | 10, 27 | yes | all 9 offsets, 4 s |
 | L7a4_2 | 6 | (−1, −1) | (−1, −1) | (0, 0) | 0 | 6, 21 | yes | all 9 offsets, 12 s |
-| m(L7a4)_1 | 7 | (−4, −3) | (−4, −3) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| m(L7a4)_2 | 7 | (−5, −2) | (−5, −2) | (0, −1) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| m(L7a4)_3 | 7 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| L7a5_1 | 7 | (−3, −2) | (−3, −2) | (0, −1) | 1 | 6, 18 | yes | none at any offset (0 s s) |
-| L7a5_2 | 7 | (−4, −1) | (−4, −1) | (−1, 0) | 1 | 6, 22 | yes | none at any offset (0 s s) |
-| m(L7a5)_1 | 8 | (−2, −2) | (−2, −2) | (−1, −1) | 1 | 8, 26 | yes | none at any offset (0 s s) |
-| m(L7a5)_2 | 8 | (−2, −2) | (−2, −2) | (−1, −1) | 1 | 6, 21 | yes | none at any offset (0 s s) |
+| m(L7a4)_1 | 7 | (−4, −3) | (−4, −3) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| m(L7a4)_2 | 7 | (−5, −2) | (−5, −2) | (0, −1) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| m(L7a4)_3 | 7 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| L7a5_1 | 7 | (−3, −2) | (−3, −2) | (0, −1) | 1 | 6, 18 | yes | none at any offset (0 s) |
+| L7a5_2 | 7 | (−4, −1) | (−4, −1) | (−1, 0) | 1 | 6, 22 | yes | none at any offset (0 s) |
+| m(L7a5)_1 | 8 | (−2, −2) | (−2, −2) | (−1, −1) | 1 | 8, 26 | yes | none at any offset (0 s) |
+| m(L7a5)_2 | 8 | (−2, −2) | (−2, −2) | (−1, −1) | 1 | 6, 21 | yes | none at any offset (0 s) |
 | m(L7a5)_3 | 8 | (−3, −1) | (−3, −1) | (0, 0) | 1 | 8, 34 | yes | all 9 offsets, 49 s |
 | m(L7a5)_4 | 8 | (−3, −1) | (−3, −1) | (0, 0) | 1 | 6, 21 | yes | all 9 offsets, 2 s |
 | L7a6_1 | 8 | (−1, −1) | (−1, −1) | (0, 0) | 1 | 6, 19 | yes | all 9 offsets, 50 s |
-| m(L7a6)_1 | 9 | (−4, −3) | (−4, −3) | (−1, 0) | 1 | 6, 24 | yes | none at any offset (0 s s) |
-| m(L7a6)_2 | 9 | (−4, −3) | (−4, −3) | (−1, −2) | 1 | 10, 34 | yes | none at any offset (0 s s) |
-| m(L7a6)_3 | 9 | (−5, −2) | (−5, −2) | (0, −1) | 1 | 6, 20 | yes | none at any offset (0 s s) |
-| m(L7a6)_4 | 9 | (−5, −2) | (−5, −2) | (−2, 1) | 1 | 10, 38 | yes | none at any offset (0 s s) |
-| m(L7a6)_5 | 9 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 8, 37 | yes | none at any offset (0 s s) |
-| L7n1_1 | 9 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 18 | yes | none at any offset (0 s s) |
+| m(L7a6)_1 | 9 | (−4, −3) | (−4, −3) | (−1, 0) | 1 | 6, 24 | yes | none at any offset (0 s) |
+| m(L7a6)_2 | 9 | (−4, −3) | (−4, −3) | (−1, −2) | 1 | 10, 34 | yes | none at any offset (0 s) |
+| m(L7a6)_3 | 9 | (−5, −2) | (−5, −2) | (0, −1) | 1 | 6, 20 | yes | none at any offset (0 s) |
+| m(L7a6)_4 | 9 | (−5, −2) | (−5, −2) | (−2, 1) | 1 | 10, 38 | yes | none at any offset (0 s) |
+| m(L7a6)_5 | 9 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 8, 37 | yes | none at any offset (0 s) |
+| L7n1_1 | 9 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 18 | yes | none at any offset (0 s) |
 | m(L7n1)_1 | 10 | (1, −1) | (1, −1) | (0, 0) | 2 | 6, 19 | yes | all 9 offsets, 87 s |
-| L7n2_1 | 10 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 6, 18 | yes | none at any offset (0 s s) |
+| L7n2_1 | 10 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 6, 18 | yes | none at any offset (0 s) |
 | m(L7n2)_1 | 10 | (1, −1) | (1, −1) | (0, 0) | 0 | 6, 19 | yes | all 9 offsets, 22 s |
 | L8n1_1 | 10 | (−3, −1) | (−3, −1) | (0, 0) | 2 | 8, 28 | yes | all 9 offsets, 11 s |
 | L8n1_2 | 10 | (−3, −1) | (−3, −1) | (0, 0) | 2 | 8, 32 | yes | all 9 offsets, 75 s |
 | m(L8n1)_1 | 11 | (−3, −1) | (−3, −1) | (0, 0) | 2 | 6, 19 | yes | all 9 offsets, 14 s |
 | L8n2_1 | 11 | (−3, −1) | (−3, −1) | (0, 0) | 0 | 6, 19 | yes | all 9 offsets, 13 s |
 | m(L8n2)_1 | 11 | (−3, −1) | (−3, −1) | (0, 0) | 0 | 6, 19 | yes | all 9 offsets, 6 s |
-| L9n1_1 | 11 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 6, 20 | yes | none at any offset (0 s s) |
+| L9n1_1 | 11 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 6, 20 | yes | none at any offset (0 s) |
 | m(L9n1)_1 | 12 | (1, −1) | (1, −1) | (0, 0) | 2 | 8, 28 | yes | all 9 offsets, 23 s |
 | m(L9n1)_2 | 12 | (1, −1) | (1, −1) | (0, 0) | 2 | 6, 23 | yes | all 9 offsets, 4 min |
-| L9n2_1 | 12 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s s) |
+| L9n2_1 | 12 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s) |
 | m(L9n2)_1 | 12 | (1, −1) | (1, −1) | (0, 0) | 0 | 10, 33 | yes | all 9 offsets, 7 s |
-| m(L9n2)_2 | 12 | (1, −1) | (1, −1) | (0, 0) | 0 | 10, 41 | yes | paused before finishing, offsets done: none |
+| m(L9n2)_2 | 12 | (1, −1) | (1, −1) | (0, 0) | 0 | 10, 41 | yes | all 9 offsets, 2 s |
 | m(L9n2)_3 | 12 | (1, −1) | (1, −1) | (0, 0) | 0 | 6, 23 | yes | all 9 offsets, 40 s |
-| L9n3_1 | 12 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s s) |
+| L9n3_1 | 12 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s) |
 | m(L9n3)_1 | 13 | (1, −1) | (1, −1) | (0, 0) | 0 | 8, 28 | yes | all 9 offsets, 10 s |
 | m(L9n3)_2 | 13 | (1, −1) | (1, −1) | (0, 0) | 0 | 6, 23 | yes | all 9 offsets, 54 s |
-| L9n4_1 | 13 | (−10, −1) | (−10, −1) | (1, 0) | 2 | 6, 22 | yes | none at any offset (0 s s) |
-| L9n4_2 | 13 | (−10, −1) | (−10, −1) | (−3, 0) | 2 | 10, 36 | yes | none at any offset (0 s s) |
-| m(L9n4)_1 | 13 | (3, −1) | (3, −1) | (0, 0) | 2 | 6, 21 | yes | stopped at 20 min, offsets done: none |
-| L9n5_1 | 13 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| L9n5_2 | 13 | (−10, −1) | (−10, −1) | (−3, 0) | 0 | 10, 28 | yes | none at any offset (0 s s) |
+| L9n4_1 | 13 | (−10, −1) | (−10, −1) | (1, 0) | 2 | 6, 22 | yes | none at any offset (0 s) |
+| L9n4_2 | 13 | (−10, −1) | (−10, −1) | (−3, 0) | 2 | 10, 36 | yes | none at any offset (0 s) |
+| m(L9n4)_1 | 13 | (3, −1) | (3, −1) | (0, 0) | 2 | 6, 21 | yes | all 9 offsets, 24 s |
+| L9n5_1 | 13 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| L9n5_2 | 13 | (−10, −1) | (−10, −1) | (−3, 0) | 0 | 10, 28 | yes | none at any offset (0 s) |
 | m(L9n5)_1 | 14 | (3, −1) | (3, −1) | (0, 0) | 0 | 6, 21 | yes | all 9 offsets, 7 min |
-| L9n6_1 | 14 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| L9n6_2 | 14 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| L9n6_3 | 14 | (−10, −1) | (−10, −1) | (−3, 0) | 0 | 10, 36 | yes | none at any offset (0 s s) |
+| L9n6_1 | 14 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| L9n6_2 | 14 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| L9n6_3 | 14 | (−10, −1) | (−10, −1) | (−3, 0) | 0 | 10, 36 | yes | none at any offset (0 s) |
 | m(L9n6)_1 | 14 | (3, −1) | (3, −1) | (0, 0) | 0 | 6, 21 | yes | all 9 offsets, 6 min |
-| L9n7_1 | 14 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 8, 33 | yes | none at any offset (0 s s) |
-| L9n7_2 | 14 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 8, 37 | yes | none at any offset (0 s s) |
+| L9n7_1 | 14 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 8, 33 | yes | none at any offset (0 s) |
+| L9n7_2 | 14 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 8, 37 | yes | none at any offset (0 s) |
 | m(L9n7)_1 | 15 | (1, −1) | (1, −1) | (0, 0) | 2 | 8, 24 | yes | all 9 offsets, 15 s |
 | m(L9n7)_2 | 15 | (1, −1) | (1, −1) | (0, 0) | 2 | 6, 23 | yes | all 9 offsets, 4 min |
-| L9n8_1 | 15 | (−8, −1) | (−8, −1) | (1, 0) | 0 | 8, 33 | yes | none at any offset (0 s s) |
-| L9n8_2 | 15 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s s) |
+| L9n8_1 | 15 | (−8, −1) | (−8, −1) | (1, 0) | 0 | 8, 33 | yes | none at any offset (0 s) |
+| L9n8_2 | 15 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 6, 20 | yes | none at any offset (0 s) |
 | m(L9n8)_1 | 15 | (1, −1) | (1, −1) | (0, 0) | 0 | 8, 28 | yes | all 9 offsets, 26 s |
 | m(L9n8)_2 | 15 | (1, −1) | (1, −1) | (0, 0) | 0 | 6, 23 | yes | all 9 offsets, 2 min |
-| L9n9_1 | 15 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 8, 25 | yes | none at any offset (0 s s) |
+| L9n9_1 | 15 | (−8, −1) | (−8, −1) | (−1, 0) | 2 | 8, 25 | yes | none at any offset (0 s) |
 | m(L9n9)_1 | 16 | (1, −1) | (1, −1) | (0, 0) | 2 | 6, 23 | yes | all 9 offsets, 3 min |
 | L9n10_1 | 16 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 6, 21 | yes | all 9 offsets, 63 s |
 | L9n10_2 | 16 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 6, 21 | yes | all 9 offsets, 50 s |
-| m(L9n10)_1 | 16 | (−3, −4) | (−3, −4) | (0, −1) | 2 | 8, 27 | yes | none at any offset (0 s s) |
-| m(L9n10)_2 | 16 | (−4, −3) | (−4, −3) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s s) |
-| m(L9n10)_3 | 16 | (−4, −3) | (−4, −3) | (−1, 0) | 2 | 6, 22 | yes | none at any offset (0 s s) |
-| m(L9n10)_4 | 16 | (−5, −2) | (−5, −2) | (0, −1) | 2 | 8, 31 | yes | none at any offset (0 s s) |
-| m(L9n10)_5 | 17 | (−5, −2) | (−5, −2) | (0, 1) | 2 | 8, 31 | yes | none at any offset (0 s s) |
-| m(L9n10)_6 | 17 | (−5, −2) | (−5, −2) | (−2, 1) | 2 | 10, 32 | yes | none at any offset (0 s s) |
-| m(L9n10)_7 | 17 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 8, 31 | yes | none at any offset (0 s s) |
-| m(L9n10)_8 | 17 | (−6, −1) | (−6, −1) | (1, 0) | 2 | 8, 31 | yes | none at any offset (0 s s) |
-| m(L9n10)_9 | 17 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s s) |
-| m(L9n10)_10 | 17 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s s) |
-| L9n11_1 | 17 | (−3, −2) | (−3, −2) | (0, 1) | 2 | 8, 25 | yes | none at any offset (0 s s) |
-| L9n11_2 | 17 | (−4, −1) | (−4, −1) | (−1, 0) | 2 | 6, 28 | yes | none at any offset (0 s s) |
+| m(L9n10)_1 | 16 | (−3, −4) | (−3, −4) | (0, −1) | 2 | 8, 27 | yes | none at any offset (0 s) |
+| m(L9n10)_2 | 16 | (−4, −3) | (−4, −3) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s) |
+| m(L9n10)_3 | 16 | (−4, −3) | (−4, −3) | (−1, 0) | 2 | 6, 22 | yes | none at any offset (0 s) |
+| m(L9n10)_4 | 16 | (−5, −2) | (−5, −2) | (0, −1) | 2 | 8, 31 | yes | none at any offset (0 s) |
+| m(L9n10)_5 | 17 | (−5, −2) | (−5, −2) | (0, 1) | 2 | 8, 31 | yes | none at any offset (0 s) |
+| m(L9n10)_6 | 17 | (−5, −2) | (−5, −2) | (−2, 1) | 2 | 10, 32 | yes | none at any offset (0 s) |
+| m(L9n10)_7 | 17 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 8, 31 | yes | none at any offset (0 s) |
+| m(L9n10)_8 | 17 | (−6, −1) | (−6, −1) | (1, 0) | 2 | 8, 31 | yes | none at any offset (0 s) |
+| m(L9n10)_9 | 17 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s) |
+| m(L9n10)_10 | 17 | (−6, −1) | (−6, −1) | (−1, 0) | 2 | 6, 26 | yes | none at any offset (0 s) |
+| L9n11_1 | 17 | (−3, −2) | (−3, −2) | (0, 1) | 2 | 8, 25 | yes | none at any offset (0 s) |
+| L9n11_2 | 17 | (−4, −1) | (−4, −1) | (−1, 0) | 2 | 6, 28 | yes | none at any offset (0 s) |
 | m(L9n11)_1 | 18 | (−1, −3) | (−1, −3) | (0, 0) | 2 | 8, 28 | yes | all 9 offsets, 58 s |
 | m(L9n11)_2 | 18 | (−1, −3) | (−1, −3) | (0, 0) | 2 | 8, 28 | yes | all 9 offsets, 48 s |
-| m(L9n11)_3 | 18 | (−2, −2) | (−2, −2) | (−1, 1) | 2 | 8, 28 | yes | none at any offset (0 s s) |
-| m(L9n11)_4 | 18 | (−3, −1) | (−3, −1) | (0, 0) | 2 | 8, 36 | yes | paused before finishing, offsets done: none |
+| m(L9n11)_3 | 18 | (−2, −2) | (−2, −2) | (−1, 1) | 2 | 8, 28 | yes | none at any offset (0 s) |
+| m(L9n11)_4 | 18 | (−3, −1) | (−3, −1) | (0, 0) | 2 | 8, 36 | yes | all 9 offsets, 6 s |
 | m(L9n11)_5 | 18 | (−3, −1) | (−3, −1) | (0, 0) | 2 | 8, 32 | yes | all 9 offsets, 2 min |
-| L9n12_1 | 18 | (3, −1) | (3, −1) | (0, 0) | 2 | 8, 34 | yes | stopped at 20 min, offsets done: none |
-| m(L9n12)_1 | 18 | (−10, −1) | (−10, −1) | (−1, 0) | 2 | 8, 27 | yes | none at any offset (0 s s) |
+| L9n12_1 | 18 | (3, −1) | (3, −1) | (0, 0) | 2 | 8, 34 | yes | all 9 offsets, 3 min |
+| m(L9n12)_1 | 18 | (−10, −1) | (−10, −1) | (−1, 0) | 2 | 8, 27 | yes | none at any offset (0 s) |
 | L9n13_1 | 19 | (−3, −3) | (−3, −3) | (0, 0) | 1 | 8, 32 | yes | all 9 offsets, 25 s |
-| L9n13_2 | 19 | (−4, −2) | (−4, −2) | (−1, −1) | 1 | 6, 19 | yes | none at any offset (0 s s) |
+| L9n13_2 | 19 | (−4, −2) | (−4, −2) | (−1, −1) | 1 | 6, 19 | yes | none at any offset (0 s) |
 | L9n13_3 | 19 | (−5, −1) | (−5, −1) | (0, 0) | 1 | 6, 27 | yes | all 9 offsets, 3 s |
 | L9n13_4 | 19 | (−5, −1) | (−5, −1) | (0, 0) | 1 | 8, 32 | yes | all 9 offsets, 50 s |
-| m(L9n13)_1 | 19 | (−2, −1) | (−2, −1) | (−1, 0) | 1 | 6, 24 | yes | none at any offset (0 s s) |
+| m(L9n13)_1 | 19 | (−2, −1) | (−2, −1) | (−1, 0) | 1 | 6, 24 | yes | none at any offset (0 s) |
 | L9n14_1 | 20 | (1, −3) | (1, −3) | (0, 0) | 1 | 6, 27 | yes | all 9 offsets, 9 s |
-| L9n14_2 | 20 | (0, −2) | (0, −2) | (−1, −1) | 1 | 6, 23 | yes | none at any offset (0 s s) |
+| L9n14_2 | 20 | (0, −2) | (0, −2) | (−1, −1) | 1 | 6, 23 | yes | none at any offset (0 s) |
 | L9n14_3 | 20 | (−1, −1) | (−1, −1) | (0, 0) | 1 | 8, 36 | yes | all 9 offsets, 46 s |
 | L9n14_4 | 20 | (−1, −1) | (−1, −1) | (0, 0) | 1 | 6, 27 | yes | all 9 offsets, 7 s |
-| m(L9n14)_1 | 20 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 6, 20 | yes | none at any offset (0 s s) |
-| L9n15_1 | 20 | (−7, −1) | (−7, −1) | (0, 0) | 3 | 6, 21 | yes, mirror-blind | none at any offset (0 s s) |
-| L9n15_2 | 20 | (−6, −2) | (−6, −2) | (1, −1) | 3 | 8, 26 | yes, mirror-blind | none at any offset (0 s s) |
+| m(L9n14)_1 | 20 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 6, 20 | yes | none at any offset (0 s) |
+| L9n15_1 | 20 | (−7, −1) | (−7, −1) | (0, 0) | 3 | 6, 21 | yes, mirror-blind | none at any offset (0 s) |
+| L9n15_2 | 20 | (−6, −2) | (−6, −2) | (1, −1) | 3 | 8, 26 | yes, mirror-blind | none at any offset (0 s) |
 | m(L9n15)_1 | 21 | (1, −1) | (1, −1) | (0, 0) | 3 | 6, 21 | yes, mirror-blind | all 9 offsets, 17 min |
 | L9n16_1 | 21 | (1, −3) | (1, −3) | (0, 0) | 3 | 8, 32 | yes | all 9 offsets, 13 min |
-| L9n16_2 | 21 | (0, −2) | (0, −2) | (−1, 1) | 3 | 8, 28 | yes | none at any offset (0 s s) |
+| L9n16_2 | 21 | (0, −2) | (0, −2) | (−1, 1) | 3 | 8, 28 | yes | none at any offset (0 s) |
 | L9n16_3 | 21 | (−1, −1) | (−1, −1) | (0, 0) | 3 | 6, 23 | yes | all 9 offsets, 2 min |
-| m(L9n16)_1 | 21 | (−6, −1) | (−6, −1) | (−1, 0) | 3 | 6, 24 | yes | none at any offset (0 s s) |
-| L9n17_1 | 22 | (−6, −3) | (−6, −3) | (−1, 0) | 1 | 6, 26 | yes | none at any offset (0 s s) |
-| L9n17_2 | 22 | (−7, −2) | (−7, −2) | (0, 1) | 1 | 8, 27 | yes | none at any offset (0 s s) |
-| L9n17_3 | 22 | (−7, −2) | (−7, −2) | (0, −1) | 1 | 6, 26 | yes | none at any offset (0 s s) |
-| L9n17_4 | 22 | (−7, −2) | (−7, −2) | (0, 1) | 1 | 8, 31 | yes | none at any offset (0 s s) |
-| L9n17_5 | 22 | (−7, −2) | (−7, −2) | (−2, 1) | 1 | 10, 36 | yes | none at any offset (0 s s) |
-| L9n17_6 | 22 | (−7, −2) | (−7, −2) | (−2, 1) | 1 | 10, 40 | yes | none at any offset (0 s s) |
-| L9n17_7 | 22 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 6, 22 | yes | none at any offset (0 s s) |
+| m(L9n16)_1 | 21 | (−6, −1) | (−6, −1) | (−1, 0) | 3 | 6, 24 | yes | none at any offset (0 s) |
+| L9n17_1 | 22 | (−6, −3) | (−6, −3) | (−1, 0) | 1 | 6, 26 | yes | none at any offset (0 s) |
+| L9n17_2 | 22 | (−7, −2) | (−7, −2) | (0, 1) | 1 | 8, 27 | yes | none at any offset (0 s) |
+| L9n17_3 | 22 | (−7, −2) | (−7, −2) | (0, −1) | 1 | 6, 26 | yes | none at any offset (0 s) |
+| L9n17_4 | 22 | (−7, −2) | (−7, −2) | (0, 1) | 1 | 8, 31 | yes | none at any offset (0 s) |
+| L9n17_5 | 22 | (−7, −2) | (−7, −2) | (−2, 1) | 1 | 10, 36 | yes | none at any offset (0 s) |
+| L9n17_6 | 22 | (−7, −2) | (−7, −2) | (−2, 1) | 1 | 10, 40 | yes | none at any offset (0 s) |
+| L9n17_7 | 22 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 6, 22 | yes | none at any offset (0 s) |
 | m(L9n17)_1 | 23 | (1, −1) | (1, −1) | (0, 0) | 1 | 8, 34 | yes | all 9 offsets, 20 min |
 | m(L9n17)_2 | 23 | (1, −1) | (1, −1) | (0, 0) | 1 | 6, 21 | yes | all 9 offsets, 2 min |
 | L9n18_1 | 23 | (−3, −3) | (−3, −3) | (0, 0) | 4 | 6, 21 | yes | all 9 offsets, 10 s |
-| L9n18_2 | 23 | (−5, −2) | (−5, −2) | (−2, 1) | 4 | 10, 32 | yes | none at any offset (0 s s) |
+| L9n18_2 | 23 | (−5, −2) | (−5, −2) | (−2, 1) | 4 | 10, 32 | yes | none at any offset (0 s) |
 | m(L9n18)_1 | 23 | (−1, −1) | (−1, −1) | (0, 0) | 4 | 6, 21 | yes | all 9 offsets, 11 min |
 | L9n19_1 | 23 | (−1, −3) | (−1, −3) | (0, 0) | 4 | 6, 19 | yes, mirror-blind | all 9 offsets, 65 s |
-| L9n19_2 | 23 | (−3, −2) | (−3, −2) | (−2, 1) | 4 | 10, 34 | yes, mirror-blind | none at any offset (0 s s) |
-| L10n23_1 | 24 | (3, −1) | (3, −1) | (0, 0) | 0 | 8, 34 | yes | stopped at 20 min, offsets done: none |
-| m(L10n23)_1 | 24 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 8, 31 | yes | none at any offset (0 s s) |
-| L10n24_1 | 24 | (−3, −1) | (−3, −1) | (0, 0) | 0 | 8, 32 | yes | none at any offset (0 s s) |
-| L10n24_2 | 24 | (−2, −3) | (−2, −3) | (−1, 0) | 0 | 10, 38 | yes | none at any offset (0 s s) |
-| m(L10n24)_1 | 25 | (−1, −4) | (−1, −4) | (0, −1) | 0 | 6, 28 | yes | none at any offset (0 s s) |
-| m(L10n24)_2 | 25 | (−1, −4) | (−1, −4) | (0, −1) | 0 | 8, 37 | yes | none at any offset (0 s s) |
-| m(L10n24)_3 | 25 | (−2, −3) | (−2, −3) | (−1, 0) | 0 | 8, 33 | yes | none at any offset (0 s s) |
-| m(L10n24)_4 | 25 | (−3, −2) | (−3, −2) | (0, 1) | 0 | 8, 29 | yes | none at any offset (0 s s) |
-| m(L10n24)_5 | 25 | (−3, −2) | (−3, −2) | (0, −1) | 0 | 8, 33 | yes | none at any offset (0 s s) |
-| m(L10n24)_6 | 25 | (−4, −1) | (−4, −1) | (−1, 0) | 0 | 8, 37 | yes | none at any offset (0 s s) |
+| L9n19_2 | 23 | (−3, −2) | (−3, −2) | (−2, 1) | 4 | 10, 34 | yes, mirror-blind | none at any offset (0 s) |
+| L10n23_1 | 24 | (3, −1) | (3, −1) | (0, 0) | 0 | 8, 34 | yes | all 9 offsets, 63 s |
+| m(L10n23)_1 | 24 | (−10, −1) | (−10, −1) | (1, 0) | 0 | 8, 31 | yes | none at any offset (0 s) |
+| L10n24_1 | 24 | (−3, −1) | (−3, −1) | (0, 0) | 0 | 8, 32 | yes | none at any offset (0 s) |
+| L10n24_2 | 24 | (−2, −3) | (−2, −3) | (−1, 0) | 0 | 10, 38 | yes | none at any offset (0 s) |
+| m(L10n24)_1 | 25 | (−1, −4) | (−1, −4) | (0, −1) | 0 | 6, 28 | yes | none at any offset (0 s) |
+| m(L10n24)_2 | 25 | (−1, −4) | (−1, −4) | (0, −1) | 0 | 8, 37 | yes | none at any offset (0 s) |
+| m(L10n24)_3 | 25 | (−2, −3) | (−2, −3) | (−1, 0) | 0 | 8, 33 | yes | none at any offset (0 s) |
+| m(L10n24)_4 | 25 | (−3, −2) | (−3, −2) | (0, 1) | 0 | 8, 29 | yes | none at any offset (0 s) |
+| m(L10n24)_5 | 25 | (−3, −2) | (−3, −2) | (0, −1) | 0 | 8, 33 | yes | none at any offset (0 s) |
+| m(L10n24)_6 | 25 | (−4, −1) | (−4, −1) | (−1, 0) | 0 | 8, 37 | yes | none at any offset (0 s) |
 | L10n34_1 | 25 | (1, −1) | (1, −1) | (0, 0) | 0 | 6, 19 | yes | all 9 offsets, 30 s |
-| m(L10n34)_1 | 26 | (−6, −3) | (−6, −3) | (−1, 0) | 0 | 6, 24 | yes | none at any offset (0 s s) |
-| m(L10n34)_2 | 26 | (−7, −2) | (−7, −2) | (0, 1) | 0 | 8, 29 | yes | none at any offset (0 s s) |
-| m(L10n34)_3 | 26 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 8, 29 | yes | none at any offset (0 s s) |
+| m(L10n34)_1 | 26 | (−6, −3) | (−6, −3) | (−1, 0) | 0 | 6, 24 | yes | none at any offset (0 s) |
+| m(L10n34)_2 | 26 | (−7, −2) | (−7, −2) | (0, 1) | 0 | 8, 29 | yes | none at any offset (0 s) |
+| m(L10n34)_3 | 26 | (−8, −1) | (−8, −1) | (−1, 0) | 0 | 8, 29 | yes | none at any offset (0 s) |
 | L10n42_1 | 26 | (1, −1) | (1, −1) | (0, 0) | 1 | 6, 21 | yes | all 9 offsets, 3 min |
-| L10n42_2 | 26 | (1, −1) | (1, −1) | (0, 0) | 1 | 8, 34 | yes | stopped at 20 min, offsets done: 0 |
-| m(L10n42)_1 | 26 | (−6, −3) | (−6, −3) | (1, 0) | 1 | 10, 44 | yes | not started (paused) |
-| m(L10n42)_2 | 26 | (−7, −2) | (−7, −2) | (0, −1) | 1 | 8, 27 | yes | none at any offset (0 s s) |
-| m(L10n42)_3 | 26 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 8, 35 | yes | none at any offset (0 s s) |
-| L10n44_1 | 27 | (−4, −3) | (−4, −3) | (1, 0) | 1 | 8, 29 | yes | none at any offset (0 s s) |
-| L10n44_2 | 27 | (−4, −3) | (−4, −3) | (−1, 0) | 1 | 8, 33 | yes | none at any offset (0 s s) |
-| L10n44_3 | 27 | (−5, −2) | (−5, −2) | (0, 1) | 1 | 8, 25 | yes | none at any offset (0 s s) |
-| L10n44_4 | 27 | (−5, −2) | (−5, −2) | (0, −1) | 1 | 8, 29 | yes | none at any offset (0 s s) |
-| L10n44_5 | 27 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 6, 28 | yes | none at any offset (0 s s) |
-| L10n44_6 | 27 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 8, 33 | yes | none at any offset (0 s s) |
+| L10n42_2 | 26 | (1, −1) | (1, −1) | (0, 0) | 1 | 8, 34 | yes | all 9 offsets, 26 s |
+| m(L10n42)_1 | 26 | (−6, −3) | (−6, −3) | (1, 0) | 1 | 10, 44 | yes | none at any offset (0 s) |
+| m(L10n42)_2 | 26 | (−7, −2) | (−7, −2) | (0, −1) | 1 | 8, 27 | yes | none at any offset (0 s) |
+| m(L10n42)_3 | 26 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 8, 35 | yes | none at any offset (0 s) |
+| L10n44_1 | 27 | (−4, −3) | (−4, −3) | (1, 0) | 1 | 8, 29 | yes | none at any offset (0 s) |
+| L10n44_2 | 27 | (−4, −3) | (−4, −3) | (−1, 0) | 1 | 8, 33 | yes | none at any offset (0 s) |
+| L10n44_3 | 27 | (−5, −2) | (−5, −2) | (0, 1) | 1 | 8, 25 | yes | none at any offset (0 s) |
+| L10n44_4 | 27 | (−5, −2) | (−5, −2) | (0, −1) | 1 | 8, 29 | yes | none at any offset (0 s) |
+| L10n44_5 | 27 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 6, 28 | yes | none at any offset (0 s) |
+| L10n44_6 | 27 | (−6, −1) | (−6, −1) | (−1, 0) | 1 | 8, 33 | yes | none at any offset (0 s) |
 | m(L10n44)_1 | 27 | (−1, −1) | (−1, −1) | (0, 0) | 1 | 8, 36 | yes | all 9 offsets, 3 min |
-| L10n45_1 | 28 | (−3, −2) | (−3, −2) | (0, −1) | 1 | 8, 35 | yes | none at any offset (0 s s) |
-| L10n45_2 | 28 | (−4, −1) | (−4, −1) | (−1, 0) | 1 | 6, 26 | yes | none at any offset (0 s s) |
+| L10n45_1 | 28 | (−3, −2) | (−3, −2) | (0, −1) | 1 | 8, 35 | yes | none at any offset (0 s) |
+| L10n45_2 | 28 | (−4, −1) | (−4, −1) | (−1, 0) | 1 | 6, 26 | yes | none at any offset (0 s) |
 | m(L10n45)_1 | 28 | (−3, −1) | (−3, −1) | (0, 0) | 1 | 8, 34 | yes | all 9 offsets, 16 min |
 | m(L10n45)_2 | 28 | (−3, −1) | (−3, −1) | (0, 0) | 1 | 6, 21 | yes | all 9 offsets, 39 s |
 | L10n46_1 | 28 | (−3, −1) | (−3, −1) | (0, 0) | 3 | 6, 21 | yes, mirror-blind | all 9 offsets, 54 s |
 | L10n54_1 | 28 | (−1, −1) | (−1, −1) | (0, 0) | 2 | 8, 26 | yes | all 9 offsets, 5 min |
-| m(L10n54)_1 | 29 | (−4, −3) | (−4, −3) | (−1, 0) | 2 | 8, 31 | yes | none at any offset (0 s s) |
-| L10n56_1 | 29 | (−4, −3) | (−4, −3) | (−1, 0) | 0 | 8, 35 | yes | none at any offset (1 s s) |
-| L10n56_2 | 29 | (−6, −2) | (−6, −2) | (−1, 1) | 0 | 10, 33 | yes | none at any offset (0 s s) |
-| m(L10n56)_1 | 29 | (−1, −1) | (−1, −1) | (0, 0) | 0 | 8, 38 | yes | paused before finishing, offsets done: none |
-| L10n57_1 | 29 | (−4, −1) | (−4, −1) | (−1, 0) | 0 | 8, 37 | yes | none at any offset (1 s s) |
-| L10n57_2 | 29 | (−3, −2) | (−3, −2) | (0, 1) | 0 | 10, 34 | the mirror's | none at any offset (0 s s) |
+| m(L10n54)_1 | 29 | (−4, −3) | (−4, −3) | (−1, 0) | 2 | 8, 31 | yes | none at any offset (0 s) |
+| L10n56_1 | 29 | (−4, −3) | (−4, −3) | (−1, 0) | 0 | 8, 35 | yes | none at any offset (1 s) |
+| L10n56_2 | 29 | (−6, −2) | (−6, −2) | (−1, 1) | 0 | 10, 33 | yes | none at any offset (0 s) |
+| m(L10n56)_1 | 29 | (−1, −1) | (−1, −1) | (0, 0) | 0 | 8, 38 | yes | all 9 offsets, 20 s |
+| L10n57_1 | 29 | (−4, −1) | (−4, −1) | (−1, 0) | 0 | 8, 37 | yes | none at any offset (1 s) |
+| L10n57_2 | 29 | (−3, −2) | (−3, −2) | (0, 1) | 0 | 10, 34 | the mirror's | none at any offset (0 s) |
 | m(L10n57)_1 | 30 | (−3, −1) | (−1, −3), components swapped | (0, 0) | 0 | 8, 36 | yes | all 9 offsets, 76 s |
-| L11n119_1 | 30 | (3, −1) | (3, −1) | (0, 0) | 0 | 8, 42 | yes | not started (paused) |
-| m(L11n119)_1 | 30 | (−10, −1) | (−10, −1) | (−1, 0) | 0 | 8, 35 | yes | none at any offset (0 s s) |
-| L11n132_1 | 30 | (−10, −1) | (−10, −1) | (−1, 0) | 1 | 8, 37 | yes | none at any offset (0 s s) |
-| m(L11n132)_1 | 31 | (3, −1) | (3, −1) | (0, 0) | 1 | 8, 32 | yes | stopped at 20 min, offsets done: 0 |
+| L11n119_1 | 30 | (3, −1) | (3, −1) | (0, 0) | 0 | 8, 42 | yes | all 9 offsets, 5 min |
+| m(L11n119)_1 | 30 | (−10, −1) | (−10, −1) | (−1, 0) | 0 | 8, 35 | yes | none at any offset (0 s) |
+| L11n132_1 | 30 | (−10, −1) | (−10, −1) | (−1, 0) | 1 | 8, 37 | yes | none at any offset (0 s) |
+| m(L11n132)_1 | 31 | (3, −1) | (3, −1) | (0, 0) | 1 | 8, 32 | yes | all 9 offsets, 61 s |
 | m(L11n132)_2 | 31 | (3, −1) | (3, −1) | (0, 0) | 1 | 6, 23 | yes | all 9 offsets, 11 min |
-| L11n133_1 | 31 | (−10, −1) | (−10, −1) | (−1, 0) | 3 | 8, 33 | yes | none at any offset (0 s s) |
-| m(L11n133)_1 | 31 | (3, −1) | (3, −1) | (0, 0) | 3 | 6, 23 | yes | stopped at 20 min, offsets done: none |
+| L11n133_1 | 31 | (−10, −1) | (−10, −1) | (−1, 0) | 3 | 8, 33 | yes | none at any offset (0 s) |
+| m(L11n133)_1 | 31 | (3, −1) | (3, −1) | (0, 0) | 3 | 6, 23 | yes | all 9 offsets, 2 min |
 | L11n139_1 | 31 | (1, −1) | (1, −1) | (0, 0) | 1 | 8, 30 | yes | all 9 offsets, 7 min |
 | L11n139_2 | 31 | (1, −1) | (1, −1) | (0, 0) | 1 | 6, 25 | yes | all 9 offsets, 57 s |
-| m(L11n139)_1 | 32 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 8, 35 | yes | none at any offset (1 s s) |
-| L11n140_1 | 32 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 6, 22 | yes | none at any offset (0 s s) |
+| m(L11n139)_1 | 32 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 8, 35 | yes | none at any offset (1 s) |
+| L11n140_1 | 32 | (−8, −1) | (−8, −1) | (−1, 0) | 1 | 6, 22 | yes | none at any offset (0 s) |
 | m(L11n140)_1 | 32 | (1, −1) | (1, −1) | (0, 0) | 1 | 8, 26 | yes | all 9 offsets, 9 s |
-| m(L11n140)_2 | 32 | (1, −1) | (1, −1) | (0, 0) | 1 | 10, 39 | yes | paused before finishing, offsets done: 0 |
-| m(L11n140)_3 | 32 | (1, −1) | (1, −1) | (0, 0) | 1 | 8, 38 | yes | paused before finishing, offsets done: none |
+| m(L11n140)_2 | 32 | (1, −1) | (1, −1) | (0, 0) | 1 | 10, 39 | yes | all 9 offsets, 2 s |
+| m(L11n140)_3 | 32 | (1, −1) | (1, −1) | (0, 0) | 1 | 8, 38 | yes | all 9 offsets, 35 s |
 | m(L11n140)_4 | 32 | (1, −1) | (1, −1) | (0, 0) | 1 | 6, 25 | yes | all 9 offsets, 3 min |
-| L11n148_1 | 33 | (1, −1) | (1, −1) | (0, 0) | 3 | 6, 25 | yes | stopped at 20 min, offsets done: none |
-| m(L11n148)_1 | 33 | (−8, −1) | (−8, −1) | (−1, 0) | 3 | 8, 31 | yes | none at any offset (0 s s) |
-| L11n204_1 | 33 | (−6, −3) | (−6, −3) | (−1, 0) | 4 | 6, 20 | yes | none at any offset (0 s s) |
-| L11n204_2 | 33 | (−7, −2) | (−7, −2) | (−2, 1) | 4 | 10, 34 | yes | none at any offset (0 s s) |
-| m(L11n204)_1 | 33 | (1, −1) | (1, −1) | (0, 0) | 4 | 6, 23 | yes | stopped at 20 min, offsets done: none |
-| L11n205_1 | 34 | (−6, −1) | (−6, −1) | (−1, 0) | 4 | 8, 35 | yes, mirror-blind | none at any offset (4 s s) |
-| m(L11n205)_1 | 34 | (1, −3) | (1, −3) | (0, 0) | 4 | 8, 34 | yes, mirror-blind | paused before finishing, offsets done: none |
+| L11n148_1 | 33 | (1, −1) | (1, −1) | (0, 0) | 3 | 6, 25 | yes | all 9 offsets, 32 s |
+| m(L11n148)_1 | 33 | (−8, −1) | (−8, −1) | (−1, 0) | 3 | 8, 31 | yes | none at any offset (0 s) |
+| L11n204_1 | 33 | (−6, −3) | (−6, −3) | (−1, 0) | 4 | 6, 20 | yes | none at any offset (0 s) |
+| L11n204_2 | 33 | (−7, −2) | (−7, −2) | (−2, 1) | 4 | 10, 34 | yes | none at any offset (0 s) |
+| m(L11n204)_1 | 33 | (1, −1) | (1, −1) | (0, 0) | 4 | 6, 23 | yes | all 9 offsets, 2 min |
+| L11n205_1 | 34 | (−6, −1) | (−6, −1) | (−1, 0) | 4 | 8, 35 | yes, mirror-blind | none at any offset (4 s) |
+| m(L11n205)_1 | 34 | (1, −3) | (1, −3) | (0, 0) | 4 | 8, 34 | yes, mirror-blind | all 9 offsets, 3 min |
 | L11n218_1 | 34 | (1, −3) | (1, −3) | (0, 0) | 0 | 8, 34 | yes | all 9 offsets, 76 s |
-| L11n218_2 | 34 | (−1, −2) | (−1, −2) | (0, 1) | 0 | 10, 36 | yes | paused before finishing, offsets done: none |
-| m(L11n218)_1 | 34 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 8, 35 | yes | none at any offset (0 s s) |
-| L11n219_1 | 35 | (1, −3) | (1, −3) | (0, 0) | 0 | 8, 30 | yes | none at any offset (2 s s) |
-| m(L11n219)_1 | 35 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s s) |
-| L11n226_1 | 35 | (−6, −3) | (−6, −3) | (−1, 0) | 0 | 8, 33 | yes | none at any offset (0 s s) |
-| m(L11n226)_1 | 35 | (1, −1) | (1, −1) | (0, 0) | 0 | 8, 36 | yes | paused before finishing, offsets done: none |
+| L11n218_2 | 34 | (−1, −2) | (−1, −2) | (0, 1) | 0 | 10, 36 | yes | none at any offset (0 s) |
+| m(L11n218)_1 | 34 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 8, 35 | yes | none at any offset (0 s) |
+| L11n219_1 | 35 | (1, −3) | (1, −3) | (0, 0) | 0 | 8, 30 | yes | none at any offset (2 s) |
+| m(L11n219)_1 | 35 | (−6, −1) | (−6, −1) | (−1, 0) | 0 | 6, 22 | yes | none at any offset (0 s) |
+| L11n226_1 | 35 | (−6, −3) | (−6, −3) | (−1, 0) | 0 | 8, 33 | yes | none at any offset (0 s) |
+| m(L11n226)_1 | 35 | (1, −1) | (1, −1) | (0, 0) | 0 | 8, 36 | yes | all 9 offsets, 30 s |
 
 ## Linearized contact homology
 
@@ -341,20 +341,24 @@ the DGA.
 ### The run
 
 Each diagram was run at s = 0, 1, −1, 2, −2, 3, −3, 4, −4 in that order, four diagrams at a time, each stopped
-after 20 minutes if not finished (the aim was at least 15). 197 diagrams finished, in under 20 minutes each; 8
-were stopped at 20 minutes, all at the first or second offset (the augmentation search at the middle offsets is
-the slow part). The scan was then paused on request: 8 diagrams were part way through (m(L11n205)_1 had run 17
-minutes, the others less) and 2 had not started (m(L10n42)_1 and L11n119_1). **These 18 diagrams still need to
-be completed**; they are to be rerun once the speed-ups for large plat computations are in:
+after 20 minutes if not finished (the aim was at least 15). In the first scan 197 diagrams finished, in under 20
+minutes each; 8 were stopped at 20 minutes, all at the first or second offset (the augmentation search at the
+middle offsets is the slow part), and the scan was paused on request with 8 more part way through and 2 not
+started.
 
-- Stopped at 20 minutes: m(L9n4)_1, L9n12_1, L10n23_1, L10n42_2, m(L11n132)_1, m(L11n133)_1, L11n148_1,
-  m(L11n204)_1.
-- Paused part way: m(L9n2)_2, m(L9n11)_4, m(L10n56)_1, m(L11n140)_2, m(L11n140)_3, m(L11n205)_1, L11n218_2,
-  m(L11n226)_1.
-- Not started: m(L10n42)_1, L11n119_1.
+Those 18 were run again after the speed-ups in pull request 7 were merged, with a 30-minute limit, and all 18
+finished all nine offsets: the slowest, L11n119_1, took 5 minutes, and the rest under 4. The 18 are m(L9n2)_2,
+m(L9n4)_1, m(L9n11)_4, L9n12_1, L10n23_1, L10n42_2, m(L10n42)_1, m(L10n56)_1, L11n119_1, m(L11n132)_1,
+m(L11n133)_1, m(L11n140)_2, m(L11n140)_3, L11n148_1, m(L11n204)_1, m(L11n205)_1, L11n218_2 and m(L11n226)_1.
+The rerun turned up one bug from the speed-ups (`DGA.set_aug_data` failed when a degree-1 generator's differential
+was a single generator of nonzero degree, which the offset scan can produce); it is fixed, with a test, and it
+stopped only m(L10n42)_1 and L11n218_2. As a check on the faster code, 12 diagrams that had finished in the first
+scan (the 8 slowest with augmentations, and L6a1_1, L7a4_1, L7a6_1 and L10n54_1) were run again: every offset gave
+the same augmentation count and linearized polynomials as before, 30 to 100 times faster (m(L9n17)_1 went from 20
+minutes to 19 s).
 
-Of the finished diagrams, 123 have no graded augmentations at any offset (this includes every diagram with a
-component of nonzero rotation number), so LCH says nothing about them here.
+125 diagrams have no graded augmentations at any offset (this includes every diagram with a component of nonzero
+rotation number), so LCH says nothing about them here.
 
 To make the scan feasible, `lin_polys_by_mixed_shift` now computes only the linearized polynomials (one per
 augmentation) instead of first building every bilinearized complex (one per pair of augmentations); m(L6a3)_1 at
@@ -442,6 +446,12 @@ when the components can be exchanged topologically and tb1 = tb2). "differ" mean
 profiles up, so they are different Legendrian links; "same" means the profiles agree after a translation, so LCH
 does not separate them (they may still be different).
 
+In 6 of the 21 differing pairs (m(L9n17), L10n42, m(L10n45), m(L11n132), m(L11n140)_1 and _2, and m(L11n140)_3
+and _4) the second profile is the first one reflected, s → −s, up to translation. Exchanging the components would
+do that, but in all six the components have different tb, so that cannot be the explanation. These pairs are
+still different Legendrian links; the reflection suggests the two diagrams may be related by a symmetry such as
+the Legendrian mirror, which has not been checked.
+
 | Diagrams | (tb1, tb2) | abs rot | LCH |
 |---|---|---|---|
 | L6a1_1 and L6a1_2 | (−1, −1) | (0, 0) | differ |
@@ -454,9 +464,9 @@ does not separate them (they may still be different).
 | m(L7a5)_3 and m(L7a5)_4 | (−3, −1) | (0, 0) | same |
 | L8n1_1 and L8n1_2 | (−3, −1) | (0, 0) | differ |
 | m(L9n1)_1 and m(L9n1)_2 | (1, −1) | (0, 0) | differ |
-| m(L9n2)_1 and m(L9n2)_2 | (1, −1) | (0, 0) | undecided (a run did not finish) |
+| m(L9n2)_1 and m(L9n2)_2 | (1, −1) | (0, 0) | differ |
 | m(L9n2)_1 and m(L9n2)_3 | (1, −1) | (0, 0) | differ |
-| m(L9n2)_2 and m(L9n2)_3 | (1, −1) | (0, 0) | undecided (a run did not finish) |
+| m(L9n2)_2 and m(L9n2)_3 | (1, −1) | (0, 0) | differ |
 | m(L9n3)_1 and m(L9n3)_2 | (1, −1) | (0, 0) | differ |
 | L9n6_1 and L9n6_2 | (−10, −1) | (1, 0) | no augmentations |
 | L9n7_1 and L9n7_2 | (−8, −1) | (1, 0) | no augmentations |
@@ -473,7 +483,7 @@ does not separate them (they may still be different).
 | m(L9n10)_8 and m(L9n10)_10 | (−6, −1) | (1, 0) | no augmentations |
 | m(L9n10)_9 and m(L9n10)_10 | (−6, −1) | (1, 0) | no augmentations |
 | m(L9n11)_1 and m(L9n11)_2 | (−1, −3) | (0, 0) | same |
-| m(L9n11)_4 and m(L9n11)_5 | (−3, −1) | (0, 0) | undecided (a run did not finish) |
+| m(L9n11)_4 and m(L9n11)_5 | (−3, −1) | (0, 0) | same |
 | L9n13_3 and L9n13_4 | (−5, −1) | (0, 0) | same |
 | L9n14_3 and L9n14_4 | (−1, −1) | (0, 0) | same |
 | L9n17_2 and L9n17_3 | (−7, −2) | (0, 1) | no augmentations |
@@ -483,19 +493,19 @@ does not separate them (they may still be different).
 | m(L9n17)_1 and m(L9n17)_2 | (1, −1) | (0, 0) | differ |
 | m(L10n24)_1 and m(L10n24)_2 | (−1, −4) | (0, 1) | no augmentations |
 | m(L10n24)_4 and m(L10n24)_5 | (−3, −2) | (0, 1) | no augmentations |
-| L10n42_1 and L10n42_2 | (1, −1) | (0, 0) | undecided (a run did not finish) |
+| L10n42_1 and L10n42_2 | (1, −1) | (0, 0) | differ |
 | L10n44_1 and L10n44_2 | (−4, −3) | (1, 0) | no augmentations |
 | L10n44_3 and L10n44_4 | (−5, −2) | (0, 1) | no augmentations |
 | L10n44_5 and L10n44_6 | (−6, −1) | (1, 0) | no augmentations |
 | m(L10n45)_1 and m(L10n45)_2 | (−3, −1) | (0, 0) | differ |
-| m(L11n132)_1 and m(L11n132)_2 | (3, −1) | (0, 0) | undecided (a run did not finish) |
+| m(L11n132)_1 and m(L11n132)_2 | (3, −1) | (0, 0) | differ |
 | L11n139_1 and L11n139_2 | (1, −1) | (0, 0) | same |
-| m(L11n140)_1 and m(L11n140)_2 | (1, −1) | (0, 0) | undecided (a run did not finish) |
-| m(L11n140)_1 and m(L11n140)_3 | (1, −1) | (0, 0) | undecided (a run did not finish) |
+| m(L11n140)_1 and m(L11n140)_2 | (1, −1) | (0, 0) | differ |
+| m(L11n140)_1 and m(L11n140)_3 | (1, −1) | (0, 0) | differ |
 | m(L11n140)_1 and m(L11n140)_4 | (1, −1) | (0, 0) | differ |
-| m(L11n140)_2 and m(L11n140)_3 | (1, −1) | (0, 0) | undecided (a run did not finish) |
-| m(L11n140)_2 and m(L11n140)_4 | (1, −1) | (0, 0) | undecided (a run did not finish) |
-| m(L11n140)_3 and m(L11n140)_4 | (1, −1) | (0, 0) | undecided (a run did not finish) |
+| m(L11n140)_2 and m(L11n140)_3 | (1, −1) | (0, 0) | differ |
+| m(L11n140)_2 and m(L11n140)_4 | (1, −1) | (0, 0) | differ |
+| m(L11n140)_3 and m(L11n140)_4 | (1, −1) | (0, 0) | differ |
 
 L6a1: the atlas says LCH tells its two L6a1 links apart, and the code agrees: L6a1_2 has 2q + 4 and q + 3 at one
 offset, which L6a1_1 has at none (L6a1_2's profile is the same as that of L4a1). `test_the_two_L6a1_links_differ`.
@@ -506,7 +516,5 @@ offset, which L6a1_1 has at none (L6a1_2's profile is the same as that of L4a1).
   invariant: augmentations over other fields, the characteristic algebra, or rulings.
 - L10n57_2 has the Jones polynomial of m(L10n57); worth checking against the authors' own data, or against
   Mike Wong's corrections if there are others.
-- Complete the LCH scan of the 18 unfinished diagrams listed under "The run", after the speed-ups for large plat
-  computations land; then fill in their rows, the pairs they belong to (L10n42, m(L9n2), m(L11n132),
-  m(L11n140)) and `atlas_lch_profiles.json`. These are the largest plats (the converted plats are larger than
-  hand-drawn ones, and the augmentation search is the slow part).
+- Check whether the six pairs whose profiles are reflections of each other (above) are related by the Legendrian
+  mirror or another symmetry.

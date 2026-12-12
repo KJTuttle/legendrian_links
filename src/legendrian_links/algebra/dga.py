@@ -416,7 +416,9 @@ class DGA(DGBase):
         d_expressions = {k: v.expression for k, v in self.specialized_differentials.items() if self.gradings[k] == 1}
         LOG.info(f"Differentials required to compute augs: {len(d_expressions)}")
         # Set all non-zero graded elements to zero.
-        zero_substitutions = {g: 0 for g in self.symbols if self.gradings[g] != 0}
+        # sympy zero, not int 0: xreplace does not sympify, and a differential that is one such
+        # generator would otherwise become a plain int.
+        zero_substitutions = {g: sympy.S.Zero for g in self.symbols if self.gradings[g] != 0}
         # Make polynomials in commutative variables of the deg=0 generators.
         # This is required to apply zero_set which only works with commuting variables!
         LOG.info("Eliminating degree-non-zero terms from polys")
