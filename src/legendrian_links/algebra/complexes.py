@@ -62,12 +62,14 @@ class DGBase(object):
         for g, d in self.differentials.items():
             if not isinstance(d, Differential):
                 raise ValueError(f"Differential for {g} is not instance of class Differential.")
+
     def _normalize_differentials_to_mod(self):
         # Re-wrap differentials with this DGA’s coeff_mod so printing and algebra agree
         self.differentials = {
             g: Differential(d.expression, coeff_mod=self.coeff_mod)
             for g, d in self.differentials.items()
         }
+
     def _correct_gradings(self):
         if self.grading_mod != 0:
             corrected_gradings = {g: self.gradings[g] % self.grading_mod for g in self.gradings.keys()}

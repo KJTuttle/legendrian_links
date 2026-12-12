@@ -12,7 +12,6 @@ class Chord(object):
     Should be able to see the line segments at the positive and negative ends of a chord.
     From this we should be able to implement signs for holomorphic disks."""
 
-
     def __init__(self, top_line_segment, bottom_line_segment):
         self.top_line_segment = top_line_segment
         self.bottom_line_segment = bottom_line_segment
@@ -75,10 +74,13 @@ class LineSegment(object):
 class CappingPath(object):
     """Records capping path starting at the top endpoint of start_chord and ending at the initial point of end_chord.
     CappingPath's always follow orientation of the knot in which they're contained.
-    Rotation numbers are computed assuming that all .
+    The rotation number counts each change of direction (cusp) along the path as +1 or -1 and adds 1/2 for the turns
+    at the two chord endpoints; see _set_rotation_number.
+
+    Capping paths do not work well for gradings in #^k(S^1xS^2), so RSFT gradings there come from Maslov potentials
+    instead (RSFTMixin).
     """
-    # CappingPaths don't work great in S^1xS^2 for grading
-    # so we modify to instead use Maslov Potential
+
     def __init__(self, start_chord, end_chord, line_segments, t_label):
         self.start_chord = start_chord
         self.end_chord = end_chord

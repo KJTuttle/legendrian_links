@@ -198,7 +198,6 @@ class DGA(DGBase):
             aug_fill_na=aug_fill_na
         )
 
-
     def pickle(self, file_name, compress=True):
         storage = dict()
         # Required for init

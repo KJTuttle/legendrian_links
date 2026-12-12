@@ -84,6 +84,7 @@ class DiskSegment(object):
         output['one_handle_indices'] = self.one_handle_indices
         output['one_handle_index'] = self.one_handle_index
         return output
+
     def short_str(self):
         if self.one_handle_indices is not None and self.one_handle_index is not None:
             i, j = self.one_handle_indices
@@ -91,8 +92,10 @@ class DiskSegment(object):
         else:
             c0 = None
         return f"(x={self.x}, c={self.corner or '.'}, L={self.left_y_values}, R={self.right_y_values}, C0={c0})"
+
     def __repr__(self):
         return self.short_str()
+
 
 class DiskSegmentGraph(object):
     """A directed graph which encodes how DiskSegments with x coordinates are linked together"""
@@ -204,6 +207,7 @@ class Disk(object):
             c.set_lch_orientation()
             orientation = orientation * c.lch_orientation
         self.lch_orientation = orientation
+
     def get_ccw_boundary(self):
         """Corners and 1-handle ends of the disk in counterclockwise order around its boundary.
 
@@ -234,6 +238,7 @@ class Disk(object):
                     i, j = j, i
                 terms.append((i, j, ds.one_handle_index))
         return terms
+
     def path_xs(self):
         return [ds.x for ds in self.disk_segments]
 

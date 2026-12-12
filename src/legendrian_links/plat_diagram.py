@@ -150,7 +150,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                 f'Found {n_results} in search for line segment by left_xy, rather than 1 at x,y={x},{y}. '
                 f'Line segments available: {[ls.to_array() for ls in self.line_segments]}')
         return search_results[0]
-    
+
     # --- One-handle helper: boundary y-orders and reversed partner mapping ---
     def _get_handle_boundary_ys(self, handle_idx):
         if not hasattr(self, "_handle_boundary_ys"):
@@ -297,7 +297,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                            h1_coefficients=h1_coefficients)
 
     # Here is where we resolve the front diagram into a lagrangian projection, and in doing so
-    # we create an extra crossing at the right cusp then close. 
+    # we create an extra crossing at the right cusp then close.
     def _set_line_segments(self):
         lines = []
         #Right cusps generate a crossing when converting to lagrangian projection
@@ -306,12 +306,12 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             for i in range(self.n_strands - sum(self.num_strands_per_handle))
             if i % 2 == 0
         ]
-        
+
         #One handles generate a half twists when converting to lagrangian projection
         lag_crossings_from_one_handles = []
         offset = 0
         for n in self.num_strands_per_handle:
-            # Reversed triangular pattern within the handle block 
+            # Reversed triangular pattern within the handle block
             if n > 1:
                 for start in range(n - 2, -1, -1):
                     for j in range(start, n - 1):
@@ -353,7 +353,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                     lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s - 1))
                 else:
                     lines.append(LineSegment(x_left=x, y_left=s, x_right=x + 1, y_right=s))
-        
+
         # --- RIGHT closing part ---
         x += 1
         offset = 0
@@ -494,6 +494,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             (chord_1, chord_2) for chord_1 in self.chords for chord_2 in self.chords
             if chord_1.is_composable_with(chord_2)
         ]
+
     def assign_local_maslov_potentials(self):
         """
         Assign Maslov potentials to all line segments in each knot component.
@@ -565,7 +566,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             return
         LOG.debug("[Capping] ensuring capping paths (lazy build)")
         self._set_capping_paths()
-            
+
     @utils.log_start_stop
     def _set_capping_paths(self):
         self.capping_paths = []

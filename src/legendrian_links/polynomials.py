@@ -70,6 +70,7 @@ def tiny_id(k=4):
 def in_main_thread():
     return threading.current_thread() == threading.main_thread()
 
+
 @contextmanager
 def timeout_ctx(time):
     """Stop the body of the with block, without an error, after time seconds.
@@ -654,7 +655,6 @@ class SolutionSearchNode(object):
                     if g not in self.subs_dict:
                         self.subs_dict[g] = UNSET_VAR
             self.symbols = output_symbols
-
 
     def _check_unset_vars(self):
         if len(self.get_unset_vars()) == 0:

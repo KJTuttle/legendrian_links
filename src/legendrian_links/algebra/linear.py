@@ -46,7 +46,6 @@ class Differential(object):
         # store expression reduced modulo coeff_mod (so display and downstream agree)
         self.expression = self._reduce_mod(expression) if coeff_mod != 0 else sympy.sympify(expression)
 
-
     def __repr__(self):
         # Always render reduced form when working over a finite field
         if self.coeff_mod != 0:
@@ -84,7 +83,7 @@ class Differential(object):
                         output_summands.append(summand)
             output = sum(output_summands)
         return Differential(expression=output, coeff_mod=self.coeff_mod)
-    
+
     def _reduce_mod(self, expr):
         poly = sympy.sympify(expr)
         # constant term
@@ -109,6 +108,7 @@ class Differential(object):
             if c != 0:
                 out += c * monom
         return sympy.sympify(out)
+
 
 class Matrix(object):
     """Attributes:
