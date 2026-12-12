@@ -10,7 +10,8 @@ from . import utils
 
 
 LOG = utils.get_logger(__name__)
-# How long (in seconds) before we abandon computing Groebner bases?
+# How long (in seconds) before we abandon computing a Groebner basis and go on splitting into cases instead. A tuning
+# choice: it changes speed, never which augmentations are found.
 GROEBNER_TIMEOUT_DEFAULT = .1
 UNSET_VAR = None
 OS_IS_POSIX = os.name == 'posix'
@@ -71,9 +72,12 @@ def in_main_thread():
 
 @contextmanager
 def timeout_ctx(time):
-    # The implementation also depends on usage of a unix system. See https://docs.python.org/3/library/signal.html
+    """Stop the body of the with block, without an error, after time seconds.
+
+    It uses SIGALRM, so it needs a POSIX system and the main thread. See https://docs.python.org/3/library/signal.html
+    """
     if not OS_IS_POSIX:
-        pass
+        raise RuntimeError("timeout_ctx needs SIGALRM, which only POSIX systems have.")
     if not in_main_thread():
         raise RuntimeError("Trying to use timeout_ctx outside of main thread.")
     # Register a function to raise a TimeoutError on the signal.
@@ -85,11 +89,11 @@ def timeout_ctx(time):
     try:
         yield
     except TimeoutError:
-        LOG.info(f"Timeout reached at {time}s")
+        LOG.debug(f"Timeout reached at {time}s")
         pass
     finally:
-        # Unregister the signal so it won't be triggered
-        # if the timeout is not reached.
+        # Cancel the timer and unregister the signal so it won't be triggered if the timeout is not reached.
+        signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, signal.SIG_IGN)
 
 
@@ -141,7 +145,8 @@ def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
                 subs[k] = subs_copy[k].subs(subs_copy_clean)
         output.append({k: v % modulus for k, v in subs.items()})
         z_counter += 1
-        LOG.info(f"Completed expansion of {z_counter} zeros")
+        LOG.debug(f"Completed expansion of {z_counter} zeros")
+    LOG.info(f"Completed expansion of {z_counter} zeros")
     return output
 
 
@@ -431,21 +436,13 @@ def is_affine(poly):
 
 
 def poly_symbols(poly):
-    """Return a set of symbols which appears in a polynomial expression
+    """Return the set of symbols which appear in a polynomial (a sympy expression or Poly).
 
     :param poly:
-    :return:
+    :return: set of symbols
     """
-    # TODO: Requires testing
-    output = set()
-    poly = sympy.sympify(poly)
-    coeff_dict = dict(poly.as_expr().as_coefficients_dict())
-    for k in list(coeff_dict.keys()):
-        if k.is_number:
-            continue
-        for x in k.as_terms()[-1]:
-            output.add(x)
-    return output
+    return sympy.sympify(poly).as_expr().free_symbols
+
 
 def many_poly_symbols(polys):
     """Return a set of symbols which appears in a tuple of polynomial expressions
@@ -678,8 +675,8 @@ class SolutionSearchNode(object):
         n_polys = len(self.polys)
         if n_polys == 0:
             return
-        LOG.info(f"SolutionSearchNode={self.id}: "
-                 f"{n_unset_vars} unset vars & {n_polys} polys")
+        LOG.debug(f"SolutionSearchNode={self.id}: "
+                  f"{n_unset_vars} unset vars & {n_polys} polys")
         while not self.UNSOLVEABLE:
             self._manually_reduce_polys()
             n_old_unset_vars = n_unset_vars
@@ -756,13 +753,13 @@ class SolutionSearchNode(object):
         if grob_polys is None:
             thread_timeout = True
         if thread_timeout:
-            LOG.info(f"SolutionSearchNode={self.id}: Failed to compute Groebner basis")
+            LOG.debug(f"SolutionSearchNode={self.id}: Failed to compute Groebner basis")
         else:
             n_polys = len(self.polys)
             n_grob_polys = len(grob_polys)
             if set(self.polys) != set(grob_polys):
-                LOG.info(f"SolutionSearchNode={self.id}: "
-                         f"Groebner simplified {n_polys} polys to {n_grob_polys}")
+                LOG.debug(f"SolutionSearchNode={self.id}: "
+                          f"Groebner simplified {n_polys} polys to {n_grob_polys}")
                 # Groebner can increase sizes of generating sets
                 if n_grob_polys <= n_polys:
                     self.polys = grob_polys
