@@ -89,6 +89,17 @@ class TestDGA(unittest.TestCase):
         self.assertEqual(dga.degree(5 * t * a * b**2), 1)
         self.assertEqual(dga.check_d_squared(), [])
 
+    def test_augs_when_a_differential_is_one_nonzero_degree_generator(self):
+        # The mixed-shift scan in atlas.py can give a degree-1 generator a differential that is a
+        # single generator of nonzero degree; this used to crash set_aug_data.
+        x, y, z = sympy.symbols('x y z', commutative=False)
+        dga = algebra.DGA(
+            gradings={x: 1, y: 2, z: 0},
+            differentials={g: algebra.Differential(d, coeff_mod=2) for g, d in [(x, y), (y, 0), (z, 0)]},
+            coeff_mod=2, grading_mod=0, lazy_bilin=True)
+        self.assertEqual(dga.aug_polys, [])
+        self.assertEqual(len(dga.augmentations), 2)
+
     def test_check_d_squared_finds_error(self):
         x, y, z = sympy.symbols('x y z', commutative=False)
         dga = algebra.DGA(
