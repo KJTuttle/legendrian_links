@@ -203,7 +203,7 @@ Each generator `x` gets copies `xL` and `xR` in the same degree and `xH` one deg
 
 # Poincare polynomials
 
-The classes `ChainComplex`, `MatrixChainComplex`, and `SpectralSequence` all have `poincare_polynomial()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. Our convention for polynomials of a chain complex yield
+The classes `ChainComplex`, `MatrixChainComplex`, and `SpectralSequence` all have `poincare_polynomial()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. (For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly`, which finds the same ranks with sparse integer elimination instead of building sympy matrices.) Our convention for polynomials of a chain complex yield
 ```latex
 P(q) = \sum dim(H_{k})q^{k}.
 ```

@@ -3,7 +3,7 @@ import logging
 import pickle
 import sympy
 from .. import utils, polynomials
-from .complexes import DGBase, ChainComplex, SpectralSequence
+from .complexes import DGBase, ChainComplex, SpectralSequence, sparse_poincare_poly
 from .linear import Differential, prod
 
 LOG = utils.get_logger(__name__)
@@ -65,6 +65,7 @@ class DGA(DGBase):
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
             g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
             for g, d in self.differentials.items()}
+        self._differential_words = None  # filled in by differential_words()
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
@@ -291,6 +292,55 @@ class DGA(DGBase):
             output[g] = bi_diff
         return output
 
+    def differential_words(self):
+        """The differentials after coefficient_subs as lists of terms {generator: [(coefficient, word), ...]}, with
+        each word the tuple of its generators in order and powers written out (x**2*y -> (x, x, y)). Computed once.
+        Every factor of a word must be a generator, so the coefficients must already be numbers."""
+        if self._differential_words is None:
+            words = dict()
+            for g, d in self.specialized_differentials.items():
+                terms = []
+                for monom, coeff in sympy.sympify(d.expression).as_coefficients_dict().items():
+                    if monom == 1:
+                        continue
+                    word = tuple(_word_factors(monom))
+                    if any(s not in self.gradings for s in word) or not coeff.is_Integer:
+                        raise ValueError(f"The term {coeff * monom} of the differential of {g} is not an integer "
+                                         f"times a word in the generators")
+                    terms.append((int(coeff), word))
+                words[g] = terms
+            self._differential_words = words
+        return self._differential_words
+
+    def bilin_poincare_poly(self, aug_1, aug_2):
+        """The Poincare polynomial of the bilinearized homology for aug_1 (left factors) and aug_2 (right factors).
+
+        It equals ChainComplex(self.gradings, self.get_bilin_differential(aug_1, aug_2)).poincare_poly() but works on
+        integers: a term c * w_1 ... w_k of d(g) contributes c * aug_1(w_1 ... w_{i-1}) * aug_2(w_{i+1} ... w_k) to
+        the coefficient of w_i in the bilinearized d(g), for each i, and the ranks come from sparse elimination.
+        Generators missing from an augmentation (those of nonzero degree) count as 0."""
+        columns = dict()
+        for g, terms in self.differential_words().items():
+            column = dict()
+            for coeff, word in terms:
+                for i, x in enumerate(word):
+                    c = coeff
+                    for s in word[:i]:
+                        c *= int(aug_1.get(s, 0))
+                        if not c:
+                            break
+                    if not c:
+                        continue
+                    for s in word[i + 1:]:
+                        c *= int(aug_2.get(s, 0))
+                        if not c:
+                            break
+                    if c:
+                        column[x] = column.get(x, 0) + c
+            columns[g] = column
+        return sparse_poincare_poly(
+            gradings=self.gradings, columns=columns, coeff_mod=self.coeff_mod, grading_mod=self.grading_mod)
+
     @utils.log_start_stop
     def set_all_bilin(self):
         """Poincare polynomials of the (bi)linearized homologies for all pairs of augmentations. In a commutative DGA
@@ -303,12 +353,12 @@ class DGA(DGBase):
                     continue
                 aug_1 = self.augmentations[i]
                 aug_2 = self.augmentations[j]
-                bilin_diff = self.get_bilin_differential(aug_1, aug_2)
-                if LOG.isEnabledFor(logging.DEBUG):
-                    LOG.debug(f"Computing bilinearized poincare poly for augmentations {i}, {j}\n"
-                              f"gradings={self.gradings}\n"
-                              f"differentials={bilin_diff}")
                 if self.spec_poly:
+                    bilin_diff = self.get_bilin_differential(aug_1, aug_2)
+                    if LOG.isEnabledFor(logging.DEBUG):
+                        LOG.debug(f"Computing bilinearized spectral sequence for augmentations {i}, {j}\n"
+                                  f"gradings={self.gradings}\n"
+                                  f"differentials={bilin_diff}")
                     cx = SpectralSequence(
                         gradings=self.gradings,
                         filtration_levels=self.filtration_levels,
@@ -316,14 +366,9 @@ class DGA(DGBase):
                         grading_mod=self.grading_mod,
                         coeff_mod=self.coeff_mod,
                     )
+                    self.bilin_polys[(i, j)] = cx.poincare_poly()
                 else:
-                    cx = ChainComplex(
-                        gradings=self.gradings,
-                        differentials=bilin_diff,
-                        grading_mod=self.grading_mod,
-                        coeff_mod=self.coeff_mod,
-                    )
-                self.bilin_polys[(i,j)] = cx.poincare_poly()
+                    self.bilin_polys[(i, j)] = self.bilin_poincare_poly(aug_1, aug_2)
                 bilin_counter += 1
                 LOG.debug(f"Computed {bilin_counter} bilinearized Poincare polys so far")
         LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys")
