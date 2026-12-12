@@ -134,92 +134,55 @@ class PlatSegment(object):
             "crossing_y": self.crossing_y
         }
 
-    def get_disk_segments(self):
+    def _closure_disk_segments(self, line_segments, handle_side, plat_side):
+        """Disk segments of a closing column (x = 0 or x = max_x).
+
+        Strands of each 1-handle are paired in all possible ways within that handle; these disk segments end on the
+        handle and are marked with the handle index and the two y values (on handle_side, 'left' or 'right') of their
+        strands. These y values are not the strand labels used to name C0 generators; see
+        PlatDiagram._c0_label_of_disk_end. The remaining (plat closure) strands, sorted by their y value on
+        plat_side, are paired up adjacently, as at a cusp.
+        """
+        handle_y = f'y_{handle_side}'
+        plat_y = f'y_{plat_side}'
         disk_segments = []
+        by_handle = {}
+        for ls in line_segments:
+            if ls.one_handle_index is not None:
+                by_handle.setdefault(ls.one_handle_index, []).append(ls)
+        for h_idx, segs in by_handle.items():
+            segs = sorted(segs, key=lambda ls: getattr(ls, handle_y))
+            for a in range(len(segs)):
+                for b in range(a + 1, len(segs)):
+                    ds = DiskSegment(
+                        x=self.x, disk_corner=None,
+                        top_left_ls=segs[a], top_right_ls=segs[a],
+                        bottom_left_ls=segs[b], bottom_right_ls=segs[b]
+                    )
+                    ds.ends_on_one_handle = True
+                    ds.one_handle_index = h_idx
+                    ds.one_handle_indices = tuple(sorted((getattr(segs[a], handle_y), getattr(segs[b], handle_y))))
+                    disk_segments.append(ds)
 
-        # --- LEFT CLOSE (x=0) ---
+        plat_segments = sorted([ls for ls in line_segments if ls.one_handle_index is None],
+                               key=lambda ls: getattr(ls, plat_y))
+        for i in range(0, len(plat_segments) - 1, 2):
+            disk_segments.append(DiskSegment(
+                x=self.x, disk_corner=None,
+                top_left_ls=plat_segments[i], top_right_ls=plat_segments[i],
+                bottom_left_ls=plat_segments[i + 1], bottom_right_ls=plat_segments[i + 1]
+            ))
+        return disk_segments
+
+    def get_disk_segments(self):
+        """Return the disk segments of this column: the possible pieces of a disk's boundary between two strands."""
         if self.left_close:
-            # One-handle strands: pair within each handle only
-            by_handle = {}
-            for ls in self.line_segments:
-                h = getattr(ls, "one_handle_index", None)
-                if h is not None:
-                    by_handle.setdefault(h, []).append(ls)
-
-            for h_idx, segs in by_handle.items():
-                # Order by left side at x=0 (only left endpoints should be considered)
-                segs = sorted(segs, key=lambda ls: ls.y_left)
-                m = len(segs)
-                for a in range(m):
-                    for b in range(a+1, m):
-                        ds = DiskSegment(
-                            x=self.x, disk_corner=None,
-                            top_left_ls=segs[a], top_right_ls=segs[a],
-                            bottom_left_ls=segs[b], bottom_right_ls=segs[b]
-                        )
-                        # Explicitly mark C0 data from LEFT side y’s
-                        i, j = sorted((segs[a].y_left, segs[b].y_left))
-                        ds.ends_on_one_handle = True
-                        ds.one_handle_index = h_idx
-                        ds.one_handle_indices = (i, j)
-                        disk_segments.append(ds)
-
-            # Plat closure strands: pair up adjacently on left-close using y_right ordering for cusps
-            plat_segments = [ls for ls in self.line_segments if getattr(ls, "one_handle_index", None) is None]
-            plat_segments = sorted(plat_segments, key=lambda ls: ls.y_right)
-            for i in range(0, len(plat_segments)-1, 2):
-                ds = DiskSegment(
-                    x=self.x, disk_corner=None,
-                    top_left_ls=plat_segments[i], top_right_ls=plat_segments[i],
-                    bottom_left_ls=plat_segments[i+1], bottom_right_ls=plat_segments[i+1]
-                )
-                disk_segments.append(ds)
-
-            LOG.info(f"[LEFT CLOSE x={self.x}] {len(disk_segments)} disk_segments: " +
-                     " | ".join(repr(ds) for ds in disk_segments))
-            return disk_segments
-
-        # --- RIGHT CLOSE (x=max_x) ---
+            return self._closure_disk_segments(self.line_segments, handle_side='left', plat_side='right')
         line_segments = sorted(self.line_segments, key=lambda ls: ls.y_left)
         if self.right_close:
-            # One-handle strands: pair within each handle only
-            by_handle = {}
-            for ls in line_segments:
-                h = getattr(ls, "one_handle_index", None)
-                if h is not None:
-                    by_handle.setdefault(h, []).append(ls)
+            return self._closure_disk_segments(line_segments, handle_side='right', plat_side='left')
 
-            for h_idx, segs in by_handle.items():
-                # At the right boundary, only RIGHT endpoints should be considered
-                segs = sorted(segs, key=lambda ls: ls.y_right)
-                m = len(segs)
-                for a in range(m):
-                    for b in range(a+1, m):
-                        ds = DiskSegment(
-                            x=self.x, disk_corner=None,
-                            top_left_ls=segs[a], top_right_ls=segs[a],
-                            bottom_left_ls=segs[b], bottom_right_ls=segs[b]
-                        )
-                        # These are y values at the right end. They are not the strand labels used to
-                        # name C0 generators; see PlatDiagram._c0_label_of_disk_end.
-                        i, j = sorted((segs[a].y_right, segs[b].y_right))
-                        ds.ends_on_one_handle = True
-                        ds.one_handle_index = h_idx
-                        ds.one_handle_indices = (i, j)
-                        disk_segments.append(ds)
-
-            # Plat closure strands: pair up adjacently; sort by left y near right close
-            plat_segments = [ls for ls in line_segments if getattr(ls, "one_handle_index", None) is None]
-            plat_segments = sorted(plat_segments, key=lambda ls: ls.y_left)
-            for i in range(0, len(plat_segments)-1, 2):
-                ds = DiskSegment(
-                    x=self.x, disk_corner=None,
-                    top_left_ls=plat_segments[i], top_right_ls=plat_segments[i],
-                    bottom_left_ls=plat_segments[i+1], bottom_right_ls=plat_segments[i+1]
-                )
-                disk_segments.append(ds)
-            return disk_segments
-
+        disk_segments = []
         # disk segments without crossings
         for top_ls in line_segments:
             bottom_line_segments = [

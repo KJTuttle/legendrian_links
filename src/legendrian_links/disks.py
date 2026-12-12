@@ -57,7 +57,11 @@ class DiskSegment(object):
         self.bottom_right_ls = bottom_right_ls
         self.corner = disk_corner.corner if disk_corner is not None else None
         self._set_y_values()
-        self.ends_on_one_handle, self.one_handle_indices, self.one_handle_index = self._check_one_handle_end()
+        # Only disk segments in a closing column can end on a 1-handle. PlatSegment._closure_disk_segments sets
+        # these after construction.
+        self.ends_on_one_handle = False
+        self.one_handle_indices = None
+        self.one_handle_index = None
 
     def _set_y_values(self):
         self.left_y_values = [
@@ -68,25 +72,6 @@ class DiskSegment(object):
             getattr(self.top_right_ls, 'y_right', None),
             getattr(self.bottom_right_ls, 'y_right', None)
         ]
-
-    def _check_one_handle_end(self):
-        # Check if both endpoints are on one-handle strands and in the same one-handle
-        endpoints = [
-            (self.top_left_ls, getattr(self.top_left_ls, 'one_handle_index', None)),
-            (self.bottom_left_ls, getattr(self.bottom_left_ls, 'one_handle_index', None)),
-            (self.top_right_ls, getattr(self.top_right_ls, 'one_handle_index', None)),
-            (self.bottom_right_ls, getattr(self.bottom_right_ls, 'one_handle_index', None)),
-        ]
-        one_handle_endpoints = [(ls, idx) for ls, idx in endpoints if idx is not None and ls is not None]
-        if len(one_handle_endpoints) == 2:
-            idx0 = one_handle_endpoints[0][1]
-            idx1 = one_handle_endpoints[1][1]
-            y0 = getattr(one_handle_endpoints[0][0], 'y_left', None)
-            y1 = getattr(one_handle_endpoints[1][0], 'y_left', None)
-            if idx0 == idx1 and y0 is not None and y1 is not None and y0 != y1:
-                i, j = sorted((y0, y1))
-                return True, (i, j), idx0
-        return False, None, None
 
     def to_dict(self):
         output = dict()
