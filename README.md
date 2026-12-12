@@ -62,13 +62,23 @@ Here is a complete list of url arguments:
 - `auto_dgas`: `lch`, `rsft`, or both (`lch,rsft`). Which DGAs should we analyze? Here `rsft` is the planar diagram algebra.
 - `aug_fill_na`: 0 or 1 if used. Use only is there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
 - `spec_poly`: If True and `auto_dgas=rsft`, will compute the spectral sequence polynomials associated to bilinearizations as described in [the article](https://arxiv.org/abs/2205.13031).
+- `surgery_ch`: If True, add a table of bounds on the contact homology of the Legendrian surgery on the link. See [Surgery contact homology](#surgery-contact-homology) below. Nothing is computed unless this is set.
+- `surgery_max_weight`: The action weight cap for `surgery_ch`. Defaults to 8. Caps above 10 are refused; use the script for those.
+- `surgery_degrees`: The degrees for `surgery_ch`, as a range or a comma separated list, e.g. `0-4` (the default) or `1,3`.
 
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
 
 ![image info](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
-When using the planar diagram algebra (`rsft` as in the above example), we always use the partition fully separates the link. Generators are words of chords written `{x_1,...,x_n}` where the `x_i` are the `x` coordinates of the chords in the diagram. In this case, we use `Z` gradings by default if the rotation numbers of the components of the link are all 0.
+When using the planar diagram algebra (`rsft` as in the above example), we always use the partition fully separates the link. Generators are words of chords written `{x_1,...,x_n}` where the `x_i` are the `x` coordinates of the chords in the diagram. Coefficients are in Z/2.
+
+The differential counts disks inscribed in the planar diagram `PD(w)` of each word (`pda.py`; `rsft_method='legacy'` keeps the original computation for comparison). Options of `PlatDiagram`:
+
+- `rsft_algebra`: `'commutative'` (the default), `'cyclic'` or `'tensor'`. Whether `d^2 = 0` holds in the tensor algebra is open: it fails for `poly_double_trefoil` and the 2-copies of the Hopf link and the trefoil, and holds in the commutative and cyclic quotients on every link we have tried. Bilinearized homology with two different augmentations depends on the order of factors, so in the commutative and cyclic algebras only linearized homology is computed.
+- `rsft_h1_coefficients`: coefficients in `F[H1]`, one variable `T_j` per component counting passes through the same base points as the `t_j` of LCH. Augmentations set `T_j = 1`.
+
+The grading of a word is `sum(mu(top x_i) - mu(bottom x_i)) + len(w) - 1`, with `mu` the Maslov potential. It is in `Z` when every rotation number is 0, in `Z/(2 gcd(rot))` otherwise, and in `Z` with `|T_j| = -2 rot_j` when `rsft_h1_coefficients=True`.
 
 Only use the web interface to compute augmentations for links with small numbers of crossings (say, < 30). You can monitor the terminal to see what computations are happening. For small numbers of crossings, computations of bilinearized Poincare polynomials may still take a while. Typically things will take a long time if there are many augmentations, which can be seen in the terminal logs.
 
@@ -106,7 +116,9 @@ The LCH DGA is defined over `Z[t_0^(+-1), ..., t_(s-1)^(+-1)]`, with one variabl
 - Each component has one base point, at the right end (`x = 1`) of its topmost segment at the left edge of the diagram. In the web interface the base point is drawn as a dot labeled `t_j`, its segment carries an arrow showing the orientation, and the knots table lists the grading of each `t_j`. The base point is never at a crossing or in a 1-handle.
 - A disk gets the factor `t_j^n`, where `n` counts the times its counterclockwise boundary passes the base point of component `j`: `+1` along the orientation of the component and `-1` against it. This is the convention of Etnyre and Ng's survey (section 3.1), and for their standard unknot we get their `d(a) = 1 + t^-1` exactly.
 - The grading is `|t_j| = -2 rot`, which `PlatDiagram.t_gradings` stores. It is computed as how far the Maslov potential is off after going once around the component, so it is also defined with 1-handles. The Maslov potential jumps by that amount at the base point, and with these gradings the differential is homogeneous over Z even when `rot != 0`.
-- Augmentations, bilinearized homology and cylinders are computed at `t_j = 1`, as before. The `DGA` argument `coefficient_subs` sets these values.
+- Augmentations, bilinearized homology and cylinders are computed at `t_j = -1` (until December 2026 the code used `t_j = 1`; mod 2 the two are the same). The `DGA` argument `coefficient_subs` sets these values.
+- For knots this misses nothing: a Z-graded augmentation of a knot to a field must send `t` to `-1` ([Leverson](https://arxiv.org/abs/1403.4982), Theorem 3.1). At `t = 1` most knots have no augmentations mod an odd prime; the trefoil has none to Z/3, against 10 at `t = -1`.
+- For links, some augmentations may be missed: an augmentation may send each `t_j` to any nonzero value ([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Definition 3.1), and the code only looks at `t_j = -1` for every `j`. For example, the 2-component `polyfillable` has 36 augmentations to Z/3 at `(t_0, t_1) = (-1, -1)`, which the code finds, and 6 at `(1, 1)`, which it does not. Finding them all would mean solving for the `t_j` too.
 - Moving the base point changes the DGA by replacing some generators `a` with `t^(+-1) a`.
 
 # Python interface
@@ -225,13 +237,51 @@ The result we get can be verified by hand:
 p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2)
 ```
 
+# Surgery contact homology
+
+The subpackage `legendrian_links.surgery` gives bounds on the contact homology CH(X) of the contact manifold obtained by contact (-1)-surgery (Legendrian surgery) on a link in the standard contact 3-sphere. By [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026) (Theorem 5.2), CH(X) is the homology of CH(B^4) plus the cyclic complex LH^cyc of the link's LCH DGA, with a connecting map delta between them. Here:
+
+- `h_k` is the dimension of the degree `k` homology of LH^cyc over Q, computed from cyclic words of chords up to an action weight cap `W`. The words of weight at most `W` span a subcomplex F_W, and `h_k` is the rank of H_k(F_W) -> H_k(F_{W+window}), which removes classes that only survive because the words that kill them are above the cap.
+- `c_k` is the dimension of CH_k(B^4): 1 in each odd degree `k >= 3` and 0 otherwise.
+- delta counts holomorphic cylinders and is not computed. So the result gives `h_k + c_k - min(c_{k+1}, h_k) - min(c_k, h_{k-1}) <= dim CH_k(X) <= h_k + c_k`, which is exact whenever delta is forced to vanish.
+
+Conventions: the DGA is the integer LCH DGA at `t_j = -1`, with gradings as in the rest of the package. Every component must have rot = 0, and diagrams with 1-handles are refused. A degree is marked stable when `h_k` equals the same persistence rank one window lower, the rank of H_k(F_{W-window}) -> H_k(F_W). That is evidence that the rank has settled, not a proof. Ranks are computed modulo two large primes and checked exactly over Q for matrices with at most 2,000 columns; the output says which degrees were not checked exactly.
+
+From Python:
+```
+from legendrian_links import PlatDiagram
+from legendrian_links.surgery import compute_surgery_ch
+
+result = compute_surgery_ch(PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), degrees=range(0, 5), max_weight=10, window=2)
+print(result.table())
+```
+From the command line, `python scripts/surgery_ch_script.py --link m3_1 --degrees 0-4 --max-weight 10 --window 2` prints the table below and writes the full result to `surgery_ch_m3_1.json`. A plat can also be given as `--n-strands 4 --crossings 1,1,1`.
+```
+Cyclic words of action weight <= 10 (h_k from weight 10 to 12, stability checked against 8 to 10)
+  k    h_k  stable  c_k  dim CH_k(X)
+------------------------------------
+  0   3892      no    0         3892
+  1    109      no    0          109
+  2      0     yes    0            0
+  3      0     yes    1            1
+  4      0     yes    0            0
+```
+In the web interface, add `surgery_ch=True` to a URL, e.g. `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&surgery_ch=True`. The web app uses `window=2`.
+
+Limits: the number of cyclic words grows exponentially with the cap, so caps above about 12 take minutes even for the trefoil. For knots like the trefoil, `h_0` grows without bound as the cap goes up, and low degrees stay unstable at any reachable cap, so read those values as truncated. Only degrees marked stable should be treated as invariants of the Legendrian.
+
 # Testing
 
 To run the tests from the root of the project:
 ```
 $ python -m pytest
 ```
-`python -m unittest discover -s tests` also works. The tests run on GitHub on every push and pull request.
+Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
+`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names and similar mistakes:
+```
+$ ruff check .
+```
+The tests and the ruff check run on GitHub on every push and pull request.
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
 # Technical notes
@@ -278,18 +328,18 @@ I cannot guarantee that this is not a bad idea!
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
 - Check if two augmentations are homotopic or not, by seeing if the bilinearized homology has non-zero hom to the base field.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
-- Orientations: Process disks into differentials for LCH with Z coefficients.
-- Carry out orientation processing for RSFT differentials. This requires theoretical work.
+- RSFT: integer coefficients with orientation signs (this requires theoretical work), general partitions of the link, 1-handles with `F[H1]` coefficients, and Ng's LSFT. These are Phases 5 to 8 of the RSFT coding plan.
+- RSFT: the web interface does not yet expose `rsft_algebra` or `rsft_h1_coefficients`.
 - Algorithmically determine a plat diagram from a grid diagram.
-- Compute differentials for 2-copies and twisted 2-copies.
-  - Known error: the RSFT DGA of the 2-copy of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0` over Z/2 (`pd.rsft_dga.check_d_squared()`). It fails on the 4 rotations of the length-4 word `{6,11,10,12}`, each with 8 leftover terms, and the other 60 generators pass. The algebra is non-commutative, as in arXiv:2205.13031, so these terms do not cancel. Master (468933c) gives the same differential and the same failures, so this predates the 2026 reorganization. No change to the differentials of the 4 failing words alone fixes it, among sums of products of up to 3 generators with the right degree and filtration, so at least one shorter word's differential is probably also wrong. The cause is not yet known.
+- Compute differentials for twisted 2-copies.
+  - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
 - In the we interface, users can do basic input links, flip components, etc with HTML / javascript input.
 
 ## Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
-- dga.py needs tests for differentials and DGA class methods.
-- Add pylint or something to ensure code cleanliness.
+- `DGA.are_homotopy_equivalent` is not implemented yet.
+- Turn on more ruff rules, such as line length, in `pyproject.toml`.
 - Review relationships between data structures.
 
 ## Data sets

@@ -16,7 +16,12 @@ def mod_2(expr):
 
 def at_t_equals_1(pd, expr):
     """Set every t variable of pd to 1, for comparing with values computed without base points."""
-    return sympy.expand(sympy.sympify(expr).subs({t: 1 for t in pd.t_symbols}))
+    return at_t(pd, expr, 1)
+
+
+def at_t(pd, expr, value):
+    """Set every t variable of pd to value."""
+    return sympy.expand(sympy.sympify(expr).subs({t: value for t in pd.t_symbols}))
 
 
 def generators_by_index(pd):

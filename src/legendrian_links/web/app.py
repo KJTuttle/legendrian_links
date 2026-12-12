@@ -1,15 +1,11 @@
 # coding=utf-8
 import os
-from flask import (
-    Flask,
-    make_response,
-    request,
-    redirect,
-    url_for)
-from jinja2 import Environment, FileSystemLoader, Template
+from flask import Flask, make_response, request
+from jinja2 import Environment, FileSystemLoader
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.data import LINKS
+from legendrian_links.surgery import compute_surgery_ch, parse_degrees
 
 
 LOG = utils.get_logger(__name__)
@@ -34,6 +30,12 @@ KNOT_COLORS = [
     (0, 255, 0),
     (128, 128, 0)
 ]
+# Contact homology after Legendrian surgery (surgery_ch=True)
+SURGERY_DEFAULT_MAX_WEIGHT = 8
+SURGERY_LARGEST_MAX_WEIGHT = 10
+SURGERY_DEFAULT_DEGREES = '0-4'
+SURGERY_WINDOW = 2
+
 KNOT_ORIENTATIONS_TO_ARROW = {
     'l': '⏪',
     'r': '⏩'
@@ -180,8 +182,43 @@ def get_dga_context(dga, name, skip_augs=False):
     return output
 
 
+def get_surgery_context(pd, max_weight, degrees):
+    """The surgery_ch block of the page: the table from compute_surgery_ch, or the reason it could not run."""
+    output = {"max_weight": max_weight, "window": SURGERY_WINDOW}
+    try:
+        result = compute_surgery_ch(pd, degrees=degrees, max_weight=max_weight, window=SURGERY_WINDOW)
+    except (ValueError, NotImplementedError, ArithmeticError) as e:
+        output["error"] = str(e)
+        return output
+    rows = []
+    for k in result.degrees:
+        lower, upper = result.ch_bounds[k]
+        rows.append({
+            "k": k,
+            "h": result.h[k],
+            "stable": "yes" if result.h_stable[k] else "no",
+            "c": result.c[k],
+            "ch": str(upper) if lower == upper else f"{lower} to {upper}",
+        })
+    output["rows"] = rows
+    output["warnings"] = result.warnings
+    return output
+
+
 @APP.route('/')
 def home():
+    # Contact homology after surgery: parse and check the flags before any computation
+    surgery = request.args.get('surgery_ch', '').lower() == 'true'
+    if surgery:
+        try:
+            surgery_max_weight = int(request.args.get('surgery_max_weight', SURGERY_DEFAULT_MAX_WEIGHT))
+            surgery_degrees = parse_degrees(request.args.get('surgery_degrees', SURGERY_DEFAULT_DEGREES))
+        except ValueError as e:
+            return make_response(f"Bad surgery_max_weight or surgery_degrees: {e}", 400)
+        if not 1 <= surgery_max_weight <= SURGERY_LARGEST_MAX_WEIGHT:
+            return make_response(
+                f"surgery_max_weight={surgery_max_weight} is outside 1 to {SURGERY_LARGEST_MAX_WEIGHT}, the range the "
+                f"web app computes. Use scripts/surgery_ch_script.py for larger caps.", 400)
     n_strands = request.args.get('n_strands')
     if n_strands is not None:
         n_strands = int(n_strands)
@@ -236,7 +273,6 @@ def home():
             lch_signs = lch_signs.lower() == 'true'
         if lch_signs:
             LOG.info("Displaying LCH signs only")
-            # This is going to be broken...
             pd = ll.PlatDiagram(
                 n_strands=n_strands,
                 front_crossings=crossings,
@@ -301,6 +337,8 @@ def home():
         data['lazy_rsft'] = False
         pd = ll.PlatDiagram(**data)
         template_context = get_template_context(pd=pd)
+    if surgery:
+        template_context['surgery'] = get_surgery_context(pd, surgery_max_weight, surgery_degrees)
     context = INDEX_TEMPLATE.render(**template_context)
     return make_response(context)
 

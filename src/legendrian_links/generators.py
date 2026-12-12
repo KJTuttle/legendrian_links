@@ -71,18 +71,25 @@ class HandleGenerator(object):
 
 
 class RSFTGenerator(object):
+    """A word of chords. Its grading is either given (as computed from Maslov potentials by RSFTMixin, reduced mod
+    grading_mod, which can be any even number or 0) or computed from capping paths (Z) or chord signs (Z/2)."""
 
-    def __init__(self, word, grading_mod, capping_paths=None):
+    def __init__(self, word, grading_mod, capping_paths=None, grading=None):
         for chord in word:
             if not isinstance(chord, Chord):
                 raise ValueError("Trying to create WordOfChord object not from a list of chords")
         self.word = word
         self.filtration_level = len(word)
-        graded_by_valid_or_except(grading_mod)
         self.grading_mod = grading_mod
         self.capping_paths = capping_paths
-        self._validate_capping_paths()
-        self._set_grading()
+        if grading is not None:
+            if grading_mod < 0 or grading_mod % 2:
+                raise ValueError(f"RSFT generator graded by Z/{grading_mod}Z: need 0 or an even modulus")
+            self.grading = grading % grading_mod if grading_mod else grading
+        else:
+            graded_by_valid_or_except(grading_mod)
+            self._validate_capping_paths()
+            self._set_grading()
         self._set_knot_labels()
         self._set_x()
         self._set_symbol()
@@ -93,7 +100,7 @@ class RSFTGenerator(object):
     def _validate_capping_paths(self):
         if self.grading_mod == 0:
             if self.capping_paths is None:
-                raise ValueError(f"Z graded RSFT generators need capping paths.")
+                raise ValueError("Z graded RSFT generators need capping paths.")
             if len(self.capping_paths) != len(self.word):
                 raise ValueError(f"len(capping_paths) = {len(self.capping_paths)} != len(word) = {len(self.word)}")
 

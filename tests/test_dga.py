@@ -4,7 +4,7 @@ import unittest
 import sympy
 import legendrian_links as ll
 from legendrian_links import algebra
-from helpers import apply_differential, at_t_equals_1, comparable_list_of_dicts as comparable, mod_2, term_degree
+from helpers import apply_differential, at_t, comparable_list_of_dicts as comparable, mod_2, term_degree
 
 
 class TestDGA(unittest.TestCase):
@@ -36,23 +36,30 @@ class TestDGA(unittest.TestCase):
         self.assertEqual(len(old.augmentations), 5)
         self.assertEqual(comparable(old.augmentations), comparable(dga.augmentations))
 
-    def test_augmentations_at_t_equals_1(self):
-        """Augmentations and bilinearized homology are computed at t = 1, through coefficient_subs. They must match
-        a DGA built from the differentials at t = 1. The trefoil has 5 augmentations to Z/2."""
-        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
-        pd.set_lch(coeff_mod=2)
-        dga = pd.lch_dga
-        self.assertTrue(any(d.expression.free_symbols & set(pd.t_symbols) for d in dga.differentials.values()))
-        at_1 = algebra.DGA(
-            gradings=dga.gradings, coeff_mod=2,
-            differentials={g: algebra.Differential(at_t_equals_1(pd, d.expression), coeff_mod=2)
-                           for g, d in dga.differentials.items()})
-        self.assertEqual(dga.n_augs, 5)
-        self.assertEqual(dga.augmentations, at_1.augmentations)
-        self.assertEqual(dga.bilin_poly_list, at_1.bilin_poly_list)
-        cylinder = dga.get_cylinder(lazy_augs=True, lazy_bilin=True)
-        self.assertFalse(any(d.expression.free_symbols & set(pd.t_symbols) for d in cylinder.differentials.values()))
+    def test_augmentations_at_t_equals_minus_1(self):
+        """Augmentations and bilinearized homology are computed at t = -1, through coefficient_subs. They must match
+        a DGA built from the differentials at t = -1. The trefoil has 5 augmentations to Z/2 and 10 to Z/3; at t = 1 it
+        has none to Z/3, since d(x1) + d(x2) is then 2."""
+        for coeff_mod, n_augs in [(2, 5), (3, 10)]:
+            pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+            pd.set_lch(coeff_mod=coeff_mod)
+            dga = pd.lch_dga
+            self.assertTrue(any(d.expression.free_symbols & set(pd.t_symbols) for d in dga.differentials.values()))
 
+            def specialized(value):
+                return algebra.DGA(
+                    gradings=dga.gradings, coeff_mod=coeff_mod, lazy_bilin=True,
+                    differentials={g: algebra.Differential(at_t(pd, d.expression, value), coeff_mod=coeff_mod)
+                                   for g, d in dga.differentials.items()})
+            at_minus_1 = specialized(-1)
+            at_minus_1.set_all_bilin()
+            self.assertEqual(dga.n_augs, n_augs)
+            self.assertEqual(dga.augmentations, at_minus_1.augmentations)
+            self.assertEqual(dga.bilin_poly_list, at_minus_1.bilin_poly_list)
+            self.assertEqual(specialized(1).n_augs, 5 if coeff_mod == 2 else 0)
+            cylinder = dga.get_cylinder(lazy_augs=True, lazy_bilin=True)
+            self.assertFalse(any(d.expression.free_symbols & set(pd.t_symbols)
+                                 for d in cylinder.differentials.values()))
 
     def test_leibniz_signs_and_degree(self):
         a, b, c, e = sympy.symbols('a b c e', commutative=False)

@@ -143,11 +143,21 @@ class LCHMixin(object):
         the boundary passes it exactly when the disk's first segment is in column 0 and has that segment on top
         (traversed right to left) or on the bottom (left to right)."""
         output = 1
+        for knot_label, exponent in enumerate(self.get_disk_base_point_exponents(disk)):
+            if exponent != 0:
+                output *= self.t_symbols[knot_label] ** exponent
+        return output
+
+    def get_disk_base_point_exponents(self, disk):
+        """For each component j, the signed number of times the counterclockwise boundary of the disk passes the base
+        point of component j (see get_lch_disk_t_monomial). Works for disks with any number of positive corners, and
+        is also used for the T variables of RSFT."""
+        output = [0] * self.n_components
         first = disk.disk_segments[0]
         if first.x == 0:
             for ls, direction in ((first.top_left_ls, 'l'), (first.bottom_left_ls, 'r')):
                 if ls.t_label:
-                    output *= self.t_symbols[ls.knot_label] ** (1 if ls.orientation == direction else -1)
+                    output[ls.knot_label] += 1 if ls.orientation == direction else -1
         return output
 
     def get_lch_word(self, disk):
@@ -188,5 +198,5 @@ class LCHMixin(object):
         self.lch_dga = algebra.DGA(
             gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
             lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na,
-            coefficient_subs={t: 1 for t in self.t_symbols}, coefficient_gradings=self.t_gradings
+            coefficient_subs={t: -1 for t in self.t_symbols}, coefficient_gradings=self.t_gradings
         )

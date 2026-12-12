@@ -1,0 +1,96 @@
+"""Cyclic words: the rotation sign, canonical representatives, bad words and enumeration by degree and weight.
+
+The cyclic complex is spanned by classes of cyclically composable words modulo the rotation
+P(c_1 c_2 ... c_m) = (-1)^{|c_1| (|c_2| + ... + |c_m|)} c_2 ... c_m c_1. A class is represented by its least rotation in
+index order. A word u^k with |u| odd and k even is bad: P^{|u|} acts on it by -1, so its class is zero.
+"""
+from fractions import Fraction
+
+
+def rotation_sign(dga, word):
+    """The sign of P on c_1 ... c_m: (-1)^{|c_1| (|c_2| + ... + |c_m|)}. The only place the sign is written."""
+    if not word:
+        return 1
+    first = dga.generators[word[0]].degree
+    rest = sum(dga.generators[c].degree for c in word[1:])
+    return -1 if (first * rest) % 2 else 1
+
+
+def canonical(dga, word):
+    """(sign, rep) with [word] = sign * [rep], where rep is the least rotation of word in index order. The sign is 0
+    when the class is zero, which happens exactly for bad words."""
+    word = tuple(word)
+    m = len(word)
+    if m == 0:
+        raise ValueError("the empty word has no cyclic class")
+    best, best_sign = word, 1
+    sign, current = 1, word
+    for r in range(1, m + 1):
+        sign *= rotation_sign(dga, current)
+        current = current[1:] + current[:1]
+        if current == word:
+            # r is the period; P^r acts on the word by sign, so the class is zero when sign == -1
+            if sign == -1:
+                return 0, best
+            break
+        if current < best:
+            best, best_sign = current, sign
+    return best_sign, best
+
+
+def is_cyclically_composable(dga, word):
+    m = len(word)
+    return m > 0 and all(dga.composable(word[i], word[(i + 1) % m]) for i in range(m))
+
+
+def cyclic_words(dga, weights, degree, max_weight):
+    """The canonical representatives of good cyclic words of the given degree and weight <= max_weight, sorted by
+    (weight, rep).
+
+    Depth-first search over composable prefixes. A canonical rep starts with its least letter, so every later letter
+    has index >= the first. The degree still reachable with the remaining weight is bounded using the largest and
+    smallest ratio degree / weight over the generators, which allows chords of negative degree.
+    """
+    gens = dga.generators
+    n = len(gens)
+    if n == 0 or max_weight <= 0:
+        return ()
+    ratios = [Fraction(g.degree, weights[c]) for c, g in enumerate(gens)]
+    hi_ratio = max(max(ratios), Fraction(0))
+    lo_ratio = min(min(ratios), Fraction(0))
+    followers = [[b for b in range(n) if dga.composable(a, b)] for a in range(n)]
+    degrees = [g.degree for g in gens]
+    found = []
+
+    def reachable(deg, weight):
+        remaining = max_weight - weight
+        return deg + remaining * lo_ratio <= degree <= deg + remaining * hi_ratio
+
+    def extend(prefix, first, weight, deg):
+        last = prefix[-1]
+        if deg == degree and dga.composable(last, first):
+            sign, rep = canonical(dga, prefix)
+            if sign != 0 and rep == prefix:
+                found.append((weight, prefix))
+        for c in followers[last]:
+            if c < first:
+                continue
+            w = weight + weights[c]
+            if w > max_weight:
+                continue
+            d = deg + degrees[c]
+            if not reachable(d, w):
+                continue
+            extend(prefix + (c,), first, w, d)
+
+    for first in range(n):
+        w = weights[first]
+        if w <= max_weight and reachable(degrees[first], w):
+            extend((first,), first, w, degrees[first])
+    found.sort()
+    return tuple(rep for _, rep in found)
+
+
+def word_counts_by_degree(dga, weights, degrees, max_weight):
+    """{degree: number of good cyclic words of that degree and weight <= max_weight}."""
+    return {k: len(cyclic_words(dga, weights, k, max_weight)) for k in degrees}

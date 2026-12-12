@@ -1,3 +1,5 @@
+import itertools
+import random
 import unittest
 import sympy
 from legendrian_links import polynomials
@@ -165,6 +167,39 @@ class TestZeroSet(unittest.TestCase):
             {self.a: 0, self.b: 1}
         ]
         self.assertEqual(comparable_list_of_dicts(results), comparable_list_of_dicts(expected_results))
+
+
+class TestZeroSetBruteForce(unittest.TestCase):
+
+    def test_random_systems(self):
+        """zero_set, batch_zero_set and filtered_zero_set find exactly the points that a check of every point of
+        (Z/p)^k finds, on 300 random systems of up to 3 polynomials in up to 4 variables over Z/2, Z/3 and Z/5, with
+        random filtration levels 0, 1, 2. The systems include polynomials that are 0 mod p and repeated polynomials.
+        Values come out in 0, ..., p - 1. filtered_zero_set used to stop with a SympifyError on 135 of them."""
+        rng = random.Random(3)
+        xs = sympy.symbols('x0:4')
+        for trial in range(300):
+            p = rng.choice([2, 3, 5])
+            k = rng.randrange(1, 5)
+            syms = list(xs[:k])
+            polys = []
+            for _ in range(rng.randrange(1, 4)):
+                monomials = [sympy.Mul(*rng.sample(syms, rng.randrange(0, min(3, k) + 1)))
+                             for _ in range(rng.randrange(1, 4))]
+                polys.append(sympy.expand(sum(rng.randrange(1, p) * m for m in monomials)))
+            expected = sorted(point for point in itertools.product(range(p), repeat=k)
+                              if all(int(f.subs(dict(zip(syms, point)))) % p == 0 for f in polys))
+            levels = {x: rng.randrange(3) for x in syms}
+            searches = {
+                'zero_set': lambda: polynomials.zero_set(polys, syms, modulus=p),
+                'batch_zero_set, batch_size=1': lambda: polynomials.batch_zero_set(polys, syms, modulus=p, batch_size=1),
+                'batch_zero_set, batch_size=2': lambda: polynomials.batch_zero_set(polys, syms, modulus=p, batch_size=2),
+                'filtered_zero_set': lambda: polynomials.filtered_zero_set(polys, syms, levels, modulus=p),
+            }
+            for name, search in searches.items():
+                found = polynomials.expand_zero_set_from_unset(search(), modulus=p)
+                self.assertEqual(sorted(tuple(z[x] for x in syms) for z in found), expected,
+                                 f"{name}, trial {trial}: {polys} mod {p}")
 
 
 if __name__ == '__main__':
