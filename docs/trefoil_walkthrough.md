@@ -426,10 +426,10 @@ polynomials and the values chosen so far. `SolutionSearchNode.run` does four thi
 3. **Simplify** (`_update_subs_and_polys`), repeating while it makes progress:
    * `_manually_reduce_polys` deletes zero polynomials, gives up if a polynomial is a nonzero constant (no
      solution), and solves every *affine* equation `a·g + r = 0` with `a` invertible as `g = -a⁻¹ r`;
-   * `_simplify_polys` tries to replace the polynomials by a smaller Gröbner basis (`ideal_basis`);
+   * `_simplify_polys` tries to replace the polynomials by a smaller Gröbner basis (`ring_ideal_basis`);
    * free unknowns are marked again.
-4. **Branch** (`_set_spawn`): if unknowns are still undetermined, pick the one in the most monomials
-   (`highest_frequency_symbol`) and make one child node for each value in Z/p.
+4. **Branch** (`_set_spawn`): if unknowns are still undetermined, pick the one in the most monomials (ties go to
+   the first in the list of symbols) and make one child node for each value in Z/p.
 
 A node with no polynomials left is a solution. Free unknowns stay `None`, so one solution can stand for many
 augmentations. This is the **compressed** form.
@@ -502,7 +502,7 @@ constant 1 goes. `{1}` and `{3}` stay. The cubic term gives `{1}·ε({2})ε({3})
 
 ```
 
-`set_all_bilin` then builds a `ChainComplex` (`algebra/complexes.py`) from this linear differential. For each degree
+A `ChainComplex` (`algebra/complexes.py`) built from this linear differential shows the homology. For each degree
 `i`, `ChainComplex._set_matrix_cx` uses `LinearMap` to write `d` from degree `i` to degree `i - 1` as a matrix over
 Z/p: its columns are the degree-`i` generators, sorted by name, and its rows the degree-`(i - 1)` generators. Here
 `d` from degree 1 to degree 0 has columns `{4}, {5}` and rows `{1}, {2}, {3}`:
@@ -527,6 +527,17 @@ q + 2
 ```
 
 (The variable is `q`, not `t`, so that it is not confused with the base point variable `t_0`.)
+
+`set_all_bilin` gets the same polynomial from `DGA.bilin_poincare_poly`, which skips the sympy expressions. It keeps
+each differential as a list of words (`DGA.differential_words`: `d{4}` is `1 + {1} + {3} + {1}{2}{3}`, so its words
+are `({1},)`, `({3},)` and `({1}, {2}, {3})`), applies the formula above with integers, and finds the ranks by sparse
+elimination (`complexes.sparse_poincare_poly`):
+
+```pycon
+>>> dga.bilin_poincare_poly(aug, aug)
+q + 2
+
+```
 
 `set_all_bilin` does this for every ordered pair of augmentations, 5 × 5 = 25 pairs, and stores the results in
 `dga.bilin_polys[(i, j)]`. The linearized polynomials are the ones with `i = j`.

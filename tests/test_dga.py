@@ -61,6 +61,58 @@ class TestDGA(unittest.TestCase):
             self.assertFalse(any(d.expression.free_symbols & set(pd.t_symbols)
                                  for d in cylinder.differentials.values()))
 
+    def test_bilin_poincare_poly_matches_chain_complex(self):
+        """DGA.bilin_poincare_poly (word lists and sparse ranks) gives the same polynomial as a ChainComplex built from
+        get_bilin_differential, for every pair of augmentations of the trefoil over Z/2 and Z/3 and of a 2-copy."""
+        cases = [dict(n_strands=4, front_crossings=[1, 1, 1], coeff_mod=2),
+                 dict(n_strands=4, front_crossings=[1, 1, 1], coeff_mod=3),
+                 dict(n_strands=4, front_crossings=[1, 1], n_copy=2, coeff_mod=2)]
+        for case in cases:
+            coeff_mod = case.pop('coeff_mod')
+            pd = ll.PlatDiagram(lazy_lch=True, **case)
+            pd.set_lch(coeff_mod=coeff_mod, lazy_bilin=True)
+            dga = pd.lch_dga
+            self.assertGreater(dga.n_augs, 0)
+            for aug_1 in dga.augmentations:
+                for aug_2 in dga.augmentations:
+                    cx = algebra.ChainComplex(gradings=dga.gradings, differentials=dga.get_bilin_differential(aug_1, aug_2),
+                                              grading_mod=dga.grading_mod, coeff_mod=coeff_mod)
+                    self.assertEqual(sympy.expand(dga.bilin_poincare_poly(aug_1, aug_2) - cx.poincare_poly()), 0)
+
+    def test_bilin_poincare_poly_by_hand(self):
+        """Small complexes worked by hand, including words with a repeated generator, which the formula
+        sum_i aug_1(x_1 ... x_{i-1}) x_i aug_2(x_{i+1} ... x_n) treats letter by letter."""
+        x, y, z = sympy.symbols('x y z', commutative=False)
+        q = sympy.Symbol('q')
+
+        def dga(d_x, coeff_mod, grading_mod=0):
+            return algebra.DGA(
+                gradings={x: 1, y: 0, z: 0},
+                differentials={g: algebra.Differential(d, coeff_mod=coeff_mod) for g, d in [(x, d_x), (y, 0), (z, 0)]},
+                coeff_mod=coeff_mod, grading_mod=grading_mod, lazy_augs=True, lazy_bilin=True)
+        # d x = z z with aug(z) = 1 linearizes to 2 z: zero mod 2, so H = <x> + <y> + <z>, but a unit mod 3
+        self.assertEqual(dga(z * z, 2).bilin_poincare_poly({y: 1, z: 1}, {y: 1, z: 1}), q + 2)
+        self.assertEqual(dga(z * z, 3).bilin_poincare_poly({y: 1, z: 1}, {y: 1, z: 1}), 1)
+        # d x = y z z: y + z + z, which is y mod 2
+        self.assertEqual(dga(y * z * z, 2).bilin_poincare_poly({y: 1, z: 1}, {y: 1, z: 1}), 1)
+        # d x = y z: aug_2(z) = 1 gives d x = y, aug_1(y) = 1 gives d x = z, and with both 0 it is 0
+        self.assertEqual(dga(y * z, 2).bilin_poincare_poly({y: 0, z: 0}, {y: 0, z: 1}), 1)
+        self.assertEqual(dga(y * z, 2).bilin_poincare_poly({y: 1, z: 0}, {y: 0, z: 0}), 1)
+        self.assertEqual(dga(y * z, 2).bilin_poincare_poly({y: 0, z: 1}, {y: 1, z: 0}), q + 2)
+        # over Q, and with gradings mod 2 (x in degree 1, y and z in degree 0)
+        self.assertEqual(dga(2 * y, 0).bilin_poincare_poly({}, {}), 1)
+        self.assertEqual(dga(y, 2, grading_mod=2).bilin_poincare_poly({}, {}), 1)
+
+    def test_bilin_poincare_poly_needs_numeric_coefficients(self):
+        x, y = sympy.symbols('x y', commutative=False)
+        t = sympy.Symbol('t')
+        dga = algebra.DGA(
+            gradings={x: 1, y: 0},
+            differentials={x: algebra.Differential(t * y, coeff_mod=2), y: algebra.Differential(0, coeff_mod=2)},
+            coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        with self.assertRaises(ValueError):
+            dga.bilin_poincare_poly({}, {})
+
     def test_cylinder_differentials(self):
         x, y, z = sympy.symbols('x y z', commutative=False)
         dga = algebra.DGA(

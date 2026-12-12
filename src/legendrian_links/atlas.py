@@ -74,9 +74,7 @@ def lin_polys_by_mixed_shift(pd, knot_label, shifts, coeff_mod=2):
         # Only the linearized polynomials (one per augmentation), not all n^2 bilinearized ones.
         polys = set()
         for aug in shifted.augmentations or []:
-            cx = algebra.ChainComplex(gradings=gradings, differentials=shifted.get_bilin_differential(aug, aug),
-                                      grading_mod=0, coeff_mod=coeff_mod)
-            polys.add(str(sympy.sympify(cx.poincare_poly())))
+            polys.add(str(sympy.sympify(shifted.bilin_poincare_poly(aug, aug))))
         out[s] = (shifted.n_augs, sorted(polys))
     return out
 
