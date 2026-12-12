@@ -62,6 +62,9 @@ Here is a complete list of url arguments:
 - `auto_dgas`: `lch`, `rsft`, or both (`lch,rsft`). Which DGAs should we analyze? Here `rsft` is the planar diagram algebra.
 - `aug_fill_na`: 0 or 1 if used. Use only is there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
 - `spec_poly`: If True and `auto_dgas=rsft`, will compute the spectral sequence polynomials associated to bilinearizations as described in [the article](https://arxiv.org/abs/2205.13031).
+- `surgery_ch`: If True, add a table of bounds on the contact homology of the Legendrian surgery on the link. See [Surgery contact homology](#surgery-contact-homology) below. Nothing is computed unless this is set.
+- `surgery_max_weight`: The action weight cap for `surgery_ch`. Defaults to 8. Caps above 10 are refused; use the script for those.
+- `surgery_degrees`: The degrees for `surgery_ch`, as a range or a comma separated list, e.g. `0-4` (the default) or `1,3`.
 
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
@@ -227,12 +230,46 @@ The result we get can be verified by hand:
 p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2)
 ```
 
+# Surgery contact homology
+
+The subpackage `legendrian_links.surgery` gives bounds on the contact homology CH(X) of the contact manifold obtained by contact (-1)-surgery (Legendrian surgery) on a link in the standard contact 3-sphere. By [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026) (Theorem 5.2), CH(X) is the homology of CH(B^4) plus the cyclic complex LH^cyc of the link's LCH DGA, with a connecting map delta between them. Here:
+
+- `h_k` is the dimension of the degree `k` homology of LH^cyc over Q, computed from cyclic words of chords up to an action weight cap `W`. The words of weight at most `W` span a subcomplex F_W, and `h_k` is the rank of H_k(F_W) -> H_k(F_{W+window}), which removes classes that only survive because the words that kill them are above the cap.
+- `c_k` is the dimension of CH_k(B^4): 1 in each odd degree `k >= 3` and 0 otherwise.
+- delta counts holomorphic cylinders and is not computed. So the result gives `h_k + c_k - min(c_{k+1}, h_k) - min(c_k, h_{k-1}) <= dim CH_k(X) <= h_k + c_k`, which is exact whenever delta is forced to vanish.
+
+Conventions: the DGA is the integer LCH DGA at `t_j = -1`, with gradings as in the rest of the package. Every component must have rot = 0, and diagrams with 1-handles are refused. A degree is marked stable when `h_k` equals the same persistence rank one window lower, the rank of H_k(F_{W-window}) -> H_k(F_W). That is evidence that the rank has settled, not a proof. Ranks are computed modulo two large primes and checked exactly over Q for matrices with at most 2,000 columns; the output says which degrees were not checked exactly.
+
+From Python:
+```
+from legendrian_links import PlatDiagram
+from legendrian_links.surgery import compute_surgery_ch
+
+result = compute_surgery_ch(PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), degrees=range(0, 5), max_weight=10, window=2)
+print(result.table())
+```
+From the command line, `python scripts/surgery_ch_script.py --link m3_1 --degrees 0-4 --max-weight 10 --window 2` prints the table below and writes the full result to `surgery_ch_m3_1.json`. A plat can also be given as `--n-strands 4 --crossings 1,1,1`.
+```
+Cyclic words of action weight <= 10 (h_k from weight 10 to 12, stability checked against 8 to 10)
+  k    h_k  stable  c_k  dim CH_k(X)
+------------------------------------
+  0   3892      no    0         3892
+  1    109      no    0          109
+  2      0     yes    0            0
+  3      0     yes    1            1
+  4      0     yes    0            0
+```
+In the web interface, add `surgery_ch=True` to a URL, e.g. `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&surgery_ch=True`. The web app uses `window=2`.
+
+Limits: the number of cyclic words grows exponentially with the cap, so caps above about 12 take minutes even for the trefoil. For knots like the trefoil, `h_0` grows without bound as the cap goes up, and low degrees stay unstable at any reachable cap, so read those values as truncated. Only degrees marked stable should be treated as invariants of the Legendrian.
+
 # Testing
 
 To run the tests from the root of the project:
 ```
 $ python -m pytest
 ```
+Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
 `python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names and similar mistakes:
 ```
 $ ruff check .

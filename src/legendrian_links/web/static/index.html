@@ -29,4 +29,23 @@ Chords are labeled by their x-coordinates:
 {{ dga_macro.dga(ctx) }}
 {% if not loop.last %}<br><br>{% endif %}
 {% endfor %}
+{% if surgery %}
+<br><br>
+<b>Contact homology after Legendrian surgery</b>, from cyclic words of action weight at most {{ surgery["max_weight"] }}
+(stability checked up to {{ surgery["max_weight"] + surgery["window"] }}).
+<br><br>
+{% if surgery["error"] %}
+Not computed: {{ surgery["error"] }}
+{% else %}
+<table>
+  <tr><th>k</th><th>h_k</th><th>stable</th><th>c_k</th><th>dim CH_k(X)</th></tr>
+  {% for row in surgery["rows"] %}
+  <tr><td>{{ row["k"] }}</td><td>{{ row["h"] }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ row["ch"] }}</td></tr>
+  {% endfor %}
+</table>
+<br>
+The connecting map from CH(B<sup>4</sup>) is bounded, not computed, so a range means its rank is not known.
+{% for warning in surgery["warnings"] %}<br>{{ warning }}{% endfor %}
+{% endif %}
+{% endif %}
 </body>

@@ -1,0 +1,62 @@
+"""Positive integer action weights for a quiver DGA, with every word of the differential of c lighter than c.
+
+Plats carry no true chord lengths, so these weights are combinatorial: enough for the truncation of the cyclic complex
+and for the proof, but barcodes built from them are not Legendrian invariants.
+"""
+
+
+class NotActionDecreasing(ValueError):
+    """The differential has a cycle of generators, each appearing in the differential of the previous one."""
+
+
+def word_weight(weights, word):
+    return sum(weights[c] for c in word)
+
+
+def action_weights(dga):
+    """The pointwise smallest positive integers w with w(c) >= 1 + w(word) for every word of d(c), where w(word) is
+    the sum over its letters and the constant word has weight 0.
+
+    :raises NotActionDecreasing: naming a cycle, when no such weights exist
+    """
+    n = len(dga.generators)
+    w = [1] * n
+    for _ in range(n + 1):
+        changed = False
+        for c in range(n):
+            need = 1 + max([word_weight(w, word) for _, word in dga.differential[c]] + [0])
+            if need > w[c]:
+                w[c] = need
+                changed = True
+        if not changed:
+            return tuple(w)
+    raise NotActionDecreasing(f"the differential is not action-decreasing: {_find_cycle(dga)}")
+
+
+def _find_cycle(dga):
+    """A cycle c_1 -> c_2 -> ... -> c_1, where c_{i+1} appears in d(c_i), as a string of names."""
+    n = len(dga.generators)
+    edges = [sorted({letter for _, word in dga.differential[c] for letter in word}) for c in range(n)]
+    state = [0] * n          # 0 unvisited, 1 on the stack, 2 done
+    stack = []
+
+    def visit(c):
+        state[c] = 1
+        stack.append(c)
+        for e in edges[c]:
+            if state[e] == 1:
+                return stack[stack.index(e):] + [e]
+            if state[e] == 0:
+                found = visit(e)
+                if found:
+                    return found
+        stack.pop()
+        state[c] = 2
+        return None
+
+    for c in range(n):
+        if state[c] == 0:
+            found = visit(c)
+            if found:
+                return ' -> '.join(dga.generators[i].name for i in found)
+    return 'no cycle found'

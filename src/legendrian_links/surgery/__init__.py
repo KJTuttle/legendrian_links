@@ -1,0 +1,22 @@
+"""Contact homology of the 4-manifold obtained by Legendrian surgery on a link in S^3, after Bourgeois, Ekholm and
+Eliashberg (arXiv:0911.0026, Theorem 5.2).
+
+CH(X) is the homology of CH(B^4) + LH^cyc(L) with the differential [[d, 0], [delta, d_cyc]]. This subpackage computes
+the homology of the cyclic complex LH^cyc in a range of degrees, truncated by action weight, and bounds CH(X) where the
+connecting map delta is not computed.
+
+>>> from legendrian_links import PlatDiagram
+>>> from legendrian_links.surgery import compute_surgery_ch
+>>> result = compute_surgery_ch(PlatDiagram(n_strands=2, front_crossings=[]), degrees=range(0, 8), max_weight=8)
+>>> result.ch_bounds[3]
+(2, 2)
+"""
+from .assemble import SurgeryResult, ch_b4_rank, compute_surgery_ch, parse_degrees
+from .cyclic_complex import CyclicComplex
+from .necklace import necklace_series, necklace_series_weighted
+from .quiver_dga import Generator, InvalidDGA, QuiverDGA
+from .weights import NotActionDecreasing, action_weights
+
+__all__ = ['compute_surgery_ch', 'SurgeryResult', 'ch_b4_rank', 'CyclicComplex', 'necklace_series',
+           'necklace_series_weighted', 'QuiverDGA', 'Generator', 'InvalidDGA', 'NotActionDecreasing',
+           'action_weights', 'parse_degrees']

@@ -26,3 +26,6 @@ select = ["F"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests marked slow are left out of the default run; run them with `pytest -m slow` (or `-m ""` for everything).
+markers = ["slow: takes more than a few seconds"]
+addopts = "-m 'not slow'"
