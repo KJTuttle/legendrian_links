@@ -1,4 +1,209 @@
 """Quiver DGAs: semi-free DGAs over the idempotent ring R = Q^{components}, with plain-integer data.
 
 This is the only module that knows about PlatDiagram and sympy (in `QuiverDGA.from_plat_diagram`). The value of t, the
-word rule and the grading are fixed here."""
+word rule and the grading are fixed here:
+
+- t_j is set to `t_value` (default -1) for every component;
+- the degree of a chord is `LCHGenerator.grading`;
+- a word c1 c2 is composable when bottom(c1) == top(c2), where top and bottom are the components of the upper and lower
+  strands of the chord. This is the opposite order to `Chord.is_composable_with`, which is not used here.
+"""
+from collections import defaultdict
+from dataclasses import dataclass
+
+Word = tuple[int, ...]
+Term = tuple[int, Word]
+
+
+class InvalidDGA(ValueError):
+    """The data do not define a quiver DGA in the conventions of this subpackage."""
+
+
+@dataclass(frozen=True)
+class Generator:
+    name: str          # "{3}" for the chord at x = 3
+    degree: int        # LCHGenerator.grading
+    top: int           # u(c): component of the upper strand
+    bottom: int        # b(c): component of the lower strand
+
+
+@dataclass(frozen=True)
+class QuiverDGA:
+    """Generators 0, ..., n - 1 and their differentials, each a tuple of (integer coefficient, word) terms with
+    the empty word standing for the constant 1 (the idempotent of the generator's component)."""
+    generators: tuple[Generator, ...]
+    differential: tuple[tuple[Term, ...], ...]
+    n_components: int
+
+    # ---- the word rule, degrees and ends ----
+
+    def composable(self, a, b):
+        """Whether the word (a, b) is composable. The only place the word rule is written."""
+        return self.generators[a].bottom == self.generators[b].top
+
+    def is_composable_word(self, word):
+        return all(self.composable(word[i], word[i + 1]) for i in range(len(word) - 1))
+
+    def word_degree(self, word):
+        return sum(self.generators[c].degree for c in word)
+
+    def word_ends(self, word):
+        """(top of the first letter, bottom of the last letter) of a nonempty word."""
+        return self.generators[word[0]].top, self.generators[word[-1]].bottom
+
+    def index(self, name):
+        for i, g in enumerate(self.generators):
+            if g.name == name:
+                return i
+        raise KeyError(name)
+
+    # ---- the differential ----
+
+    def apply_differential(self, word):
+        """d(word) by the Leibniz rule, as {word: coefficient} without zero coefficients. The term where letter i is
+        differentiated has the sign (-1)^{|c_1| + ... + |c_{i-1}|}. The empty word maps to {}."""
+        out = defaultdict(int)
+        degree_before = 0
+        for i, c in enumerate(word):
+            sign = -1 if degree_before % 2 else 1
+            for coeff, w in self.differential[c]:
+                out[word[:i] + w + word[i + 1:]] += sign * coeff
+            degree_before += self.generators[c].degree
+        return {w: v for w, v in out.items() if v}
+
+    def d_squared_failures(self):
+        """Indices of generators c with d(d(c)) != 0, computed in integers."""
+        bad = []
+        for c in range(len(self.generators)):
+            total = defaultdict(int)
+            for coeff, w in self.differential[c]:
+                for w2, v in self.apply_differential(w).items():
+                    total[w2] += coeff * v
+            if any(total.values()):
+                bad.append(c)
+        return bad
+
+    def validate(self):
+        """Raise InvalidDGA unless every term of d(c) is composable, has ends (top(c), bottom(c)) (a constant term
+        needing top(c) == bottom(c)) and has degree |c| - 1, and d^2 = 0 in integers."""
+        n = len(self.generators)
+        if len(self.differential) != n:
+            raise InvalidDGA(f"{n} generators but {len(self.differential)} differentials")
+        for c, g in enumerate(self.generators):
+            if not (0 <= g.top < self.n_components and 0 <= g.bottom < self.n_components):
+                raise InvalidDGA(f"generator {g.name} has a component outside 0..{self.n_components - 1}")
+            for coeff, w in self.differential[c]:
+                if not isinstance(coeff, int) or coeff == 0:
+                    raise InvalidDGA(f"d({g.name}) has the coefficient {coeff!r}")
+                if any(not (0 <= letter < n) for letter in w):
+                    raise InvalidDGA(f"d({g.name}) has a letter outside the generators in {w}")
+                if not w:
+                    if g.top != g.bottom:
+                        raise InvalidDGA(f"d({g.name}) has a constant term but {g.name} is a mixed chord")
+                    if g.degree != 1:
+                        raise InvalidDGA(f"d({g.name}) has a constant term but {g.name} has degree {g.degree}")
+                    continue
+                if not self.is_composable_word(w):
+                    raise InvalidDGA(f"d({g.name}) has the non-composable term {self._show(w)}")
+                if self.word_ends(w) != (g.top, g.bottom):
+                    raise InvalidDGA(f"d({g.name}) has the term {self._show(w)} with ends {self.word_ends(w)}, "
+                                     f"not {(g.top, g.bottom)}")
+                if self.word_degree(w) != g.degree - 1:
+                    raise InvalidDGA(f"d({g.name}) has the term {self._show(w)} of degree {self.word_degree(w)}, "
+                                     f"not {g.degree - 1}")
+            if len({w for _, w in self.differential[c]}) != len(self.differential[c]):
+                raise InvalidDGA(f"d({g.name}) repeats a word")
+        bad = self.d_squared_failures()
+        if bad:
+            raise InvalidDGA(f"d^2 != 0 on {', '.join(self.generators[c].name for c in bad)}")
+
+    def _show(self, word):
+        return ' '.join(self.generators[c].name for c in word) or '1'
+
+    # ---- construction ----
+
+    @classmethod
+    def from_terms(cls, generators, differential_by_name, n_components=None, validate=True):
+        """Build a DGA from hand-entered data.
+
+        :param generators: list of Generator or of (name, degree, top, bottom)
+        :param differential_by_name: {name: [(coefficient, word of names), ...]}; missing names have d = 0
+        :param n_components: defaults to 1 + the largest component used
+        :param validate: call validate() before returning
+        """
+        gens = tuple(g if isinstance(g, Generator) else Generator(*g) for g in generators)
+        index = {g.name: i for i, g in enumerate(gens)}
+        if len(index) != len(gens):
+            raise InvalidDGA("generator names repeat")
+        unknown = set(differential_by_name) - set(index)
+        if unknown:
+            raise InvalidDGA(f"differentials given for unknown generators {sorted(unknown)}")
+        diff = []
+        for g in gens:
+            terms = defaultdict(int)
+            for coeff, word in differential_by_name.get(g.name, []):
+                try:
+                    terms[tuple(index[name] for name in word)] += int(coeff)
+                except KeyError as e:
+                    raise InvalidDGA(f"d({g.name}) uses the unknown generator {e.args[0]}") from None
+            diff.append(_sorted_terms(terms))
+        if n_components is None:
+            n_components = 1 + max([max(g.top, g.bottom) for g in gens] + [0])
+        dga = cls(gens, tuple(diff), n_components)
+        if validate:
+            dga.validate()
+        return dga
+
+    @classmethod
+    def from_plat_diagram(cls, pd, t_value=-1):
+        """The LCH DGA of a plat diagram over Z with every t_j = t_value, generators ordered by chord.x.
+
+        Refuses diagrams with 1-handles and components with rot != 0, since BEE's Z-grading needs rot = 0.
+        """
+        import sympy
+
+        if pd.has_one_handles():
+            raise InvalidDGA("surgery CH is not implemented for links in #k(S^1 x S^2) (diagrams with 1-handles)")
+        for label, knot in enumerate(pd.knots):
+            if knot['rot'] != 0:
+                raise InvalidDGA(f"component {label} has rot = {knot['rot']}; surgery CH needs rot = 0 on every "
+                                 "component")
+        if pd.lch_dga is None or pd.lch_dga.coeff_mod != 0:
+            pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
+        lch_generators = sorted(pd.lch_generators, key=lambda g: g.chord.x)
+        symbols = {g.symbol: i for i, g in enumerate(lch_generators)}
+        gens = tuple(Generator(name=str(g.symbol), degree=int(g.grading),
+                               top=int(g.chord.top_line_segment.knot_label),
+                               bottom=int(g.chord.bottom_line_segment.knot_label))
+                     for g in lch_generators)
+        subs = {t: t_value for t in pd.t_symbols}
+        diff = []
+        for g in lch_generators:
+            expr = sympy.expand(sympy.sympify(pd.lch_dga.differentials[g.symbol].expression).subs(subs))
+            terms = defaultdict(int)
+            for term in sympy.Add.make_args(expr):
+                if term == 0:
+                    continue
+                commuting, non_commuting = term.args_cnc()
+                coeff = sympy.Integer(1)
+                word = []
+                for factor in commuting + non_commuting:
+                    base, exp = factor.as_base_exp()
+                    if base.is_number:
+                        coeff *= factor
+                    elif base in symbols and exp.is_Integer and exp > 0:
+                        word += [symbols[base]] * int(exp)
+                    else:
+                        raise InvalidDGA(f"d({g.symbol}) has the unexpected factor {factor}")
+                if not coeff.is_Integer:
+                    raise InvalidDGA(f"d({g.symbol}) has the non-integer coefficient {coeff}")
+                terms[tuple(word)] += int(coeff)
+            diff.append(_sorted_terms(terms))
+        dga = cls(gens, tuple(diff), len(pd.knots))
+        dga.validate()
+        return dga
+
+
+def _sorted_terms(terms):
+    """{word: coefficient} as a tuple of (coefficient, word) without zeros, sorted by (length, word)."""
+    return tuple((v, w) for w, v in sorted(terms.items(), key=lambda item: (len(item[0]), item[0])) if v)

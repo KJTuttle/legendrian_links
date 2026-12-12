@@ -32,3 +32,14 @@ HOPF = (
 )
 
 EXAMPLES = {'unknot': UNKNOT, 'trefoil': TREFOIL, 'hopf': HOPF}
+
+# Plat diagrams used across the surgery tests: name -> (n_strands, front_crossings). All have rot = 0.
+PLATS = {
+    'unknot': (2, []),                          # tb = -1, one chord of degree 1
+    'unknot_n4': (4, [1]),                      # tb = -1, chords of degree 0, 1, 1
+    'trefoil': (4, [1, 1, 1]),                  # tb = 1
+    'hopf': (4, [1, 1]),                        # two tb = -1 unknots
+    'figure_eight': (4, [1, 2, 2, 0, 0, 1, 1]),  # tb = -3
+    'unknot_tb-3': (2, [0, 0]),
+    'unknot_tb-5': (2, [0, 0, 0, 0]),
+}
