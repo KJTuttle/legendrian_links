@@ -156,7 +156,7 @@ def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
             subs_copy = subs.copy()
             subs_copy_clean = {k: v for k, v in subs_copy.items() if v.is_number}
             for k in [k for k in subs_copy.keys() if k not in subs_copy_clean.keys()]:
-                subs[k] = subs_copy[k].subs(subs_copy_clean)
+                subs[k] = subs_copy[k].xreplace(subs_copy_clean)
         output.append({k: v % modulus for k, v in subs.items()})
         z_counter += 1
         LOG.debug(f"Completed expansion of {z_counter} zeros")

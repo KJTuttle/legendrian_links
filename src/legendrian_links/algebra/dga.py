@@ -376,12 +376,12 @@ class DGA(DGBase):
         # This is required to apply zero_set which only works with commuting variables!
         LOG.info("Eliminating degree-non-zero terms from polys")
         aug_polys = {
-            k: sympy.sympify(v).subs(zero_substitutions)
+            k: sympy.sympify(v).xreplace(zero_substitutions)
             for k, v in d_expressions.items()
         }
         LOG.info("Replacing non-commutative symbols with commutative")
         aug_polys = {
-            k: v.subs(self.aug_symbols_to_comm_symbols)
+            k: v.xreplace(self.aug_symbols_to_comm_symbols)
             for k, v in aug_polys.items()
         }
         aug_polys = polynomials.unique_elements(aug_polys.values())
