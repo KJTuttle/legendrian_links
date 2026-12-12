@@ -20,8 +20,8 @@ converted to plats and run through the code, with the checks made on each conver
   page says the two m(L4a1) diagrams are switched by mistake), and the first m(L10n57) diagram has its two
   components the other way round from its label.
 - LCH was run with a 20-minute limit per diagram: 197 diagrams finished all nine offsets and 8 were stopped at
-  20 minutes. The scan was paused on request with 8 diagrams part way through and 2 not yet started (marked in
-  the table).
+  20 minutes. The scan was paused on request with 8 diagrams part way through and 2 not yet started. These 18
+  diagrams still need to be completed (listed under "The run").
 - Every diagram the atlas marks switchable, and whose LCH has graded augmentations, has a symmetric profile, as it
   must. L7a6 (which the atlas says LCH proves cannot be switched) has an asymmetric one, as the atlas says.
 - **L10n54**, which the atlas marks "✗?" (believed not switchable, checked by its program only on grids up to size
@@ -344,8 +344,16 @@ Each diagram was run at s = 0, 1, −1, 2, −2, 3, −3, 4, −4 in that order,
 after 20 minutes if not finished (the aim was at least 15). 197 diagrams finished, in under 20 minutes each; 8
 were stopped at 20 minutes, all at the first or second offset (the augmentation search at the middle offsets is
 the slow part). The scan was then paused on request: 8 diagrams were part way through (m(L11n205)_1 had run 17
-minutes, the others less) and 2 had not started (m(L10n42)_1 and L11n119_1). Rerunning those 10, and the 8
-stopped ones with a longer limit, is left to do. 123 have no graded augmentations at any offset (this includes every diagram with a
+minutes, the others less) and 2 had not started (m(L10n42)_1 and L11n119_1). **These 18 diagrams still need to
+be completed**; they are to be rerun once the speed-ups for large plat computations are in:
+
+- Stopped at 20 minutes: m(L9n4)_1, L9n12_1, L10n23_1, L10n42_2, m(L11n132)_1, m(L11n133)_1, L11n148_1,
+  m(L11n204)_1.
+- Paused part way: m(L9n2)_2, m(L9n11)_4, m(L10n56)_1, m(L11n140)_2, m(L11n140)_3, m(L11n205)_1, L11n218_2,
+  m(L11n226)_1.
+- Not started: m(L10n42)_1, L11n119_1.
+
+Of the finished diagrams, 123 have no graded augmentations at any offset (this includes every diagram with a
 component of nonzero rotation number), so LCH says nothing about them here.
 
 To make the scan feasible, `lin_polys_by_mixed_shift` now computes only the linearized polynomials (one per
@@ -498,5 +506,7 @@ offset, which L6a1_1 has at none (L6a1_2's profile is the same as that of L4a1).
   invariant: augmentations over other fields, the characteristic algebra, or rulings.
 - L10n57_2 has the Jones polynomial of m(L10n57); worth checking against the authors' own data, or against
   Mike Wong's corrections if there are others.
-- The stopped runs are the largest plats; they would finish with more time or smaller plats (the converted plats
-  are larger than hand-drawn ones, and the augmentation search is the slow part).
+- Complete the LCH scan of the 18 unfinished diagrams listed under "The run", after the speed-ups for large plat
+  computations land; then fill in their rows, the pairs they belong to (L10n42, m(L9n2), m(L11n132),
+  m(L11n140)) and `atlas_lch_profiles.json`. These are the largest plats (the converted plats are larger than
+  hand-drawn ones, and the augmentation search is the slow part).
