@@ -11,7 +11,7 @@ connecting map delta is not computed.
 >>> result.ch_bounds[3]
 (2, 2)
 """
-from .assemble import SurgeryResult, ch_b4_rank, compute_surgery_ch
+from .assemble import SurgeryResult, ch_b4_rank, compute_surgery_ch, parse_degrees
 from .cyclic_complex import CyclicComplex
 from .necklace import necklace_series, necklace_series_weighted
 from .quiver_dga import Generator, InvalidDGA, QuiverDGA
@@ -19,4 +19,4 @@ from .weights import NotActionDecreasing, action_weights
 
 __all__ = ['compute_surgery_ch', 'SurgeryResult', 'ch_b4_rank', 'CyclicComplex', 'necklace_series',
            'necklace_series_weighted', 'QuiverDGA', 'Generator', 'InvalidDGA', 'NotActionDecreasing',
-           'action_weights']
+           'action_weights', 'parse_degrees']

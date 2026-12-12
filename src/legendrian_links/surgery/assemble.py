@@ -13,6 +13,7 @@ counts holomorphic cylinders and is not computed here, so the result gives the b
 
 which agree exactly when delta is forced to vanish.
 """
+import re
 from dataclasses import dataclass, field
 from .cyclic_complex import CyclicComplex
 from .necklace import necklace_series, necklace_series_weighted
@@ -117,6 +118,22 @@ class _Ranks:
         p = rank_q(projected, self.primes, self.certify_below)
         value = len(self.cx.basis(k, cap)) - a.value - (b.value - p.value)
         return value, a.certified and b.certified and p.certified
+
+
+def parse_degrees(text):
+    """Parse degrees as the script and the web app take them.
+
+    '0-4' -> [0, 1, 2, 3, 4]; '1,3,5' -> [1, 3, 5]; '-1-2' -> [-1, 0, 1, 2].
+    """
+    degrees = []
+    for part in text.split(','):
+        match = re.fullmatch(r'\s*(-?\d+)\s*(?:-\s*(-?\d+)\s*)?', part)
+        if match is None:
+            raise ValueError(f"bad degree range {part!r}")
+        low = int(match.group(1))
+        high = int(match.group(2)) if match.group(2) is not None else low
+        degrees.extend(range(low, high + 1))
+    return sorted(set(degrees))
 
 
 def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES, certify_below=2000,
