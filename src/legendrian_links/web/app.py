@@ -282,7 +282,7 @@ def home():
                 lazy_disks=False,
                 lazy_lch=True,
                 lazy_rsft=True,
-                aug_fill_na=False,
+                aug_fill_na=None,
                 spec_poly=False,
                 num_one_handle=num_one_handle,
                 num_strands_per_handle=num_strands_per_handle

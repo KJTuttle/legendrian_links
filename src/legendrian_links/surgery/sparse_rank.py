@@ -31,6 +31,8 @@ class SparseMatrix:
 
 
 DEFAULT_PRIMES = (2147483647, 2147483629)
+# Matrices with at most this many columns have their rank recomputed exactly over Q.
+DEFAULT_CERTIFY_BELOW = 2000
 
 
 @dataclass(frozen=True)
@@ -101,7 +103,7 @@ def rank_exact(matrix):
     return rank
 
 
-def rank_q(matrix, primes=DEFAULT_PRIMES, certify_below=2000):
+def rank_q(matrix, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
     """The rank over Q. The rank modulo p never exceeds it, and equals it for all but finitely many p, so the largest
     value over the primes is taken. When the matrix has at most certify_below columns it is recomputed exactly and
     certified; a disagreement raises."""
@@ -124,7 +126,7 @@ class FilteredRanks:
     weight <= W, is a subcomplex. CyclicComplex is one. Every rank is a RankResult over Q, see rank_q.
     """
 
-    def __init__(self, cx, primes=DEFAULT_PRIMES, certify_below=2000):
+    def __init__(self, cx, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
         self.cx = cx
         self.primes = primes
         self.certify_below = certify_below
@@ -172,7 +174,7 @@ class FilteredRanks:
                           out.certified and into.certified and projected.certified)
 
 
-def persistence_rank(cx, degree, cap, big_cap, primes=DEFAULT_PRIMES, certify_below=2000):
+def persistence_rank(cx, degree, cap, big_cap, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
     """The rank of H_k(F_cap) -> H_k(F_big_cap) for the filtered complex cx, as a RankResult; a one-off
     FilteredRanks.persistence. With big_cap == cap this is dim H_k(F_cap)."""
     return FilteredRanks(cx, primes, certify_below).persistence(degree, cap, big_cap)

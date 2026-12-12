@@ -22,7 +22,7 @@ cyclic complex at every W.
 """
 from collections import defaultdict
 from itertools import combinations
-from .sparse_rank import DEFAULT_PRIMES, SparseMatrix, rank_q
+from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, SparseMatrix, rank_q
 from .weights import action_weights
 
 
@@ -167,14 +167,14 @@ class ConnesComplex:
 
     # ---- homology ----
 
-    def rank(self, degree, max_weight, primes=DEFAULT_PRIMES, certify_below=2000):
+    def rank(self, degree, max_weight, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
         """The rank of the total differential out of degree `degree`, as a RankResult."""
         key = (degree, max_weight)
         if key not in self._ranks:
             self._ranks[key] = rank_q(self.matrix(degree, max_weight), primes, certify_below)
         return self._ranks[key]
 
-    def reduced_cyclic_homology(self, degree, max_weight, primes=DEFAULT_PRIMES, certify_below=2000):
+    def reduced_cyclic_homology(self, degree, max_weight, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
         """dim HC^red_degree of the chains of weight <= max_weight, and whether both ranks were certified over Q."""
         out_rank = self.rank(degree, max_weight, primes, certify_below)
         in_rank = self.rank(degree + 1, max_weight, primes, certify_below)
