@@ -39,9 +39,9 @@ class SurgeryResult:
     max_weight: int
     window: int
     h: dict                   # {k: rank of H_k(F_max_weight) -> H_k(F_max_weight + window)}, also for each k - 1
-    h_stable: dict            # {k: the rank at max_weight, at max_weight + window and the persistence rank agree}
-    h_ranks: dict             # {k: (rank at max_weight, rank at max_weight + window, persistence rank)}; the middle
-                              # one is None for degrees computed only as k - 1 of a requested k
+    h_stable: dict            # {k: h[k] equals the persistence rank one window lower}
+    h_ranks: dict             # {k: (dim H_k(F_max_weight), rank of H_k(F_{max_weight - window}) -> H_k(F_max_weight),
+                              #      h[k])}; with window = 0 the middle one is None
     certified: dict           # {k: every rank behind h[k] was checked exactly over Q}
     c: dict                   # {k: dim CH_k(B^4)}
     ch_bounds: dict           # {k: (lower, upper)} on dim CH_k(X), for the requested degrees
@@ -59,7 +59,8 @@ class SurgeryResult:
         """One row per requested degree: h_k, whether it looks stable, c_k and the bounds on dim CH_k(X)."""
         header = f"{'k':>3}  {'h_k':>5}  {'stable':>6}  {'c_k':>3}  {'dim CH_k(X)':>11}"
         lines = [f"Cyclic words of action weight <= {self.max_weight}"
-                 + (f" (stability checked up to {self.max_weight + self.window})" if self.window else ""),
+                 + (f" (h_k from weight {self.max_weight} to {self.max_weight + self.window}, stability checked "
+                    f"against {self.max_weight - self.window} to {self.max_weight})" if self.window else ""),
                  header, '-' * len(header)]
         for k in self.degrees:
             lower, upper = self.ch_bounds[k]
@@ -108,7 +109,9 @@ class _Ranks:
         return len(self.cx.basis(k, cap)) - a.value - b.value, a.certified and b.certified
 
     def persistence(self, k, cap, big_cap):
-        """(rank of H_k(F_cap) -> H_k(F_big_cap), certified)."""
+        """(rank of H_k(F_cap) -> H_k(F_big_cap), certified). F_cap is zero for cap < 1."""
+        if cap < 1:
+            return 0, True
         if big_cap == cap:
             return self.homology(k, cap)
         a, b = self.rank_d(k, cap), self.rank_d(k + 1, big_cap)
@@ -144,8 +147,9 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
     :param degrees: the degrees k to report; h_{k-1} is computed too, since the bounds need it
     :param max_weight: use cyclic words of action weight <= max_weight
     :param window: h_k is the rank of H_k(F_max_weight) -> H_k(F_max_weight + window), where F_W is spanned by the
-        words of weight <= W (with window = 0, dim H_k(F_max_weight)). A requested degree is marked stable when this
-        agrees with dim H_k at both caps (evidence, not proof); a degree computed only as k - 1 skips the bigger cap.
+        words of weight <= W (with window = 0, dim H_k(F_max_weight)). A degree is marked stable when h_k equals the
+        same persistence rank one window lower, H_k(F_{max_weight - window}) -> H_k(F_max_weight): evidence that the
+        rank has settled, not a proof. With window = 0 no degree is marked stable.
     :param primes: ranks are computed modulo these primes, and the largest is taken
     :param certify_below: matrices with at most this many columns have their rank checked exactly over Q
     :return: SurgeryResult
@@ -168,17 +172,16 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
             # h_k is the persistence rank: the classes born by max_weight that survive to max_weight + window. The
             # rank of H_k(F_max_weight) alone overcounts, since classes near the cap are killed by heavier words.
             persistent, cert_p = ranks.persistence(k, max_weight, big)
-            if k in degrees:
-                at_big, cert_big = ranks.homology(k, big)
-            else:
-                # k = j - 1 for a requested j: skip H_k at the bigger cap, which in low degrees is the costliest rank
-                at_big, cert_big = None, True
-            cert = cert and cert_p and cert_big
+            # The same rank one window lower. dim H_k at either cap is not compared, since it overcounts for the same
+            # reason and would mark almost every degree of a real knot unstable.
+            previous, cert_prev = ranks.persistence(k, max_weight - window, max_weight)
+            cert = cert and cert_p and cert_prev
+            h_stable[k] = previous == persistent
         else:
-            persistent, at_big = at_cap, at_cap
+            persistent, previous = at_cap, None
+            h_stable[k] = False
         h[k] = persistent
-        h_ranks[k] = (at_cap, at_big, persistent)
-        h_stable[k] = at_cap == persistent and at_big in (None, persistent)
+        h_ranks[k] = (at_cap, previous, persistent)
         certified[k] = cert
         for cap in sorted({max_weight} | ({big} if k in degrees else set())):
             word_counts[(k, cap)] = len(cx.basis(k, cap))
@@ -197,7 +200,8 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
     if window:
         unstable = [k for k in needed if not h_stable[k]]
         if unstable:
-            warnings.append(f"h_k changes between weight {max_weight} and {big} in degrees "
+            warnings.append(f"h_k differs from its value one window lower (weight {max_weight - window} to "
+                            f"{max_weight}) in degrees "
                             f"{', '.join(map(str, unstable))}; those values and the bounds that use them are "
                             "truncation-limited.")
     else:

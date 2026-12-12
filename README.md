@@ -236,7 +236,7 @@ The subpackage `legendrian_links.surgery` gives bounds on the contact homology C
 - `c_k` is the dimension of CH_k(B^4): 1 in each odd degree `k >= 3` and 0 otherwise.
 - delta counts holomorphic cylinders and is not computed. So the result gives `h_k + c_k - min(c_{k+1}, h_k) - min(c_k, h_{k-1}) <= dim CH_k(X) <= h_k + c_k`, which is exact whenever delta is forced to vanish.
 
-Conventions: the DGA is the integer LCH DGA at `t_j = -1`, with gradings as in the rest of the package. Every component must have rot = 0, and diagrams with 1-handles are refused. A degree is marked stable when `h_k` and dim H_k at the caps `W` and `W + window` agree, which is evidence, not a proof. Ranks are computed modulo two large primes and checked exactly over Q for matrices with at most 2,000 columns; the output says which degrees were not checked exactly.
+Conventions: the DGA is the integer LCH DGA at `t_j = -1`, with gradings as in the rest of the package. Every component must have rot = 0, and diagrams with 1-handles are refused. A degree is marked stable when `h_k` equals the same persistence rank one window lower, the rank of H_k(F_{W-window}) -> H_k(F_W). That is evidence that the rank has settled, not a proof. Ranks are computed modulo two large primes and checked exactly over Q for matrices with at most 2,000 columns; the output says which degrees were not checked exactly.
 
 From Python:
 ```
@@ -248,12 +248,12 @@ print(result.table())
 ```
 From the command line, `python scripts/surgery_ch_script.py --link m3_1 --degrees 0-4 --max-weight 10 --window 2` prints the table below and writes the full result to `surgery_ch_m3_1.json`. A plat can also be given as `--n-strands 4 --crossings 1,1,1`.
 ```
-Cyclic words of action weight <= 10 (stability checked up to 12)
+Cyclic words of action weight <= 10 (h_k from weight 10 to 12, stability checked against 8 to 10)
   k    h_k  stable  c_k  dim CH_k(X)
 ------------------------------------
   0   3892      no    0         3892
   1    109      no    0          109
-  2      0      no    0            0
+  2      0     yes    0            0
   3      0     yes    1            1
   4      0     yes    0            0
 ```

@@ -84,8 +84,9 @@ class TestComputeSurgeryCH(unittest.TestCase):
         self.assertEqual(ch_bounds(3, {2: 0, 3: 1}, c), (2, 2))     # nothing for delta to hit
 
     def test_unknot_gives_ch_of_t_star_s2(self):
-        """Surgery on the tb = -1 unknot gives T*S^2: Q in degree 1 and Q^2 in degrees 3, 5, 7, exactly."""
-        result = compute_surgery_ch(plat('unknot'), degrees=range(0, 8), max_weight=8, window=2)
+        """Surgery on the tb = -1 unknot gives T*S^2: Q in degree 1 and Q^2 in degrees 3, 5, 7, exactly. At cap 10 the
+        degree-7 class (weight 7) is already present one window lower, so every degree is marked stable."""
+        result = compute_surgery_ch(plat('unknot'), degrees=range(0, 8), max_weight=10, window=2)
         self.assertEqual({k: result.ch_bounds[k] for k in range(0, 8)},
                          {0: (0, 0), 1: (1, 1), 2: (0, 0), 3: (2, 2), 4: (0, 0), 5: (2, 2), 6: (0, 0), 7: (2, 2)})
         self.assertTrue(all(result.h_stable[k] for k in range(0, 8)))
@@ -100,7 +101,7 @@ class TestComputeSurgeryCH(unittest.TestCase):
     def test_computes_h_of_k_minus_1(self):
         result = compute_surgery_ch(plat('hopf'), degrees=[3], max_weight=6, window=1)
         self.assertEqual(sorted(result.h), [2, 3])
-        self.assertIsNone(result.h_ranks[2][1])
+        self.assertIn(2, result.h_stable)
         self.assertEqual(list(result.ch_bounds), [3])
 
     def test_unstable_degrees_are_marked(self):
@@ -125,6 +126,51 @@ class TestComputeSurgeryCH(unittest.TestCase):
         self.assertEqual(result.h[2], 1)
         self.assertEqual(result.h[3], 0)
         self.assertEqual(result.ch_bounds, {2: (0, 1), 3: (0, 1)})
+
+
+def isotopic_plats(n_strands, front_crossings, kinks=True):
+    """Plats of the same Legendrian: a front Reidemeister I kink at either end (as in test_lch_invariants.py), the
+    reversed orientation and mirror=True."""
+    base = dict(lazy_disks=False, lazy_lch=True, lazy_rsft=True)
+    variants = {
+        'reversed': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, orientation_flips=[True], **base),
+        'mirror': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, mirror=True, **base),
+    }
+    if kinks:
+        variants['kink at start'] = ll.PlatDiagram(n_strands=n_strands + 2, front_crossings=[n_strands - 1] + front_crossings,
+                                                   **base)
+        variants['kink at end'] = ll.PlatDiagram(n_strands=n_strands + 2, front_crossings=front_crossings + [n_strands - 1],
+                                                 **base)
+    return variants
+
+
+class TestInvariance(unittest.TestCase):
+    """Plats of the same Legendrian give the same h_k in every degree that both mark stable. Action weights differ
+    between diagrams, so ranks that are not stable are not compared."""
+
+    def check(self, name, cap, kinks=True):
+        n, crossings = PLATS[name]
+        degrees = range(0, 5)
+        reference = compute_surgery_ch(plat(name), degrees=degrees, max_weight=cap, window=2)
+        for label, pd in isotopic_plats(n, list(crossings), kinks).items():
+            result = compute_surgery_ch(pd, degrees=degrees, max_weight=cap, window=2)
+            both = [k for k in degrees if reference.h_stable[k] and result.h_stable[k]]
+            self.assertTrue(both, (name, label))
+            self.assertEqual({k: result.h[k] for k in both}, {k: reference.h[k] for k in both}, (name, label))
+
+    def test_unknot(self):
+        self.check('unknot', 6)
+
+    def test_figure_eight(self):
+        self.check('figure_eight', 6)
+
+    def test_trefoil(self):
+        self.check('trefoil', 8, kinks=False)
+
+    @pytest.mark.slow
+    def test_trefoil_kinked(self):
+        """The kinked trefoils have six strands and take about 12 seconds each at cap 8."""
+        self.check('trefoil', 8)
 
 
 if __name__ == '__main__':
