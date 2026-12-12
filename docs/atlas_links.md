@@ -153,7 +153,7 @@ L6a1_2 has 2q + 4 and q + 3 at one offset, which L6a1_1 has at none, so they are
 - m(L5a1)_1: symmetric about s = 1/2 (the atlas marks it switchable): 2q + 1 + q⁻¹ and 3q + 2 + q⁻¹ at s = 0 and 1,
   then q² + 3q + q⁻¹ + q⁻², q³ + q² + 2q + q⁻² + q⁻³, ... moving out.
 - m(L7a2)_3: graded augmentations only at s = 0, with q² + q + 1 + q⁻².
-- m(L7a2)_4: the scan did not finish in 45 minutes (the augmentation search on its 25-crossing plat), so it is
+- m(L7a2)_4: the scan did not finish in the roughly 10 minutes I gave it (the augmentation search on its 25-crossing plat), so it is
   not compared with m(L7a2)_3 yet.
 - At the code's own offset, the two L5a1 links and m(L4a1)_2 have no graded augmentations over Z/2, while m(L4a1)_1
   (tb −3 on its red component) has 4, with linearized polynomial q + 1. A component with tb −3 is a stabilized
