@@ -12,6 +12,8 @@ from .weights import action_weights, word_weight
 
 
 class CyclicComplex:
+    """LH^cyc of a quiver DGA with the given action weights (by default the least ones, see weights.py). Bases and
+    boundaries are computed on demand and cached, so one instance serves every degree and weight cap."""
 
     def __init__(self, dga, weights=None):
         self.dga = dga

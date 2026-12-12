@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from .cyclic_complex import CyclicComplex
 from .necklace import necklace_series, necklace_series_weighted
 from .quiver_dga import QuiverDGA
-from .sparse_rank import DEFAULT_PRIMES, SparseMatrix, rank_q
+from .sparse_rank import DEFAULT_PRIMES, FilteredRanks
 
 
 def ch_b4_rank(k):
@@ -35,6 +35,7 @@ def ch_bounds(k, h, c):
 
 @dataclass(frozen=True)
 class SurgeryResult:
+    """What compute_surgery_ch found. Keys k are degrees; h, h_stable, h_ranks and certified also hold each k - 1."""
     degrees: tuple            # the requested degrees
     max_weight: int
     window: int
@@ -89,40 +90,6 @@ class SurgeryResult:
         }
 
 
-class _Ranks:
-    """Ranks of d_cyc on basis(k, cap), cached, and the persistence ranks built from them."""
-
-    def __init__(self, cx, primes, certify_below):
-        self.cx = cx
-        self.primes = primes
-        self.certify_below = certify_below
-        self._rank = {}
-
-    def rank_d(self, k, cap):
-        if (k, cap) not in self._rank:
-            self._rank[(k, cap)] = rank_q(self.cx.matrix(k, cap), self.primes, self.certify_below)
-        return self._rank[(k, cap)]
-
-    def homology(self, k, cap):
-        """(dim H_k(F_cap), certified)."""
-        a, b = self.rank_d(k, cap), self.rank_d(k + 1, cap)
-        return len(self.cx.basis(k, cap)) - a.value - b.value, a.certified and b.certified
-
-    def persistence(self, k, cap, big_cap):
-        """(rank of H_k(F_cap) -> H_k(F_big_cap), certified). F_cap is zero for cap < 1."""
-        if cap < 1:
-            return 0, True
-        if big_cap == cap:
-            return self.homology(k, cap)
-        a, b = self.rank_d(k, cap), self.rank_d(k + 1, big_cap)
-        m = self.cx.matrix(k + 1, big_cap)
-        high = {i for i, r in enumerate(m.row_labels) if self.cx.weight(r) > cap}
-        projected = SparseMatrix([{i: v for i, v in col.items() if i in high} for col in m.columns], m.n_rows)
-        p = rank_q(projected, self.primes, self.certify_below)
-        value = len(self.cx.basis(k, cap)) - a.value - (b.value - p.value)
-        return value, a.certified and b.certified and p.certified
-
-
 def parse_degrees(text):
     """Parse degrees as the script and the web app take them.
 
@@ -161,28 +128,29 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
     if max_weight < 1 or window < 0:
         raise ValueError("max_weight must be positive and window non-negative")
     cx = CyclicComplex(dga)
-    ranks = _Ranks(cx, primes, certify_below)
+    ranks = FilteredRanks(cx, primes, certify_below)
     big = max_weight + window
     needed = sorted(set(degrees) | {k - 1 for k in degrees})
 
     h, h_stable, h_ranks, certified, word_counts = {}, {}, {}, {}, {}
     for k in needed:
-        at_cap, cert = ranks.homology(k, max_weight)
+        at_cap = ranks.homology(k, max_weight)
         if window:
             # h_k is the persistence rank: the classes born by max_weight that survive to max_weight + window. The
             # rank of H_k(F_max_weight) alone overcounts, since classes near the cap are killed by heavier words.
-            persistent, cert_p = ranks.persistence(k, max_weight, big)
+            persistent = ranks.persistence(k, max_weight, big)
             # The same rank one window lower. dim H_k at either cap is not compared, since it overcounts for the same
             # reason and would mark almost every degree of a real knot unstable.
-            previous, cert_prev = ranks.persistence(k, max_weight - window, max_weight)
-            cert = cert and cert_p and cert_prev
-            h_stable[k] = previous == persistent
+            previous = ranks.persistence(k, max_weight - window, max_weight)
+            h_stable[k] = previous.value == persistent.value
+            certified[k] = at_cap.certified and persistent.certified and previous.certified
+            h_ranks[k] = (at_cap.value, previous.value, persistent.value)
         else:
-            persistent, previous = at_cap, None
+            persistent = at_cap
             h_stable[k] = False
-        h[k] = persistent
-        h_ranks[k] = (at_cap, previous, persistent)
-        certified[k] = cert
+            certified[k] = at_cap.certified
+            h_ranks[k] = (at_cap.value, None, at_cap.value)
+        h[k] = persistent.value
         for cap in sorted({max_weight} | ({big} if k in degrees else set())):
             word_counts[(k, cap)] = len(cx.basis(k, cap))
 
@@ -210,7 +178,7 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
     if uncertified:
         warnings.append(f"ranks in degrees {', '.join(map(str, uncertified))} are modulo {len(primes)} primes, not "
                         "certified over Q.")
-    if any(not exact for exact in (bounds[k][0] == bounds[k][1] for k in degrees)):
+    if any(lower != upper for lower, upper in bounds.values()):
         warnings.append("delta is bounded, not computed, so dim CH_k(X) is an interval where it could be nonzero.")
 
     conventions = {

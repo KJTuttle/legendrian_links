@@ -210,12 +210,15 @@ def home():
     # Contact homology after surgery: parse and check the flags before any computation
     surgery = request.args.get('surgery_ch', '').lower() == 'true'
     if surgery:
-        surgery_max_weight = int(request.args.get('surgery_max_weight', SURGERY_DEFAULT_MAX_WEIGHT))
-        if surgery_max_weight > SURGERY_LARGEST_MAX_WEIGHT:
+        try:
+            surgery_max_weight = int(request.args.get('surgery_max_weight', SURGERY_DEFAULT_MAX_WEIGHT))
+            surgery_degrees = parse_degrees(request.args.get('surgery_degrees', SURGERY_DEFAULT_DEGREES))
+        except ValueError as e:
+            return make_response(f"Bad surgery_max_weight or surgery_degrees: {e}", 400)
+        if not 1 <= surgery_max_weight <= SURGERY_LARGEST_MAX_WEIGHT:
             return make_response(
-                f"surgery_max_weight={surgery_max_weight} is above {SURGERY_LARGEST_MAX_WEIGHT}, the most the web app "
-                f"computes. Use scripts/surgery_ch_script.py for larger caps.", 400)
-        surgery_degrees = parse_degrees(request.args.get('surgery_degrees', SURGERY_DEFAULT_DEGREES))
+                f"surgery_max_weight={surgery_max_weight} is outside 1 to {SURGERY_LARGEST_MAX_WEIGHT}, the range the "
+                f"web app computes. Use scripts/surgery_ch_script.py for larger caps.", 400)
     n_strands = request.args.get('n_strands')
     if n_strands is not None:
         n_strands = int(n_strands)

@@ -1,6 +1,7 @@
 """Sparse integer matrices: ranks modulo primes, ranks over Q certified by fraction-free elimination, and persistence
 ranks of a weight-filtered complex."""
 from dataclasses import dataclass, field
+from math import gcd
 
 
 @dataclass
@@ -15,6 +16,11 @@ class SparseMatrix:
     @property
     def n_columns(self):
         return len(self.columns)
+
+    def restrict_rows(self, rows):
+        """The same matrix with every row outside the set `rows` set to zero."""
+        return SparseMatrix([{i: v for i, v in col.items() if i in rows} for col in self.columns], self.n_rows,
+                            self.row_labels)
 
     def to_dense(self):
         dense = [[0] * self.n_columns for _ in range(self.n_rows)]
@@ -65,8 +71,6 @@ def rank_exact(matrix):
 
     A column is reduced by col <- a * col - b * pivot, which clears the leading entry without fractions, and then
     divided by the gcd of its entries to keep the integers small."""
-    from math import gcd
-
     pivots = {}
     rank = 0
     for column in matrix.columns:
@@ -112,27 +116,63 @@ def rank_q(matrix, primes=DEFAULT_PRIMES, certify_below=2000):
     return RankResult(value, False)
 
 
-def persistence_rank(cx, degree, cap, big_cap, primes=DEFAULT_PRIMES, certify_below=2000):
-    """The rank of H_k(F_cap) -> H_k(F_big_cap) for the cyclic complex cx, where F_W is spanned by the words of weight
-    <= W. With big_cap == cap this is dim H_k(F_cap).
+class FilteredRanks:
+    """Homology and persistence ranks of a weight-filtered complex, caching the matrices and ranks they share.
 
-    It equals dim Z_k(F_cap) - dim(B_k(F_big_cap) ∩ F_cap). The last term is rank B - rank of B projected onto the
-    words of weight > cap, since that projection has kernel B ∩ F_cap.
-
-    :return: RankResult, certified when all three ranks were
+    The complex `cx` needs basis(degree, cap), matrix(degree, cap) (whose row_labels name the target basis elements)
+    and weight(element), with every differential lowering the weight, so that F_W, spanned by the basis elements of
+    weight <= W, is a subcomplex. CyclicComplex is one. Every rank is a RankResult over Q, see rank_q.
     """
-    if big_cap < cap:
-        raise ValueError("big_cap must be at least cap")
-    words_k = cx.basis(degree, big_cap)
-    index_k = {r: i for i, r in enumerate(words_k)}
-    low = cx.basis(degree, cap)
-    d_k = cx.matrix(degree, cap)
-    r_dk = rank_q(d_k, primes, certify_below)
-    cycles = len(low) - r_dk.value
-    b = cx.matrix(degree + 1, big_cap, row_index=index_k)
-    high = {i for i, r in enumerate(words_k) if cx.weight(r) > cap}
-    projected = SparseMatrix([{i: v for i, v in col.items() if i in high} for col in b.columns], b.n_rows)
-    r_b = rank_q(b, primes, certify_below)
-    r_proj = rank_q(projected, primes, certify_below)
-    value = cycles - (r_b.value - r_proj.value)
-    return RankResult(value, r_dk.certified and r_b.certified and r_proj.certified)
+
+    def __init__(self, cx, primes=DEFAULT_PRIMES, certify_below=2000):
+        self.cx = cx
+        self.primes = primes
+        self.certify_below = certify_below
+        self._matrix = {}
+        self._rank = {}
+
+    def matrix(self, degree, cap):
+        """The differential out of degree `degree` on F_cap."""
+        key = (degree, cap)
+        if key not in self._matrix:
+            self._matrix[key] = self.cx.matrix(degree, cap)
+        return self._matrix[key]
+
+    def rank_d(self, degree, cap):
+        """The rank of matrix(degree, cap), as a RankResult."""
+        key = (degree, cap)
+        if key not in self._rank:
+            self._rank[key] = rank_q(self.matrix(degree, cap), self.primes, self.certify_below)
+        return self._rank[key]
+
+    def homology(self, degree, cap):
+        """dim H_k(F_cap) = dim F_cap - rank d_k - rank d_{k+1}, as a RankResult."""
+        out, into = self.rank_d(degree, cap), self.rank_d(degree + 1, cap)
+        return RankResult(len(self.cx.basis(degree, cap)) - out.value - into.value, out.certified and into.certified)
+
+    def persistence(self, degree, cap, big_cap):
+        """The rank of H_k(F_cap) -> H_k(F_big_cap), as a RankResult. F_cap is zero for cap < 1, and with
+        big_cap == cap this is dim H_k(F_cap).
+
+        It equals dim Z_k(F_cap) - dim(B_k(F_big_cap) ∩ F_cap). The last term is rank B - the rank of B projected onto
+        the basis elements of weight > cap, since that projection has kernel B ∩ F_cap.
+        """
+        if big_cap < cap:
+            raise ValueError("big_cap must be at least cap")
+        if cap < 1:
+            return RankResult(0, True)
+        if big_cap == cap:
+            return self.homology(degree, cap)
+        out, into = self.rank_d(degree, cap), self.rank_d(degree + 1, big_cap)
+        b = self.matrix(degree + 1, big_cap)
+        high = {i for i, r in enumerate(b.row_labels) if self.cx.weight(r) > cap}
+        projected = rank_q(b.restrict_rows(high), self.primes, self.certify_below)
+        cycles = len(self.cx.basis(degree, cap)) - out.value
+        return RankResult(cycles - (into.value - projected.value),
+                          out.certified and into.certified and projected.certified)
+
+
+def persistence_rank(cx, degree, cap, big_cap, primes=DEFAULT_PRIMES, certify_below=2000):
+    """The rank of H_k(F_cap) -> H_k(F_big_cap) for the filtered complex cx, as a RankResult; a one-off
+    FilteredRanks.persistence. With big_cap == cap this is dim H_k(F_cap)."""
+    return FilteredRanks(cx, primes, certify_below).persistence(degree, cap, big_cap)

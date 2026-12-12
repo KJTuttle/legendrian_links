@@ -104,6 +104,12 @@ class TestWebApp(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('surgery_ch_script.py', response.get_data(as_text=True))
 
+    def test_bad_flags_refused(self):
+        """A cap below 1, or a cap or degrees that do not parse, get a 400 response rather than a server error."""
+        for query in ('surgery_max_weight=0', 'surgery_max_weight=abc', 'surgery_degrees=1-x'):
+            response = self.client.get(f'/?n_strands=2&surgery_ch=True&{query}')
+            self.assertEqual(response.status_code, 400, query)
+
     def test_nothing_runs_without_the_flag(self):
         html = self.client.get('/?n_strands=4&crossings=1,1,1').get_data(as_text=True)
         self.assertNotIn('Contact homology after', html)
