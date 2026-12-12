@@ -3,6 +3,7 @@ import legendrian_links as ll
 from legendrian_links import utils
 
 LOG = utils.LOG
+# The file name says 10_46 for 10_146; it is kept so that existing pickles and 10_146_cleanup_script.py still match.
 PK_NAME = '10_46_double.pk'
 
 # This sympy code is blowing up the recursion limit when doing polynomial substitutions
@@ -15,7 +16,9 @@ front = [1,0,0,5,9,13,7,8,6,7,9,10,8,9,9,10,8,9,5,6,4,5,7,8,6,7,11,12,10,11,13,1
 pd = ll.PlatDiagram(n_strands=16, front_crossings=front, n_copy=1, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
 pd.set_rsft(lazy_augs=True, lazy_bilin=True)
 dga = pd.rsft_dga
+LOG.info("Pickling after initial setup")
 dga.pickle(PK_NAME)
+dga.set_aug_data()
 LOG.info("Pickling after set_aug_data")
 dga.pickle(PK_NAME)
 dga.set_augmentations(decompress=False)
