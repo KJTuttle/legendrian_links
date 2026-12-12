@@ -37,7 +37,7 @@ class DiskExtension(object):
     def __init__(self, disk, output_gens=None):
         """
         :param disk: Disk instance
-        :param gens: list of RSFT generators
+        :param output_gens: list of RSFT generators
         """
         if output_gens is None:
             output_gens = []
@@ -293,6 +293,8 @@ class RSFTMixin(object):
         def coefficient(weight):
             return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight) if e != 0])
 
+        # Coefficients are Z/2 on purpose: orientation signs for RSFT are not worked out yet (see the README to-do
+        # list), so coeff_mod is fixed at 2 here and below.
         rsft_del = {
             symbols[w]: algebra.Differential(
                 sum(coefficient(weight) * prod([symbols[f] for f in m]) for weight, m in sorted(terms, key=str)),
