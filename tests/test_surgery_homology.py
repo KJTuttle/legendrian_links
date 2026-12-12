@@ -2,6 +2,7 @@
 import unittest
 import pytest
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
+from legendrian_links.surgery.necklace import necklace_series
 from legendrian_links.surgery.sparse_rank import persistence_rank
 from test_surgery_dga import converted
 
@@ -47,6 +48,18 @@ class TestPrototypeNumbers(unittest.TestCase):
     def test_trefoil_degree_1_cap_10(self):
         """Degree 1: 61 from cap 10 to 14 (about 10 seconds)."""
         self.assertEqual(ranks('trefoil', (1,), (10,), 4), {(1, 10): 61})
+
+
+class TestNecklaceIsHomologyWhenDIsZero(unittest.TestCase):
+
+    def test_unknot(self):
+        """The tb = -1 unknot with n = 2 has zero differential, so h_k equals the necklace count up to degree 9."""
+        dga = converted('unknot')[1]
+        self.assertEqual(dga.differential, ((),))
+        cx = CyclicComplex(dga)
+        h = [persistence_rank(cx, k, 9, 9).value for k in range(10)]
+        self.assertEqual(h, necklace_series(dga, 9))
+        self.assertEqual(h, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
 
 
 if __name__ == '__main__':

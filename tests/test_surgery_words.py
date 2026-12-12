@@ -2,7 +2,9 @@
 import itertools
 import unittest
 import pytest
-from legendrian_links.surgery.cyclic_words import canonical, cyclic_words, is_cyclically_composable, rotation_sign
+from legendrian_links.surgery.cyclic_words import (
+    canonical, cyclic_words, is_cyclically_composable, rotation_sign, word_counts_by_degree)
+from legendrian_links.surgery.necklace import necklace_series, necklace_series_weighted
 from legendrian_links.surgery.quiver_dga import QuiverDGA
 from legendrian_links.surgery.weights import action_weights, word_weight
 from surgery_examples import EXAMPLES, PLATS
@@ -124,6 +126,32 @@ class TestEnumeration(unittest.TestCase):
         for rep in reps:
             self.assertEqual(canonical(dga, rep), (1, rep))
             self.assertTrue(is_cyclically_composable(dga, rep))
+
+
+class TestNecklace(unittest.TestCase):
+
+    def test_necklace_cases(self):
+        for name, (chords, expected) in NECKLACE_CASES.items():
+            self.assertEqual(necklace_series(free_dga(chords), 7), expected, name)
+
+    def test_against_brute_force(self):
+        """The weighted series equals brute-force counts on every example at weight 6, and the unweighted series
+        equals them on the necklace cases through degree 9."""
+        dgas = {name: converted(name)[1] for name in list(PLATS) + FAST_KNOTS}
+        dgas.update({'hand ' + name: QuiverDGA.from_terms(*ex) for name, ex in EXAMPLES.items()})
+        for name, dga in dgas.items():
+            w = action_weights(dga)
+            counts = {k: len(v) for k, v in brute_force(dga, w, 6).items()}
+            self.assertEqual(necklace_series_weighted(dga, w, 6), {k: v for k, v in counts.items() if v}, name)
+        for name, (chords, _) in NECKLACE_CASES.items():
+            dga = free_dga(chords)
+            w = (1,) * len(chords)
+            expected = word_counts_by_degree(dga, w, range(10), 9)
+            self.assertEqual(necklace_series(dga, 9), [expected[k] for k in range(10)], name)
+
+    def test_needs_positive_degrees(self):
+        with self.assertRaises(ValueError):
+            necklace_series(converted('trefoil')[1], 5)
 
 
 if __name__ == '__main__':
