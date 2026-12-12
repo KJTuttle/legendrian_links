@@ -291,6 +291,37 @@ class TestLinearizedHomology(unittest.TestCase):
         self.assertIn(['2*q + 4', 'q + 3'], [v[1] for v in second.values()])
         self.assertNotIn(['2*q + 4', 'q + 3'], [v[1] for v in first.values()])
 
+    @pytest.mark.slow
+    def test_L7a6_components_cannot_be_switched(self):
+        """The atlas says (its one proven ✗ in the Legendrian Switch? column) that LCH shows the two components of
+        L7a6 cannot be exchanged by a Legendrian isotopy. Exchanging them reflects the offset, s -> -s, so a
+        switchable link has a profile symmetric about some offset. L7a6's is not: far from the middle it has
+        q^(k+1) + 2q^k + 2q + 2q^-k + q^(-k-1) on one side and 2q^k + q^(k-1) + 2q + q^(1-k) + 2q^-k on the
+        other, so no translation of the reflected profile matches it, however far out."""
+        prof = self.profile(atlas.plat('L7a6_1'), range(-4, 5))
+        self.assertEqual(atlas.same_up_to_translation(prof, {-s: v for s, v in prof.items()}), [])
+        self.assertTrue(all(v[1] for v in prof.values()))
+
+    @pytest.mark.slow
+    def test_switchable_L7a4_link_has_a_symmetric_profile(self):
+        """The second L7a4 diagram is marked ✓ (components can be switched): its profile is symmetric, about the
+        offset halfway between the code's s = 0 and s = 1, where it has 2q + 1 + q^-1 and 3q + 2 + q^-1."""
+        prof = self.profile(atlas.plat('L7a4_2'), range(-4, 5))
+        # prof[s] = prof[1 - s]: the reflected profile matches after a translation by -1
+        self.assertIn(-1, atlas.same_up_to_translation(prof, {-s: v for s, v in prof.items()}))
+        self.assertEqual(prof[0][1], ['2*q + 1 + 1/q', '3*q + 2 + 1/q'])
+
+    @pytest.mark.slow
+    def test_L10n54_components_cannot_be_switched(self):
+        """The atlas marks L10n54 (tb (-1, -1)) with ✗?10: believed not switchable, checked by its program on grids
+        up to size 10, not proved. LCH proves it, as for L7a6: far from the middle the profile has
+        q^k + 3q^(k-1) + 2q + 3q^(1-k) + q^-k on one side and 3q^(k+1) + q^k + 2q + q^-k + 3q^(-k-1) on the other,
+        so no translation of the reflected profile matches it. Takes about 5 minutes (688 augmentations at one
+        offset)."""
+        prof = self.profile(atlas.plat('L10n54_1'), range(-4, 5))
+        self.assertEqual(atlas.same_up_to_translation(prof, {-s: v for s, v in prof.items()}), [])
+        self.assertTrue(all(v[1] for v in prof.values()))
+
 
 if __name__ == '__main__':
     unittest.main()
