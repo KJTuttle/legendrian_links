@@ -112,6 +112,42 @@ class TestComputeSurgeryCH(unittest.TestCase):
         self.assertIn('no', result.table())
         json.dumps(result.to_dict())
 
+    def test_bad_arguments_raise(self):
+        """No degrees, a cap below 1 or a negative window is refused before any computation."""
+        dga = QuiverDGA.from_terms(*TREFOIL)
+        for kwargs in ({'degrees': [], 'max_weight': 4}, {'degrees': [1], 'max_weight': 0},
+                       {'degrees': [1], 'max_weight': 4, 'window': -1}):
+            with self.assertRaises(ValueError, msg=kwargs):
+                compute_surgery_ch(dga, **kwargs)
+
+    def test_window_zero(self):
+        """With window = 0, h_k is dim H_k(F_W), no degree is marked stable, and the table says so."""
+        result = compute_surgery_ch(plat('unknot'), degrees=range(0, 4), max_weight=6)
+        self.assertEqual([result.h[k] for k in range(0, 4)], [0, 1, 0, 1])
+        self.assertFalse(any(result.h_stable.values()))
+        self.assertTrue(all(result.h_ranks[k][1] is None for k in result.h_ranks))
+        self.assertIn('window = 0: stability was not checked.', result.warnings)
+        self.assertIn('   -', result.table())
+
+    def test_to_dict_round_trips_through_json(self):
+        """to_dict has only JSON types, with string keys, and keeps every number."""
+        result = compute_surgery_ch(plat('hopf'), degrees=range(0, 3), max_weight=5, window=1)
+        data = json.loads(json.dumps(result.to_dict()))
+        self.assertEqual(data['degrees'], [0, 1, 2])
+        self.assertEqual({int(k): v for k, v in data['h'].items()}, result.h)
+        self.assertEqual({int(k): tuple(v) for k, v in data['ch_bounds'].items()}, result.ch_bounds)
+        self.assertEqual(data['weights'], result.weights)
+        self.assertEqual(data['warnings'], list(result.warnings))
+
+    def test_certified_below_the_column_limit_only(self):
+        """Ranks are certified over Q when the matrices are small, and reported as modulo primes otherwise."""
+        small = compute_surgery_ch(plat('trefoil'), degrees=[1], max_weight=6, window=1)
+        self.assertTrue(all(small.certified.values()))
+        large = compute_surgery_ch(plat('trefoil'), degrees=[1], max_weight=6, window=1, certify_below=0)
+        self.assertFalse(all(large.certified.values()))
+        self.assertEqual(large.h, small.h)
+        self.assertTrue(any('not certified over Q' in w for w in large.warnings))
+
     def test_hand_trefoil_agrees_with_plat_trefoil(self):
         """Etnyre-Ng's trefoil and the plat trefoil differ by x -> -x on the degree-0 chords, an isomorphism."""
         a = compute_surgery_ch(QuiverDGA.from_terms(*TREFOIL), degrees=range(0, 4), max_weight=8, window=2)
