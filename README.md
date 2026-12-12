@@ -68,7 +68,14 @@ If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,
 
 ![image info](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
-When using the planar diagram algebra (`rsft` as in the above example), we always use the partition fully separates the link. Generators are words of chords written `{x_1,...,x_n}` where the `x_i` are the `x` coordinates of the chords in the diagram. In this case, we use `Z` gradings by default if the rotation numbers of the components of the link are all 0.
+When using the planar diagram algebra (`rsft` as in the above example), we always use the partition fully separates the link. Generators are words of chords written `{x_1,...,x_n}` where the `x_i` are the `x` coordinates of the chords in the diagram. Coefficients are in Z/2.
+
+The differential counts disks inscribed in the planar diagram `PD(w)` of each word (`pda.py`; `rsft_method='legacy'` keeps the original computation for comparison). Options of `PlatDiagram`:
+
+- `rsft_algebra`: `'commutative'` (the default), `'cyclic'` or `'tensor'`. Whether `d^2 = 0` holds in the tensor algebra is open: it fails for `poly_double_trefoil` and the 2-copies of the Hopf link and the trefoil, and holds in the commutative and cyclic quotients on every link we have tried. Bilinearized homology with two different augmentations depends on the order of factors, so in the commutative and cyclic algebras only linearized homology is computed.
+- `rsft_h1_coefficients`: coefficients in `F[H1]`, one variable `T_j` per component counting passes through the same base points as the `t_j` of LCH. Augmentations set `T_j = 1`.
+
+The grading of a word is `sum(mu(top x_i) - mu(bottom x_i)) + len(w) - 1`, with `mu` the Maslov potential. It is in `Z` when every rotation number is 0, in `Z/(2 gcd(rot))` otherwise, and in `Z` with `|T_j| = -2 rot_j` when `rsft_h1_coefficients=True`.
 
 Only use the web interface to compute augmentations for links with small numbers of crossings (say, < 30). You can monitor the terminal to see what computations are happening. For small numbers of crossings, computations of bilinearized Poincare polynomials may still take a while. Typically things will take a long time if there are many augmentations, which can be seen in the terminal logs.
 
@@ -284,10 +291,11 @@ I cannot guarantee that this is not a bad idea!
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
 - Check if two augmentations are homotopic or not, by seeing if the bilinearized homology has non-zero hom to the base field.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
-- Carry out orientation processing for RSFT differentials. This requires theoretical work.
+- RSFT: integer coefficients with orientation signs (this requires theoretical work), general partitions of the link, 1-handles with `F[H1]` coefficients, and Ng's LSFT. These are Phases 5 to 8 of the RSFT coding plan.
+- RSFT: the web interface does not yet expose `rsft_algebra` or `rsft_h1_coefficients`.
 - Algorithmically determine a plat diagram from a grid diagram.
-- Compute differentials for 2-copies and twisted 2-copies.
-  - Known error: the RSFT DGA of the 2-copy of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0` over Z/2 (`pd.rsft_dga.check_d_squared()`). It fails on the 4 rotations of the length-4 word `{6,11,10,12}`, each with 8 leftover terms, and the other 60 generators pass. The algebra is non-commutative, as in arXiv:2205.13031, so these terms do not cancel. Master (468933c) gives the same differential and the same failures, so this predates the 2026 reorganization. No change to the differentials of the 4 failing words alone fixes it, among sums of products of up to 3 generators with the right degree and filtration, so at least one shorter word's differential is probably also wrong. The cause is not yet known.
+- Compute differentials for twisted 2-copies.
+  - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
 - In the we interface, users can do basic input links, flip components, etc with HTML / javascript input.
 
 ## Cleanup, performance, and testing
