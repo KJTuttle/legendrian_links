@@ -4,11 +4,14 @@ from .front import HALF, Chord
 
 
 def graded_by_valid_or_except(graded_by):
-    if not graded_by in [0, 2]:
+    """Raise a ValueError unless graded_by is 0 (Z grading) or 2 (Z/2 grading)."""
+    if graded_by not in [0, 2]:
         raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{str(graded_by)}Z")
 
 
 class LCHGenerator(object):
+    """A Reeb chord as a generator of the LCH DGA, with its grading (from Maslov potentials) and a non-commutative
+    sympy symbol named after the chord's column."""
 
     def __init__(self, chord, grading_mod, capping_path=None):
         self.chord = chord
@@ -23,16 +26,13 @@ class LCHGenerator(object):
         return "{" + str(self.chord.x) + "}"
 
     def _set_grading(self):
-        if self.grading_mod == 0:
-            top = self.chord.top_line_segment
-            bottom = self.chord.bottom_line_segment
-            maslov_grading = top.maslov_potential - bottom.maslov_potential
-            self.grading = maslov_grading
-        else:
-            top = self.chord.top_line_segment
-            bottom = self.chord.bottom_line_segment
-            maslov_grading = top.maslov_potential - bottom.maslov_potential
-            self.grading = maslov_grading % 2
+        """The grading is the Maslov potential of the top strand minus that of the bottom strand, reduced mod 2 when
+        grading_mod is nonzero."""
+        top = self.chord.top_line_segment
+        bottom = self.chord.bottom_line_segment
+        self.grading = top.maslov_potential - bottom.maslov_potential
+        if self.grading_mod != 0:
+            self.grading %= 2
 
     def _set_x(self):
         self.x = self.chord.x
@@ -95,7 +95,7 @@ class RSFTGenerator(object):
         self._set_symbol()
 
     def __repr__(self):
-         return "{" + ",".join([str(chord.x) for chord in self.word]) + "}"
+        return "{" + ",".join([str(chord.x) for chord in self.word]) + "}"
 
     def _validate_capping_paths(self):
         if self.grading_mod == 0:

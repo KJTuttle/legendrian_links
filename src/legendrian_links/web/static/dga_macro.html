@@ -4,7 +4,12 @@
 Poincare polynomials for {{ ctx["name"] }} augmentations:
 <ul>
   <li>Linearized: {% for p in ctx["lin_poly_list"] %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
-  <li>Biinearized: {% for p in ctx["bilin_poly_list"] %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
+  {% if ctx["commutative"] %}
+  <li>Bilinearized: not computed. This DGA is commutative, so only the linearized polynomials (the diagonal of the
+    table) are computed.</li>
+  {% else %}
+  <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
+  {% endif %}
 </ul>
 <table>
   <tr>
@@ -12,11 +17,11 @@ Poincare polynomials for {{ ctx["name"] }} augmentations:
   </tr>
   {% for i in range(ctx["n_augs"]) %}
   <tr>
-    <th>{{ i }}</th>{% for j in range(ctx["n_augs"]) %}<td {% if i == j %} style="background-color:#cdfaee" {% endif %}>{{ ctx["bilin_polys"][(i,j)] }}</td>{% endfor %}
+    <th>{{ i }}</th>{% for j in range(ctx["n_augs"]) %}<td {% if i == j %} style="background-color:#cdfaee" {% endif %}>{{ ctx["bilin_polys"].get((i,j), "") }}</td>{% endfor %}
   </tr>
   {% endfor %}
 </table>
-{# these are broken right now
+{# The dual table is switched off until DGA.bilin_polys_dual is filled in (it is never computed yet)
 <br>
 Dual Poincare polynomials for {{ ctx["name"] }} augmentations
 <table>

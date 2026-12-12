@@ -51,20 +51,23 @@ Here is a screenshot for `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1
 ![image info](./src/legendrian_links/web/static/screenshot.png)
 
 Here is a complete list of url arguments:
-- `n_strands`: How many strands of the plat? Must be a positive even integer.
+- `n_strands`: How many strands of the plat? Must be a positive integer, and even once the strands through 1-handles are left out.
 - `crossings`: Crossings of the plat in the front projection. This will be resolved using Lagrangian resolution.
 - `num_one_handle`: Number of 1-handles, for Legendrians in #^k(S^1xS^2). Defaults to 0 (a plat in R3).
 - `num_strands_per_handle`: Comma separated list of positive integers giving how many strands pass through each 1-handle. Its length must equal `num_one_handle`. See [One handles](#one-handles) below.
 - `mirror`: If True, reverse order of the the front_crossings.
 - `n_copy`: If provided with an integer, will make an n-copy diagram.
 - `orientation_flips`: Comma separated list of True/False. Will change the orientations of the link components. Reversing a component also shifts its Maslov potential by 1, keeping it even on strands oriented left to right and odd on strands oriented right to left. This changes the parity of the gradings of chords between that component and the others.
-- `lch_signs`: If True, compute LCH DGA over the integers. Only differentials will be displayed and the remaining flags will be ignored. 
+- `lch_signs`: If True, compute LCH DGA over the integers. Only differentials will be displayed and the remaining flags will be ignored.
 - `auto_dgas`: `lch`, `rsft`, or both (`lch,rsft`). Which DGAs should we analyze? Here `rsft` is the planar diagram algebra.
-- `aug_fill_na`: 0 or 1 if used. Use only is there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
+- `aug_fill_na`: 0 or 1 if used. Use only if there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
+- `lazy_disks`: If True, only draw the diagram, without computing disks or DGAs.
 - `spec_poly`: If True and `auto_dgas=rsft`, will compute the spectral sequence polynomials associated to bilinearizations as described in [the article](https://arxiv.org/abs/2205.13031).
 - `surgery_ch`: If True, add a table of bounds on the contact homology of the Legendrian surgery on the link. See [Surgery contact homology](#surgery-contact-homology) below. Nothing is computed unless this is set.
 - `surgery_max_weight`: The action weight cap for `surgery_ch`. Defaults to 8. Caps above 10 are refused; use the script for those.
 - `surgery_degrees`: The degrees for `surgery_ch`, as a range or a comma separated list, e.g. `0-4` (the default) or `1,3`.
+
+True/false arguments are true when they read `True` (in any case). Arguments that are not numbers where numbers are expected, or 1-handle settings that do not fit the number of strands, get a short error message (HTTP 400) instead of a page.
 
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
@@ -192,10 +195,11 @@ Now we can proceed with computing bilinearized homologies, etc. If the number of
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
 ```
 
-*NEW* To get the Baues-Lemaire cylinder of a dga...
+To get the Baues-Lemaire cylinder of a DGA:
 ```
 >>> cyl = pd.lch_dga.get_cylinder()
 ```
+Each generator `x` gets copies `xL` and `xR` in the same degree and `xH` one degree higher, with `d(xH) = xR - xL + ...` (see the docstring of `DGA.get_cylinder`). No Koszul signs are inserted, so `d^2 = 0` is only guaranteed mod 2. Until December 2026 `d(xL)` and `d(xR)` were wrong (each monomial was added once per factor, so even-length monomials dropped out mod 2); results computed with the cylinder before then should be redone.
 
 # Poincare polynomials
 
@@ -288,7 +292,11 @@ Tests should be added for any new features. It is also helpful to use the web ap
 
 ## Threading and Groebner bases
 
-Groebner basis computations used to search for augmentations can be very heavy and they are skipped if they take too long. This timeout functionality is very difficult to implement when using the web app (for threading reasons). In general, Groebner computations will be skipped whenever `pd.rsft_dga.set_augmentations(...)` or `polynomials.zero_set(...)` are called outside of the main thread.
+Groebner basis computations used to search for augmentations can be very heavy and they are skipped if they take too long. This timeout functionality is very difficult to implement when using the web app (for threading reasons). In general, Groebner computations will be skipped whenever `pd.rsft_dga.set_augmentations(...)` or `polynomials.zero_set(...)` are called outside of the main thread, or on a system without POSIX signals (such as Windows). The time limit is `polynomials.GROEBNER_TIMEOUT_DEFAULT` (0.1 seconds), and can be changed with the `groebner_timeout` argument. It only affects speed: when a Groebner basis is skipped, the search splits into cases instead, and finds the same augmentations.
+
+## Logging
+
+The package logs at level INFO: the start and end of each main step, and summaries such as the number of disks and augmentations. Set the environment variable `LEGENDRIAN_LINKS_LOG_LEVEL=DEBUG` before starting Python for per-disk, per-search-node and per-augmentation-pair detail, or `WARNING` to silence the progress messages.
 
 ## Recursion limits
 
@@ -333,12 +341,13 @@ I cannot guarantee that this is not a bad idea!
 - Algorithmically determine a plat diagram from a grid diagram.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
-- In the we interface, users can do basic input links, flip components, etc with HTML / javascript input.
+- In the web interface, users can do basic input links, flip components, etc with HTML / javascript input.
 
 ## Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
 - `DGA.are_homotopy_equivalent` is not implemented yet.
+- `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
 - Turn on more ruff rules, such as line length, in `pyproject.toml`.
 - Review relationships between data structures.
 

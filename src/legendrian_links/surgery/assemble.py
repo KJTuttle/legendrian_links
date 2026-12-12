@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from .cyclic_complex import CyclicComplex
 from .necklace import necklace_series, necklace_series_weighted
 from .quiver_dga import QuiverDGA
-from .sparse_rank import DEFAULT_PRIMES, FilteredRanks
+from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, FilteredRanks
 
 
 def ch_b4_rank(k):
@@ -106,7 +106,7 @@ def parse_degrees(text):
     return sorted(set(degrees))
 
 
-def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES, certify_below=2000,
+def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW,
                        t_value=-1):
     """Bounds on dim CH_k(X) for the 4-manifold X obtained by Legendrian surgery on a link, in the given degrees.
 
@@ -187,7 +187,8 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
         'word rule': 'c1 c2 is composable when bottom(c1) == top(c2)',
         'rotation sign': '(-1)^{|c1| (|c2| + ... + |cm|)}',
         'weights': 'least positive integer action weights; combinatorial, not chord lengths',
-        'coefficients': 'Q (ranks modulo primes near 2^31, certified exactly below the column limit)',
+        'coefficients': f'Q (ranks modulo the primes {tuple(primes)}, recomputed exactly over Q for matrices with at '
+                        f'most {certify_below} columns)',
     }
     return SurgeryResult(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
