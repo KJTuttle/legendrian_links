@@ -34,8 +34,9 @@ def link_args(name):
     return dict(n_strands=data['n_strands'], front_crossings=data['front_crossings'])
 
 
-def build_rsft(lazy_augs=True, **kwargs):
-    pd = ll.PlatDiagram(**kwargs)
+def build_rsft(lazy_augs=True, rsft_algebra='tensor', **kwargs):
+    """The worked examples are differentials in the tensor algebra T(V), so the tests default to it."""
+    pd = ll.PlatDiagram(rsft_algebra=rsft_algebra, **kwargs)
     pd.set_rsft(lazy_augs=lazy_augs, lazy_bilin=lazy_augs)
     return pd
 
@@ -352,12 +353,12 @@ def test_pda_agrees_with_legacy(name):
 def test_legacy_method_builds_the_same_dga():
     new = build_rsft(**POLYFILLABLE_ARGS)
     old = ll.PlatDiagram(**POLYFILLABLE_ARGS)
-    old.set_rsft(lazy_augs=True, lazy_bilin=True, method='legacy')
+    old.set_rsft(lazy_augs=True, lazy_bilin=True, method='legacy', rsft_algebra='tensor')
     assert old.rsft_method == 'legacy' and new.rsft_method == 'pda'
     assert differential_terms(old) == differential_terms(new)
 
 
-def test_order_output_words():
+def test_order_output_words_rule():
     """Each word starts at its least position in the traversal from k_0; words are ordered by their starts."""
     from legendrian_links.pda import order_output_words
     # Word (a, b, c) of length 3. Region 1: negative chord x on arc 0 skipping b. Region 2: y on arc 1 skipping c.
@@ -367,3 +368,77 @@ def test_order_output_words():
     regions = [[((1, 1, 0), 'x'), ((2, 0, 0), 'b')], [((2, 1, 1), 'y'), ((0, 0, 0), 'c')]]
     assert order_output_words(regions) == (('c', 'y'), ('x', 'b'))
     assert order_output_words([]) == ()
+
+
+# --- Phase 2: the algebra option ----------------------------------------------------------------------------------
+
+def sorted_terms(terms):
+    return {tuple(sorted(t)) for t in terms}
+
+
+def test_default_algebra_is_commutative():
+    pd = ll.PlatDiagram(**POLYFILLABLE_ARGS)
+    assert pd.rsft_algebra == 'commutative'
+    pd.set_rsft(lazy_augs=True, lazy_bilin=True)
+    assert pd.rsft_dga.commutative
+
+
+def test_unknown_algebra_is_rejected():
+    with pytest.raises(ValueError):
+        build_rsft(rsft_algebra='free', **POLYFILLABLE_ARGS)
+
+
+@pytest.mark.parametrize('name', ALL_QUICK)
+def test_commutative_differential_sorts_factors(name):
+    """Mod 2 the commutative quotient forgets the order of factors and nothing else."""
+    args = EXTRA_LINKS[name] if name in EXTRA_LINKS else link_args(name)
+    pd = build_rsft(rsft_algebra='commutative', **args)
+    tensor = differential_terms(quick_link(name))
+    commutative = differential_terms(pd)
+    assert {g: sorted_terms(t) for g, t in commutative.items()} == {g: sorted_terms(t) for g, t in tensor.items()}
+
+
+@pytest.mark.parametrize('name', ALL_QUICK)
+def test_check_d_squared_in_commutative_and_cyclic_algebras(name):
+    args = EXTRA_LINKS[name] if name in EXTRA_LINKS else link_args(name)
+    for rsft_algebra in ['commutative', 'cyclic']:
+        assert build_rsft(rsft_algebra=rsft_algebra, **args).rsft_dga.check_d_squared() == [], rsft_algebra
+
+
+def test_check_d_squared_in_tensor_algebra_finds_the_counterexample():
+    bad = [str(g) for g in quick_link('poly_double_trefoil').rsft_dga.check_d_squared()]
+    assert len(bad) == 12 and '{4,11}' in bad
+
+
+def test_cyclic_generators_are_rotation_classes():
+    pd = build_rsft(rsft_algebra='cyclic', n_strands=2, front_crossings=[], n_copy=3)
+    names = set(differential_terms(pd))
+    # 3 pure chords, 3 classes of length 2 and 2 of length 3 ({1,4,2} and {3,6,5})
+    assert names == {'{7}', '{8}', '{9}', '{1,6}', '{2,5}', '{3,4}', '{1,4,2}', '{3,6,5}'}
+    assert differential_terms(pd)['{3,6,5}'] == parse_terms('{1,6}{2,5} + {1,6}{3,4} + {2,5}{3,4}')
+
+
+def test_cyclic_rejects_rotations_with_different_images():
+    from legendrian_links.pda import to_algebra
+
+    class Letter:
+        def __init__(self, x):
+            self.x = x
+
+    a, b, c = Letter(1), Letter(2), Letter(3)
+    terms = {(a, b): {((c,),)}, (b, a): set()}
+    with pytest.raises(ValueError):
+        to_algebra(terms, 'cyclic', letter_key=lambda letter: letter.x)
+
+
+@pytest.mark.parametrize('rsft_algebra', ['commutative', 'cyclic'])
+def test_polyfillable_in_quotient_algebras(rsft_algebra):
+    """Augmentations do not see the order of factors, so the same three. Linearized homology agrees with T(V);
+    bilinearized homology with two different augmentations is not defined in a commutative algebra."""
+    pd = build_rsft(lazy_augs=False, spec_poly=True, rsft_algebra=rsft_algebra, **POLYFILLABLE_ARGS)
+    dga = pd.rsft_dga
+    assert dga.n_augs == 3
+    assert sorted(dga.bilin_polys) == [(0, 0), (1, 1), (2, 2)]
+    p, q, r = sympy.symbols('p q r')
+    for poly in dga.bilin_polys.values():
+        assert sympy.expand(poly - 2 * (1 + r) * p * (1 + q)) == 0

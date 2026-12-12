@@ -13,7 +13,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     def __init__(
             self, n_strands, front_crossings=[], n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
             lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
-            handle_max_degree=1, rsft_method='pda', rsft_algebra='tensor'
+            handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative'
     ):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.

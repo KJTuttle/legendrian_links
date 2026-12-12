@@ -20,8 +20,13 @@ class _Unpickler(pickle.Unpickler):
 class DGA(DGBase):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
-                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None):
+                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None,
+                 commutative=False):
         """
+        :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
+            check_d_squared then compares terms up to the order of their factors (signs are not tracked, so this is
+            meant for coeff_mod=2). The differentials should already have their factors in a fixed order, which
+            bilinearization uses.
         :param coefficient_subs: Values for commuting coefficient variables in the differentials, such as the t's of
             LCH. Augmentations, bilinearized homology and the cylinder use the differentials after this substitution.
         :param coefficient_gradings: Gradings of the coefficient variables, such as |t_j| = -2 rot. Used by degree.
@@ -33,6 +38,7 @@ class DGA(DGBase):
             coeff_mod=coeff_mod,
             grading_mod=grading_mod
         )
+        self.commutative = commutative
         self.coefficient_subs = coefficient_subs or dict()
         self.coefficient_gradings = coefficient_gradings or dict()
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
@@ -98,7 +104,15 @@ class DGA(DGBase):
         :return: list of generators
         """
         diff = self._differential_expressions()
-        return [g for g, d in diff.items() if self._apply_differential(d, diff) != 0]
+        if not self.commutative:
+            return [g for g, d in diff.items() if self._apply_differential(d, diff) != 0]
+        to_commutative = {s: sympy.Symbol(s.name, commutative=True) for s in self.symbols}
+        output = []
+        for g, d in diff.items():
+            d_squared = sympy.expand(sympy.sympify(self._apply_differential(d, diff)).subs(to_commutative))
+            if Differential(d_squared, coeff_mod=self.coeff_mod).expression != 0:
+                output.append(g)
+        return output
 
     def _differential_expressions(self):
         return {g: sympy.sympify(d.expression) for g, d in self.differentials.items()}
@@ -192,6 +206,7 @@ class DGA(DGBase):
         storage['grading_mod'] = self.grading_mod
         storage['coefficient_subs'] = self.coefficient_subs
         storage['coefficient_gradings'] = self.coefficient_gradings
+        storage['commutative'] = self.commutative
         # Data we want to set up
         storage['_aug_vars_set'] = self._aug_vars_set
         storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
@@ -219,7 +234,8 @@ class DGA(DGBase):
             lazy_augs=True,
             lazy_bilin=True,
             coefficient_subs=storage.get('coefficient_subs'),
-            coefficient_gradings=storage.get('coefficient_gradings')
+            coefficient_gradings=storage.get('coefficient_gradings'),
+            commutative=storage.get('commutative', False)
         )
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
@@ -257,9 +273,14 @@ class DGA(DGBase):
 
     @utils.log_start_stop
     def set_all_bilin(self):
+        """Poincare polynomials of the (bi)linearized homologies for all pairs of augmentations. In a commutative DGA
+        only the linearized ones (i == j) are computed: bilinearizing with two different augmentations depends on the
+        order of the factors, which the commutative quotient forgets."""
         bilin_counter = 0
         for i in range(self.n_augs):
             for j in range(self.n_augs):
+                if self.commutative and i != j:
+                    continue
                 aug_1 = self.augmentations[i]
                 aug_2 = self.augmentations[j]
                 bilin_diff = self.get_bilin_differential(aug_1, aug_2)
@@ -283,7 +304,7 @@ class DGA(DGBase):
                     )
                 self.bilin_polys[(i,j)] = cx.poincare_poly()
                 bilin_counter += 1
-                LOG.info(f"Computed {bilin_counter} of {self.n_augs ** 2} bilinearized Poincare polys so far")
+                LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys so far")
         self.lin_poly_list = sorted(
             polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str

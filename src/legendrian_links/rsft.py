@@ -257,7 +257,7 @@ class RSFTMixin(object):
         return output
 
     @utils.log_start_stop
-    def _set_rsft_dga(self, lazy_augs=False, lazy_bilin=False, method='pda', rsft_algebra='tensor'):
+    def _set_rsft_dga(self, lazy_augs=False, lazy_bilin=False, method='pda', rsft_algebra='commutative'):
         """Build self.rsft_dga, with self.rsft_terms the differential in T(V) and self.rsft_algebra_terms its image in
         the chosen algebra, both as dicts word -> set of monomials (tuples of words)."""
         if method not in RSFT_METHODS:
@@ -283,6 +283,7 @@ class RSFTMixin(object):
             lazy_bilin=lazy_bilin,
             aug_fill_na=self.aug_fill_na,
             spec_poly=self.spec_poly,
+            commutative=rsft_algebra != 'tensor',
         )
 
     def _legacy_rsft_differentials(self):
