@@ -3,7 +3,7 @@ import logging
 import pickle
 import sympy
 from .. import utils, polynomials
-from .complexes import DGBase, ChainComplex, SpectralSequence, sparse_poincare_poly
+from .complexes import DGBase, SpectralSequence, sparse_poincare_poly
 from .linear import Differential, prod
 
 LOG = utils.get_logger(__name__)
