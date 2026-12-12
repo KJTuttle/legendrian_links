@@ -140,15 +140,23 @@ class DiskSegmentGraph(object):
         return v_left.right_y_values == v_right.left_y_values
 
     def compute_edges(self):
+        # Only vertices in the next column can follow vertex i. Edges come out in the same order as a double loop.
+        by_x = dict()
+        for j, v in enumerate(self.vertices):
+            by_x.setdefault(v.x, []).append(j)
         for i in range(len(self.vertices)):
-            for j in range(len(self.vertices)):
+            for j in by_x.get(self.vertices[i].x + 1, []):
                 if self.vertices_are_consecutive(i, j):
                     self.edges.append([i, j])
+        self._outgoing = dict()
+        for i, j in self.edges:
+            self._outgoing.setdefault(i, []).append(j)
 
     def compute_paths_from_vertex(self, i):
         if self.vertex_is_terminal(i):
             return [[i]]
-        outgoing_vertices = [e[1] for e in self.edges if e[0] == i]
+        outgoing = getattr(self, '_outgoing', None)
+        outgoing_vertices = outgoing.get(i, []) if outgoing is not None else [e[1] for e in self.edges if e[0] == i]
         return [[i] + p for v in outgoing_vertices for p in self.compute_paths_from_vertex(v)]
 
     def compute_paths(self):
