@@ -17,6 +17,20 @@ class _Unpickler(pickle.Unpickler):
         return super().find_class(self.OLD_MODULES.get(module, module), name)
 
 
+def _word_factors(monom):
+    """Return the generators of a non-commutative monomial in order, with powers written out:
+    x**2*y -> [x, x, y]. The constant monomial 1 gives []."""
+    if monom == 1:
+        return []
+    factors = []
+    for arg in (monom.args if monom.is_Mul else (monom,)):
+        if arg.is_Pow:
+            factors.extend([arg.base] * int(arg.exp))
+        else:
+            factors.append(arg)
+    return factors
+
+
 class DGA(DGBase):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
@@ -137,8 +151,15 @@ class DGA(DGBase):
         return Differential(sympy.expand(output), coeff_mod=self.coeff_mod).expression
 
     def get_cylinder(self, spec_poly=False, lazy_augs=False, lazy_bilin=False, aug_fill_na=None):
-        """Return Baues-Lemair cylinder"""
+        """Return the Baues-Lemaire cylinder of this DGA.
 
+        Each generator x gets three copies: xL and xR in the same degree as x, and xH one degree higher. The
+        differentials are d(xL) = d(x) with every generator replaced by its L copy (likewise for R), and
+        d(xH) = xR - xL + the sum over monomials x_1...x_n of d(x) of x_1L ... x_(i-1)L x_iH x_(i+1)R ... x_nR.
+        No Koszul signs are inserted, so d^2 = 0 is only guaranteed with coeff_mod=2.
+        The specialized differentials are used, so the coefficient variables (such as the t's) are already
+        substituted.
+        """
         symbols_l = {v: sympy.Symbol(v.name + 'L', commutative=False) for v in self.symbols}
         symbols_r = {v: sympy.Symbol(v.name + 'R', commutative=False) for v in self.symbols}
         symbols_h = {v: sympy.Symbol(v.name + 'H', commutative=False) for v in self.symbols}
@@ -152,32 +173,16 @@ class DGA(DGBase):
         cyl_diffs = dict()
         for k, v in self.specialized_differentials.items():
             poly = sympy.sympify(v.expression)
-            diff_l = 0
-            diff_r = 0
+            diff_l = poly.subs(symbols_l, simultaneous=True)
+            diff_r = poly.subs(symbols_r, simultaneous=True)
             diff_h = symbols_r[k] - symbols_l[k]
-            if poly.is_number:
-                diff_l = poly
-                diff_r = poly
-            else:
-                # override use of defaultdict
-                coeff_dict = dict(poly.as_coefficients_dict())
-                for monom, coeff in coeff_dict.items():
-                    if monom == 1:
-                        diff_l += coeff
-                        diff_r += coeff
-                    if monom.is_symbol:
-                        diff_l += coeff * symbols_l[monom]
-                        diff_r += coeff * symbols_r[monom]
-                        diff_h += coeff * symbols_h[monom]
-                    else:
-                        args = monom.args
-                        for i in range(len(args)):
-                            diff_l += coeff * monom.subs(symbols_l)
-                            diff_r += coeff * monom.subs(symbols_r)
-                            factor_1 = prod([s.subs(symbols_l) for s in args[:i]])
-                            linear_term = args[i].subs(symbols_h)
-                            factor_2 = prod([s.subs(symbols_r) for s in args[i + 1:]])
-                            diff_h += coeff * factor_1 * linear_term * factor_2
+            if not poly.is_number:
+                for monom, coeff in dict(poly.as_coefficients_dict()).items():
+                    factors = _word_factors(monom)
+                    for i in range(len(factors)):
+                        factor_1 = prod([symbols_l[s] for s in factors[:i]])
+                        factor_2 = prod([symbols_r[s] for s in factors[i + 1:]])
+                        diff_h += coeff * factor_1 * symbols_h[factors[i]] * factor_2
             cyl_diffs[symbols_l[k]] = Differential(expression=diff_l, coeff_mod=self.coeff_mod)
             cyl_diffs[symbols_r[k]] = Differential(expression=diff_r, coeff_mod=self.coeff_mod)
             cyl_diffs[symbols_h[k]] = Differential(expression=diff_h, coeff_mod=self.coeff_mod)

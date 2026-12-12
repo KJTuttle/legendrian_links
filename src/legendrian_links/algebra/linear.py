@@ -127,15 +127,12 @@ class Matrix(object):
 
     def __init__(self, values, coeff_mod=0):
         self.values = np.array(values)
-
-        self.n_rows = self.values.shape[0]
-        self.n_cols = self.values.shape[1]
+        if self.values.ndim != 2:
+            raise ValueError(f'Matrix has unfriendly shape {self.values.shape}')
+        self.n_rows, self.n_cols = self.values.shape
         self.coeff_mod = coeff_mod
-        self._wierd_shape = False
-
-        wrong_shape = len(self.values.shape) != 2
-        wrong_shape |= self.values.shape[0] == 0
-        if wrong_shape:
+        self._weird_shape = False
+        if self.n_rows == 0:
             self._init_wrong_shape()
             return
 
@@ -162,23 +159,20 @@ class Matrix(object):
         return self.multiply_array(other)
 
     def _init_wrong_shape(self):
-        self._wierd_shape = True
-        if self.values.shape[0] == 0:
-            self.ref = self
-            self.ref_q = self
-            self.ref_q_inv = self
-            self._rank_im = 0
-            self._rank_ker = self.n_cols
-            self._det = 0
-            self.ref_pivot_indices = list()
-            self.ref_free_indices = list(range(self.n_cols))
-            return
-        else:
-            raise ValueError(f'Matrix has unfriendly shape {self.values.shape}')
+        """A matrix with no rows (a map to the zero space) is already in row echelon form."""
+        self._weird_shape = True
+        self.ref = self
+        self.ref_q = self
+        self.ref_q_inv = self
+        self._rank_im = 0
+        self._rank_ker = self.n_cols
+        self._det = 0
+        self.ref_pivot_indices = list()
+        self.ref_free_indices = list(range(self.n_cols))
 
-    def delete(self, rows=[], cols=[]):
+    def delete(self, rows=(), cols=()):
         """Return the Matrix obtained by deleting rows and columns"""
-        return Matrix(np.delete(np.delete(self.values, rows, 0), cols, 1), coeff_mod=self.coeff_mod)
+        return Matrix(np.delete(np.delete(self.values, list(rows), 0), list(cols), 1), coeff_mod=self.coeff_mod)
 
     def multiply(self, other):
         """Multiply self with another Matrix. Must have appropriate dimensions and have the same coeff modulus.
@@ -226,7 +220,7 @@ class Matrix(object):
 
         :return: None
         """
-        if self._wierd_shape:
+        if self._weird_shape:
             return
         ref = self.values.copy()
         ref_q = np.identity(self.n_rows)
@@ -276,7 +270,7 @@ class Matrix(object):
 
         :return: None
         """
-        if self._wierd_shape:
+        if self._weird_shape:
             return
         if self.ref is None:
             self.set_row_echelon()
@@ -323,7 +317,7 @@ class Matrix(object):
     def det(self):
         """Return determinant of matrix as element of Z/coeff_mod"""
         if self.n_rows != self.n_cols:
-            return ValueError("Trying to compute det of non-square matrix")
+            raise ValueError("Trying to compute det of non-square matrix")
         if self._det is None:
             self.set_row_echelon()
         return self._det
@@ -331,7 +325,7 @@ class Matrix(object):
     def get_inverse(self):
         """Return inverse if it exists, otherwise raise ValueError"""
         if self.n_rows != self.n_cols:
-            return ValueError("Trying to invert non-square matrix")
+            raise ValueError("Trying to invert non-square matrix")
         if self.det() == 0:
             raise ValueError(f"Trying to invert non-invertible matrix,\n{self}")
         return self.ref_q_inv
@@ -359,13 +353,14 @@ class Matrix(object):
 
     @staticmethod
     def _smallest_nonzero_index(v, k):
-        # TODO: This pattern is bad
-        try:
-            alpha = min(abs(v[k:][np.nonzero(v[k:])]))
-            i = min(i for i in range(k, len(v)) if abs(v[i]) == alpha)
-            return alpha, i
-        except:
-            return 0, np.nan  # minNonZero causes this sometimes
+        """Return (alpha, i) where alpha is the smallest absolute value of a nonzero entry v[i] with i >= k, and i is
+        the first index where it occurs. Returns (0, nan) if v[k:] is zero."""
+        tail = np.abs(v[k:])
+        nonzero = np.nonzero(tail)[0]
+        if len(nonzero) == 0:
+            return 0, np.nan
+        i = nonzero[np.argmin(tail[nonzero])]
+        return tail[i], k + int(i)
 
     def _ref_addition(self, ref, ref_q, ref_q_inv, row_num, col_num):
         for i in range(row_num + 1, ref_q.shape[0]):
@@ -472,11 +467,15 @@ class LinearMap(object):
         self.domain_symbols = sorted(list(self.coeff_dict.keys()), key=str)
 
     def _set_matrix(self):
-        # The dtype should be essential to avoid float arithmetic errors
+        """Column i holds the coefficients of the image of domain_symbols[i], one row per range symbol.
+        The expressions should be linear in the range symbols; any other terms are ignored."""
+        # The integer dtype avoids float arithmetic errors
         values = np.zeros((len(self.range_symbols), len(self.domain_symbols)), dtype=np.int64)
-        for i in range(len(self.domain_symbols)):
-            for j in range(len(self.range_symbols)):
-                temp_subs = {s: 0 if s != self.range_symbols[j] else 1 for s in self.range_symbols}
-                value = sympy.sympify(self.coeff_dict[self.domain_symbols[i]]).subs(temp_subs)
-                values[j][i] = value
+        row_index = {s: j for j, s in enumerate(self.range_symbols)}
+        for i, symbol in enumerate(self.domain_symbols):
+            coeffs = sympy.expand(sympy.sympify(self.coeff_dict[symbol])).as_coefficients_dict()
+            for monom, coeff in coeffs.items():
+                j = row_index.get(monom)
+                if j is not None:
+                    values[j][i] = int(coeff)
         self.matrix = Matrix(values=values, coeff_mod=self.coeff_mod)
