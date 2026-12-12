@@ -19,16 +19,15 @@ class LCHMixin(object):
         return self._lch_generator_by_chord[chord]
 
     def _set_lch_grading_mod(self):
+        """The LCH DGA is always Z graded, on purpose: the t_j carry the rotation numbers (|t_j| = -2 rot), so the
+        grading is well defined over Z even when rot != 0. The grading_mod == 2 branch in _set_lch_dga is kept for a
+        future mod 2 option (see the 1-handle item in the README to-do list)."""
         self.lch_grading_mod = 0
 
     @utils.log_start_stop
     def _set_lch_generators(self):
         lch_generators = []
         for chord in self.chords:
-            # Debug: verify parity at chord endpoints
-            top = chord.top_line_segment.maslov_potential
-            bot = chord.bottom_line_segment.maslov_potential
-            LOG.debug(f"[LCH] chord x={chord.x} maslov(top-bottom)={top}-{bot}={top-bot}")
             lch_generators.append(
                 LCHGenerator(
                     chord=chord,
@@ -188,7 +187,7 @@ class LCHMixin(object):
             lch_del[pos_generator] += self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial
 
         generators = self.lch_generators + list(self.handle_generators.values())
-        # Canonicalize gradings at build time (defensive)
+        # Generator gradings may be sympy numbers; the DGA wants plain ints
         if self.lch_grading_mod == 2:
             gradings = {g.symbol: (int(g.grading) % 2) for g in generators}
         else:

@@ -258,15 +258,16 @@ class DGA(DGBase):
         return dga
 
     def get_verbose_subs_from_aug(self, aug):
-        """Extend aug to all generators. This means setting non-zero graded generators to zero.
+        """Return a copy of aug extended to all generators, with value 0 on generators aug leaves out (those of nonzero
+        degree). aug itself is not changed.
 
         :param aug: dict
         :return: dict
         """
+        verbose = dict(aug)
         for s in self.symbols:
-            if s not in aug.keys():
-                aug[s] = 0
-        return aug
+            verbose.setdefault(s, 0)
+        return verbose
 
     def get_bilin_differential(self, aug_1, aug_2):
         subs_1 = self.get_verbose_subs_from_aug(aug_1)

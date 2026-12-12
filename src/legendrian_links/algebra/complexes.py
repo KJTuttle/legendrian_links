@@ -16,7 +16,7 @@ class DGBase(object):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0):
         """
-        :param symbols: Dictionary mapping generator -> grading.
+        :param gradings: Dictionary mapping generator -> grading.
         :param differentials: Dictionary mapping generator -> polynomial.
         :param coeff_mod: m when using Z/mZ coeffs. Must be zero or prime.
         :param grading_mod: m when using Z/mZ grading.
@@ -262,7 +262,7 @@ class MatrixChainComplex(object):
             else:
                 expanded_ref = truncated_matrix.ref
             # check that the expanded ref has the same dimensions as the original matrix
-            # the rediculous error message will help trouble shoot
+            # the long error message helps with troubleshooting
             if current_matrix.values.shape != expanded_ref.values.shape:
                 raise RuntimeError(f"current_matrix.values.shape={current_matrix.values.shape} != "
                                    f"expanded_ref.values.shape={expanded_ref.values.shape}.\n"
@@ -456,8 +456,9 @@ class SpectralSequence(DGBase):
                 # and slice to get the first b^{r}_{filt_target, deg-1} rows and first b^{r}_{filt, deg} columns
                 filt_dom, deg = loc_dom
                 filt_target, deg_target = loc_target
-                if not deg_target == deg - 1:
-                    raise ValueError()
+                if deg_target != deg - 1:
+                    raise ValueError(f"Filtered differential from degree {deg} lands in degree {deg_target}, "
+                                     f"not {deg - 1}")
                 try:
                     if (filt_dom, deg + 1) in page_q.keys():
                         mat *= page_q[(filt_dom, deg + 1)]
@@ -468,7 +469,7 @@ class SpectralSequence(DGBase):
                     if (filt_target, deg-1) in page_s.keys():
                         mat = page_s[(filt_target, deg-1)] * mat
                 except ValueError as e:
-                    LOG.info(f"Failed at filt_dom, filt_target, deg = {filt_dom}, {filt_target}, {deg}")
+                    LOG.error(f"Failed at filt_dom, filt_target, deg = {filt_dom}, {filt_target}, {deg}")
                     raise e
                 mat = mat.values[
                       :rank_homology.get((page_num + 1, filt_target, deg - 1), 0),
@@ -496,8 +497,10 @@ class SpectralSequence(DGBase):
     def _set_filtered_differentials(self):
         """Sets filtered differentials as expressions"""
         diffs = dict()
+        # Each filtration level once, in order of first appearance (the keys repeat it for every degree)
+        filtration_values = list(dict.fromkeys(f for f, _ in self._filtered_vars.keys()))
         for filt_dom, deg in self._filtered_vars.keys():
-            for filt_target in [f[0] for f in list(self._filtered_vars.keys()) if f[0] <= filt_dom]:
+            for filt_target in [f for f in filtration_values if f <= filt_dom]:
                 non_target_subs = {k: 0 for k, v in self.filtration_levels.items() if v != filt_target}
                 diffs[((filt_dom, deg), (filt_target, deg - 1))] = {
                     k: sympy.sympify(v.expression).subs(non_target_subs)
@@ -528,12 +531,12 @@ class SpectralSequence(DGBase):
             else:
                 if ranks[loc_dom] != mat.n_cols:
                     shapes = {k: v.values.shape for k, v in self._matrices.items() if k[0] == loc_dom}
-                    raise ValueError(f"Matrices have mimatching dimensions for domain (filt, deg)={loc_dom}:\n"
+                    raise ValueError(f"Matrices have mismatching dimensions for domain (filt, deg)={loc_dom}:\n"
                                      f"shapes={shapes}")
             if loc_target not in ranks:
                 ranks[loc_target] = mat.n_rows
             else:
                 if ranks[loc_target] != mat.n_rows:
                     shapes = {k: v.values.shape for k, v in self._matrices.items() if k[1] == loc_target}
-                    raise ValueError(f"Matrices have mimatching dimensions for target (filt, deg)={loc_target}:\n"
+                    raise ValueError(f"Matrices have mismatching dimensions for target (filt, deg)={loc_target}:\n"
                                      f"shapes={shapes}")
