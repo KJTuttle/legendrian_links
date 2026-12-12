@@ -70,9 +70,14 @@ def lin_polys_by_mixed_shift(pd, knot_label, shifts, coeff_mod=2):
             gradings[g.symbol] = int(g.grading) + s * (int(top) - int(bottom))
         shifted = algebra.DGA(gradings=gradings, differentials=dga.differentials, coeff_mod=coeff_mod,
                               grading_mod=0, coefficient_subs=dga.coefficient_subs,
-                              coefficient_gradings=dga.coefficient_gradings)
-        polys = sorted(str(sympy.sympify(p)) for p in (shifted.lin_poly_list or []))
-        out[s] = (shifted.n_augs, polys)
+                              coefficient_gradings=dga.coefficient_gradings, lazy_bilin=True)
+        # Only the linearized polynomials (one per augmentation), not all n^2 bilinearized ones.
+        polys = set()
+        for aug in shifted.augmentations or []:
+            cx = algebra.ChainComplex(gradings=gradings, differentials=shifted.get_bilin_differential(aug, aug),
+                                      grading_mod=0, coeff_mod=coeff_mod)
+            polys.add(str(sympy.sympify(cx.poincare_poly())))
+        out[s] = (shifted.n_augs, sorted(polys))
     return out
 
 
