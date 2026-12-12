@@ -1,5 +1,6 @@
 from collections import Counter
 from contextlib import contextmanager
+import itertools
 import os
 import random
 import signal
@@ -113,57 +114,85 @@ def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
     variables becomes modulus**k zeros; otherwise every free variable is set to fill_na. Values that are expressions
     in other variables are then solved by substitution, and every value is reduced mod modulus.
 
+    Each zero is resolved once, so that every value becomes a polynomial in its free variables with integer
+    coefficients, and those polynomials are then evaluated with Python ints at each point.
+
     :param zeros: list of dicts symbol -> value
     :param modulus: int
     :param fill_na: None or an element of Z/modulus
-    :return: list of dicts symbol -> int
+    :return: list of dicts symbol -> int (as sympy Integers)
     """
     LOG.info(f"Expanding {len(zeros)} with modulus={modulus} and fill_na={fill_na}")
     ff_elements = finite_field_elements(modulus)
-    output = list()
-    # Fill in the UNSET_VAR
-    if fill_na is None:
-        for z in zeros:
-            to_process = [z]
-            while len(to_process) > 0:
-                p = to_process.pop()
-                if any([v is UNSET_VAR for v in p.values()]):
-                    new_ps = [p.copy() for _ in ff_elements]
-                    to_modify = None
-                    for k, v in p.items():
-                        if v is UNSET_VAR:
-                            to_modify = k
-                    for i in ff_elements:
-                        new_ps[i][to_modify] = i
-                    to_process += new_ps
-                else:
-                    output.append(p)
-    else:
-        if fill_na not in ff_elements:
-            raise ValueError(f"Attempting to fill_na with {fill_na} not in Z/{modulus}Z")
-        for z in zeros:
-            z_filled = {
-                k: v if v is not UNSET_VAR else fill_na
-                for k, v in z.items()
-            }
-            output.append(z_filled)
-    LOG.info(f"Filled NAs to produce {len(output)} zeros")
-    # Fill in any affine equations
-    zeros = output.copy()
+    if fill_na is not None and fill_na not in ff_elements:
+        raise ValueError(f"Attempting to fill_na with {fill_na} not in Z/{modulus}Z")
     output = []
-    z_counter = 0
     for z in zeros:
-        subs = {k: sympy.sympify(v) for k, v in z.items()}
-        while not all([v.is_number for v in subs.values()]):
-            subs_copy = subs.copy()
-            subs_copy_clean = {k: v for k, v in subs_copy.items() if v.is_number}
-            for k in [k for k in subs_copy.keys() if k not in subs_copy_clean.keys()]:
-                subs[k] = subs_copy[k].xreplace(subs_copy_clean)
-        output.append({k: v % modulus for k, v in subs.items()})
-        z_counter += 1
-        LOG.debug(f"Completed expansion of {z_counter} zeros")
-    LOG.info(f"Completed expansion of {z_counter} zeros")
+        if fill_na is not None:
+            # Only one point, so set the free variables before solving for the rest
+            z = {k: fill_na if v is UNSET_VAR else v for k, v in z.items()}
+        free = [k for k, v in z.items() if v is UNSET_VAR]
+        values_as_terms = {k: _integer_terms(v, free, modulus) for k, v in _solve_in_free_variables(z, free).items()}
+        # The last free variable varies slowest and each runs from modulus - 1 down to 0, the order in which this
+        # function has always listed points.
+        for reversed_values in itertools.product(reversed(ff_elements), repeat=len(free)):
+            values = reversed_values[::-1]
+            assignment = dict(zip(free, values))
+            for k, terms in values_as_terms.items():
+                assignment[k] = _evaluate_terms(terms, values) % modulus
+            output.append({k: sympy.Integer(assignment[k]) for k in z})
+    LOG.info(f"Completed expansion to {len(output)} zeros")
     return output
+
+
+def _solve_in_free_variables(zero, free):
+    """The values of a zero that are not UNSET_VAR, each written in terms of the free variables alone by substituting
+    the values that are already solved into the rest.
+
+    :raises ValueError: if some values only refer to each other, so they can't be solved this way
+    """
+    free = set(free)
+    unsolved = {k: sympy.sympify(v) for k, v in zero.items() if v is not UNSET_VAR}
+    solved = dict()
+    while unsolved:
+        newly_solved = {k: v for k, v in unsolved.items() if v.free_symbols <= free}
+        if not newly_solved:
+            raise ValueError(f"Can't solve {list(unsolved)} in terms of the free variables")
+        solved.update(newly_solved)
+        unsolved = {k: v.xreplace(newly_solved) for k, v in unsolved.items() if k not in newly_solved}
+    return solved
+
+
+def _integer_terms(expr, free, modulus):
+    """expr, a polynomial in the variables free with integer coefficients, as a list of (coefficient mod modulus,
+    exponents), with the exponents listed in the order of free.
+
+    :raises ValueError: if expr involves a symbol outside free or has a coefficient that is not an integer
+    """
+    if expr.is_Integer:
+        return [(int(expr) % modulus, (0,) * len(free))]
+    symbols = sorted(expr.free_symbols, key=str)
+    if any(s not in free for s in symbols):
+        raise ValueError(f"{expr} involves symbols that are not free variables of the zero")
+    position = {s: i for i, s in enumerate(symbols)}
+    terms = []
+    for monom, coeff in sympy.Poly(expr, *symbols).terms():
+        if not coeff.is_Integer:
+            raise ValueError(f"{expr} has a coefficient {coeff} that is not an integer")
+        terms.append((int(coeff) % modulus, tuple(monom[position[f]] if f in position else 0 for f in free)))
+    return terms
+
+
+def _evaluate_terms(terms, point):
+    """The integer value of a polynomial from _integer_terms at point, a list of ints in the order of free."""
+    total = 0
+    for coeff, exponents in terms:
+        term = coeff
+        for x, e in zip(point, exponents):
+            if e:
+                term *= x ** e
+        total += term
+    return total
 
 
 def reduce_mod(expr, modulus):
