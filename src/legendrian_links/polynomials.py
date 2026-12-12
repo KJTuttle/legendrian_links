@@ -265,28 +265,27 @@ def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_tim
     }
     subs_dicts = [dict()]
     running_symbols = set()
+    analyzed_polys = set()
     for f in f_level_values:
         running_symbols.update(f_to_sym[f])
-        f_polys = [
-            {sympy.Poly(p, *running_symbols, modulus=modulus).subs(d) for p in f_to_poly[f]}
-            for d in subs_dicts
-        ]
+        new_polys = [p for p in f_to_poly[f] if p not in analyzed_polys]
+        analyzed_polys.update(new_polys)
         LOG.info(f"At filtration level={f}: {len(subs_dicts)} prior augmentations")
-        extension_subs = [
-            zero_set(
-                polys=poly_set,
-                symbols=f_to_sym[f],
-                modulus=modulus,
-                groebner_timeout=groebner_timeout
-            )
-            for poly_set in f_polys
-        ]
-        new_subs = []
-        for i in range(len(subs_dicts)):
-            d = subs_dicts[i]
-            for ext in extension_subs[i]:
-                new_subs.append({**d, **ext})
-        subs_dicts = new_subs
+        # As in batch_zero_set: a symbol left free (UNSET_VAR) at a lower level is unknown again here. Substituting
+        # UNSET_VAR (None) into the polys, as this code used to, raised a SympifyError.
+        subs_dicts = zero_set(
+            polys=new_polys,
+            symbols=list(running_symbols),
+            modulus=modulus,
+            subs_dicts=[_resolve_subs(sd, modulus) for sd in subs_dicts],
+            groebner_timeout=groebner_timeout,
+            allow_unset=True
+        )
+        if len(subs_dicts) == 0:
+            break
+    for sd in subs_dicts:
+        for sym in symbols:
+            sd.setdefault(sym, UNSET_VAR)
     return subs_dicts
 
 

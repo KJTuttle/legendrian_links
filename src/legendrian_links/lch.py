@@ -188,5 +188,5 @@ class LCHMixin(object):
         self.lch_dga = algebra.DGA(
             gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
             lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na,
-            coefficient_subs={t: 1 for t in self.t_symbols}, coefficient_gradings=self.t_gradings
+            coefficient_subs={t: -1 for t in self.t_symbols}, coefficient_gradings=self.t_gradings
         )

@@ -1,7 +1,7 @@
 """Checks of the LCH augmentations and linearized homology against facts that do not come from this code: a brute-force
 search, published answers, theorems about Legendrian knots, and invariance under Legendrian isotopy.
 
-Everything is at t = 1 (where the code computes augmentations), and over Z/2 unless a test says otherwise."""
+Everything is at t = -1 (where the code computes augmentations), and over Z/2 unless a test says otherwise."""
 import functools
 import itertools
 import json
@@ -10,6 +10,7 @@ import unittest
 from collections import Counter
 import sympy
 import legendrian_links as ll
+from legendrian_links import algebra
 from legendrian_links.algebra import DEGREE_VAR as q
 from legendrian_links.data import LINKS
 
@@ -30,9 +31,9 @@ def link(name, **kwargs):
 
 
 @functools.lru_cache(maxsize=None)
-def full_link(name):
+def full_link(name, coeff_mod=2):
     """link(name) with augmentations and bilinearized homology, shared by the tests that only read it."""
-    return link(name)
+    return link(name, coeff_mod=coeff_mod)
 
 
 def comparable(augmentations, dga):
@@ -42,7 +43,7 @@ def comparable(augmentations, dga):
 
 
 def brute_force_augmentations(dga):
-    """Every map from the generators to Z/p that is 0 off degree 0 and kills each differential at t = 1."""
+    """Every map from the generators to Z/p that is 0 off degree 0 and kills each differential at the DGA's coefficient_subs."""
     p = dga.coeff_mod
     degree_0 = [g for g in dga.symbols if dga.gradings[g] == 0]
     others = {g: 0 for g in dga.symbols if dga.gradings[g] != 0}
@@ -187,14 +188,35 @@ class TestAugmentations(unittest.TestCase):
     def test_mod_p_matches_brute_force(self):
         """Over Z/3 and Z/5 the augmentations match the brute-force search, and every value is in 0, ..., p - 1.
         SolutionSearchNode._manually_reduce_polys used to solve g + r = 0 as g = r, which is only right mod 2, so 4_1
-        got 3 augmentations mod 3 where there are none. (At t = 1 most of these knots have no augmentations mod an odd
-        prime; polyfillable has 6 mod 3 and 20 mod 5.)"""
+        got 3 augmentations mod 3 where there were none at t = 1."""
         for coeff_mod in (3, 5):
             for name in ['m3_1', '4_1', 'm5_2_1', 'm6_1_2', 'polyfillable']:
                 dga = link(name, coeff_mod=coeff_mod, lazy_bilin=True).lch_dga
                 self.assertEqual(comparable(dga.augmentations, dga),
                                  comparable(brute_force_augmentations(dga), dga), f"{name} mod {coeff_mod}")
                 self.assertTrue(all(0 <= v < coeff_mod for aug in dga.augmentations for v in aug.values()), name)
+
+    def test_t_is_minus_1(self):
+        """Leverson, "Augmentations and rulings of Legendrian knots", arXiv:1403.4982, Theorem 3.1: a Z-graded
+        augmentation of a knot to a field sends t to -1. Over Z/3 the brute-force search finds augmentations only at
+        t = -1, and the code finds the same ones. For a link that is not so: the 2-component polyfillable has 6
+        augmentations at t = (1, 1), which the code, at t = (-1, -1), does not find (the README says so)."""
+
+        def brute_force_at(dga, values):
+            return brute_force_augmentations(algebra.DGA(
+                gradings=dga.gradings, differentials=dga.differentials, coeff_mod=dga.coeff_mod,
+                lazy_augs=True, lazy_bilin=True, coefficient_subs=values))
+
+        for name in ['m3_1', '4_1', 'm5_2_1', 'm6_1_2']:
+            pd = link(name, coeff_mod=3, lazy_bilin=True)
+            [t] = pd.t_symbols
+            self.assertEqual(brute_force_at(pd.lch_dga, {t: 1}), [], name)
+            self.assertGreater(pd.lch_dga.n_augs, 0, name)
+        pd = link('polyfillable', coeff_mod=3, lazy_bilin=True)
+        counts = {values: len(brute_force_at(pd.lch_dga, dict(zip(pd.t_symbols, values))))
+                  for values in itertools.product([1, -1], repeat=2)}
+        self.assertEqual(counts, {(1, 1): 6, (1, -1): 0, (-1, 1): 0, (-1, -1): 36})
+        self.assertEqual(pd.lch_dga.n_augs, 36)
 
     def test_bad_arguments(self):
         dga = link('m3_1', lazy_augs=True, lazy_bilin=True).lch_dga
@@ -235,18 +257,20 @@ class TestLinearizedHomology(unittest.TestCase):
     def test_duality_and_euler_characteristic(self):
         """Every linearized polynomial of a knot is q + p(q) + p(1/q) with p having non-negative integer coefficients
         (Sabloff duality, as stated by Melvin-Shrestha), and its value at q = -1 is tb. Every bilinearized
-        polynomial also has value tb at q = -1, since the complex has the same generators."""
-        for name in FAST_KNOTS + ['K9_46']:
-            pd = full_link(name)
+        polynomial also has value tb at q = -1, since the complex has the same generators. Duality holds over any
+        field, so also check Z/3."""
+        for name, coeff_mod in [(name, 2) for name in FAST_KNOTS + ['K9_46']] + \
+                [(name, 3) for name in ['m3_1', '4_1', '6_1', 'm5_2_1', 'm6_1_2']]:
+            pd = full_link(name, coeff_mod)
             tb = pd.knots[0]['tb']
             for p in self._linearized_polys(pd):
                 rest = sympy.expand(p - q)
-                self.assertEqual(sympy.expand(rest - rest.subs(q, 1 / q)), 0, f"{name}: {p}")
+                self.assertEqual(sympy.expand(rest - rest.subs(q, 1 / q)), 0, f"{name} mod {coeff_mod}: {p}")
             for (i, j), p in pd.lch_dga.bilin_polys.items():
                 p = sympy.sympify(p)
                 coefficients = sympy.Poly(sympy.expand(p * q ** 20), q).coeffs()
-                self.assertTrue(all(c.is_integer and c > 0 for c in coefficients), f"{name}: {p}")
-                self.assertEqual(p.subs(q, -1), tb, f"{name}, augmentations {i}, {j}: {p}")
+                self.assertTrue(all(c.is_integer and c > 0 for c in coefficients), f"{name} mod {coeff_mod}: {p}")
+                self.assertEqual(p.subs(q, -1), tb, f"{name} mod {coeff_mod}, augmentations {i}, {j}: {p}")
 
     def test_isotopy_invariance(self):
         """tb, rot, the set of linearized polynomials, the set of bilinearized polynomials and the normalized

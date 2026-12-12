@@ -106,7 +106,9 @@ The LCH DGA is defined over `Z[t_0^(+-1), ..., t_(s-1)^(+-1)]`, with one variabl
 - Each component has one base point, at the right end (`x = 1`) of its topmost segment at the left edge of the diagram. In the web interface the base point is drawn as a dot labeled `t_j`, its segment carries an arrow showing the orientation, and the knots table lists the grading of each `t_j`. The base point is never at a crossing or in a 1-handle.
 - A disk gets the factor `t_j^n`, where `n` counts the times its counterclockwise boundary passes the base point of component `j`: `+1` along the orientation of the component and `-1` against it. This is the convention of Etnyre and Ng's survey (section 3.1), and for their standard unknot we get their `d(a) = 1 + t^-1` exactly.
 - The grading is `|t_j| = -2 rot`, which `PlatDiagram.t_gradings` stores. It is computed as how far the Maslov potential is off after going once around the component, so it is also defined with 1-handles. The Maslov potential jumps by that amount at the base point, and with these gradings the differential is homogeneous over Z even when `rot != 0`.
-- Augmentations, bilinearized homology and cylinders are computed at `t_j = 1`, as before. The `DGA` argument `coefficient_subs` sets these values.
+- Augmentations, bilinearized homology and cylinders are computed at `t_j = -1` (until December 2026 the code used `t_j = 1`; mod 2 the two are the same). The `DGA` argument `coefficient_subs` sets these values.
+- For knots this misses nothing: a Z-graded augmentation of a knot to a field must send `t` to `-1` ([Leverson](https://arxiv.org/abs/1403.4982), Theorem 3.1). At `t = 1` most knots have no augmentations mod an odd prime; the trefoil has none to Z/3, against 10 at `t = -1`.
+- For links, some augmentations may be missed: an augmentation may send each `t_j` to any nonzero value ([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Definition 3.1), and the code only looks at `t_j = -1` for every `j`. For example, the 2-component `polyfillable` has 36 augmentations to Z/3 at `(t_0, t_1) = (-1, -1)`, which the code finds, and 6 at `(1, 1)`, which it does not. Finding them all would mean solving for the `t_j` too.
 - Moving the base point changes the DGA by replacing some generators `a` with `t^(+-1) a`.
 
 # Python interface
@@ -291,7 +293,6 @@ I cannot guarantee that this is not a bad idea!
 ## Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
-- `filtered_zero_set`, used by `set_augmentations(filtered=True)`, stops with a sympy `SympifyError` when a lower filtration level leaves a variable free: it substitutes the free marker (`None`) into the next level's polynomials. It agrees with the default search on every link in links.json, mod 2 and mod 3, but stops on 138 of 300 random systems like those in `TestZeroSetBruteForce` (with random filtration levels).
 - `DGA.are_homotopy_equivalent` is not implemented yet.
 - Turn on more ruff rules, such as line length, in `pyproject.toml`.
 - Review relationships between data structures.
