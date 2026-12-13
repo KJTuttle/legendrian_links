@@ -92,6 +92,26 @@ class TestComplex(unittest.TestCase):
                     self.assertLessEqual(cx.weight(y), cx.weight(x))
                     self.assertEqual(cx.degree(y), k - 1)
 
+    def test_closed_words_by_degree(self):
+        """A search for the words in a range of degrees finds exactly the words of those degrees, for DGAs with
+        generators of both signs of degree, and a search already made is filtered instead of repeated."""
+        dgas = [QuiverDGA.from_terms(*TREFOIL), QuiverDGA.from_terms(*HOPF),
+                QuiverDGA.from_plat_diagram(handle_plat(3, [], [1]), handle_levels=4)]
+        for dga in dgas:
+            everything = HochschildComplex(dga).closed_words(8)
+            degrees = {d for d, _ in everything.values()}
+            for low in range(min(degrees) - 1, max(degrees) + 2):
+                for high in (low, low + 2):
+                    for cap in (6, 8):
+                        self.assertEqual(HochschildComplex(dga).closed_words(cap, low, high),
+                                         {w: (d, wt) for w, (d, wt) in everything.items()
+                                          if low <= d <= high and wt <= cap}, (dga, low, high, cap))
+            cx = HochschildComplex(dga)
+            cx.closed_words(8, -1, 3)
+            cx.closed_words(6, 0, 1)
+            cx.basis(2, 7)
+            self.assertEqual(list(cx._words), [(8, -1, 3)])
+
     def test_agrees_with_bar_model(self):
         """The reduced small model has the same homology as the normalized bar model, degree by degree."""
         for name, cap in (('unknot', 7), ('hopf', 7), ('trefoil', 5)):

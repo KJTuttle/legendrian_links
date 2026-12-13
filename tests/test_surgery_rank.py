@@ -121,16 +121,23 @@ class TestRanks(unittest.TestCase):
                                      (name, k, cap, big))
 
     def test_filtered_ranks_edge_cases(self):
-        """F_cap is zero below weight 1; big_cap below cap is refused; equal caps give dim H_k(F_cap); and the
-        matrices are built once."""
+        """F_cap is zero below weight 1; big_cap below cap is refused; equal caps give dim H_k(F_cap); and each
+        matrix is built and eliminated once, though persistence reads it at several caps."""
         cx = CyclicComplex(converted('trefoil')[1])
+        built = []
+        build = cx.matrix
+        cx.matrix = lambda degree, cap: built.append((degree, cap)) or build(degree, cap)
         ranks = FilteredRanks(cx)
         self.assertEqual(ranks.persistence(1, 0, 4).value, 0)
         self.assertEqual(ranks.persistence(1, -3, 4).value, 0)
         with self.assertRaises(ValueError):
             ranks.persistence(1, 4, 3)
         self.assertEqual(ranks.persistence(1, 4, 4), ranks.homology(1, 4))
-        self.assertIs(ranks.matrix(1, 4), ranks.matrix(1, 4))
+        ranks.persistence(0, 2, 4)
+        ranks.persistence(0, 3, 4)
+        ranks.rank_d(1, 4)
+        self.assertEqual(len(built), len(set(built)))
+        self.assertIn((1, 4), built)
 
     def test_restrict_rows(self):
         m = SparseMatrix([{0: 1, 2: 5}, {1: -2}, {}], 3, ['a', 'b', 'c'])
