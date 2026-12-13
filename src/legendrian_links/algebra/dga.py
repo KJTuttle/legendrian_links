@@ -3,7 +3,7 @@ import logging
 import pickle
 import sympy
 from .. import utils, polynomials
-from .complexes import DGBase, SpectralSequence, sparse_poincare_poly
+from .complexes import DGBase, SparseGradedLayout, SpectralSequence
 from .linear import Differential, prod
 
 LOG = utils.get_logger(__name__)
@@ -82,6 +82,7 @@ class DGA(DGBase):
         self._differential_words = None  # filled in by differential_words()
         self._indexed_differential_words = None  # filled in by indexed_differential_words()
         self._bilinearized_slots = None  # filled in by bilinearized_slots()
+        self._bilinearized_layout = None  # filled in by _bilin_poincare_poly_from_factors()
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
@@ -402,15 +403,18 @@ class DGA(DGBase):
     def _bilin_poincare_poly_from_factors(self, left_1, right_2):
         """bilin_poincare_poly from the left factors of aug_1 and the right factors of aug_2, as bilinearized_factors
         gives them."""
-        gradings, _ = self.indexed_differential_words()
         columns = dict()
         for (g, x, _, _, _), a, b in zip(self.bilinearized_slots(), left_1, right_2):
             c = a * b
             if c:
                 column = columns.setdefault(g, dict())
                 column[x] = column.get(x, 0) + c
-        return sparse_poincare_poly(gradings=gradings, columns=columns, coeff_mod=self.coeff_mod,
-                                    grading_mod=self.grading_mod)
+        if self._bilinearized_layout is None:
+            # Every pair has the same generators, so they are sorted by degree once
+            gradings, _ = self.indexed_differential_words()
+            self._bilinearized_layout = SparseGradedLayout(gradings, coeff_mod=self.coeff_mod,
+                                                           grading_mod=self.grading_mod)
+        return self._bilinearized_layout.poincare_poly(columns)
 
     @utils.log_start_stop
     def set_all_bilin(self):
