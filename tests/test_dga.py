@@ -103,6 +103,23 @@ class TestDGA(unittest.TestCase):
         self.assertEqual(dga(2 * y, 0).bilin_poincare_poly({}, {}), 1)
         self.assertEqual(dga(y, 2, grading_mod=2).bilin_poincare_poly({}, {}), 1)
 
+    def test_bilinearized_slots(self):
+        """A term with two letters of nonzero degree has no slot, a term with one has a slot at that letter, and a
+        term whose letters all have degree 0 has a slot at each letter. Augmentations vanish outside degree 0."""
+        w, x, y, z = sympy.symbols('w x y z', commutative=False)
+        dga = algebra.DGA(
+            gradings={w: 2, x: 1, y: 0, z: 0},
+            differentials={w: algebra.Differential(x * x + 3 * y * x * z, coeff_mod=0),
+                           x: algebra.Differential(y * z, coeff_mod=0),
+                           y: algebra.Differential(0, coeff_mod=0), z: algebra.Differential(0, coeff_mod=0)},
+            coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+        # generators by position: w 0, x 1, y 2, z 3
+        self.assertEqual(sorted(dga.bilinearized_slots()),
+                         [(0, 1, 3, (2,), (3,)), (1, 2, 1, (), (3,)), (1, 3, 1, (2,), ())])
+        self.assertEqual(dga.augmentation_values({y: 1, z: 2}), [0, 0, 1, 2])
+        with self.assertRaises(ValueError):
+            dga.augmentation_values({x: 1})
+
     def test_lin_only(self):
         """lin_only computes the diagonal pairs (i, i) alone, with the same polynomials as a full computation."""
         def lch_dga(lin_only):
