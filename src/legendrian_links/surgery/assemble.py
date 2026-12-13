@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from .cancel import cancel
 from .cyclic_complex import CyclicComplex
 from .hochschild import HochschildComplex
+from .laurent import LaurentDGA, LaurentHochschildComplex, cancel_units
 from .necklace import necklace_series, necklace_series_weighted
 from .quiver_dga import QuiverDGA
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, FilteredRanks
@@ -325,6 +326,8 @@ class SymplecticResult:
     warnings: tuple = ()
     cancelled: tuple = ()     # with simplify=True, the cancelled pairs (a, b) by name, in order
     handle_levels: int = None  # for diagrams with 1-handles, the levels p <= handle_levels of c^p_ij used
+    handle_model: str = None  # for diagrams with 1-handles: 'truncation', 'etgu-lekili' or 'laurent'
+    loop_class: tuple = None  # with handle_model='laurent', the loop class in Z^{handles} computed (None: all)
 
     def table(self):
         """One row per requested degree: j, the SH degree 2 - j, the rank and whether it looks stable."""
@@ -355,12 +358,14 @@ class SymplecticResult:
             'warnings': list(self.warnings),
             'cancelled': [list(pair) for pair in self.cancelled],
             'handle_levels': self.handle_levels,
+            'handle_model': self.handle_model,
+            'loop_class': list(self.loop_class) if self.loop_class is not None else None,
         }
 
 
 def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES,
                                 certify_below=DEFAULT_CERTIFY_BELOW, t_value=-1, simplify=False,
-                                handle_model='truncation'):
+                                handle_model='truncation', loop_class=None):
     """The symplectic homology of the 4-manifold X obtained by Legendrian surgery on a link, as LH^Ho = HH(A)
     (Bourgeois, Ekholm and Eliashberg, arXiv:0911.0026, Corollary 5.7), in the given degrees j. LH^Ho_j is
     SH^{2 - j}(X) in the cohomological convention, and H_j(LQ; Q) when X = T*Q.
@@ -381,9 +386,18 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         with p <= P = ceil((max_weight + window + 1) / 2); every generator left out has weight >= 2P + 1, so each
         F_W used is exactly that of the infinite DGA. 'etgu-lekili' keeps p <= 1 only, which Etgu and Lekili
         (arXiv:1703.04515, Theorem 12) show is quasi-isomorphic to the whole internal algebra: the same HH, but with
-        other weights, so it only agrees with 'truncation' over long windows
+        other weights, so it only agrees with 'truncation' over long windows. 'laurent' replaces each 2-strand handle
+        (with |c^0_12| = 0) by an invertible letter u and cancels chords against unit monomials (laurent.py): the
+        same HH, and classes that the tower model only sees at very large weights appear early
+    :param loop_class: with handle_model='laurent', compute only this loop class in Z^{handles} (the H_1 class of
+        the loop in #(S^1 x S^2), coordinates counting handle crossings); None computes all classes together
     :return: SymplecticResult
     """
+    if handle_model == 'laurent':
+        return _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value,
+                                            loop_class)
+    if loop_class is not None:
+        raise ValueError("loop_class needs handle_model='laurent'")
     handle_levels = None
     if isinstance(source, QuiverDGA):
         dga = source
@@ -394,7 +408,8 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
             elif handle_model == 'etgu-lekili':
                 handle_levels = 1
             else:
-                raise ValueError(f"unknown handle_model {handle_model!r}; use 'truncation' or 'etgu-lekili'")
+                raise ValueError(f"unknown handle_model {handle_model!r}; use 'truncation', 'etgu-lekili' or "
+                                 "'laurent'")
         dga = QuiverDGA.from_plat_diagram(source, t_value=t_value, handle_levels=handle_levels)
         if handle_levels is not None and handle_model == 'truncation':
             _check_handle_weights(dga, handle_levels, max_weight + window)
@@ -430,7 +445,53 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
         certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
         weights={g.name: w for g, w in zip(dga.generators, cx.weights)}, conventions=conventions,
-        warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels)
+        warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels,
+        handle_model=handle_model if handle_levels is not None else None)
+
+
+def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value, loop_class):
+    """compute_symplectic_homology with handle_model='laurent': the handle letters always get cancelled against
+    (cancel_units), since that is what makes the model small."""
+    if isinstance(source, LaurentDGA):
+        ldga = source
+    elif isinstance(source, QuiverDGA):
+        ldga = LaurentDGA.from_quiver_dga(source)
+    else:
+        if not source.has_one_handles():
+            raise ValueError("handle_model='laurent' needs a diagram with 1-handles")
+        ldga = LaurentDGA.from_plat_diagram(source, t_value=t_value, split_classes=loop_class is not None)
+    ldga, pairs = cancel_units(ldga)
+    degrees = _checked_degrees(degrees, max_weight, window)
+    cx = LaurentHochschildComplex(ldga, loop_class=loop_class)
+    h, h_stable, h_ranks, certified, word_counts = _persistence_ranks(
+        cx, FilteredRanks(cx, primes, certify_below), degrees, degrees, max_weight, window)
+    warnings = []
+    if window:
+        unstable = [j for j in degrees if not h_stable[j]]
+        if unstable:
+            warnings.append(f"the rank differs from its value one window lower (weight {max_weight - window} to "
+                            f"{max_weight}) in degrees {', '.join(map(str, unstable))}; those values are "
+                            "truncation-limited.")
+    else:
+        warnings.append("window = 0: ranks are dim H_j(F_W), which overcounts near the cap, and stability was not "
+                        "checked.")
+    warnings += _uncertified_warning(degrees, certified, primes)
+    conventions = {
+        't': t_value if not isinstance(source, (QuiverDGA, LaurentDGA)) else 'as given',
+        'grading': 'LH^Ho_j = SH^{2-j}(X) (cohomological, Seidel and Etgu-Lekili); = H_j(LQ) for X = T*Q',
+        'complex': 'small Hochschild complex of k[free group] * T(chords) (laurent.py), with the empty loops t_i',
+        'handles': 'each 2-strand handle is an invertible letter u_h (c^0_12 -> u_h), weight 1, degree 0',
+        'word rule': WORD_RULE + '; words reduced in the free group',
+        'weights': 'least weights after cancelling chords against unit monomials, handle letters weighing 1',
+        'coefficients': _coefficients_convention(primes, certify_below),
+    }
+    names = [ldga.name(c) for c in range(ldga.n_letters)]
+    return SymplecticResult(
+        degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
+        certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
+        weights=dict(zip(names, cx.weights)), conventions=conventions, warnings=tuple(warnings),
+        cancelled=tuple((pair.a, pair.b) for pair in pairs), handle_model='laurent',
+        loop_class=tuple(loop_class) if loop_class is not None else None)
 
 
 _HANDLE_NAME = re.compile(r'C(\d+)_\d+_\d+_\d+')

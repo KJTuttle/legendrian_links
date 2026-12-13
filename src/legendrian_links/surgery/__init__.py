@@ -18,6 +18,7 @@ from .cancel import AcyclicityCertificate, CancellationResult, CancelledPair, ac
     carry_weights, check_certificate
 from .cyclic_complex import CyclicComplex
 from .hochschild import HochschildComplex
+from .laurent import HandleLetter, LaurentDGA, LaurentHochschildComplex, UnitPair, cancel_units, loop_classes
 from .necklace import necklace_series, necklace_series_weighted
 from .quiver_dga import Generator, InvalidDGA, QuiverDGA
 from .weights import NotActionDecreasing, action_weights
@@ -26,4 +27,5 @@ __all__ = ['compute_surgery_ch', 'SurgeryResult', 'ch_b4_rank', 'CyclicComplex',
            'necklace_series_weighted', 'QuiverDGA', 'Generator', 'InvalidDGA', 'NotActionDecreasing',
            'action_weights', 'parse_degrees', 'cancel', 'CancellationResult', 'CancelledPair', 'carry_weights',
            'acyclicity_certificate', 'AcyclicityCertificate', 'check_certificate', 'growth_profile', 'fit_growth',
-           'GrowthFit', 'compute_symplectic_homology', 'SymplecticResult', 'HochschildComplex']
+           'GrowthFit', 'compute_symplectic_homology', 'SymplecticResult', 'HochschildComplex', 'LaurentDGA',
+           'LaurentHochschildComplex', 'HandleLetter', 'UnitPair', 'cancel_units', 'loop_classes']
