@@ -18,9 +18,13 @@ import re
 from dataclasses import dataclass, field
 from .cancel import cancel
 from .cyclic_complex import CyclicComplex
+from .hochschild import HochschildComplex
 from .necklace import necklace_series, necklace_series_weighted
 from .quiver_dga import QuiverDGA
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, FilteredRanks
+from .weights import action_weights
+
+WORD_RULE = 'c1 c2 is composable when bottom(c1) == top(c2)'
 
 
 def ch_b4_rank(k):
@@ -110,41 +114,34 @@ def parse_degrees(text):
     return sorted(set(degrees))
 
 
-def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW,
-                       t_value=-1, simplify=False):
-    """Bounds on dim CH_k(X) for the 4-manifold X obtained by Legendrian surgery on a link, in the given degrees.
+def _simplified(dga, simplify):
+    """(dga, weights, cancelled pairs by name): with simplify, the DGA after cancel() with its carried-over weights;
+    otherwise dga itself, weights None (the least action weights) and no pairs."""
+    if not simplify:
+        return dga, None, ()
+    cancellation = cancel(dga)
+    return cancellation.dga, cancellation.weights, tuple((pair.a, pair.b) for pair in cancellation.pairs)
 
-    :param source: a PlatDiagram (converted at t_j = t_value) or a QuiverDGA
-    :param degrees: the degrees k to report; h_{k-1} is computed too, since the bounds need it
-    :param max_weight: use cyclic words of action weight <= max_weight
-    :param window: h_k is the rank of H_k(F_max_weight) -> H_k(F_max_weight + window), where F_W is spanned by the
-        words of weight <= W (with window = 0, dim H_k(F_max_weight)). A degree is marked stable when h_k equals the
-        same persistence rank one window lower, H_k(F_{max_weight - window}) -> H_k(F_max_weight): evidence that the
-        rank has settled, not a proof. With window = 0 no degree is marked stable.
-    :param primes: ranks are computed modulo these primes, and the largest is taken
-    :param certify_below: matrices with at most this many columns have their rank checked exactly over Q
-    :param simplify: first cancel pairs of generators (cancel.py). The homology of LH^cyc is unchanged, but the words
-        and their weights are those of the smaller DGA, with weights carried over from the original ones (raised where
-        a substitution needs it), so ranks at a finite cap can differ from the unsimplified ones until both settle
-    :return: SurgeryResult
-    """
-    dga = source if isinstance(source, QuiverDGA) else QuiverDGA.from_plat_diagram(source, t_value=t_value)
-    weights = None
-    cancelled = ()
-    if simplify:
-        cancellation = cancel(dga)
-        dga, weights = cancellation.dga, cancellation.weights
-        cancelled = tuple((pair.a, pair.b) for pair in cancellation.pairs)
+
+def _checked_degrees(degrees, max_weight, window):
+    """The requested degrees, sorted without repeats, after checking the degrees, cap and window."""
     degrees = tuple(sorted(set(int(k) for k in degrees)))
     if not degrees:
         raise ValueError("no degrees requested")
     if max_weight < 1 or window < 0:
         raise ValueError("max_weight must be positive and window non-negative")
-    cx = CyclicComplex(dga, weights)
-    ranks = FilteredRanks(cx, primes, certify_below)
-    big = max_weight + window
-    needed = sorted(set(degrees) | {k - 1 for k in degrees})
+    return degrees
 
+
+def _persistence_ranks(cx, ranks, needed, reported, max_weight, window):
+    """The ranks behind a result, for each degree k in `needed`, as the dicts (h, h_stable, h_ranks, certified,
+    word_counts) described in SurgeryResult. Basis sizes are counted at max_weight, and also at max_weight + window
+    for the degrees in `reported`.
+
+    :param cx: the filtered complex, with basis(k, cap)
+    :param ranks: a FilteredRanks of cx
+    """
+    big = max_weight + window
     h, h_stable, h_ranks, certified, word_counts = {}, {}, {}, {}, {}
     for k in needed:
         at_cap = ranks.homology(k, max_weight)
@@ -164,8 +161,55 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
             certified[k] = at_cap.certified
             h_ranks[k] = (at_cap.value, None, at_cap.value)
         h[k] = persistent.value
-        for cap in sorted({max_weight} | ({big} if k in degrees else set())):
+        for cap in sorted({max_weight} | ({big} if k in reported else set())):
             word_counts[(k, cap)] = len(cx.basis(k, cap))
+    return h, h_stable, h_ranks, certified, word_counts
+
+
+def _uncertified_warning(degrees, certified, primes):
+    """A one-item list warning about the degrees whose ranks were not checked over Q, or an empty list."""
+    uncertified = [k for k in degrees if not certified[k]]
+    if not uncertified:
+        return []
+    return [f"ranks in degrees {', '.join(map(str, uncertified))} are modulo {len(primes)} primes, not certified "
+            "over Q."]
+
+
+def _weights_convention(simplify):
+    return ('least positive integer action weights; combinatorial, not chord lengths'
+            + ('; after cancelling, the least weights at or above the original ones' if simplify else ''))
+
+
+def _coefficients_convention(primes, certify_below):
+    return (f'Q (ranks modulo the primes {tuple(primes)}, recomputed exactly over Q for matrices with at most '
+            f'{certify_below} columns)')
+
+
+def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW,
+                       t_value=-1, simplify=False):
+    """Bounds on dim CH_k(X) for the 4-manifold X obtained by Legendrian surgery on a link, in the given degrees.
+
+    :param source: a PlatDiagram (converted at t_j = t_value) or a QuiverDGA
+    :param degrees: the degrees k to report; h_{k-1} is computed too, since the bounds need it
+    :param max_weight: use cyclic words of action weight <= max_weight
+    :param window: h_k is the rank of H_k(F_max_weight) -> H_k(F_max_weight + window), where F_W is spanned by the
+        words of weight <= W (with window = 0, dim H_k(F_max_weight)). A degree is marked stable when h_k equals the
+        same persistence rank one window lower, H_k(F_{max_weight - window}) -> H_k(F_max_weight): evidence that the
+        rank has settled, not a proof. With window = 0 no degree is marked stable.
+    :param primes: ranks are computed modulo these primes, and the largest is taken
+    :param certify_below: matrices with at most this many columns have their rank checked exactly over Q
+    :param simplify: first cancel pairs of generators (cancel.py). The homology of LH^cyc is unchanged, but the words
+        and their weights are those of the smaller DGA, with weights carried over from the original ones (raised where
+        a substitution needs it), so ranks at a finite cap can differ from the unsimplified ones until both settle
+    :return: SurgeryResult
+    """
+    dga = source if isinstance(source, QuiverDGA) else QuiverDGA.from_plat_diagram(source, t_value=t_value)
+    dga, weights, cancelled = _simplified(dga, simplify)
+    degrees = _checked_degrees(degrees, max_weight, window)
+    cx = CyclicComplex(dga, weights)
+    needed = sorted(set(degrees) | {k - 1 for k in degrees})
+    h, h_stable, h_ranks, certified, word_counts = _persistence_ranks(
+        cx, FilteredRanks(cx, primes, certify_below), needed, degrees, max_weight, window)
 
     c = {k: ch_b4_rank(k) for k in range(min(needed), max(degrees) + 2)}
     bounds = {k: ch_bounds(k, h, c) for k in degrees}
@@ -187,22 +231,17 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
                             "truncation-limited.")
     else:
         warnings.append("window = 0: stability was not checked.")
-    uncertified = [k for k in needed if not certified[k]]
-    if uncertified:
-        warnings.append(f"ranks in degrees {', '.join(map(str, uncertified))} are modulo {len(primes)} primes, not "
-                        "certified over Q.")
+    warnings += _uncertified_warning(needed, certified, primes)
     if any(lower != upper for lower, upper in bounds.values()):
         warnings.append("delta is bounded, not computed, so dim CH_k(X) is an interval where it could be nonzero.")
 
     conventions = {
         't': t_value if not isinstance(source, QuiverDGA) else 'as given',
         'grading': 'LCHGenerator.grading (|t| = -2 rot = 0)',
-        'word rule': 'c1 c2 is composable when bottom(c1) == top(c2)',
+        'word rule': WORD_RULE,
         'rotation sign': '(-1)^{|c1| (|c2| + ... + |cm|)}',
-        'weights': ('least positive integer action weights; combinatorial, not chord lengths'
-                    + ('; after cancelling, the least weights at or above the original ones' if simplify else '')),
-        'coefficients': f'Q (ranks modulo the primes {tuple(primes)}, recomputed exactly over Q for matrices with at '
-                        f'most {certify_below} columns)',
+        'weights': _weights_convention(simplify),
+        'coefficients': _coefficients_convention(primes, certify_below),
     }
     return SurgeryResult(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
@@ -239,10 +278,7 @@ def growth_profile(source, caps, degrees, factor=2, simplify=False, t_value=-1, 
     :return: {W: r(W)}
     """
     dga = source if isinstance(source, QuiverDGA) else QuiverDGA.from_plat_diagram(source, t_value=t_value)
-    weights = None
-    if simplify:
-        cancellation = cancel(dga)
-        dga, weights = cancellation.dga, cancellation.weights
+    dga, weights, _ = _simplified(dga, simplify)
     if factor < 1:
         raise ValueError("factor must be at least 1")
     ranks = FilteredRanks(CyclicComplex(dga, weights), primes, certify_below)
@@ -348,8 +384,6 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         other weights, so it only agrees with 'truncation' over long windows
     :return: SymplecticResult
     """
-    from .hochschild import HochschildComplex
-
     handle_levels = None
     if isinstance(source, QuiverDGA):
         dga = source
@@ -364,38 +398,11 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         dga = QuiverDGA.from_plat_diagram(source, t_value=t_value, handle_levels=handle_levels)
         if handle_levels is not None and handle_model == 'truncation':
             _check_handle_weights(dga, handle_levels, max_weight + window)
-    weights = None
-    cancelled = ()
-    if simplify:
-        cancellation = cancel(dga)
-        dga, weights = cancellation.dga, cancellation.weights
-        cancelled = tuple((pair.a, pair.b) for pair in cancellation.pairs)
-    degrees = tuple(sorted(set(int(j) for j in degrees)))
-    if not degrees:
-        raise ValueError("no degrees requested")
-    if max_weight < 1 or window < 0:
-        raise ValueError("max_weight must be positive and window non-negative")
+    dga, weights, cancelled = _simplified(dga, simplify)
+    degrees = _checked_degrees(degrees, max_weight, window)
     cx = HochschildComplex(dga, weights)
-    ranks = FilteredRanks(cx, primes, certify_below)
-    big = max_weight + window
-
-    h, h_stable, h_ranks, certified, word_counts = {}, {}, {}, {}, {}
-    for j in degrees:
-        at_cap = ranks.homology(j, max_weight)
-        if window:
-            persistent = ranks.persistence(j, max_weight, big)
-            previous = ranks.persistence(j, max_weight - window, max_weight)
-            h_stable[j] = previous.value == persistent.value
-            certified[j] = at_cap.certified and persistent.certified and previous.certified
-            h_ranks[j] = (at_cap.value, previous.value, persistent.value)
-        else:
-            persistent = at_cap
-            h_stable[j] = False
-            certified[j] = at_cap.certified
-            h_ranks[j] = (at_cap.value, None, at_cap.value)
-        h[j] = persistent.value
-        for cap in sorted({max_weight, big}):
-            word_counts[(j, cap)] = len(cx.basis(j, cap))
+    h, h_stable, h_ranks, certified, word_counts = _persistence_ranks(
+        cx, FilteredRanks(cx, primes, certify_below), degrees, degrees, max_weight, window)
 
     warnings = []
     if window:
@@ -407,20 +414,15 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
     else:
         warnings.append("window = 0: ranks are dim H_j(F_W), which overcounts near the cap, and stability was not "
                         "checked.")
-    uncertified = [j for j in degrees if not certified[j]]
-    if uncertified:
-        warnings.append(f"ranks in degrees {', '.join(map(str, uncertified))} are modulo {len(primes)} primes, not "
-                        "certified over Q.")
+    warnings += _uncertified_warning(degrees, certified, primes)
 
     conventions = {
         't': t_value if not isinstance(source, QuiverDGA) else 'as given',
         'grading': 'LH^Ho_j = SH^{2-j}(X) (cohomological, Seidel and Etgu-Lekili); = H_j(LQ) for X = T*Q',
         'complex': 'small Hochschild complex from the bimodule resolution (hochschild.py), with the empty loops t_i',
-        'word rule': 'c1 c2 is composable when bottom(c1) == top(c2)',
-        'weights': ('least positive integer action weights; combinatorial, not chord lengths'
-                    + ('; after cancelling, the least weights at or above the original ones' if simplify else '')),
-        'coefficients': f'Q (ranks modulo the primes {tuple(primes)}, recomputed exactly over Q for matrices with at '
-                        f'most {certify_below} columns)',
+        'word rule': WORD_RULE,
+        'weights': _weights_convention(simplify),
+        'coefficients': _coefficients_convention(primes, certify_below),
     }
     return SymplecticResult(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
@@ -436,8 +438,6 @@ def _check_handle_weights(dga, levels, cap):
     """The truncation at `levels` is exact up to `cap` when every top-level handle generator has weight >= 2 levels - 1:
     then the next level, left out, weighs >= 2 levels + 1 > cap (each c^{p+1}_ij has c^1_ii c^p_ij in its differential).
     """
-    from .weights import action_weights
-
     if 2 * levels + 1 <= cap:
         raise ValueError(f"{levels} handle levels are not enough for weight cap {cap}")
     weights = action_weights(dga)

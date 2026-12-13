@@ -3,6 +3,7 @@ import logging
 from . import utils
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
+from .grid_diagrams import GridDiagram
 from .lch import LCHMixin
 from .rsft import RSFTMixin
 
@@ -33,7 +34,6 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         >>> [(k['tb'], k['rot']) for k in pd.knots]
         [(1, 0)]
         """
-        from .grid_diagrams import GridDiagram
         if (grid is None) == (X is None and O is None):
             raise ValueError("give either grid or X and O")
         if grid is not None:
