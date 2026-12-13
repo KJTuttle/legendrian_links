@@ -562,9 +562,13 @@ An augmentation also has to say what each $`t_j`$ goes to. The code always sets 
 substitution). Mod 2 this is the same as $`t_j = 1`$.
 
 For knots nothing is lost: a $`\mathbb{Z}`$-graded augmentation of a knot to a field must send $`t`$ to `-1`
-([Leverson](https://arxiv.org/abs/1403.4982), Theorem 3.1). For links, an augmentation may send each $`t_j`$ to any
-nonzero value ([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Definition 3.1), so the code finds only the
-augmentations with every $`t_j = -1`$. The README gives an example of a link with augmentations that the code misses.
+([Leverson, *Augmentations and rulings of Legendrian knots*](https://arxiv.org/abs/1403.4982), Theorem 1.1, which
+says this for every even grading). For links, an augmentation may send each $`t_j`$ to any nonzero value
+([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Definition 3.1). Leverson's later paper on links
+(*Augmentations and rulings of Legendrian links in* $`\#^k(S^1 \times S^2)`$, Theorem 1.1) shows that an even graded
+augmentation of a link with base points $`t_1, \dots, t_s`$ only has to satisfy
+$`\varepsilon(t_1 \cdots t_s) = (-1)^s`$, and her Example 2.10 has an augmentation with $`\varepsilon(t_2)`$ any nonzero value
+and $`\varepsilon(t_3) = \varepsilon(t_2)^{-1}`$. So the code finds only the augmentations with every $`t_j = -1`$. The README gives an example of a link with augmentations that the code misses.
 Finding all of them would mean solving for the $`t_j`$ too.
 
 For the Hopf link, the generators have degrees $`-1, 1, 1, 1`$, so there are no degree 0 generators and no
@@ -1181,20 +1185,29 @@ polyfillable link in the tensor algebra:
 ### 11.1 The mathematics
 
 Contact (−1)-surgery, also called Legendrian surgery, on a Legendrian link $`\Lambda`$ in the standard contact 3-sphere
-produces a new contact 3-manifold $`X`$. [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026)
-(Theorem 5.2) showed that the contact homology of $`X`$ can be computed from the LCH DGA of $`\Lambda`$: up to a connecting
-map, it is built from the contact homology of the 4-ball and the *cyclic complex* $`LH^{\mathrm{cyc}}`$ of the DGA.
+produces a new contact 3-manifold $`Y`$. It comes with a filling: the Weinstein 4-manifold $`X`$ made by attaching
+2-handles to $`B^4`$ along $`\Lambda`$, with $`\partial X = Y`$. Following
+[Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026), $`CH(X)`$ is the *linearized* contact homology of
+$`Y`$, linearized with the augmentation that the filling $`X`$ induces (holomorphic curves anchored in $`X`$), so it
+depends on the filling and not only on the contact structure. In the same way $`CH(B^4)`$ is the linearized contact
+homology of the standard $`S^3`$ with its filling $`B^4`$. Their Theorem 5.2 shows that $`CH(X)`$ can be computed from
+the LCH DGA of $`\Lambda`$: up to a connecting map, it is built from $`CH(B^4)`$ and the *cyclic complex*
+$`LH^{\mathrm{cyc}}`$ of the DGA.
 
 The cyclic complex is spanned by cyclic words of chords (words up to rotation, with the sign rule for rotating odd
 degree letters), and its differential is induced by the LCH differential. The subpackage `legendrian_links.surgery`
-computes the homology of this complex in each degree, over $`\mathbb{Q}`$, and combines it with the known contact homology of
-the 4-ball to bound the contact homology of $`X`$:
+computes the homology of this complex in each degree, over $`\mathbb{Q}`$ (ranks mod two large primes, checked exactly over
+$`\mathbb{Q}`$ for smaller matrices, section 11.3), and combines it with $`CH(B^4)`$ to bound $`CH(X)`$:
 
 ```math
 h_k + c_k - \min(c_{k+1}, h_k) - \min(c_k, h_{k-1}) \;\leq\; \dim CH_k(X) \;\leq\; h_k + c_k,
 ```
 
-where $`h_k = \dim H_k(LH^{\mathrm{cyc}})`$ and $`c_k = \dim CH_k(B^4)`$, which is 1 in each odd degree $`k \geq 3`$ and 0 otherwise. The
+where $`h_k = \dim H_k(LH^{\mathrm{cyc}})`$ and $`c_k = \dim CH_k(B^4)`$, which is 1 in each odd degree $`k \geq 3`$ and 0 otherwise.
+The degrees are those of Bourgeois, Ekholm and Eliashberg, who grade a Reeb orbit by its Conley–Zehnder index
+$`CZ(\gamma)`$ rather than the more common $`CZ(\gamma) + n - 3`$ (their section 2.1 and footnote 2). The Reeb orbits of
+the standard $`S^3`$ (a perturbed round sphere) have $`CZ = 3, 5, 7, \dots`$, one in each odd degree; in the common
+grading they would sit in degrees $`2, 4, 6, \dots`$. The
 connecting map counts holomorphic cylinders and is not computed. The lower and upper bounds agree whenever it is
 forced to vanish. The README has the full statement and the options.
 
@@ -1413,8 +1426,8 @@ These fits come from a few caps, so they are estimates, not proofs.
 
 ### 11.6 Symplectic homology
 
-Attaching 4-dimensional 2-handles to $`B^4`$ along the link gives a Weinstein 4-manifold $`X`$ whose boundary is the
-manifold of section 11.1. Bourgeois, Ekholm and Eliashberg (Corollary 5.7) show that the symplectic homology of $`X`$
+The 4-manifold $`X`$ of section 11.1, made by attaching 2-handles to $`B^4`$ along the link, is a Weinstein manifold
+with boundary $`Y`$. Bourgeois, Ekholm and Eliashberg (Corollary 5.7) show that the symplectic homology of $`X`$
 is the Hochschild homology of the LCH DGA $`\mathcal{A}`$, taken over the ring $`R = \mathbb{Q}^{\#\text{components}}`$
 of idempotents:
 
@@ -1727,7 +1740,9 @@ long computation spends its time.
   [arXiv:0911.0026](https://arxiv.org/abs/0911.0026). Contact homology after surgery (Theorem 5.2), and symplectic
   homology as Hochschild homology (Corollary 5.7).
 - C. Leverson, *Augmentations and rulings of Legendrian knots*, [arXiv:1403.4982](https://arxiv.org/abs/1403.4982).
-  Augmentations of knots send $`t`$ to `-1`.
+  Even graded augmentations of knots send $`t`$ to `-1` (Theorem 1.1).
+- C. Leverson, *Augmentations and rulings of Legendrian links in* $`\#^k(S^1 \times S^2)`$, Pacific J. Math. 288
+  (2017). For links, only the product of the $`t_j`$ is fixed (Theorem 1.1, Example 2.10).
 - M. Henry and D. Rutherford, *Ruling polynomials and augmentations over finite fields*,
   [arXiv:1308.4662](https://arxiv.org/abs/1308.4662). Augmentations of links.
 - L. Ng, *Rational symplectic field theory for Legendrian knots*, [arXiv:0806.4598](https://arxiv.org/abs/0806.4598).
