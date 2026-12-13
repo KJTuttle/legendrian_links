@@ -1,6 +1,8 @@
 import itertools
 import random
 import unittest
+from contextlib import contextmanager
+from unittest import mock
 import sympy
 from legendrian_links import polynomials
 from helpers import comparable_list_of_dicts
@@ -167,6 +169,28 @@ class TestZeroSet(unittest.TestCase):
             {self.a: 0, self.b: 1}
         ]
         self.assertEqual(comparable_list_of_dicts(results), comparable_list_of_dicts(expected_results))
+
+
+class TestGroebnerTimeoutEscape(unittest.TestCase):
+
+    def test_zero_set_survives_an_alarm_after_the_body(self):
+        """The Groebner time limit's alarm can arrive just after the body of timeout_ctx finishes, inside contextlib's
+        __exit__, where timeout_ctx cannot catch it. zero_set used to stop with that TimeoutError; now the step
+        counts as a Groebner timeout and the search goes on."""
+        a, b, c = sympy.symbols('a,b,c')
+        polys = [a * b + 1, b + c, a + b * c]
+        expected = polynomials.zero_set(polys=polys, symbols=[a, b, c], modulus=2)
+
+        @contextmanager
+        def late_alarm(time):
+            yield
+            raise TimeoutError
+
+        with mock.patch.object(polynomials, 'timeout_ctx', late_alarm):
+            got = polynomials.zero_set(polys=polys, symbols=[a, b, c], modulus=2)
+        self.assertEqual(comparable_list_of_dicts(got), comparable_list_of_dicts(expected))
+        self.assertEqual(comparable_list_of_dicts(polynomials.expand_zero_set_from_unset(got, modulus=2)),
+                         comparable_list_of_dicts([{a: 1, b: 1, c: 1}]))
 
 
 class TestZeroSetBruteForce(unittest.TestCase):
