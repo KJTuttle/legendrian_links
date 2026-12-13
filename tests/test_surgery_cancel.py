@@ -189,8 +189,9 @@ class TestPlats(unittest.TestCase):
                 self.assertTrue(check_certificate(dga, cert_raw))
 
     def test_cancelled_pairs(self):
-        """Which pairs the greedy search finds on the test plats. The stabilized unknots cancel nothing: every linear
-        term of their differentials also occurs inside a longer word, so only the certificate shows they are acyclic."""
+        """Which pairs the greedy search finds on the test plats. The stabilized unknots cancel nothing: their
+        differentials are only constants (d c = 1 or -1), with no single-generator term to pair with. They are acyclic
+        because the unit is a boundary, which the certificate shows."""
         expected = {'unknot': 0, 'unknot_n4': 1, 'trefoil': 0, 'hopf': 0, 'figure_eight': 1, 'unknot_tb-3': 0,
                     'unknot_tb-5': 0}
         for name, n_pairs in expected.items():
