@@ -13,8 +13,10 @@ counts holomorphic cylinders and is not computed here, so the result gives the b
 
 which agree exactly when delta is forced to vanish.
 """
+import math
 import re
 from dataclasses import dataclass, field
+from .cancel import cancel
 from .cyclic_complex import CyclicComplex
 from .necklace import necklace_series, necklace_series_weighted
 from .quiver_dga import QuiverDGA
@@ -51,6 +53,7 @@ class SurgeryResult:
     conventions: dict
     necklace: dict = field(default=None)    # {k: number of good cyclic words of degree k, weight <= max_weight}
     warnings: tuple = ()
+    cancelled: tuple = ()     # with simplify=True, the cancelled pairs (a, b) by name, in order
 
     def exact(self, k):
         lower, upper = self.ch_bounds[k]
@@ -87,6 +90,7 @@ class SurgeryResult:
             'conventions': dict(self.conventions),
             'necklace': None if self.necklace is None else {str(k): v for k, v in sorted(self.necklace.items())},
             'warnings': list(self.warnings),
+            'cancelled': [list(pair) for pair in self.cancelled],
         }
 
 
@@ -107,7 +111,7 @@ def parse_degrees(text):
 
 
 def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW,
-                       t_value=-1):
+                       t_value=-1, simplify=False):
     """Bounds on dim CH_k(X) for the 4-manifold X obtained by Legendrian surgery on a link, in the given degrees.
 
     :param source: a PlatDiagram (converted at t_j = t_value) or a QuiverDGA
@@ -119,15 +123,24 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
         rank has settled, not a proof. With window = 0 no degree is marked stable.
     :param primes: ranks are computed modulo these primes, and the largest is taken
     :param certify_below: matrices with at most this many columns have their rank checked exactly over Q
+    :param simplify: first cancel pairs of generators (cancel.py). The homology of LH^cyc is unchanged, but the words
+        and their weights are those of the smaller DGA, with weights carried over from the original ones (raised where
+        a substitution needs it), so ranks at a finite cap can differ from the unsimplified ones until both settle
     :return: SurgeryResult
     """
     dga = source if isinstance(source, QuiverDGA) else QuiverDGA.from_plat_diagram(source, t_value=t_value)
+    weights = None
+    cancelled = ()
+    if simplify:
+        cancellation = cancel(dga)
+        dga, weights = cancellation.dga, cancellation.weights
+        cancelled = tuple((pair.a, pair.b) for pair in cancellation.pairs)
     degrees = tuple(sorted(set(int(k) for k in degrees)))
     if not degrees:
         raise ValueError("no degrees requested")
     if max_weight < 1 or window < 0:
         raise ValueError("max_weight must be positive and window non-negative")
-    cx = CyclicComplex(dga)
+    cx = CyclicComplex(dga, weights)
     ranks = FilteredRanks(cx, primes, certify_below)
     big = max_weight + window
     needed = sorted(set(degrees) | {k - 1 for k in degrees})
@@ -186,7 +199,8 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
         'grading': 'LCHGenerator.grading (|t| = -2 rot = 0)',
         'word rule': 'c1 c2 is composable when bottom(c1) == top(c2)',
         'rotation sign': '(-1)^{|c1| (|c2| + ... + |cm|)}',
-        'weights': 'least positive integer action weights; combinatorial, not chord lengths',
+        'weights': ('least positive integer action weights; combinatorial, not chord lengths'
+                    + ('; after cancelling, the least weights at or above the original ones' if simplify else '')),
         'coefficients': f'Q (ranks modulo the primes {tuple(primes)}, recomputed exactly over Q for matrices with at '
                         f'most {certify_below} columns)',
     }
@@ -194,4 +208,65 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
         certified=certified, c=c, ch_bounds=bounds, word_counts=word_counts,
         weights={g.name: w for g, w in zip(dga.generators, cx.weights)}, conventions=conventions,
-        necklace=necklace, warnings=tuple(warnings))
+        necklace=necklace, warnings=tuple(warnings), cancelled=cancelled)
+
+
+@dataclass(frozen=True)
+class GrowthFit:
+    """Least-squares fits of log r(W) against log W (slope = polynomial degree) and against W (slope = exponential
+    rate), over the caps with r(W) > 0. These are estimates from finitely many caps, not proofs."""
+    caps: tuple
+    ranks: tuple
+    poly_degree: float
+    poly_residual: float      # root mean square residual of the log-log fit
+    exp_rate: float
+    exp_residual: float       # root mean square residual of the log-linear fit
+
+    def likely(self):
+        """'polynomial' or 'exponential', whichever fit has the smaller residual."""
+        return 'polynomial' if self.poly_residual <= self.exp_residual else 'exponential'
+
+
+def growth_profile(source, caps, degrees, factor=2, simplify=False, t_value=-1, primes=DEFAULT_PRIMES,
+                   certify_below=DEFAULT_CERTIFY_BELOW):
+    """r(W) = sum over the given degrees k of rank(H_k(F_W) -> H_k(F_{factor * W})) for the cyclic complex LH^cyc,
+    for each cap W. This is the quantity whose growth in W McLean's growth rate measures (arXiv:1011.2542, for SH);
+    the weights are within constant factors of the true action, so the polynomial degree or exponential type of r is
+    meaningful, while the values themselves are not invariants.
+
+    :param degrees: the degrees to sum over; they must include every degree where the persistence rank is nonzero for
+        the result to mean anything
+    :return: {W: r(W)}
+    """
+    dga = source if isinstance(source, QuiverDGA) else QuiverDGA.from_plat_diagram(source, t_value=t_value)
+    weights = None
+    if simplify:
+        cancellation = cancel(dga)
+        dga, weights = cancellation.dga, cancellation.weights
+    if factor < 1:
+        raise ValueError("factor must be at least 1")
+    ranks = FilteredRanks(CyclicComplex(dga, weights), primes, certify_below)
+    return {cap: sum(ranks.persistence(k, cap, int(factor * cap)).value for k in degrees) for cap in sorted(caps)}
+
+
+def _least_squares(xs, ys):
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    intercept = my - slope * mx
+    residual = math.sqrt(sum((y - intercept - slope * x) ** 2 for x, y in zip(xs, ys)) / n)
+    return slope, residual
+
+
+def fit_growth(profile):
+    """Fit a growth_profile {W: r(W)}. Needs at least two caps with r(W) > 0."""
+    points = [(cap, r) for cap, r in sorted(profile.items()) if r > 0]
+    if len(points) < 2:
+        raise ValueError("need at least two caps with a nonzero rank")
+    caps, ranks = zip(*points)
+    log_r = [math.log(r) for r in ranks]
+    poly, poly_res = _least_squares([math.log(c) for c in caps], log_r)
+    rate, exp_res = _least_squares(list(caps), log_r)
+    return GrowthFit(caps=tuple(caps), ranks=tuple(ranks), poly_degree=poly, poly_residual=poly_res, exp_rate=rate,
+                     exp_residual=exp_res)

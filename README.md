@@ -215,6 +215,8 @@ A Legendrian link can also be given by a grid diagram, which `PlatDiagram.from_g
 ```
 Other keyword arguments (`lazy_lch`, `mirror`, ...) are passed on to `PlatDiagram`, and the grid is kept as `pd.grid_diagram`. Rotating the grid 45 degrees counterclockwise gives a front (northwest corners become left cusps, southeast corners right cusps, and the vertical segment is in front at each crossing). Its cusps are then moved to the far left and right by Legendrian Reidemeister II moves, each adding two crossings, so the plat is usually larger than a plat drawn by hand. The conversion checks that the plat's tb and linking numbers are the grid's. `GridDiagram.from_xo` and `GridDiagram.to_xo` move between the two ways of writing a grid.
 
+Grids from the Petkova–Schwartz atlas of arc index 10 (github.com/ipetkova/LegendrianAtlas, `layer1.csv`) use the other convention (northeast and southwest corners become cusps), with columns and rows numbered from 0 and rows from the bottom. Read them with the columns reversed, `PlatDiagram.from_grid(X=X[::-1], O=O[::-1], one_based=False)`, which gives the same Legendrian and the tb and r listed in the atlas; see `tests/test_petkova_atlas.py`.
+
 # Poincare polynomials
 
 The classes `ChainComplex`, `MatrixChainComplex`, and `SpectralSequence` all have `poincare_polynomial()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. (For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly`, which finds the same ranks with sparse integer elimination instead of building sympy matrices.) Our convention for polynomials of a chain complex yield
@@ -287,6 +289,14 @@ Cyclic words of action weight <= 10 (h_k from weight 10 to 12, stability checked
 In the web interface, add `surgery_ch=True` to a URL, e.g. `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&surgery_ch=True`. The web app uses `window=2`.
 
 Limits: the number of cyclic words grows exponentially with the cap, so caps above about 12 take minutes even for the trefoil. For knots like the trefoil, `h_0` grows without bound as the cap goes up, and low degrees stay unstable at any reachable cap, so read those values as truncated. Only degrees marked stable should be treated as invariants of the Legendrian.
+
+## Cancelling generators
+
+`legendrian_links.surgery.cancel(dga)` shrinks a `QuiverDGA` without changing its homology. Whenever a generator `a` has `d a = ±b + v`, where `v` contains neither `a` nor `b` and `d b` does not contain `a`, the pair is removed: `a` is set to 0 and `b` is replaced by `∓v` everywhere (Chekanov's destabilization). The result is quasi-isomorphic to the original, so the homology of LH^cyc is unchanged. Pairs are chosen heaviest first, then by name, so the output is deterministic. Substituting can make words heavier, so the weights are carried over from the original DGA and raised where needed; `weights_kept` says whether they changed. Do not use the cancelled DGA for augmentations or bilinearized homology.
+
+- `compute_surgery_ch(..., simplify=True)` cancels before building the cyclic complex. The result lists the cancelled pairs in `cancelled`. Ranks at a finite cap can differ from the unsimplified ones until both have settled.
+- `acyclicity_certificate(dga, max_weight)` looks, for each component `i`, for `x` with `d x = e_i` among the degree 1 loops of weight at most `max_weight`, solving exactly over Q. A certificate proves that every homology class of the DGA at that component is zero, as for a stabilized knot; finding none proves nothing. `check_certificate` recomputes `d x`.
+- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}), and `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). The weights are within constant factors of the true action, so the type of growth is meaningful, but these are estimates from a few caps. For the tb = -1 unknot r(W) = W / 2, degree 1.
 
 # Testing
 
