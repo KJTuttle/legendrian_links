@@ -33,6 +33,16 @@ def _word_factors(monom):
     return factors
 
 
+def _word_value(values, word):
+    """The product of values[x] over the letters x of word (1 for the empty word), stopping at the first zero."""
+    value = 1
+    for x in word:
+        value *= values[x]
+        if not value:
+            break
+    return value
+
+
 class DGA(DGBase):
     """A non-commutative DGA over Z/coeff_mod (or Z when coeff_mod=0) with graded generators. On top of DGBase it
     finds augmentations (graded algebra maps to Z/coeff_mod that kill the differential), the Poincare polynomials of
@@ -71,6 +81,7 @@ class DGA(DGBase):
             for g, d in self.differentials.items()}
         self._differential_words = None  # filled in by differential_words()
         self._indexed_differential_words = None  # filled in by indexed_differential_words()
+        self._bilinearized_slots = None  # filled in by bilinearized_slots()
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
@@ -335,40 +346,69 @@ class DGA(DGBase):
 
     def augmentation_values(self, aug):
         """The values of an augmentation as a list of ints in the order of self.gradings. Generators missing from
-        aug (those of nonzero degree) count as 0."""
-        return [int(aug.get(g, 0)) for g in self.gradings]
+        aug count as 0. An augmentation vanishes outside degree 0, which bilinearized_slots relies on, so a nonzero
+        value on a generator of nonzero degree raises ValueError."""
+        values = [int(aug.get(g, 0)) for g in self.gradings]
+        for value, (g, grading) in zip(values, self.gradings.items()):
+            if value and grading != 0:
+                raise ValueError(f"The augmentation is {value} on {g}, which has degree {grading}, not 0")
+        return values
+
+    def bilinearized_slots(self):
+        """The places where a term of a differential can contribute to a bilinearized differential, with generators
+        numbered by their position in self.gradings. Computed once.
+
+        A term c * w_1 ... w_k of d(g) contributes c * aug_1(w_1 ... w_{i-1}) * aug_2(w_{i+1} ... w_k) to the
+        coefficient of w_i in the bilinearized d(g), for each i. Augmentations vanish outside degree 0, so this can
+        only be nonzero when every letter but w_i has degree 0. Each such (term, i) is a slot
+        (g, w_i, c, (w_1, ..., w_{i-1}), (w_{i+1}, ..., w_k)), and the other ones are left out."""
+        if self._bilinearized_slots is None:
+            gradings, words = self.indexed_differential_words()
+            slots = []
+            for g, terms in words.items():
+                for coeff, word in terms:
+                    nonzero_degree = [i for i, x in enumerate(word) if gradings[x] != 0]
+                    if len(nonzero_degree) > 1:
+                        continue
+                    positions = nonzero_degree if nonzero_degree else range(len(word))
+                    for i in positions:
+                        slots.append((g, word[i], coeff, word[:i], word[i + 1:]))
+            self._bilinearized_slots = slots
+        return self._bilinearized_slots
+
+    def bilinearized_factors(self, values):
+        """For an augmentation given by augmentation_values, the factors it brings to each slot of
+        bilinearized_slots as the left and as the right augmentation: (left, right) with left[s] = c * aug(w_1 ...
+        w_{i-1}) and right[s] = aug(w_{i+1} ... w_k) for slot s. The bilinearized differential for (aug_1, aug_2) has
+        the term left_1[s] * right_2[s] * w_i in d(g) for each slot s, so these are computed once per augmentation
+        rather than once per pair."""
+        left, right = [], []
+        for _, _, coeff, before, after in self.bilinearized_slots():
+            left.append(coeff * _word_value(values, before))
+            right.append(_word_value(values, after))
+        return left, right
 
     def bilin_poincare_poly(self, aug_1, aug_2):
         """The Poincare polynomial of the bilinearized homology for aug_1 (left factors) and aug_2 (right factors).
 
         It equals ChainComplex(self.gradings, self.get_bilin_differential(aug_1, aug_2)).poincare_poly() but works on
-        integers: a term c * w_1 ... w_k of d(g) contributes c * aug_1(w_1 ... w_{i-1}) * aug_2(w_{i+1} ... w_k) to
-        the coefficient of w_i in the bilinearized d(g), for each i, and the ranks come from sparse elimination.
-        Generators missing from an augmentation (those of nonzero degree) count as 0."""
-        return self._bilin_poincare_poly_from_values(self.augmentation_values(aug_1), self.augmentation_values(aug_2))
+        integers: each slot of bilinearized_slots adds c * aug_1(w_1 ... w_{i-1}) * aug_2(w_{i+1} ... w_k) to the
+        coefficient of w_i in the bilinearized d(g), and the ranks come from sparse elimination. Generators missing
+        from an augmentation count as 0."""
+        left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
+        _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
+        return self._bilin_poincare_poly_from_factors(left_1, right_2)
 
-    def _bilin_poincare_poly_from_values(self, values_1, values_2):
-        """bilin_poincare_poly for augmentations given by augmentation_values. Generators are numbered by their
-        position in self.gradings, so the inner loops index lists of ints."""
-        gradings, words = self.indexed_differential_words()
+    def _bilin_poincare_poly_from_factors(self, left_1, right_2):
+        """bilin_poincare_poly from the left factors of aug_1 and the right factors of aug_2, as bilinearized_factors
+        gives them."""
+        gradings, _ = self.indexed_differential_words()
         columns = dict()
-        for g, terms in words.items():
-            column = dict()
-            for coeff, word in terms:
-                # suffix[i] = aug_2(w_i ... w_k), the product of the right factors from position i on
-                suffix = [1] * (len(word) + 1)
-                for i in range(len(word) - 1, -1, -1):
-                    suffix[i] = suffix[i + 1] * values_2[word[i]]
-                # prefix = c * aug_1(w_1 ... w_{i-1}), the coefficient times the left factors before position i
-                prefix = coeff
-                for i, x in enumerate(word):
-                    c = prefix * suffix[i + 1]
-                    if c:
-                        column[x] = column.get(x, 0) + c
-                    prefix *= values_1[x]
-                    if not prefix:
-                        break
-            columns[g] = column
+        for (g, x, _, _, _), a, b in zip(self.bilinearized_slots(), left_1, right_2):
+            c = a * b
+            if c:
+                column = columns.setdefault(g, dict())
+                column[x] = column.get(x, 0) + c
         return sparse_poincare_poly(gradings=gradings, columns=columns, coeff_mod=self.coeff_mod,
                                     grading_mod=self.grading_mod)
 
@@ -380,7 +420,7 @@ class DGA(DGBase):
         ones are computed, and bilin_poly_list is left as None."""
         bilin_counter = 0
         if not self.spec_poly:
-            aug_values = [self.augmentation_values(aug) for aug in self.augmentations]
+            factors = [self.bilinearized_factors(self.augmentation_values(aug)) for aug in self.augmentations]
         for i in range(self.n_augs):
             for j in range(self.n_augs):
                 if (self.commutative or self.lin_only) and i != j:
@@ -402,7 +442,7 @@ class DGA(DGBase):
                     )
                     self.bilin_polys[(i, j)] = cx.poincare_poly()
                 else:
-                    self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_values(aug_values[i], aug_values[j])
+                    self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_factors(factors[i][0], factors[j][1])
                 bilin_counter += 1
                 LOG.debug(f"Computed {bilin_counter} bilinearized Poincare polys so far")
         LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys")
