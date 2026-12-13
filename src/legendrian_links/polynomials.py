@@ -79,6 +79,9 @@ def in_main_thread():
 def timeout_ctx(time):
     """Stop the body of the with block, without an error, after time seconds.
 
+    The alarm can arrive just as the body finishes, before the cleanup below runs; the TimeoutError then comes out of
+    the with statement. Callers should also catch TimeoutError around the with block (see _simplify_polys).
+
     It uses SIGALRM, so it needs a POSIX system and the main thread. See https://docs.python.org/3/library/signal.html
     """
     if not OS_IS_POSIX:
@@ -98,8 +101,14 @@ def timeout_ctx(time):
         pass
     finally:
         # Cancel the timer and unregister the signal so it won't be triggered if the timeout is not reached.
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, signal.SIG_IGN)
+        # The alarm can still arrive while this runs; retry until both calls have gone through.
+        while True:
+            try:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+                signal.signal(signal.SIGALRM, signal.SIG_IGN)
+                break
+            except TimeoutError:
+                continue
 
 
 def raise_timeout_error(signum, frame):
@@ -822,7 +831,12 @@ class SolutionSearchNode(object):
                 return
             with timeout_ctx(self.groebner_timeout):
                 return ring_ideal_basis(self.polys, self.poly_ring)
-        grob_polys = new_ideal_basis()
+        try:
+            grob_polys = new_ideal_basis()
+        except TimeoutError:
+            # The alarm can arrive after the body has finished but before timeout_ctx's own cleanup runs (inside
+            # contextlib's __exit__), where timeout_ctx cannot catch it. It is still just a Groebner timeout.
+            grob_polys = None
         if grob_polys is None:
             thread_timeout = True
         if thread_timeout:

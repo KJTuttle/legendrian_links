@@ -493,8 +493,11 @@ class DGA(DGBase):
         LOG.info(f"DGA has {len(zero_graded_symbols)} generators with 0 grading")
         self.aug_symbols_to_comm_symbols = {g: sympy.Symbol(str(g), commutative=True) for g in zero_graded_symbols}
         self.aug_comm_symbols_to_symbols = {v: k for k, v in self.aug_symbols_to_comm_symbols.items()}
-        # Only need to mod out by differentials of degree 1 elements
-        d_expressions = {k: v.expression for k, v in self.specialized_differentials.items() if self.gradings[k] == 1}
+        # Only need to mod out by differentials of degree 1 elements. Gradings are already reduced mod grading_mod,
+        # so degree 1 is 1 % grading_mod: with grading_mod = 1 every generator has degree 0 = 1 mod 1.
+        degree_one = 1 % self.grading_mod if self.grading_mod else 1
+        d_expressions = {k: v.expression for k, v in self.specialized_differentials.items()
+                         if self.gradings[k] == degree_one}
         LOG.info(f"Differentials required to compute augs: {len(d_expressions)}")
         # Set all non-zero graded elements to zero.
         # sympy zero, not int 0: xreplace does not sympify, and a differential that is one such

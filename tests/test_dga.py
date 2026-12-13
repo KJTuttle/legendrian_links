@@ -183,6 +183,40 @@ class TestDGA(unittest.TestCase):
         self.assertEqual(dga.aug_polys, [])
         self.assertEqual(len(dga.augmentations), 2)
 
+    def test_augs_with_grading_mod_1(self):
+        """With grading_mod = 1 every generator has degree 0 = 1 mod 1, so every differential is an augmentation
+        equation. set_aug_data used to look for degree == 1, found none, and counted every map."""
+        x, y = sympy.symbols('x y', commutative=False)
+
+        def dga(grading_mod):
+            return algebra.DGA(
+                gradings={x: 1, y: 0},
+                differentials={g: algebra.Differential(d, coeff_mod=2) for g, d in [(x, 1 + y), (y, 0)]},
+                coeff_mod=2, grading_mod=grading_mod, lazy_bilin=True)
+        # Z-graded: only y has degree 0 and d x = 1 + y forces y = 1
+        self.assertEqual(len(dga(0).augmentations), 1)
+        self.assertEqual(len(dga(2).augmentations), 1)
+        # 1-graded: x is a degree 0 generator too and is free; y = 1 still
+        augs = dga(1).augmentations
+        self.assertEqual(len(augs), 2)
+        self.assertTrue(all(aug[y] == 1 for aug in augs))
+
+    def test_1_graded_augmentations_of_the_right_handed_trefoil(self):
+        """Ng's atlas plat m(3_1)-1 (tb 1, rot 0) has ruling polynomial 2 + z^2 in every grading. Over Z/2 the
+        Ng-Sabloff count is 2^c R(2^(1/2) - 2^(-1/2)) = 2^c * 5/2, with 2c = number of generators + 1 = 10 when
+        m = 1, so 80 augmentations; the Z-graded count is 10."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 0, 2, 0, 2, 1], lazy_disks=False)
+        pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        base = pd.lch_dga
+        counts = {}
+        for m in (0, 1, 2):
+            d = algebra.DGA(gradings=dict(base.gradings), differentials=base.differentials, coeff_mod=2,
+                            grading_mod=m, coefficient_subs=base.coefficient_subs,
+                            coefficient_gradings=base.coefficient_gradings, lazy_bilin=True)
+            counts[m] = d.n_augs
+        self.assertEqual(len(base.gradings), 9)
+        self.assertEqual(counts, {0: 10, 1: 80, 2: 10})
+
     def test_check_d_squared_finds_error(self):
         x, y, z = sympy.symbols('x y z', commutative=False)
         dga = algebra.DGA(
