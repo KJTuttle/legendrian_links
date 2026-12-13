@@ -51,6 +51,18 @@ class TestParseDegrees(unittest.TestCase):
 
 class TestScript(unittest.TestCase):
 
+    def test_symplectic_homology_with_handle(self):
+        """--sh with a cancelling handle pair beside the standard unknot gives SH(T*S^2): rank 1 in degrees 0-4."""
+        result, output = run_script('--sh', '--n-strands', '3', '--handles', '1', '--degrees', '0-4', '--max-weight',
+                                    '8', '--window', '4')
+        self.assertEqual(result.h, {j: 1 for j in range(5)})
+        self.assertEqual(output['plat']['num_strands_per_handle'], [1])
+        self.assertEqual(output['sh_degree']['2'], 0)
+
+    def test_handles_need_sh(self):
+        with self.assertRaises(SystemExit):
+            run_script('--n-strands', '3', '--handles', '1', '--degrees', '0-2', '--max-weight', '4')
+
     def test_unknot(self):
         """The tb = -1 unknot gives CH(T*S^2): Q in degree 1 and Q^2 in each odd degree >= 3."""
         result, output = run_script('--n-strands', '2', '--degrees', '0-7', '--max-weight', '8', '--window', '2')

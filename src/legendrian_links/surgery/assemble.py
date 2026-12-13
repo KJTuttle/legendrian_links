@@ -270,3 +270,179 @@ def fit_growth(profile):
     rate, exp_res = _least_squares(list(caps), log_r)
     return GrowthFit(caps=tuple(caps), ranks=tuple(ranks), poly_degree=poly, poly_residual=poly_res, exp_rate=rate,
                      exp_residual=exp_res)
+
+
+@dataclass(frozen=True)
+class SymplecticResult:
+    """What compute_symplectic_homology found. Keys j are degrees of LH^Ho = HH(A); SH^{2 - j}(X) is the same group."""
+    degrees: tuple            # the requested degrees j
+    max_weight: int
+    window: int
+    h: dict                   # {j: rank of H_j(F_max_weight) -> H_j(F_max_weight + window)}
+    h_stable: dict            # {j: h[j] equals the persistence rank one window lower}
+    h_ranks: dict             # {j: (dim H_j(F_max_weight), rank one window lower or None, h[j])}
+    certified: dict           # {j: every rank behind h[j] was checked exactly over Q}
+    sh_degree: dict           # {j: 2 - j}, the cohomological degree of SH^*(X) that LH^Ho_j computes
+    word_counts: dict         # {(j, cap): number of basis elements}
+    weights: dict             # {generator name: action weight}
+    conventions: dict
+    warnings: tuple = ()
+    cancelled: tuple = ()     # with simplify=True, the cancelled pairs (a, b) by name, in order
+    handle_levels: int = None  # for diagrams with 1-handles, the levels p <= handle_levels of c^p_ij used
+
+    def table(self):
+        """One row per requested degree: j, the SH degree 2 - j, the rank and whether it looks stable."""
+        header = f"{'j':>3}  {'SH^':>4}  {'rank':>5}  {'stable':>6}"
+        lines = [f"Hochschild complex, action weight <= {self.max_weight}"
+                 + (f" (rank from weight {self.max_weight} to {self.max_weight + self.window}, stability checked "
+                    f"against {self.max_weight - self.window} to {self.max_weight})" if self.window else ""),
+                 header, '-' * len(header)]
+        for j in self.degrees:
+            stable = ('yes' if self.h_stable[j] else 'no') if self.window else '-'
+            lines.append(f"{j:>3}  {self.sh_degree[j]:>4}  {self.h[j]:>5}  {stable:>6}")
+        lines += self.warnings
+        return '\n'.join(lines)
+
+    def to_dict(self):
+        return {
+            'degrees': list(self.degrees),
+            'max_weight': self.max_weight,
+            'window': self.window,
+            'h': {str(k): v for k, v in sorted(self.h.items())},
+            'h_stable': {str(k): v for k, v in sorted(self.h_stable.items())},
+            'h_ranks': {str(k): list(v) for k, v in sorted(self.h_ranks.items())},
+            'certified': {str(k): v for k, v in sorted(self.certified.items())},
+            'sh_degree': {str(k): v for k, v in sorted(self.sh_degree.items())},
+            'word_counts': {f"{k},{cap}": v for (k, cap), v in sorted(self.word_counts.items())},
+            'weights': dict(self.weights),
+            'conventions': dict(self.conventions),
+            'warnings': list(self.warnings),
+            'cancelled': [list(pair) for pair in self.cancelled],
+            'handle_levels': self.handle_levels,
+        }
+
+
+def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES,
+                                certify_below=DEFAULT_CERTIFY_BELOW, t_value=-1, simplify=False,
+                                handle_model='truncation'):
+    """The symplectic homology of the 4-manifold X obtained by Legendrian surgery on a link, as LH^Ho = HH(A)
+    (Bourgeois, Ekholm and Eliashberg, arXiv:0911.0026, Corollary 5.7), in the given degrees j. LH^Ho_j is
+    SH^{2 - j}(X) in the cohomological convention, and H_j(LQ; Q) when X = T*Q.
+
+    Unlike compute_surgery_ch there is no unknown connecting map: SH(B^4) = 0, so the ranks are the answer, up to
+    truncation by action weight.
+
+    :param source: a PlatDiagram (converted at t_j = t_value) or a QuiverDGA
+    :param degrees: the degrees j to report
+    :param max_weight: use basis elements of action weight <= max_weight
+    :param window: h_j is the rank of H_j(F_max_weight) -> H_j(F_max_weight + window); a degree is marked stable when
+        it equals the same rank one window lower. With window = 0, h_j is dim H_j(F_max_weight), which overcounts
+        near the cap, and nothing is marked stable
+    :param simplify: first cancel pairs of generators (cancel.py). HH is unchanged, since the cancelled DGA is
+        quasi-isomorphic to the original, but ranks at a finite cap can differ until both settle
+    :param handle_model: for a PlatDiagram with 1-handles (X = (natural sum of S^1 x B^3) with 2-handles, still
+        SH(X) = HH(A) since the subcritical part has SH = 0). 'truncation' keeps the internal generators c^p_{ij}
+        with p <= P = ceil((max_weight + window + 1) / 2); every generator left out has weight >= 2P + 1, so each
+        F_W used is exactly that of the infinite DGA. 'etgu-lekili' keeps p <= 1 only, which Etgu and Lekili
+        (arXiv:1703.04515, Theorem 12) show is quasi-isomorphic to the whole internal algebra: the same HH, but with
+        other weights, so it only agrees with 'truncation' over long windows
+    :return: SymplecticResult
+    """
+    from .hochschild import HochschildComplex
+
+    handle_levels = None
+    if isinstance(source, QuiverDGA):
+        dga = source
+    else:
+        if source.has_one_handles():
+            if handle_model == 'truncation':
+                handle_levels = max(1, -(-(max_weight + window + 1) // 2))
+            elif handle_model == 'etgu-lekili':
+                handle_levels = 1
+            else:
+                raise ValueError(f"unknown handle_model {handle_model!r}; use 'truncation' or 'etgu-lekili'")
+        dga = QuiverDGA.from_plat_diagram(source, t_value=t_value, handle_levels=handle_levels)
+        if handle_levels is not None and handle_model == 'truncation':
+            _check_handle_weights(dga, handle_levels, max_weight + window)
+    weights = None
+    cancelled = ()
+    if simplify:
+        cancellation = cancel(dga)
+        dga, weights = cancellation.dga, cancellation.weights
+        cancelled = tuple((pair.a, pair.b) for pair in cancellation.pairs)
+    degrees = tuple(sorted(set(int(j) for j in degrees)))
+    if not degrees:
+        raise ValueError("no degrees requested")
+    if max_weight < 1 or window < 0:
+        raise ValueError("max_weight must be positive and window non-negative")
+    cx = HochschildComplex(dga, weights)
+    ranks = FilteredRanks(cx, primes, certify_below)
+    big = max_weight + window
+
+    h, h_stable, h_ranks, certified, word_counts = {}, {}, {}, {}, {}
+    for j in degrees:
+        at_cap = ranks.homology(j, max_weight)
+        if window:
+            persistent = ranks.persistence(j, max_weight, big)
+            previous = ranks.persistence(j, max_weight - window, max_weight)
+            h_stable[j] = previous.value == persistent.value
+            certified[j] = at_cap.certified and persistent.certified and previous.certified
+            h_ranks[j] = (at_cap.value, previous.value, persistent.value)
+        else:
+            persistent = at_cap
+            h_stable[j] = False
+            certified[j] = at_cap.certified
+            h_ranks[j] = (at_cap.value, None, at_cap.value)
+        h[j] = persistent.value
+        for cap in sorted({max_weight, big}):
+            word_counts[(j, cap)] = len(cx.basis(j, cap))
+
+    warnings = []
+    if window:
+        unstable = [j for j in degrees if not h_stable[j]]
+        if unstable:
+            warnings.append(f"the rank differs from its value one window lower (weight {max_weight - window} to "
+                            f"{max_weight}) in degrees {', '.join(map(str, unstable))}; those values are "
+                            "truncation-limited.")
+    else:
+        warnings.append("window = 0: ranks are dim H_j(F_W), which overcounts near the cap, and stability was not "
+                        "checked.")
+    uncertified = [j for j in degrees if not certified[j]]
+    if uncertified:
+        warnings.append(f"ranks in degrees {', '.join(map(str, uncertified))} are modulo {len(primes)} primes, not "
+                        "certified over Q.")
+
+    conventions = {
+        't': t_value if not isinstance(source, QuiverDGA) else 'as given',
+        'grading': 'LH^Ho_j = SH^{2-j}(X) (cohomological, Seidel and Etgu-Lekili); = H_j(LQ) for X = T*Q',
+        'complex': 'small Hochschild complex from the bimodule resolution (hochschild.py), with the empty loops t_i',
+        'word rule': 'c1 c2 is composable when bottom(c1) == top(c2)',
+        'weights': ('least positive integer action weights; combinatorial, not chord lengths'
+                    + ('; after cancelling, the least weights at or above the original ones' if simplify else '')),
+        'coefficients': f'Q (ranks modulo the primes {tuple(primes)}, recomputed exactly over Q for matrices with at '
+                        f'most {certify_below} columns)',
+    }
+    return SymplecticResult(
+        degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
+        certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
+        weights={g.name: w for g, w in zip(dga.generators, cx.weights)}, conventions=conventions,
+        warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels)
+
+
+_HANDLE_NAME = re.compile(r'C(\d+)_\d+_\d+_\d+')
+
+
+def _check_handle_weights(dga, levels, cap):
+    """The truncation at `levels` is exact up to `cap` when every top-level handle generator has weight >= 2 levels - 1:
+    then the next level, left out, weighs >= 2 levels + 1 > cap (each c^{p+1}_ij has c^1_ii c^p_ij in its differential).
+    """
+    from .weights import action_weights
+
+    if 2 * levels + 1 <= cap:
+        raise ValueError(f"{levels} handle levels are not enough for weight cap {cap}")
+    weights = action_weights(dga)
+    for g, w in zip(dga.generators, weights):
+        match = _HANDLE_NAME.fullmatch(g.name)
+        if match and int(match.group(1)) == levels and w < 2 * levels - 1:
+            raise ArithmeticError(f"handle generator {g.name} has weight {w} < {2 * levels - 1}; the truncation at "
+                                  f"level {levels} would not be exact")
