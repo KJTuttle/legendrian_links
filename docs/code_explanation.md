@@ -255,7 +255,7 @@ of mixed chords, which depend on a choice anyway.
 The grading of a chord $`c`$ is the difference of the Maslov potentials of its two strands,
 
 ```math
-\lvert c \rvert = \mu(\text{top line segment}) - \mu(\text{bottom line segment}),
+\vert c \vert = \mu(\text{top line segment}) - \mu(\text{bottom line segment}),
 ```
 
 computed in `LCHGenerator._set_grading`. A chord from a right cusp joins the two branches of the cusp, whose
@@ -412,7 +412,7 @@ $`\partial^2 = 0`$ could fail over $`\mathbb{Z}`$.
 
 ### 5.3 The variables t_j
 
-Each component $`j`$ has a variable $`t_j`$, which commutes with everything and has degree $`\lvert t_j \rvert = -2\,\mathrm{rot}`$. A disk gets
+Each component $`j`$ has a variable $`t_j`$, which commutes with everything and has degree $`\vert t_j \vert = -2\,\mathrm{rot}`$. A disk gets
 the factor $`t_j^n`$, where $`n`$ counts how many times its counterclockwise boundary passes the base point of component
 $`j`$, with `+1` along the orientation of the component and `-1` against it (Etnyre and Ng, section 3.1). Since every
 base point is in column 0, only disks that start at a left cusp can pass one, which makes
@@ -608,7 +608,7 @@ The steps are in `algebra/linear.py` and `algebra/complexes.py`.
    $`k - 1`$, both sorted by name.
 3. `MatrixChainComplex` computes the rank of each matrix by row reduction mod $`p`$ (`Matrix.set_row_echelon`, written
    with integer numpy arrays rather than sympy, for speed), and then
-   $`\dim H_k = \dim C_k - \operatorname{rank} \partial_k - \operatorname{rank} \partial_{k+1}`$.
+   $`\dim H_k = \dim C_k - \mathrm{rank}\, \partial_k - \mathrm{rank}\, \partial_{k+1}`$.
 4. As a check, it compares the Euler characteristic of the homology with that of the chain complex. A mismatch means
    a bug, and raises an error.
 
@@ -675,7 +675,7 @@ What changes in the mathematics:
 - **Half twists.** In the Lagrangian resolution, each 1-handle with more than one strand gets a half twist, which
   adds crossings. These are added in `_set_line_segments`, between the front crossings and the right cusp crossings.
 - **Invariants.** $`tb`$, $`\mathrm{rot}`$ and linking numbers are only defined for null-homologous components, so the code
-  reports them as `None`. Gradings still come from the Maslov potential, with $`\lvert t_j \rvert`$ given by the Maslov mismatch.
+  reports them as `None`. Gradings still come from the Maslov potential, with $`\vert t_j \vert`$ given by the Maslov mismatch.
 
 Here is the trefoil's plat with its top two strands sent through one 1-handle, over $`\mathbb{Z}`$:
 
@@ -743,7 +743,7 @@ composable with the first (`_set_rsft_generators`).
 **Grading.** The degree of a word is
 
 ```math
-\lvert w \rvert = \sum_i \bigl(\mu(\text{top of } k_i) - \mu(\text{bottom of } k_i)\bigr) + l - 1,
+\vert w \vert = \sum_i \bigl(\mu(\text{top of } k_i) - \mu(\text{bottom of } k_i)\bigr) + l - 1,
 ```
 
 with $`\mu`$ the Maslov potential, which is Avdek's formula in the code's conventions (`rsft_word_grading`). It is in $`\mathbb{Z}`$
@@ -1293,7 +1293,7 @@ long computation spends its time.
 | Maslov potential | Even on strands oriented left to right, odd on strands oriented right to left. |
 | Grading of a chord | `μ(top_line_segment) - μ(bottom_line_segment)`. |
 | Base points | One per component, at `x = 1` on its first segment, in column 0. |
-| $`t_j`$ | Counted when a disk's counterclockwise boundary passes the base point: `+1` with the orientation, `-1` against it. $`\lvert t_j \rvert = -2\,\mathrm{rot}`$. |
+| $`t_j`$ | Counted when a disk's counterclockwise boundary passes the base point: `+1` with the orientation, `-1` against it. $`\vert t_j \vert = -2\,\mathrm{rot}`$. |
 | Disk words | Negative corners in counterclockwise order, starting after the positive corner. |
 | Disk signs (over $`\mathbb{Z}`$) | Product of orientation signs of the corners, as in Etnyre and Ng. |
 | Augmentations | Over $`\mathbb{Z}/p`$, with every $`t_j = -1`$. `None` in a compressed augmentation means "any value". |
