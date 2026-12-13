@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="310" viewBox="0 0 800 310" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<text x="90.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 1</text>
+<text x="185.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 2</text>
+<text x="280.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 3</text>
+<text x="375.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 4</text>
+<text x="35.0" y="50.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 2</text>
+<text x="35.0" y="125.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 1</text>
+<text x="35.0" y="200.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 0</text>
+<circle cx="90" cy="200" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="90.0" y="201.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">z</text>
+<circle cx="185" cy="125" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="185.0" y="126.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">y</text>
+<circle cx="280" cy="50" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="280.0" y="51.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">x</text>
+<circle cx="375" cy="50" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="375.0" y="51.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">w</text>
+<line x1="267" y1="61" x2="198" y2="114" stroke="#d9622b" stroke-width="2.2" marker-end="url(#arrow-d9622b)"/>
+<text x="250.5" y="79.5" font-size="14" fill="#d9622b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">d₁</text>
+<path d="M 365 64 Q 290.0 150 202 128" fill="none" stroke="#2a9d5c" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arrow-2a9d5c)"/>
+<text x="315.0" y="155.0" font-size="13" fill="#2a9d5c" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">d₂ (zero on E₂)</text>
+<text x="232.5" y="293.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">generators by filtration p and degree q</text>
+<text x="440.0" y="45.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">E₁ = all four generators: p + p²q + p³q² + p⁴q²</text>
+<text x="440.0" y="71.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">d₁ (∂x = y) lowers p by 1 and kills x and y</text>
+<text x="440.0" y="97.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">E₂ = E₃ = ... : p + p⁴q²</text>
+<text x="440.0" y="123.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">∂w = y lowers p by 2, but y is already gone</text>
+</svg>

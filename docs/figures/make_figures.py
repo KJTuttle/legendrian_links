@@ -1,0 +1,689 @@
+"""Draws the figures of docs/code_explanation.md.
+
+Run from the root of the repository with
+
+    python docs/figures/make_figures.py
+
+The diagrams of links (fronts, resolved diagrams, disks, the disk segment graph) are drawn from the data that
+PlatDiagram computes, so they match the code. The other figures (the pipeline, the search tree, the planar diagram
+and the spectral sequence) are drawn by hand from the examples in the document.
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'src'))
+os.environ.setdefault('LEGENDRIAN_LINKS_LOG_LEVEL', 'WARNING')
+
+import legendrian_links as ll  # noqa: E402
+
+COLORS = ['#1f6fb4', '#d9622b', '#2a9d5c', '#8e44ad']
+DISK_FILLS = ['#f2c14e', '#7fc8f8', '#f28482', '#b8e0a8']
+INK = '#222222'
+MUTED = '#777777'
+FONT = 'font-family="Helvetica, Arial, sans-serif"'
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Small SVG helpers
+# ---------------------------------------------------------------------------------------------------------------
+
+def marker_id(color):
+    return 'arrow-' + color.lstrip('#')
+
+
+def markers():
+    out = '<defs>'
+    for color in COLORS + [INK, '#999999']:
+        out += (f'<marker id="{marker_id(color)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" '
+                f'markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" '
+                f'fill="{color}"/></marker>')
+    return out + '</defs>\n'
+
+
+def svg_document(width, height, body):
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" '
+        f'viewBox="0 0 {width:.0f} {height:.0f}" {FONT}>\n'
+        f'<rect width="100%" height="100%" fill="white"/>\n'
+        + markers() + body + '</svg>\n'
+    )
+
+
+def text(x, y, s, size=13, fill=INK, anchor='middle', weight='normal', style='normal', halo=False):
+    s = s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    extra = ' stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round"' if halo else ''
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" '
+            f'font-weight="{weight}" font-style="{style}" dominant-baseline="middle"{extra}>{s}</text>\n')
+
+
+def write(name, svg):
+    path = os.path.join(HERE, name)
+    with open(path, 'w') as f:
+        f.write(svg)
+    print('wrote', os.path.relpath(path))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Geometry of the resolved diagram: each line segment is drawn as a cubic Bezier curve
+# ---------------------------------------------------------------------------------------------------------------
+
+class Frame(object):
+    """Maps diagram coordinates (x = column, y = strand height, growing downwards) to pixels."""
+
+    def __init__(self, ox, oy, sx, sy):
+        self.ox, self.oy, self.sx, self.sy = ox, oy, sx, sy
+
+    def p(self, pt):
+        return (self.ox + self.sx * pt[0], self.oy + self.sy * pt[1])
+
+
+def is_half(y):
+    return abs(y - round(y)) > 0.25
+
+
+def bezier(x0, y0, x1, y1):
+    """Control points of a strand from (x0, y0) to (x1, y1). Ends at a cusp point (half integer height) leave
+    vertically, so that cusps of the front become smooth turns."""
+    if is_half(y0):
+        return [(x0, y0), (x0, y1), (x0 + 0.4, y1), (x1, y1)]
+    if is_half(y1):
+        return [(x0, y0), (x1 - 0.4, y0), (x1, y0), (x1, y1)]
+    k = 0.45
+    return [(x0, y0), (x0 + k, y0), (x1 - k, y1), (x1, y1)]
+
+
+def ls_bezier(ls):
+    return bezier(ls.x_left, ls.y_left, ls.x_right, ls.y_right)
+
+
+def split(b, t=0.5):
+    p0, p1, p2, p3 = b
+
+    def lerp(a, c):
+        return (a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t)
+
+    a, bb, c = lerp(p0, p1), lerp(p1, p2), lerp(p2, p3)
+    d, e = lerp(a, bb), lerp(bb, c)
+    f = lerp(d, e)
+    return [p0, a, d, f], [f, e, c, p3]
+
+
+def point_at(b, t):
+    return split(b, t)[0][3]
+
+
+def reverse(b):
+    return list(reversed(b))
+
+
+def path_d(frame, pieces):
+    """SVG path data through a chain of Bezier pieces."""
+    pts = [frame.p(q) for q in pieces[0]]
+    d = f'M {pts[0][0]:.1f} {pts[0][1]:.1f} '
+    for piece in pieces:
+        a, b, c = [frame.p(q) for q in piece[1:]]
+        d += f'C {a[0]:.1f} {a[1]:.1f} {b[0]:.1f} {b[1]:.1f} {c[0]:.1f} {c[1]:.1f} '
+    return d
+
+
+def crossing_point(chord):
+    return (chord.x + 0.5, chord.y + 0.5)
+
+
+def draw_resolved(pd, frame, chord_labels=True, arrows=True, base_points=True, chord_label_side=None,
+                  stroke=3.0, muted=False, label_size=13):
+    """The resolved (Lagrangian) diagram of a PlatDiagram. At each crossing, the top strand of the chord (the one
+    with the larger z coordinate) is drawn over the bottom strand."""
+    under = set(id(c.bottom_line_segment) for c in pd.chords)
+    out = ''
+    for ls in pd.line_segments:
+        color = '#bbbbbb' if muted else COLORS[ls.knot_label % len(COLORS)]
+        b = ls_bezier(ls)
+        if id(ls) in under:
+            # Leave a gap at the crossing, where the top strand passes over.
+            left, right = split(b)
+            pieces = [[split(left, 0.88)[0]], [split(right, 0.12)[1]]]
+        else:
+            pieces = [[b]]
+        for piece in pieces:
+            out += (f'<path d="{path_d(frame, piece)}" fill="none" stroke="{color}" stroke-width="{stroke}" '
+                    f'stroke-linecap="round"/>\n')
+    if arrows:
+        for ls in pd.line_segments:
+            if ls.x_left != 0:
+                continue
+            b = ls_bezier(ls)
+            if ls.orientation == 'l':
+                b = reverse(b)
+            p, q = point_at(b, 0.55), point_at(b, 0.65)
+            p, q = frame.p(p), frame.p(q)
+            color = '#bbbbbb' if muted else COLORS[ls.knot_label % len(COLORS)]
+            out += (f'<path d="M {p[0]:.1f} {p[1]:.1f} L {q[0]:.1f} {q[1]:.1f}" stroke="{color}" stroke-width="0.1" '
+                    f'marker-end="url(#{marker_id(color)})" fill="none"/>\n')
+    if base_points:
+        for ls in pd.line_segments:
+            if not ls.t_label:
+                continue
+            b = ls_bezier(ls)
+            p = frame.p(point_at(b, 0.82))
+            out += f'<circle cx="{p[0]:.1f}" cy="{p[1]:.1f}" r="4.5" fill="#c0392b"/>\n'
+            dy = -13 if ls.y_right < ls.y_left else 13
+            out += text(p[0] + 12, p[1] + dy, f't{ls.knot_label}', size=12, fill='#c0392b')
+    if chord_labels:
+        for c in pd.chords:
+            x, y = frame.p(crossing_point(c))
+            side = chord_label_side(c) if chord_label_side else 'below'
+            dy = 0.34 * frame.sy if side == 'below' else -0.34 * frame.sy
+            out += text(x, y + dy, '{%d}' % c.x, size=label_size, weight='bold', halo=True)
+    return out
+
+
+def disk_boundary_pieces(disk):
+    """Bezier pieces of the boundary of a disk, read from its disk segments: the top boundary from left to right,
+    then the bottom boundary from right to left."""
+    top, bottom = [], []
+    for ds in disk.disk_segments:
+        corner = ds.corner
+        if corner == 'l':
+            top.append(split(ls_bezier(ds.top_right_ls))[1])
+            bottom.append(split(ls_bezier(ds.bottom_right_ls))[1])
+        elif corner == 'r':
+            top.append(split(ls_bezier(ds.top_left_ls))[0])
+            bottom.append(split(ls_bezier(ds.bottom_left_ls))[0])
+        elif corner == 'u':
+            top.append(split(ls_bezier(ds.top_left_ls))[0])
+            top.append(split(ls_bezier(ds.top_right_ls))[1])
+            bottom.append(ls_bezier(ds.bottom_left_ls))
+        elif corner == 'd':
+            top.append(ls_bezier(ds.top_left_ls))
+            bottom.append(split(ls_bezier(ds.bottom_left_ls))[0])
+            bottom.append(split(ls_bezier(ds.bottom_right_ls))[1])
+        else:
+            top.append(ls_bezier(ds.top_left_ls))
+            bottom.append(ls_bezier(ds.bottom_left_ls))
+    return top + [reverse(b) for b in reversed(bottom)]
+
+
+CORNER_OFFSETS = {'l': (0.2, 0.0), 'r': (-0.2, 0.0), 'u': (0.0, 0.24), 'd': (0.0, -0.24)}
+
+
+def draw_disk_fill(disk, frame, fill, opacity=0.6):
+    d = path_d(frame, disk_boundary_pieces(disk)) + 'Z'
+    return f'<path d="{d}" fill="{fill}" fill-opacity="{opacity}" stroke="none"/>\n'
+
+
+def draw_disk(disk, frame, fill=None, signs=True):
+    """The outline of a disk and the signs of its corners. Draw draw_disk_fill first, under the diagram."""
+    d = path_d(frame, disk_boundary_pieces(disk)) + 'Z'
+    out = f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="1.3"/>\n'
+    if signs:
+        for dc in disk.disk_corners:
+            cx, cy = crossing_point(dc.chord)
+            ox, oy = CORNER_OFFSETS[dc.corner]
+            x, y = frame.p((cx + ox, cy + oy))
+            sign = '+' if dc.pos_neg == '+' else '−'
+            out += text(x, y, sign, size=17, weight='bold', halo=True)
+    return out
+
+
+def column_guides(pd, frame, top=-0.6, bottom=None, labels=True):
+    bottom = pd.n_strands - 0.4 if bottom is None else bottom
+    out = ''
+    for x in range(pd.max_x_right + 1):
+        (px, py0), (_, py1) = frame.p((x, top)), frame.p((x, bottom))
+        out += (f'<line x1="{px:.1f}" y1="{py0:.1f}" x2="{px:.1f}" y2="{py1:.1f}" stroke="#cccccc" '
+                f'stroke-dasharray="4 4"/>\n')
+    if labels:
+        for x in range(pd.max_x_right):
+            px, py = frame.p((x + 0.5, bottom))
+            out += text(px, py + 10, f'x = {x}', size=11, fill=MUTED)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Fronts of plats
+# ---------------------------------------------------------------------------------------------------------------
+
+def plat_front_paths(n_strands, front_crossings):
+    """The front of a plat as a list of (strand index at the left, list of Bezier pieces), one per strand piece
+    between two cusps. Columns: 0 holds the left cusps, then one per crossing, then the right cusps."""
+    n_cols = len(front_crossings)
+    # position[s] = the height at which the strand that started at height s is now
+    pieces = []
+    heights = list(range(n_strands))  # heights[i] = height of the i-th strand piece
+    curves = [[] for _ in range(n_strands)]
+    for i in range(n_strands):
+        cusp_y = (i // 2) * 2 + 0.5
+        sign = -1 if i % 2 == 0 else 1
+        curves[i].append([(0, cusp_y), (0.45, cusp_y), (0.55, cusp_y + sign * 0.5), (1, cusp_y + sign * 0.5)])
+    for col, k in enumerate(front_crossings, start=1):
+        for i in range(n_strands):
+            y = heights[i]
+            if y == k:
+                ny = k + 1
+            elif y == k + 1:
+                ny = k
+            else:
+                ny = y
+            curves[i].append(bezier(col, y, col + 1, ny))
+            heights[i] = ny
+    end = n_cols + 1
+    for i in range(n_strands):
+        y = heights[i]
+        cusp_y = (y // 2) * 2 + 0.5
+        curves[i].append([(end, y), (end + 0.45, y), (end + 0.55, cusp_y), (end + 1, cusp_y)])
+        pieces.append((i, curves[i]))
+    return pieces, end + 1
+
+
+def front_components(n_strands, front_crossings):
+    """Component label of each strand piece of the front, by following cusps."""
+    pieces, _ = plat_front_paths(n_strands, front_crossings)
+    right_height = {}
+    for i, curve in pieces:
+        right_height[i] = curve[-1][0][1]
+    parent = list(range(n_strands))
+
+    def find(a):
+        while parent[a] != a:
+            a = parent[a]
+        return a
+
+    for i in range(0, n_strands, 2):
+        parent[find(i + 1)] = find(i)
+    by_right = {}
+    for i in range(n_strands):
+        by_right.setdefault(int(right_height[i]) // 2, []).append(i)
+    for pair in by_right.values():
+        parent[find(pair[1])] = find(pair[0])
+    roots = []
+    labels = {}
+    for i in range(n_strands):
+        r = find(i)
+        if r not in roots:
+            roots.append(r)
+        labels[i] = roots.index(r)
+    return labels
+
+
+def draw_front(n_strands, front_crossings, frame, stroke=3.0):
+    pieces, _ = plat_front_paths(n_strands, front_crossings)
+    labels = front_components(n_strands, front_crossings)
+    out = ''
+    for i, curve in pieces:
+        d = path_d(frame, curve)
+        out += (f'<path d="{d}" fill="none" stroke="{COLORS[labels[i] % len(COLORS)]}" stroke-width="{stroke}" '
+                f'stroke-linecap="round" stroke-linejoin="round"/>\n')
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The figures
+# ---------------------------------------------------------------------------------------------------------------
+
+def fig_pipeline():
+    boxes = {
+        'input': (330, 30, 'n_strands, front_crossings', ''),
+        'pd': (330, 115, 'PlatDiagram', 'plat_diagram.py, front.py, disks.py'),
+        'lch': (120, 245, 'LCH DGA', 'lch.py'),
+        'rsft': (330, 245, 'RSFT DGA', 'rsft.py, pda.py'),
+        'quiver': (575, 245, 'QuiverDGA', 'surgery/'),
+        'dga': (225, 360, 'algebra.DGA', 'algebra/dga.py'),
+        'cyc': (575, 360, 'Cyclic complex', 'surgery/'),
+    }
+    w, h = 215, 52
+    body = ''
+    for key, (cx, cy, title, sub) in boxes.items():
+        fill = '#eef4fb' if key != 'input' else '#f6f6f6'
+        body += (f'<rect x="{cx - w / 2}" y="{cy - h / 2}" width="{w}" height="{h}" rx="9" fill="{fill}" '
+                 f'stroke="{COLORS[0]}" stroke-width="1.5"/>\n')
+        if sub:
+            body += text(cx, cy - 9, title, size=15, weight='bold')
+            body += text(cx, cy + 12, sub, size=11, fill=MUTED)
+        else:
+            body += text(cx, cy, title, size=14, style='italic')
+
+    def arrow(x1, y1, x2, y2):
+        return (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{INK}" stroke-width="1.5" '
+                f'marker-end="url(#arrow-222222)"/>\n')
+
+    body += arrow(330, 56, 330, 89)
+    body += arrow(300, 141, 140, 219)
+    body += arrow(330, 141, 330, 219)
+    body += arrow(360, 141, 555, 219)
+    body += arrow(140, 271, 205, 334)
+    body += arrow(320, 271, 245, 334)
+    body += arrow(575, 271, 575, 334)
+    # What PlatDiagram computes
+    notes = ['resolved diagram, chords', 'components, orientations, base points', 'tb, rot, linking numbers',
+             'Maslov potentials, gradings', 'disk segment graph, disks']
+    for i, s in enumerate(notes):
+        body += text(455, 88 + 13 * i, '• ' + s, size=11, fill=MUTED, anchor='start')
+    dga_notes = ['augmentations (polynomials.py)', '(bi)linearized homology', 'spectral sequences']
+    for i, s in enumerate(dga_notes):
+        body += text(120, 405 + 15 * i, '• ' + s, size=12, fill=INK, anchor='start')
+    cyc_notes = ['ranks by action weight', 'bounds on CH after surgery']
+    for i, s in enumerate(cyc_notes):
+        body += text(495, 405 + 15 * i, '• ' + s, size=12, fill=INK, anchor='start')
+    write('pipeline.svg', svg_document(730, 455, body))
+
+
+def fig_hopf_front_and_resolution():
+    hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
+    body = ''
+    f1 = Frame(40, 70, 68, 48)
+    body += text(40 + 68 * 2, 25, 'Front (x, z)', size=15, weight='bold')
+    body += draw_front(4, [1, 1], f1)
+    for s in range(4):
+        body += text(40 + 68 * 4 + 16, 70 + 48 * s, f'strand {s}', size=11, fill=MUTED, anchor='start')
+    for x in range(4):
+        px = 40 + 68 * (x + 0.5)
+        body += text(px, 70 + 48 * 3.6, ['cusps', '1', '1', 'cusps'][x], size=11, fill=MUTED)
+    body += text(40 + 68 * 2, 70 + 48 * 4.1, 'front_crossings = [1, 1]', size=12, fill=MUTED)
+
+    ox = 450
+    f2 = Frame(ox, 70, 62, 48)
+    body += text(ox + 62 * 3, 25, 'Resolved diagram (x, y)', size=15, weight='bold')
+    body += column_guides(hopf, f2, top=-0.5, bottom=3.5)
+    body += draw_resolved(hopf, f2, chord_label_side=lambda c: 'below' if c.y >= 1 else 'above')
+    write('hopf_front_and_resolution.svg', svg_document(ox + 62 * 6 + 40, 290, body))
+
+
+def fig_unknot_resolution():
+    unknot = ll.PlatDiagram(n_strands=2, front_crossings=[])
+    body = ''
+    f1 = Frame(100, 65, 80, 60)
+    body += text(100 + 80 * 1.5, 22, 'Front', size=15, weight='bold')
+    body += draw_front(2, [], f1)
+    body += text(100 - 8, 65 + 30, 'left cusp', size=11, fill=MUTED, anchor='end')
+    body += text(100 + 240 + 8, 65 + 30, 'right cusp', size=11, fill=MUTED, anchor='start')
+
+    body += ('<path d="M 425 95 L 475 95" stroke="#999999" stroke-width="2" marker-end="url(#arrow-999999)"/>\n')
+    body += text(450, 80, 'resolve', size=11, fill=MUTED)
+
+    ox = 510
+    f2 = Frame(ox, 65, 80, 60)
+    body += text(ox + 80 * 1.5, 22, 'Resolved diagram', size=15, weight='bold')
+    body += column_guides(unknot, f2, top=-0.4, bottom=1.5)
+    body += draw_resolved(unknot, f2, chord_label_side=lambda c: 'above')
+    write('unknot_resolution.svg', svg_document(ox + 80 * 3 + 40, 190, body))
+
+
+def fig_corners():
+    """The four kinds of corner. In each panel the shaded region is the disk near the crossing."""
+    panels = [
+        ('l', 'positive', 'the disk starts here', (1, 0)),
+        ('r', 'positive', 'the disk ends here', (-1, 0)),
+        ('u', 'negative', 'on the top boundary', (0, 1)),
+        ('d', 'negative', 'on the bottom boundary', (0, -1)),
+    ]
+    body = ''
+    pw = 165
+    for i, (name, sign, words, (dx, dy)) in enumerate(panels):
+        cx, cy = 20 + pw * i + pw / 2, 105
+        a, b = 62, 44
+        if dx:
+            pts = [(cx, cy), (cx + dx * a, cy - b), (cx + dx * a, cy + b)]
+        else:
+            pts = [(cx, cy), (cx - a, cy + dy * b), (cx + a, cy + dy * b)]
+        fill = DISK_FILLS[0] if sign == 'positive' else DISK_FILLS[1]
+        body += ('<polygon points="' + ' '.join(f'{p:.0f},{q:.0f}' for p, q in pts) +
+                 f'" fill="{fill}" fill-opacity="0.65"/>\n')
+        body += (f'<line x1="{cx - a}" y1="{cy - b}" x2="{cx + a}" y2="{cy + b}" stroke="{COLORS[0]}" '
+                 f'stroke-width="3"/>\n')
+        body += (f'<line x1="{cx - a}" y1="{cy + b}" x2="{cx + a}" y2="{cy - b}" stroke="white" '
+                 f'stroke-width="10"/>\n')
+        body += (f'<line x1="{cx - a}" y1="{cy + b}" x2="{cx + a}" y2="{cy - b}" stroke="{COLORS[0]}" '
+                 f'stroke-width="3"/>\n')
+        sx, sy = cx + dx * 34, cy + dy * 26
+        body += text(sx, sy, '+' if sign == 'positive' else '−', size=20, weight='bold', halo=True)
+        body += text(cx, 25, f"'{name}'", size=17, weight='bold')
+        body += text(cx, 178, f'{sign} corner', size=13)
+        body += text(cx, 197, words, size=12, fill=MUTED)
+    write('corners.svg', svg_document(40 + 4 * pw, 215, body))
+
+
+def fig_trefoil_disks():
+    trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+    g = trefoil.disk_graph
+    paths = g.compute_paths_from_vertex(0)
+    body = ''
+    sx, sy = 58, 44
+    panel_w = sx * trefoil.max_x_right + 40
+    for i, (disk_index, path) in enumerate(zip([0, 1, 2], paths)):
+        disk = trefoil.disks[disk_index]
+        ox = 30 + i * (panel_w + 10)
+        f = Frame(ox, 70, sx, sy)
+        word = ''.join('{%d}' % dc.chord.x for dc in disk.disk_corners if dc.pos_neg == '-')
+        pos = ''.join('{%d}' % dc.chord.x for dc in disk.disk_corners if dc.pos_neg == '+')
+        body += text(ox + sx * trefoil.max_x_right / 2, 20, f'Disk {disk_index}: {pos} → {word}', size=14,
+                     weight='bold')
+        body += text(ox + sx * trefoil.max_x_right / 2, 40, 'path ' + ', '.join(map(str, path)), size=11,
+                     fill=MUTED)
+        body += column_guides(trefoil, f, top=-0.4, bottom=3.4, labels=(i == 0))
+        body += draw_disk_fill(disk, f, DISK_FILLS[i])
+        body += draw_resolved(trefoil, f, arrows=False, base_points=False, label_size=11,
+                              chord_label_side=lambda c: 'below' if c.y >= 1 else 'above')
+        body += draw_disk(disk, f, DISK_FILLS[i])
+    write('trefoil_disks.svg', svg_document(30 + 3 * (panel_w + 10), 255, body))
+
+
+def fig_disk_graph():
+    trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+    g = trefoil.disk_graph
+    paths = g.compute_paths_from_vertex(0)
+    cols = {}
+    for i, v in enumerate(g.vertices):
+        cols.setdefault(v.x, []).append(i)
+    col_w, row_h, ox, oy = 105, 30, 60, 60
+    pos = {}
+    max_rows = max(len(v) for v in cols.values())
+    for x, idxs in cols.items():
+        top = oy + (max_rows - len(idxs)) * row_h / 2
+        for r, i in enumerate(idxs):
+            pos[i] = (ox + col_w * x, top + r * row_h)
+    on_path = {}
+    for k, path in enumerate(paths):
+        for a, b in zip(path, path[1:]):
+            on_path.setdefault((a, b), []).append(k)
+    body = ''
+    for a, b in g.edges:
+        if (a, b) in on_path:
+            continue
+        (x1, y1), (x2, y2) = pos[a], pos[b]
+        body += f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#cfcfcf" stroke-width="1.2"/>\n'
+    path_colors = ['#d99a00', '#2b8fd6', '#d8434a']
+    for (a, b), ks in on_path.items():
+        (x1, y1), (x2, y2) = pos[a], pos[b]
+        for j, k in enumerate(ks):
+            off = (j - (len(ks) - 1) / 2) * 4
+            body += (f'<line x1="{x1}" y1="{y1 + off}" x2="{x2}" y2="{y2 + off}" stroke="{path_colors[k]}" '
+                     f'stroke-width="3"/>\n')
+    for i, v in enumerate(g.vertices):
+        x, y = pos[i]
+        initial, terminal = g.vertex_is_initial(i), g.vertex_is_terminal(i)
+        stroke = '#2a9d5c' if initial else ('#8e44ad' if terminal else '#999999')
+        width = 2.5 if (initial or terminal) else 1
+        body += f'<circle cx="{x}" cy="{y}" r="11" fill="white" stroke="{stroke}" stroke-width="{width}"/>\n'
+        body += text(x, y + 1, str(i), size=10)
+        if v.corner:
+            body += text(x + 17, y - 8, v.corner, size=10, fill=MUTED, style='italic')
+    for x in sorted(cols):
+        body += text(ox + col_w * x, oy - 35, f'x = {x}', size=12, fill=MUTED)
+    ly = oy + max_rows * row_h + 15
+    legend = [('#2a9d5c', 'initial vertex'), ('#8e44ad', 'terminal vertex')]
+    lx = ox - 20
+    for color, label in legend:
+        body += f'<circle cx="{lx}" cy="{ly}" r="8" fill="white" stroke="{color}" stroke-width="2.5"/>\n'
+        body += text(lx + 14, ly, label, size=12, anchor='start')
+        lx += 140
+    for k, color in enumerate(path_colors):
+        body += f'<line x1="{lx}" y1="{ly}" x2="{lx + 26}" y2="{ly}" stroke="{color}" stroke-width="3"/>\n'
+        body += text(lx + 32, ly, f'disk {k}', size=12, anchor='start')
+        lx += 95
+    body += text(ox - 20, ly + 28, 'Small letters give the corner of a vertex. The colored paths are the three disks that '
+                 'start at vertex 0.', size=12, anchor='start', fill=MUTED)
+    write('trefoil_disk_graph.svg', svg_document(ox + col_w * max(cols) + 60, ly + 50, body))
+
+
+def fig_hopf_rsft_disk():
+    hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
+    disk = [d for d in hopf.disks if len(d.pos_corners) == 2][0]
+    f = Frame(40, 55, 66, 50)
+    body = text(40 + 66 * 3, 20, 'A Hopf link disk with two positive corners, at {1} and {2}', size=13,
+                weight='bold')
+    body += draw_disk_fill(disk, f, DISK_FILLS[0])
+    body += draw_resolved(hopf, f, arrows=True, base_points=False,
+                          chord_label_side=lambda c: 'below' if c.y >= 1 else 'above')
+    body += draw_disk(disk, f, DISK_FILLS[0])
+    write('hopf_rsft_disk.svg', svg_document(40 + 66 * 6 + 40, 245, body))
+
+
+def fig_unknot3_inscription():
+    u3 = ll.PlatDiagram(n_strands=2, front_crossings=[], n_copy=3)
+    disk = [d for d in u3.disks
+            if [(dc.corner, dc.chord.x) for dc in d.disk_corners] == [('d', 2), ('d', 4), ('r', 6)]][0]
+    f = Frame(40, 60, 52, 44)
+    body = text(40 + 52 * u3.max_x_right / 2, 20, 'The disk [d2, d4, r6] in the 3-copy of the unknot', size=14,
+                weight='bold')
+    body += draw_disk_fill(disk, f, DISK_FILLS[0])
+    body += draw_resolved(u3, f, arrows=False, base_points=False, label_size=11,
+                          chord_label_side=lambda c: 'below')
+    body += draw_disk(disk, f, DISK_FILLS[0])
+    left = 40 + 52 * u3.max_x_right + 40
+    for k in range(3):
+        x = 40 + 150 * k
+        body += f'<line x1="{x}" y1="335" x2="{x + 24}" y2="335" stroke="{COLORS[k]}" stroke-width="3"/>\n'
+        body += text(x + 30, 335, f'component {k}', size=12, anchor='start')
+
+    # PD(w) for w = ({3}, {6}, {5}): a triangle whose edges are labeled by components.
+    cx, cy, r = left + 170, 185, 105
+    import math
+    names = ['{3}', '{6}', '{5}']
+    angles = [-90, 30, 150]
+    verts = [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in angles]
+    body += text(cx, 20, 'PD(w) for w = {3,6,5}', size=14, weight='bold')
+    edge_comp = [0, 1, 2]  # edge from k_i to k_(i+1) is labeled top(k_i)
+    for i in range(3):
+        a, b = verts[i], verts[(i + 1) % 3]
+        body += (f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" '
+                 f'stroke="{COLORS[edge_comp[i]]}" stroke-width="4"/>\n')
+    # The two regions cut off by the negative corners {2} and {4}: dashed segments cutting off {5} and {3}.
+
+    def lerp(a, b, t):
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+    cut5 = (lerp(verts[1], verts[2], 0.62), lerp(verts[2], verts[0], 0.38))
+    cut3 = (lerp(verts[2], verts[0], 0.62), lerp(verts[0], verts[1], 0.38))
+    region5 = [cut5[0], verts[2], cut5[1]]
+    region3 = [cut3[0], verts[0], cut3[1]]
+    inner = [cut3[1], verts[1], cut5[0], cut5[1], cut3[0]]
+    body += ('<polygon points="' + ' '.join(f'{p[0]:.1f},{p[1]:.1f}' for p in inner) +
+             f'" fill="{DISK_FILLS[0]}" fill-opacity="0.55"/>\n')
+    for region in (region5, region3):
+        body += ('<polygon points="' + ' '.join(f'{p[0]:.1f},{p[1]:.1f}' for p in region) +
+                 '" fill="#eeeeee"/>\n')
+    for cut, label in ((cut5, '{2}'), (cut3, '{4}')):
+        a, b = cut
+        body += (f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="{INK}" '
+                 f'stroke-width="1.8" stroke-dasharray="5 3"/>\n')
+        m = lerp(a, b, 0.5)
+        body += text(m[0] + (m[0] - cx) * 0.25, m[1] + (m[1] - cy) * 0.25 - 2, '−' + label, size=13,
+                     weight='bold')
+    for i in range(3):
+        a, b = verts[i], verts[(i + 1) % 3]
+        m = lerp(a, b, 0.5)
+        body += text(m[0] + (m[0] - cx) * 0.22, m[1] + (m[1] - cy) * 0.22, f'edge {edge_comp[i]}', size=11,
+                     fill=COLORS[edge_comp[i]])
+    for (x, y), name in zip(verts, names):
+        body += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{INK}"/>\n'
+        body += text(x + (x - cx) * 0.17, y + (y - cy) * 0.17, name, size=14, weight='bold')
+    body += text(cx, cy + 10, '+{6}', size=13, weight='bold')
+    body += text(cx, 330, 'output words {2,5} and {3,4}', size=12, fill=MUTED)
+    write('unknot3_inscription.svg', svg_document(cx + r + 70, 355, body))
+
+
+def fig_search_tree():
+    body = ''
+    nodes = {
+        'root': (330, 45, ['ab + c + 1, a + b'], 'degree 1: solve a = 2b'),
+        'mid': (330, 140, ['2b² + c + 1'], 'degree 2: branch on b'),
+        'b0': (120, 250, ['c + 1'], 'b = 0, then c = 2'),
+        'b1': (330, 250, ['c'], 'b = 1, then c = 0'),
+        'b2': (540, 250, ['c'], 'b = 2, then c = 0'),
+    }
+    w, h = 190, 50
+    edges = [('root', 'mid', ''), ('mid', 'b0', 'b = 0'), ('mid', 'b1', 'b = 1'), ('mid', 'b2', 'b = 2')]
+    for a, b, label in edges:
+        (x1, y1), (x2, y2) = nodes[a][:2], nodes[b][:2]
+        body += (f'<line x1="{x1}" y1="{y1 + h / 2}" x2="{x2}" y2="{y2 - h / 2}" stroke="{INK}" stroke-width="1.5" '
+                 f'marker-end="url(#arrow-222222)"/>\n')
+        if label:
+            body += text((x1 + x2) / 2 + (14 if x2 >= x1 else -14), (y1 + y2) / 2 - 12, label, size=12,
+                         fill=COLORS[1], anchor='start' if x2 >= x1 else 'end')
+    for key, (x, y, polys, note) in nodes.items():
+        fill = '#e8f5e9' if key.startswith('b') else '#eef4fb'
+        body += (f'<rect x="{x - w / 2}" y="{y - h / 2}" width="{w}" height="{h}" rx="9" fill="{fill}" '
+                 f'stroke="{COLORS[0]}" stroke-width="1.3"/>\n')
+        body += text(x, y - 9, ', '.join(polys), size=14)
+        body += text(x, y + 12, note, size=11, fill=MUTED)
+    body += text(330, 310, 'Each leaf is a solution: (a, b, c) = (2b, 0, 2), (2b, 1, 0), (2b, 2, 0) over Z/3',
+                 size=12)
+    write('search_tree.svg', svg_document(660, 335, body))
+
+
+def fig_spectral_sequence():
+    """E_1 of the heart shaped sphere: generators placed by (filtration, degree), with d_1 and d_2."""
+    body = ''
+    ox, oy, cw, rh = 90, 50, 95, 75
+    levels = [1, 2, 3, 4]
+    degrees = [2, 1, 0]
+    for j, f in enumerate(levels):
+        body += text(ox + cw * j, oy + rh * 3 - 10, f'p = {f}', size=12, fill=MUTED)
+    for i, d in enumerate(degrees):
+        body += text(ox - 55, oy + rh * i, f'q = {d}', size=12, fill=MUTED)
+    gens = {'z': (1, 0), 'y': (2, 1), 'x': (3, 2), 'w': (4, 2)}
+
+    def at(f, d):
+        return ox + cw * (f - 1), oy + rh * degrees.index(d)
+
+    for name, (f, d) in gens.items():
+        x, y = at(f, d)
+        body += f'<circle cx="{x}" cy="{y}" r="17" fill="#eef4fb" stroke="{COLORS[0]}" stroke-width="1.5"/>\n'
+        body += text(x, y + 1, name, size=16, weight='bold', style='italic')
+    (x1, y1), (x2, y2) = at(3, 2), at(2, 1)
+    body += (f'<line x1="{x1 - 13}" y1="{y1 + 11}" x2="{x2 + 13}" y2="{y2 - 11}" stroke="{COLORS[1]}" '
+             f'stroke-width="2.2" marker-end="url(#{marker_id(COLORS[1])})"/>\n')
+    body += text((x1 + x2) / 2 + 18, (y1 + y2) / 2 - 8, 'd₁', size=14, fill=COLORS[1], weight='bold')
+    (x1, y1), (x2, y2) = at(4, 2), at(2, 1)
+    body += (f'<path d="M {x1 - 10} {y1 + 14} Q {(x1 + x2) / 2 + 10} {y2 + 25} {x2 + 17} {y2 + 3}" fill="none" '
+             f'stroke="{COLORS[2]}" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#{marker_id(COLORS[2])})"/>\n')
+    body += text((x1 + x2) / 2 + 35, y2 + 30, 'd₂ (zero on E₂)', size=13, fill=COLORS[2])
+    body += text(ox + cw * 1.5, oy + rh * 3 + 18, 'generators by filtration p and degree q', size=12, fill=MUTED)
+    notes = [
+        'E₁ = all four generators: p + p²q + p³q² + p⁴q²',
+        'd₁ (∂x = y) lowers p by 1 and kills x and y',
+        'E₂ = E₃ = ... : p + p⁴q²',
+        '∂w = y lowers p by 2, but y is already gone',
+    ]
+    for k, s in enumerate(notes):
+        body += text(ox + cw * 4 - 30, oy - 5 + 26 * k, s, size=13, anchor='start')
+    write('heart_spectral_sequence.svg', svg_document(ox + cw * 4 + 330, oy + rh * 3 + 35, body))
+
+
+def main():
+    fig_pipeline()
+    fig_unknot_resolution()
+    fig_hopf_front_and_resolution()
+    fig_corners()
+    fig_trefoil_disks()
+    fig_disk_graph()
+    fig_search_tree()
+    fig_hopf_rsft_disk()
+    fig_unknot3_inscription()
+    fig_spectral_sequence()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="730" height="455" viewBox="0 0 730 455" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<rect x="222.5" y="4.0" width="215" height="52" rx="9" fill="#f6f6f6" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="330.0" y="30.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="normal" font-style="italic" dominant-baseline="middle">n_strands, front_crossings</text>
+<rect x="222.5" y="89.0" width="215" height="52" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="330.0" y="106.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">PlatDiagram</text>
+<text x="330.0" y="127.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">plat_diagram.py, front.py, disks.py</text>
+<rect x="12.5" y="219.0" width="215" height="52" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="120.0" y="236.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">LCH DGA</text>
+<text x="120.0" y="257.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">lch.py</text>
+<rect x="222.5" y="219.0" width="215" height="52" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="330.0" y="236.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">RSFT DGA</text>
+<text x="330.0" y="257.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">rsft.py, pda.py</text>
+<rect x="467.5" y="219.0" width="215" height="52" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="575.0" y="236.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">QuiverDGA</text>
+<text x="575.0" y="257.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">surgery/</text>
+<rect x="117.5" y="334.0" width="215" height="52" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="225.0" y="351.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">algebra.DGA</text>
+<text x="225.0" y="372.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">algebra/dga.py</text>
+<rect x="467.5" y="334.0" width="215" height="52" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="575.0" y="351.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Cyclic complex</text>
+<text x="575.0" y="372.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">surgery/</text>
+<line x1="330" y1="56" x2="330" y2="89" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<line x1="300" y1="141" x2="140" y2="219" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<line x1="330" y1="141" x2="330" y2="219" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<line x1="360" y1="141" x2="555" y2="219" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<line x1="140" y1="271" x2="205" y2="334" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<line x1="320" y1="271" x2="245" y2="334" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<line x1="575" y1="271" x2="575" y2="334" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="455.0" y="88.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• resolved diagram, chords</text>
+<text x="455.0" y="101.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• components, orientations, base points</text>
+<text x="455.0" y="114.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• tb, rot, linking numbers</text>
+<text x="455.0" y="127.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• Maslov potentials, gradings</text>
+<text x="455.0" y="140.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• disk segment graph, disks</text>
+<text x="120.0" y="405.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• augmentations (polynomials.py)</text>
+<text x="120.0" y="420.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• (bi)linearized homology</text>
+<text x="120.0" y="435.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• spectral sequences</text>
+<text x="495.0" y="405.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• ranks by action weight</text>
+<text x="495.0" y="420.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">• bounds on CH after surgery</text>
+</svg>

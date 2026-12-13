@@ -61,28 +61,7 @@ the log messages, which the code prints for every step:
 The input to the program is a *plat diagram*: a number of strands and a list of crossings. Everything else is
 computed from that. Here is the path the data takes, with the module that does each step.
 
-```
- n_strands, front_crossings
-          │
-          ▼
- PlatDiagram  (plat_diagram.py, front.py)
-   ├─ line segments of the Lagrangian projection, one column at a time
-   ├─ chords (crossings), components, orientations, base points
-   ├─ tb, rot, linking numbers
-   ├─ Maslov potentials ──► gradings
-   └─ disk segment graph ──► disks  (disks.py)
-          │
-          ├──────────────────────────────┬──────────────────────────────┐
-          ▼                              ▼                              ▼
- LCH DGA  (lch.py)              RSFT DGA  (rsft.py, pda.py)    QuiverDGA  (surgery/)
-          │                              │                              │
-          └──────────────┬───────────────┘                              ▼
-                         ▼                                      cyclic complex, ranks,
-               algebra.DGA  (algebra/dga.py)                    bounds on surgery CH
-                 ├─ augmentations  (polynomials.py)
-                 ├─ (bi)linearized complexes  (algebra/complexes.py, algebra/linear.py)
-                 └─ spectral sequences  (algebra/complexes.py)
-```
+![The pipeline: a PlatDiagram feeds the LCH DGA, the RSFT DGA and the QuiverDGA of the surgery code](figures/pipeline.svg)
 
 In code, the first three layers are a single object. Building a `PlatDiagram` computes the diagram, the invariants
 of the link and the disks. `set_lch()` and `set_rsft()` build the two DGAs, and each DGA finds its own augmentations
@@ -133,22 +112,15 @@ The code describes every Legendrian link by a front of a special kind, a *plat*.
 - At the right, the strands are paired again by right cusps, in the same way.
 
 Strands are numbered from the top, so strand 0 is the highest, and the code calls the height of a strand `y` even
-though it is the `z` direction of the front. Here is a sketch of the front of `PlatDiagram(n_strands=4,
-front_crossings=[1, 1])`. Strands 1 and 2 cross twice:
+though it is the `z` direction of the front. Here is the front of `PlatDiagram(n_strands=4,
+front_crossings=[1, 1])`, on the left. Strands 1 and 2 cross twice:
 
-```
-      ____________________
-     /                    \        strand 0
-    <                      >
-     \___    ______    ___/        strand 1
-         \  /      \  /
-          \/        \/             x = 1 and x = 2: strands 1 and 2 cross
-          /\        /\
-      ___/  \______/  \___
-     /                    \        strand 2
-    <                      >
-     \____________________/        strand 3
-```
+![The front of the Hopf link plat and its resolved diagram](figures/hopf_front_and_resolution.svg)
+
+*Left: the front of `PlatDiagram(n_strands=4, front_crossings=[1, 1])`, one color per component. Right: the same
+link after Ng's resolution (section 2.3). The resolved diagram has chords `{1}` to `{4}`, named by their column; at
+each crossing the strand with the larger `z` coordinate passes over. The small arrows show the orientation and the
+red dots are the base points `t0` and `t1` (section 2.4).*
 
 This is the Hopf link: strands 0 and 1 form one unknot, strands 2 and 3 form another, and the two crossings link
 them. Every Legendrian link in R^3 is Legendrian isotopic to one with a front of this form, so nothing is lost by
@@ -188,7 +160,16 @@ ends of the loops. In each column, every strand is a straight *line segment* fro
 `(x + 1, y_right)`, and two segments cross when they swap heights. `PlatDiagram._set_line_segments` builds these
 segments and `PlatDiagram._set_chords` finds the crossings.
 
-For the Hopf link, the two front crossings are chords 1 and 2, and the two right cusps give chords 3 and 4:
+The standard unknot shows both rules. Its front is an eye with one left cusp and one right cusp. The left cusp
+becomes a smooth turn, and the right cusp becomes a loop with one crossing, the chord `{1}`:
+
+![The front of the standard unknot and its resolution](figures/unknot_resolution.svg)
+
+The figures in this document draw each line segment as a smooth curve, so that they look like the usual pictures.
+The code only needs the endpoints.
+
+For the Hopf link (the right half of the figure in section 2.2), the two front crossings are chords 1 and 2, and the
+two right cusps give chords 3 and 4:
 
 ```pycon
 >>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
@@ -310,6 +291,10 @@ In the resolved diagram of a plat, the code labels a corner by the direction it 
 | `'u'` | top boundary (the corner points up) | negative |
 | `'d'` | bottom boundary (the corner points down) | negative |
 
+![The four kinds of corner](figures/corners.svg)
+
+*In each picture, the shaded wedge is the part of the disk next to the crossing.*
+
 So in a plat, positive corners are always at the left or right end of a disk, and negative corners are always on its
 top or bottom boundary.
 
@@ -354,6 +339,11 @@ This is what makes the computation of the differential completely combinatorial.
 
 ```
 
+![The disk segment graph of the trefoil](figures/trefoil_disk_graph.svg)
+
+*The disk segment graph of the trefoil, drawn column by column. Green vertices are initial, purple ones are terminal,
+and the three colored paths are the disks that start at vertex 0.*
+
 Vertex 0 is the strip closed off by the upper left cusp, and three paths lead from it to a terminal vertex. The
 search starts from vertex 0, so these are disks 0, 1 and 2, and disk 2 is the third path. Read its segments from left
 to right: it starts at the left cusp of strands 0 and 1 (the values `0.5` are the cusp point), has the chords at
@@ -361,7 +351,13 @@ to right: it starts at the left cusp of strands 0 and 1 (the values `0.5` are th
 and ends at the chord of the right cusp at `x = 4` (an `'r'` corner, which is positive). (`L` and `R` are the heights
 of the segment's top and bottom boundary at its left and right ends, and `C0` would name the 1-handle generator if the
 segment ended in a 1-handle, as in section 8.) So it contributes the word `{1}{2}{3}` to the differential of
-`{4}`. The trefoil walkthrough (steps 6 to 8) draws all ten disks.
+`{4}`. Here are the three disks of the graph above, drawn on the trefoil's diagram, with the sign of each corner:
+
+![The three disks of the trefoil that start at vertex 0](figures/trefoil_disks.svg)
+
+Disk 0 shows that a disk can be immersed rather than embedded: the arc of the diagram between `{1}` and `{2}` passes
+through it. This is why the vertex 2 strip, from heights `[0, 1]` to `[0, 2]`, has no corner. The trefoil walkthrough
+(steps 6 to 8) draws all ten disks.
 
 ### 4.3 The search
 
@@ -377,8 +373,9 @@ diagrams with very many disks a memoized version (or one pass of dynamic program
 faster. There is a `TODO` in the code about this.
 
 Note that the search finds all disks, with any number of positive corners. LCH keeps the disks with one positive
-corner (`Disk.is_lch`), and RSFT uses all of them. The trefoil has 10 disks and all of them are LCH disks. A link
-with more components usually has disks with two or more positive corners, as in section 9.
+corner (`Disk.is_lch`), and RSFT uses all of them. The trefoil has 10 disks. Eight of them are LCH disks, and the
+other two have two positive corners each (at `{1}` and `{2}`, and at `{2}` and `{3}`). Links with several components
+have such disks too, and section 9 shows what they are for.
 
 ## 5. Legendrian contact homology
 
@@ -517,8 +514,10 @@ does the following.
 1. **Substitute.** Apply the substitutions made so far to the polynomials.
 2. **Clean up.** Drop polynomials that became 0. If a nonzero constant appears, the node has no solutions and is
    marked unsolvable.
-3. **Solve affine equations.** If a polynomial is affine, `a·x + r` with `a` invertible mod `p` and `r` not involving
-   `x`, then `x = -a^-1 r`. Record this substitution and repeat steps 1 to 3 until nothing changes.
+3. **Solve affine equations.** If a polynomial has degree at most 1, `a_1 x_1 + ... + a_m x_m + r` with `r` a
+   constant, and some coefficient `a_i` is invertible mod `p`, solve it for that variable:
+   `x_i = -a_i^-1 (r + Σ_(j ≠ i) a_j x_j)`. Record this substitution and repeat steps 1 to 3 until nothing changes.
+   (A polynomial such as `x + y^2` is not solved this way, even though it is linear in `x`.)
 4. **Simplify with a Groebner basis.** Replace the polynomials by a Groebner basis of the ideal they generate, if
    that basis is not larger. This can reveal new affine equations, so go back to step 1 if anything changed. The
    Groebner computation is given 0.1 seconds (`GROEBNER_TIMEOUT_DEFAULT`). If it takes longer it is abandoned,
@@ -533,8 +532,8 @@ one, so it goes deep first and the memory it needs stays small: only the path fr
 it. Each node stores only the substitutions it added, with a pointer to its parent (`SubsNode`), so the
 substitutions are not copied from node to node.
 
-The choices in steps 3 to 6 come from the shape of LCH polynomials. Many of them are affine in some variable (for
-example `1 + x + ...`), so affine solving removes many variables without branching. Branching on the variable that
+The choices in steps 3 to 6 come from the shape of LCH polynomials. Many of them have degree 1, or reach degree 1
+after a few substitutions, so affine solving removes many variables without branching. Branching on the variable that
 appears most often makes the most polynomials simpler at once. And marking free variables avoids enumerating
 solutions that differ only in variables that the equations do not see.
 
@@ -549,10 +548,14 @@ Here is a small system over Z/3, with polynomials `ab + c + 1` and `a + b`:
 
 ```
 
-The search solved the affine equation `a + b = 0` as `a = 2b`. That left `2b^2 + c + 1`, which is not affine (it has
-`b^2`), so the search branched on `b`. In each branch the last polynomial became affine in `c`. The answer keeps
-`a` as the expression `2*b`. This is a *compressed* solution: values may be expressions in other variables, and
-free variables have the value `None`. `expand_zero_set_from_unset` turns compressed solutions into plain ones:
+The search solved the affine equation `a + b = 0` as `a = 2b`. That left `2b^2 + c + 1`, which has degree 2, so
+the search branched on `b`. In each branch the last polynomial has degree 1 and gives `c`:
+
+![The search tree of the small example](figures/search_tree.svg)
+
+The answer keeps `a` as the expression `2*b`. This is a *compressed* solution: values may be expressions in other
+variables, and free variables have the value `None`. `expand_zero_set_from_unset` turns compressed solutions into
+plain ones:
 
 ```pycon
 >>> expanded = polynomials.expand_zero_set_from_unset(solutions, modulus=3)
@@ -798,8 +801,13 @@ Each line shows the word, its degree, its filtration level and its differential.
 pure chords. Their LCH differentials `1 + 1/t + {1}{2}/t` vanish here: mod 2, and without `t`, the two unknot disks
 cancel, and the third disk cannot inscribe, because its negative corners need an edge of `PD(w)` labeled by the other
 component, which a word of length 1 does not have. The words `{1,2}` and `{2,1}` go from one component to the other
-and back. The disk with positive corners at `{1}` and `{2}` inscribes into both of them, with no regions, so
-`∂{1,2} = ∂{2,1} = 1`. Since `1` is a boundary, the PDA of the Hopf link has no augmentations, while its LCH DGA has one.
+and back. The disk with positive corners at `{1}` and `{2}` inscribes into both of them, with no regions, so `∂{1,2}
+= ∂{2,1} = 1`. Since `1` is a boundary, the PDA of the Hopf link has no augmentations, while its LCH DGA has one.
+
+![The Hopf link disk with two positive corners](figures/hopf_rsft_disk.svg)
+
+*The disk `[('l', 1), ('r', 2)]`. It starts at `{1}`, ends at `{2}`, and has no negative corners. LCH ignores it,
+but it gives the term `1` in `∂{1,2}` and `∂{2,1}`.*
 
 ### 9.4 How the code computes the differential
 
@@ -835,8 +843,15 @@ The edges of `PD(w)` are labeled 0 (from `{3}` to `{6}`), 1 (from `{6}` to `{5}`
 edge 1 to edge 2, skipping the vertex `{5}`: the output word is `{2,5}`. At the negative corner `{4}` (from component
 0 up to component 2) the boundary jumps from edge 2 to edge 0, skipping the vertex `{3}`, which gives the cyclic word
 `{4,3}`. It contains `k_0 = {3}`, so it is written starting there, as `{3,4}`. Then the boundary comes back to `{6}`
-along edge 0, having gone once around. Ordered by starting letter, the term is `{3,4}{2,5}`. In the tensor algebra,
-the differential of `{3,6,5}` is the sum of the three terms, with their factors in this order:
+along edge 0, having gone once around. Ordered by starting letter, the term is `{3,4}{2,5}`.
+
+![The disk on the diagram, and its inscription into PD(w)](figures/unknot3_inscription.svg)
+
+*Left: the disk in the 3-copy of the unknot, with its positive corner at `{6}` and negative corners at `{2}` and
+`{4}`. Right: `PD(w)`, a triangle whose edges are labeled by components. Each negative corner cuts off a corner of the
+triangle, and the letters it cuts off, with the negative chord, make an output word.*
+
+In the tensor algebra, the differential of `{3,6,5}` is the sum of the three terms, with their factors in this order:
 
 ```pycon
 >>> u3.set_rsft(lazy_augs=True, lazy_bilin=True)
@@ -986,6 +1001,8 @@ lower it), so `d_0 = 0` and the coefficient of `r^0` has every generator: `p + p
 is `∂x = y`, from filtration 3 to filtration 2, and it kills `x` and `y`, so the coefficient of `r^1` is
 `p + p^4 q^2`. The map `∂w = y` lowers the filtration by 2, but `y` is already gone, so nothing changes after that,
 and the last page agrees with the homology of the sphere, `1 + q^2`.
+
+![The first page of the heart-shaped sphere's spectral sequence](figures/heart_spectral_sequence.svg)
 
 ### 10.3 How the code computes the pages
 
@@ -1182,7 +1199,8 @@ All paths are under `src/legendrian_links/`.
 | `data/links.json` | Named plats (such as `m3_1`, `4_1`, `polyfillable`, `m10_132_nv`), used by the web app, the scripts and the tests. |
 
 Outside the package, `scripts/` has scripts for long computations (for example `surgery_ch_script.py`), and `tests/`
-has the test suite, described in section 12.5.
+has the test suite, described in section 12.5. The figures of this document are drawn by
+`docs/figures/make_figures.py`, which reads the diagrams and disks from `PlatDiagram`, so they match the code.
 
 ### 12.2 The life of a PlatDiagram
 
