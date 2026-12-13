@@ -1,5 +1,6 @@
 """Sparse integer matrices: ranks modulo primes, ranks over Q certified by fraction-free elimination, and persistence
 ranks of a weight-filtered complex."""
+from collections import defaultdict
 from dataclasses import dataclass, field
 from math import gcd
 
@@ -28,6 +29,43 @@ class SparseMatrix:
             for i, v in col.items():
                 dense[i][j] = v
         return dense
+
+
+class FilteredComplex:
+    """The matrices of a weight-filtered complex, for subclasses with basis(degree, max_weight) (a list of elements)
+    and boundary(element) ({element: nonzero integer coefficient}). CyclicComplex and HochschildComplex are two."""
+
+    def matrix(self, degree, max_weight, row_index=None):
+        """The matrix of the differential on basis(degree, max_weight). Rows are numbered as their elements first
+        appear, unless row_index ({element: row}) is given, in which case every target must be in it."""
+        labels = None
+        if row_index is None:
+            row_index, labels = {}, []
+        columns = []
+        for element in self.basis(degree, max_weight):
+            col = {}
+            for target, v in self.boundary(element).items():
+                if target not in row_index:
+                    if labels is None:
+                        raise KeyError(f"boundary term {target} is not in the given row index")
+                    row_index[target] = len(labels)
+                    labels.append(target)
+                col[row_index[target]] = v
+            columns.append(col)
+        n_rows = len(labels) if labels is not None else len(row_index)
+        return SparseMatrix(columns, n_rows, labels)
+
+    def check_d_squared(self, degree, max_weight):
+        """The basis elements of the given degree and weight cap with d(d(element)) != 0, computed in integers."""
+        bad = []
+        for element in self.basis(degree, max_weight):
+            total = defaultdict(int)
+            for e2, v in self.boundary(element).items():
+                for e3, v3 in self.boundary(e2).items():
+                    total[e3] += v * v3
+            if any(total.values()):
+                bad.append(element)
+        return bad
 
 
 DEFAULT_PRIMES = (2147483647, 2147483629)
@@ -123,7 +161,7 @@ class FilteredRanks:
 
     The complex `cx` needs basis(degree, cap), matrix(degree, cap) (whose row_labels name the target basis elements)
     and weight(element), with every differential lowering the weight, so that F_W, spanned by the basis elements of
-    weight <= W, is a subcomplex. CyclicComplex is one. Every rank is a RankResult over Q, see rank_q.
+    weight <= W, is a subcomplex. CyclicComplex and HochschildComplex are two. Every rank is a RankResult over Q, see rank_q.
     """
 
     def __init__(self, cx, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
