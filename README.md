@@ -214,6 +214,8 @@ A Legendrian link can also be given by a grid diagram, which `PlatDiagram.from_g
 ```
 Other keyword arguments (`lazy_lch`, `mirror`, ...) are passed on to `PlatDiagram`, and the grid is kept as `pd.grid_diagram`. Rotating the grid 45 degrees counterclockwise gives a front (northwest corners become left cusps, southeast corners right cusps, and the vertical segment is in front at each crossing). Its cusps are then moved to the far left and right by Legendrian Reidemeister II moves, each adding two crossings, so the plat is usually larger than a plat drawn by hand. The conversion checks that the plat's tb and linking numbers are the grid's. `GridDiagram.from_xo` and `GridDiagram.to_xo` move between the two ways of writing a grid.
 
+Grids from the Petkova–Schwartz atlas of arc index 10 (github.com/ipetkova/LegendrianAtlas, `layer1.csv`) use the other convention (northeast and southwest corners become cusps), with columns and rows numbered from 0 and rows from the bottom. Read them with the columns reversed, `PlatDiagram.from_grid(X=X[::-1], O=O[::-1], one_based=False)`, which gives the same Legendrian and the tb and r listed in the atlas; see `tests/test_petkova_atlas.py`.
+
 # Poincare polynomials
 
 The classes `ChainComplex`, `MatrixChainComplex`, and `SpectralSequence` all have `poincare_polynomial()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. (For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly`, which finds the same ranks with sparse integer elimination instead of building sympy matrices.) Our convention for polynomials of a chain complex yield
