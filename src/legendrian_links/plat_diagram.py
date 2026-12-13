@@ -3,6 +3,7 @@ import logging
 from . import utils
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
+from .grid_diagrams import GridDiagram
 from .lch import LCHMixin
 from .rsft import RSFTMixin
 
@@ -33,7 +34,6 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         >>> [(k['tb'], k['rot']) for k in pd.knots]
         [(1, 0)]
         """
-        from .grid_diagrams import GridDiagram
         if (grid is None) == (X is None and O is None):
             raise ValueError("give either grid or X and O")
         if grid is not None:
@@ -352,14 +352,25 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """Build self.line_segments, the Lagrangian resolution of the front: the closing columns, then one column per
         crossing (front crossings, the half twists of the 1-handles, and one crossing for each right cusp)."""
         lines = []
-        #Right cusps generate a crossing when converting to lagrangian projection
+
+        def add_handle_segments(x):
+            """The straight segments of the 1-handle strands at column x, each marked with its handle."""
+            offset = 0
+            for handle_idx, n in enumerate(self.num_strands_per_handle):
+                for y in range(offset, offset + n):
+                    ls = LineSegment(x_left=x, y_left=y, x_right=x+1, y_right=y)
+                    ls.one_handle_index = handle_idx
+                    lines.append(ls)
+                offset += n
+
+        # Right cusps generate a crossing when converting to lagrangian projection
         lag_crossings_from_right_cusps = [
             i + sum(self.num_strands_per_handle)
             for i in range(self.n_strands - sum(self.num_strands_per_handle))
             if i % 2 == 0
         ]
 
-        #One handles generate a half twists when converting to lagrangian projection
+        # One handles generate half twists when converting to lagrangian projection
         lag_crossings_from_one_handles = []
         offset = 0
         for n in self.num_strands_per_handle:
@@ -373,25 +384,18 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         lag_crossings = self.front_crossings + lag_crossings_from_one_handles + lag_crossings_from_right_cusps
 
         # --- Identify one handle and plat closure y-values ---
-        n_one_handle_strands = sum(self.num_strands_per_handle or [])
+        n_one_handle_strands = sum(self.num_strands_per_handle)
         plat_ys = list(range(n_one_handle_strands, self.n_strands))
 
         # --- LEFT closing part ---
         x = 0
-        offset = 0
-        for handle_idx, n in enumerate(self.num_strands_per_handle or []):
-            for y in range(offset, offset + n):
-                ls = LineSegment(x_left=x, y_left=y, x_right=x+1, y_right=y)
-                ls.one_handle_index = handle_idx
-                lines.append(ls)
-            offset += n
+        add_handle_segments(x)
         # Plat closure: paired up adjacent remaining strands with cusps
-        plat_ys_sorted = sorted(plat_ys)
-        if len(plat_ys_sorted) % 2 != 0:
+        if len(plat_ys) % 2 != 0:
             raise ValueError("Number of plat closure strands must be even for proper plat closure.")
-        for i in range(0, len(plat_ys_sorted), 2):
-            y1 = plat_ys_sorted[i]
-            y2 = plat_ys_sorted[i+1]
+        for i in range(0, len(plat_ys), 2):
+            y1 = plat_ys[i]
+            y2 = plat_ys[i+1]
             lines.append(LineSegment(x_left=x, y_left=y1 + .5, x_right=x+1, y_right=y1))
             lines.append(LineSegment(x_left=x, y_left=y2 - .5, x_right=x+1, y_right=y2))
 
@@ -408,17 +412,11 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
         # --- RIGHT closing part ---
         x += 1
-        offset = 0
-        for handle_idx, n in enumerate(self.num_strands_per_handle or []):
-            for y in range(offset, offset + n):
-                ls = LineSegment(x_left=x, y_left=y, x_right=x+1, y_right=y)
-                ls.one_handle_index = handle_idx
-                lines.append(ls)
-            offset += n
+        add_handle_segments(x)
         # Plat closure: paired up with cusps
-        for i in range(0, len(plat_ys_sorted), 2):
-            y1 = plat_ys_sorted[i]
-            y2 = plat_ys_sorted[i+1]
+        for i in range(0, len(plat_ys), 2):
+            y1 = plat_ys[i]
+            y2 = plat_ys[i+1]
             lines.append(LineSegment(x_left=x, y_left=y1, x_right=x+1, y_right=y1 + .5))
             lines.append(LineSegment(x_left=x, y_left=y2, x_right=x+1, y_right=y2 - .5))
         self.line_segments = lines

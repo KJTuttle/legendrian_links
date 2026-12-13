@@ -471,7 +471,7 @@ class DGA(DGBase):
 
         This is actually annoying to do in sympy and easy to do in sage :(
         However, we can do a trick... Represent ker as the intersection of the varieties determined by the row vectors
-        of a marix representation of del. Say these linear equations are p_i. Since aug != 0 iff 1 in Im(aug), we see
+        of a matrix representation of del. Say these linear equations are p_i. Since aug != 0 iff 1 in Im(aug), we see
         that aug restricted to ker is non-zero iff there is a solution to [p_1, ..., p_k, aug + 1]. This can be worked
         out with the equation solver using existence_only=True.
 

@@ -68,7 +68,7 @@ def cyclic_words(dga, weights, degree, max_weight):
     # The bounds as numerator / denominator (denominator > 0), so reachable compares integers
     hi_num, hi_den = hi_ratio.numerator, hi_ratio.denominator
     lo_num, lo_den = lo_ratio.numerator, lo_ratio.denominator
-    followers = [[b for b in range(n) if dga.composable(a, b)] for a in range(n)]
+    followers = dga.followers
     degrees = [g.degree for g in gens]
     found = []
 

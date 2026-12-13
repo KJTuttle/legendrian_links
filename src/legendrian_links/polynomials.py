@@ -98,7 +98,6 @@ def timeout_ctx(time):
         yield
     except TimeoutError:
         LOG.debug(f"Timeout reached at {time}s")
-        pass
     finally:
         # Cancel the timer and unregister the signal so it won't be triggered if the timeout is not reached.
         # The alarm can still arrive while this runs; retry until both calls have gone through.
@@ -408,7 +407,7 @@ def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_
     # poly_to_symbols, not polys, because polys can repeat; with len(polys) a repeat made this loop forever
     while len(analyzed_polys) < len(poly_to_symbols) and len(subs_dicts) > 0:
         # We want to add new variables so that the ratio of new_polys / new_vars is the highest
-        # This pattern gives a hueristic
+        # This pattern gives a heuristic
         unanalyzed_symbols = [x for x in symbols if x not in analyzed_symbols]
         unanalyzed_symbols.sort(key=lambda k: symbol_freq[k])
         new_symbols = []
@@ -819,39 +818,32 @@ class SolutionSearchNode(object):
 
         :return: Bool
         """
-        modified = False
-        thread_timeout = False
         # If not running from the main thread, skip usage of Groebner.
         # For app usage (when we'll be in a worker thread), we have to assume that zero_set args are pretty simple...
         # We need to be in the main thread in order to use timeout_ctx
-        if not in_main_thread():
+        if not in_main_thread() or not OS_IS_POSIX:
             return False
-        def new_ideal_basis():
-            if not OS_IS_POSIX:
-                return
-            with timeout_ctx(self.groebner_timeout):
-                return ring_ideal_basis(self.polys, self.poly_ring)
+        grob_polys = None
         try:
-            grob_polys = new_ideal_basis()
+            with timeout_ctx(self.groebner_timeout):
+                grob_polys = ring_ideal_basis(self.polys, self.poly_ring)
         except TimeoutError:
             # The alarm can arrive after the body has finished but before timeout_ctx's own cleanup runs (inside
             # contextlib's __exit__), where timeout_ctx cannot catch it. It is still just a Groebner timeout.
             grob_polys = None
         if grob_polys is None:
-            thread_timeout = True
-        if thread_timeout:
             LOG.debug(f"SolutionSearchNode={self.id}: Failed to compute Groebner basis")
-        else:
-            n_polys = len(self.polys)
-            n_grob_polys = len(grob_polys)
-            if set(self.polys) != set(grob_polys):
-                LOG.debug(f"SolutionSearchNode={self.id}: "
-                          f"Groebner simplified {n_polys} polys to {n_grob_polys}")
-                # Groebner can increase sizes of generating sets
-                if n_grob_polys <= n_polys:
-                    self.polys = grob_polys
-                    modified = True
-        return modified
+            return False
+        n_polys = len(self.polys)
+        n_grob_polys = len(grob_polys)
+        if set(self.polys) == set(grob_polys):
+            return False
+        LOG.debug(f"SolutionSearchNode={self.id}: Groebner simplified {n_polys} polys to {n_grob_polys}")
+        # Groebner can increase sizes of generating sets
+        if n_grob_polys > n_polys:
+            return False
+        self.polys = grob_polys
+        return True
 
     def _manually_reduce_polys(self):
         """Make a single pass over self.polys. Each affine polynomial a*g + r with a invertible mod self.modulus is
@@ -860,13 +852,13 @@ class SolutionSearchNode(object):
         :return: Bool. Are we modifying the set of polynomials?
         """
         n_polys = len(self.polys)
-        del_indicies = set()
+        del_indices = set()
         modified = False
         for i in range(n_polys):
             p = self.polys[i]
             # remove zero polynomials
             if not p:
-                del_indicies.add(i)
+                del_indices.add(i)
                 modified = True
                 self.counter.update([self.EVENT_ELIM_0])
                 continue
@@ -889,7 +881,7 @@ class SolutionSearchNode(object):
                         continue
                     gen = self.poly_ring.gens[k]
                     g_value = gen - a_inv * p
-                    del_indicies.add(i)
+                    del_indices.add(i)
                     self.subs_dict[self.poly_ring.symbols[k]] = g_value
                     self._apply_subs(specific_subs={self.poly_ring.symbols[k]: g_value})
                     modified = True
@@ -897,7 +889,7 @@ class SolutionSearchNode(object):
                     break
             # TODO: If coeff_mod=2 and p_exp=1 + x_1*...*x_k, then all x_k=1.
         if modified:
-            polys_copy = [v for i, v in enumerate(self.polys) if i not in del_indicies]
+            polys_copy = [v for i, v in enumerate(self.polys) if i not in del_indices]
             self.polys = polys_copy
             self._unique_polys()
         return modified

@@ -179,7 +179,7 @@ class TestSpectralSequence(unittest.TestCase):
         self.assertTrue(poly_equal(p_poly, expected))
 
     def test_heart_sphere(self):
-        # Try the heart shaped sphere, wth one of the humps higher than the other,
+        # Try the heart shaped sphere, with one of the humps higher than the other,
         # each critical point in its own filtration level
         w, x, y, z = sympy.symbols('w,x,y,z')
         gradings = {w: 2, x: 2, y: 1, z: 0}

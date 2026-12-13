@@ -32,7 +32,7 @@ Gradings: LH^Ho_j = SH^{2 - j}(X) in the cohomological convention of Seidel and 
 LH^Ho_2, and for X = T*Q Viterbo's isomorphism makes LH^Ho_j = H_j(LQ; Q).
 """
 from collections import defaultdict
-from .sparse_rank import SparseMatrix
+from .sparse_rank import FilteredComplex
 from .weights import action_weights, word_weight
 
 
@@ -40,7 +40,7 @@ def _sign(exponent):
     return -1 if exponent % 2 else 1
 
 
-class HochschildComplex:
+class HochschildComplex(FilteredComplex):
     """The small Hochschild complex of a QuiverDGA with the given action weights (by default the least ones, see
     weights.py). Bases and boundaries are computed on demand and cached, so one instance serves every degree and cap.
 
@@ -78,7 +78,7 @@ class HochschildComplex:
                 return self._words[max_weight]
             dga, weights = self.dga, self.weights
             n = len(dga.generators)
-            followers = [[c for c in range(n) if dga.composable(a, c)] for a in range(n)]
+            followers = dga.followers
             out = {}
             stack = [((c,), weights[c], dga.generators[c].degree) for c in range(n) if weights[c] <= max_weight]
             while stack:
@@ -151,38 +151,6 @@ class HochschildComplex:
                     out[('h', (c,) + w)] += sign * v
         self._boundary[element] = {e: v for e, v in out.items() if v}
         return self._boundary[element]
-
-    def matrix(self, degree, max_weight, row_index=None):
-        """The matrix of d on basis(degree, max_weight). Rows are numbered as their elements first appear, unless
-        row_index ({element: row}) is given, in which case every target must be in it."""
-        labels = None
-        if row_index is None:
-            row_index, labels = {}, []
-        columns = []
-        for element in self.basis(degree, max_weight):
-            col = {}
-            for target, v in self.boundary(element).items():
-                if target not in row_index:
-                    if labels is None:
-                        raise KeyError(f"boundary term {target} is not in the given row index")
-                    row_index[target] = len(labels)
-                    labels.append(target)
-                col[row_index[target]] = v
-            columns.append(col)
-        n_rows = len(labels) if labels is not None else len(row_index)
-        return SparseMatrix(columns, n_rows, labels)
-
-    def check_d_squared(self, degree, max_weight):
-        """The basis elements of the given degree and cap with d(d(element)) != 0, computed in integers."""
-        bad = []
-        for element in self.basis(degree, max_weight):
-            total = defaultdict(int)
-            for e2, v in self.boundary(element).items():
-                for e3, v3 in self.boundary(e2).items():
-                    total[e3] += v * v3
-            if any(total.values()):
-                bad.append(element)
-        return bad
 
     def show(self, element):
         """A readable name: 't0', or the word's generator names with the marked letter hatted."""
