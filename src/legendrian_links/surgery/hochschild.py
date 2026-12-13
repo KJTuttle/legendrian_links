@@ -68,28 +68,50 @@ class HochschildComplex(FilteredComplex):
             return 0
         return self.dga.word_degree(element[1]) + (1 if element[0] == 'h' else 0)
 
-    def closed_words(self, max_weight):
-        """Nonempty words of weight <= max_weight closing up into a composable cycle, as {word: degree}."""
-        if max_weight not in self._words:
-            bigger = [cap for cap in self._words if cap > max_weight]
-            if bigger:
-                self._words[max_weight] = {w: d for w, d in self._words[min(bigger)].items()
-                                           if word_weight(self.weights, w) <= max_weight}
-                return self._words[max_weight]
-            dga, weights = self.dga, self.weights
-            n = len(dga.generators)
-            followers = dga.followers
-            out = {}
-            stack = [((c,), weights[c], dga.generators[c].degree) for c in range(n) if weights[c] <= max_weight]
-            while stack:
-                word, weight, degree = stack.pop()
-                if dga.composable(word[-1], word[0]):
-                    out[word] = degree
-                for c in followers[word[-1]]:
-                    if weight + weights[c] <= max_weight:
-                        stack.append((word + (c,), weight + weights[c], degree + dga.generators[c].degree))
-            self._words[max_weight] = out
-        return self._words[max_weight]
+    def _degree_reach(self, max_weight):
+        """(rise, fall): rise[r] and fall[r] are the most a word's degree can go up or down when letters of total weight
+        at most r are added to it, ignoring which letters can follow which."""
+        letters = [(w, g.degree) for w, g in zip(self.weights, self.dga.generators) if w <= max_weight]
+        rise, fall = [0] * (max_weight + 1), [0] * (max_weight + 1)
+        for r in range(1, max_weight + 1):
+            rise[r] = max([rise[r - 1]] + [d + rise[r - w] for w, d in letters if w <= r])
+            fall[r] = max([fall[r - 1]] + [-d + fall[r - w] for w, d in letters if w <= r])
+        return rise, fall
+
+    def closed_words(self, max_weight, low=None, high=None):
+        """Nonempty words of weight <= max_weight closing up into a composable cycle, with degree between low and high
+        (None for no bound), as {word: (degree, weight)}.
+
+        The words are found by extending words one letter at a time, and a word is dropped as soon as no extension
+        within the weight cap can bring its degree into [low, high] (see _degree_reach). Each search is cached, and a
+        later call that a cached search covers filters it instead of searching again."""
+        for (cap, lo, hi), words in sorted(self._words.items(), key=lambda item: len(item[1])):
+            if cap >= max_weight and (lo is None or (low is not None and lo <= low)) and \
+                    (hi is None or (high is not None and hi >= high)):
+                return {w: (d, wt) for w, (d, wt) in words.items() if wt <= max_weight
+                        and (low is None or d >= low) and (high is None or d <= high)}
+        dga, weights = self.dga, self.weights
+        degrees = [g.degree for g in dga.generators]
+        followers = dga.followers
+        rise, fall = self._degree_reach(max_weight)
+
+        def reachable(weight, degree):
+            r = max_weight - weight
+            return (low is None or degree + rise[r] >= low) and (high is None or degree - fall[r] <= high)
+
+        out = {}
+        stack = [((c,), weights[c], degrees[c]) for c in range(len(degrees))
+                 if weights[c] <= max_weight and reachable(weights[c], degrees[c])]
+        while stack:
+            word, weight, degree = stack.pop()
+            if dga.composable(word[-1], word[0]) and (low is None or degree >= low) and (high is None or degree <= high):
+                out[word] = (degree, weight)
+            for c in followers[word[-1]]:
+                w, d = weight + weights[c], degree + degrees[c]
+                if w <= max_weight and reachable(w, d):
+                    stack.append((word + (c,), w, d))
+        self._words[(max_weight, low, high)] = out
+        return out
 
     def basis(self, degree, max_weight):
         """The basis elements of the given degree and weight <= max_weight, sorted by (weight, element)."""
@@ -97,13 +119,10 @@ class HochschildComplex(FilteredComplex):
         if key not in self._basis:
             out = []
             if degree == 0 and self.include_tau and max_weight >= 0:
-                out += [('t', i) for i in range(self.dga.n_components)]
-            for word, d in self.closed_words(max_weight).items():
-                if d == degree:
-                    out.append(('c', word))
-                if d + 1 == degree:
-                    out.append(('h', word))
-            self._basis[key] = tuple(sorted(out, key=lambda e: (self.weight(e), e)))
+                out += [(0, ('t', i)) for i in range(self.dga.n_components)]
+            for word, (d, w) in self.closed_words(max_weight, degree - 1, degree).items():
+                out.append((w, ('c', word) if d == degree else ('h', word)))
+            self._basis[key] = tuple(e for _, e in sorted(out))
         return self._basis[key]
 
     # ---- the differential ----

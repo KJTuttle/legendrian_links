@@ -1,5 +1,6 @@
 """Sparse integer matrices: ranks modulo primes, ranks over Q certified by fraction-free elimination, and persistence
 ranks of a weight-filtered complex."""
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
 from math import gcd
@@ -79,13 +80,15 @@ class RankResult:
     certified: bool     # True when the value was recomputed exactly over Q
 
 
-def rank_mod_p(matrix, p):
-    """The rank of a SparseMatrix modulo the prime p, by Gaussian elimination on its columns.
+def _pivot_rows_mod_p(matrix, p):
+    """The leading rows of the pivots that Gaussian elimination modulo the prime p finds on the columns of a
+    SparseMatrix, where a column's leading row is the largest row index of a nonzero entry.
 
-    Each column is reduced against the pivots found so far (keyed by their leading row) until it is zero or has a
-    new leading row."""
+    Each column is reduced against the pivots found so far (keyed by their leading row) until it is zero or has a new
+    leading row. The pivots span the column space and have distinct leading rows, so there are rank-many. For any
+    split, the pivots led by a row >= split stay independent when the rows below split are set to zero, and the others
+    vanish there, so their number is the rank of that restricted matrix."""
     pivots = {}
-    rank = 0
     for column in matrix.columns:
         col = {i: v % p for i, v in column.items() if v % p}
         while col:
@@ -94,7 +97,6 @@ def rank_mod_p(matrix, p):
             if pivot is None:
                 inv = pow(col[lead], p - 2, p)
                 pivots[lead] = {i: (v * inv) % p for i, v in col.items()}
-                rank += 1
                 break
             f = col[lead]
             for i, v in pivot.items():
@@ -103,16 +105,21 @@ def rank_mod_p(matrix, p):
                     col[i] = x
                 else:
                     col.pop(i, None)
-    return rank
+    return pivots.keys()
 
 
-def rank_exact(matrix):
-    """The rank over Q of a SparseMatrix, by fraction-free elimination over the integers.
+def rank_mod_p(matrix, p):
+    """The rank of a SparseMatrix modulo the prime p, by Gaussian elimination on its columns (see _pivot_rows_mod_p)."""
+    return len(_pivot_rows_mod_p(matrix, p))
+
+
+def _pivot_rows_exact(matrix):
+    """The leading rows of the pivots found over Q by fraction-free elimination over the integers, with the same
+    meaning as in _pivot_rows_mod_p.
 
     A column is reduced by col <- a * col - b * pivot, which clears the leading entry without fractions, and then
     divided by the gcd of its entries to keep the integers small."""
     pivots = {}
-    rank = 0
     for column in matrix.columns:
         col = {i: v for i, v in column.items() if v}
         while col:
@@ -120,7 +127,6 @@ def rank_exact(matrix):
             pivot = pivots.get(lead)
             if pivot is None:
                 pivots[lead] = col
-                rank += 1
                 break
             a, b = pivot[lead], col[lead]
             g = gcd(a, b)
@@ -138,7 +144,12 @@ def rank_exact(matrix):
                 if content == 1:
                     break
             col = {i: v // content for i, v in new.items()} if content > 1 else new
-    return rank
+    return pivots.keys()
+
+
+def rank_exact(matrix):
+    """The rank over Q of a SparseMatrix, by fraction-free elimination over the integers (see _pivot_rows_exact)."""
+    return len(_pivot_rows_exact(matrix))
 
 
 def rank_q(matrix, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
@@ -157,33 +168,67 @@ def rank_q(matrix, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
 
 
 class FilteredRanks:
-    """Homology and persistence ranks of a weight-filtered complex, caching the matrices and ranks they share.
+    """Homology and persistence ranks of a weight-filtered complex, caching the eliminations they share.
 
     The complex `cx` needs basis(degree, cap), matrix(degree, cap) (whose row_labels name the target basis elements)
     and weight(element), with every differential lowering the weight, so that F_W, spanned by the basis elements of
-    weight <= W, is a subcomplex. CyclicComplex and HochschildComplex are two. Every rank is a RankResult over Q, see rank_q.
+    weight <= W, is a subcomplex. CyclicComplex and HochschildComplex are two. Every rank is a RankResult over Q, see
+    rank_q.
+
+    Each matrix is eliminated once per prime, with its rows numbered in order of weight, and only the leading rows of
+    its pivots are kept. The rank of the matrix with the rows of weight <= W set to zero is then the number of pivots led
+    by a row of weight > W (see _pivot_rows_mod_p), so one elimination gives that rank for every W.
     """
 
     def __init__(self, cx, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
         self.cx = cx
         self.primes = primes
         self.certify_below = certify_below
-        self._matrix = {}
-        self._rank = {}
+        self._pivots = {}
 
     def matrix(self, degree, cap):
-        """The differential out of degree `degree` on F_cap."""
+        """The differential out of degree `degree` on F_cap, with its rows numbered in order of weight (ties in order
+        of first appearance)."""
+        m = self.cx.matrix(degree, cap)
+        order = sorted(range(m.n_rows), key=lambda i: self.cx.weight(m.row_labels[i]))
+        new_row = [0] * m.n_rows
+        for new, old in enumerate(order):
+            new_row[old] = new
+        return SparseMatrix([{new_row[i]: v for i, v in col.items()} for col in m.columns], m.n_rows,
+                            [m.row_labels[i] for i in order])
+
+    def _eliminated(self, degree, cap):
+        """(row weights in order, sorted pivot rows for each prime, sorted pivot rows over Q or None) for
+        matrix(degree, cap). The exact elimination is done when the matrix has at most certify_below columns."""
         key = (degree, cap)
-        if key not in self._matrix:
-            self._matrix[key] = self.cx.matrix(degree, cap)
-        return self._matrix[key]
+        if key not in self._pivots:
+            m = self.matrix(degree, cap)
+            row_weights = [self.cx.weight(r) for r in m.row_labels]
+            mod_p = [sorted(_pivot_rows_mod_p(m, p)) for p in self.primes]
+            exact = None
+            if m.n_columns <= self.certify_below or not self.primes:
+                exact = sorted(_pivot_rows_exact(m))
+            self._pivots[key] = (row_weights, mod_p, exact)
+        return self._pivots[key]
+
+    def _rank_above(self, degree, cap, weight=None):
+        """The rank over Q of matrix(degree, cap) with every row of weight <= `weight` set to zero (no row, when
+        `weight` is None), as a RankResult: the largest value over the primes, certified as in rank_q."""
+        row_weights, mod_p, exact = self._eliminated(degree, cap)
+        split = 0 if weight is None else bisect_right(row_weights, weight)
+        if split == len(row_weights):
+            return RankResult(0, True)
+        value = max(len(rows) - bisect_left(rows, split) for rows in mod_p) if mod_p else None
+        if exact is not None:
+            exact_value = len(exact) - bisect_left(exact, split)
+            if value is not None and exact_value != value:
+                raise ArithmeticError(f"rank over Q is {exact_value} but modulo {self.primes} it is {value}")
+            return RankResult(exact_value, True)
+        return RankResult(value, False)
 
     def rank_d(self, degree, cap):
         """The rank of matrix(degree, cap), as a RankResult."""
-        key = (degree, cap)
-        if key not in self._rank:
-            self._rank[key] = rank_q(self.matrix(degree, cap), self.primes, self.certify_below)
-        return self._rank[key]
+        return self._rank_above(degree, cap)
 
     def homology(self, degree, cap):
         """dim H_k(F_cap) = dim F_cap - rank d_k - rank d_{k+1}, as a RankResult."""
@@ -204,9 +249,7 @@ class FilteredRanks:
         if big_cap == cap:
             return self.homology(degree, cap)
         out, into = self.rank_d(degree, cap), self.rank_d(degree + 1, big_cap)
-        b = self.matrix(degree + 1, big_cap)
-        high = {i for i, r in enumerate(b.row_labels) if self.cx.weight(r) > cap}
-        projected = rank_q(b.restrict_rows(high), self.primes, self.certify_below)
+        projected = self._rank_above(degree + 1, big_cap, cap)
         cycles = len(self.cx.basis(degree, cap)) - out.value
         return RankResult(cycles - (into.value - projected.value),
                           out.certified and into.certified and projected.certified)
