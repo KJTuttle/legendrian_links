@@ -53,6 +53,8 @@ Here is a screenshot for `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1
 Here is a complete list of url arguments:
 - `n_strands`: How many strands of the plat? Must be a positive integer, and even once the strands through 1-handles are left out.
 - `crossings`: Crossings of the plat in the front projection. This will be resolved using Lagrangian resolution.
+- `grid_x` and `grid_o`: A grid diagram in place of `n_strands` and `crossings`. Entry i of each comma separated list is the row of the X (or O) in column i, numbered from 1, with columns counted from the left and rows from the bottom, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. The grid is converted to a plat (see [Grid diagrams](#grid-diagrams) below), and the page says which grid it came from. For example `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3` is the atlas's first diagram of m(3_1).
+- `grid`: A grid diagram as its corners instead, in place of `n_strands` and `crossings`: components separated by `|`, each a list of corners `column,row` in order around the component separated by `;`, with columns from the left and rows from the top, numbered from 0. For example `grid=0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3` is a Hopf link. A JSON list of lists also works.
 - `num_one_handle`: Number of 1-handles, for Legendrians in #^k(S^1xS^2). Defaults to 0 (a plat in R3).
 - `num_strands_per_handle`: Comma separated list of positive integers giving how many strands pass through each 1-handle. Its length must equal `num_one_handle`. See [One handles](#one-handles) below.
 - `mirror`: If True, reverse order of the the front_crossings.
@@ -200,6 +202,17 @@ To get the Baues-Lemaire cylinder of a DGA:
 >>> cyl = pd.lch_dga.get_cylinder()
 ```
 Each generator `x` gets copies `xL` and `xR` in the same degree and `xH` one degree higher, with `d(xH) = xR - xL + ...` (see the docstring of `DGA.get_cylinder`). No Koszul signs are inserted, so `d^2 = 0` is only guaranteed mod 2. Until December 2026 `d(xL)` and `d(xR)` were wrong (each monomial was added once per factor, so even-length monomials dropped out mod 2); results computed with the cylinder before then should be redone.
+
+## Grid diagrams
+
+A Legendrian link can also be given by a grid diagram, which `PlatDiagram.from_grid` converts to a plat (`src/legendrian_links/grid_diagrams.py`). Give the grid either as the lists `X` and `O` (entry i is the row of the X or O in column i, numbered from 1 with rows from the bottom, as in the Legendrian knot atlas), or as `grid`, a list of components, each a list of corners `(column, row)` in order with rows from the top, numbered from 0:
+```
+>>> pd = ll.PlatDiagram.from_grid(X=[5, 4, 3, 2, 1], O=[2, 1, 5, 4, 3])   # m(3_1) #1 of the atlas
+>>> pd.n_strands, pd.front_crossings
+(4, [1, 2, 0, 2, 0, 2, 1])
+>>> pd = ll.PlatDiagram.from_grid(grid=[[(0, 0), (2, 0), (2, 2), (0, 2)], [(1, 1), (3, 1), (3, 3), (1, 3)]])   # Hopf link
+```
+Other keyword arguments (`lazy_lch`, `mirror`, ...) are passed on to `PlatDiagram`, and the grid is kept as `pd.grid_diagram`. Rotating the grid 45 degrees counterclockwise gives a front (northwest corners become left cusps, southeast corners right cusps, and the vertical segment is in front at each crossing). Its cusps are then moved to the far left and right by Legendrian Reidemeister II moves, each adding two crossings, so the plat is usually larger than a plat drawn by hand. The conversion checks that the plat's tb and linking numbers are the grid's. `GridDiagram.from_xo` and `GridDiagram.to_xo` move between the two ways of writing a grid.
 
 # Poincare polynomials
 

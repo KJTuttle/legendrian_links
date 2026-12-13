@@ -5,6 +5,9 @@ table, th, td {
 }
 </style>
 <body>
+{% if grid_note %}Converted to a plat from {{ grid_note }}.
+<br><br>
+{% endif %}
 Lagrangian resolution of the plat with front crossings {{ front_crossings }}:
 <br><br>
 {% import "svg_macro.html" as svg %}

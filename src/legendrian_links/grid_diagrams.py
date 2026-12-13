@@ -36,6 +36,63 @@ class GridDiagram(object):
         self.size = 1 + max(max(c for c, _ in comp) for comp in self.components)
         self._set_segments()
 
+    @classmethod
+    def from_xo(cls, X, O, one_based=True, rows_from_bottom=True):
+        """The grid diagram with X's at (i, X[i]) and O's at (i, O[i]): entry i of X (or O) is the row of the X (or
+        O) in column i. The defaults read X and O the way the Chongchitmate-Ng atlas and gridlink write them: columns
+        and rows numbered from 1, columns from the left and rows from the bottom. Each component is oriented from X
+        to O along columns and from O to X along rows, and the components are listed in order of their leftmost
+        column.
+
+        >>> GridDiagram.from_xo([1, 2], [2, 1]).components
+        [[(0, 1), (0, 0), (1, 0), (1, 1)]]
+        """
+        X, O = [int(x) for x in X], [int(o) for o in O]
+        n = len(X)
+        base = 1 if one_based else 0
+        if len(O) != n:
+            raise ValueError(f"X has {n} entries and O has {len(O)}")
+        for name, perm in (('X', X), ('O', O)):
+            if sorted(perm) != list(range(base, base + n)):
+                raise ValueError(f"{name} must list each row {base}, ..., {base + n - 1} once")
+        if any(x == o for x, o in zip(X, O)):
+            raise ValueError("a column has its X and O in the same row")
+
+        def row(v):
+            v -= base
+            return n - 1 - v if rows_from_bottom else v
+
+        column_of_x = {row(X[c]): c for c in range(n)}
+        components = []
+        seen = set()
+        for start in range(n):
+            if start in seen:
+                continue
+            comp = []
+            c = start
+            while c not in seen:
+                seen.add(c)
+                comp += [(c, row(X[c])), (c, row(O[c]))]
+                c = column_of_x[row(O[c])]
+            components.append(comp)
+        return cls(components)
+
+    def to_xo(self, one_based=True, rows_from_bottom=True):
+        """(X, O) in the form from_xo reads, using the orientation of each component along its list of vertices:
+        along a column the component goes from its X to its O. Orienting a component the other way swaps its X's and
+        O's."""
+        n = self.size
+        X, O = [None] * n, [None] * n
+        base = 1 if one_based else 0
+        for comp in self.components:
+            for i, (c, r) in enumerate(comp):
+                c2, r2 = comp[(i + 1) % len(comp)]
+                if c == c2:
+                    X[c], O[c] = r, r2
+        def label(r):
+            return (n - 1 - r if rows_from_bottom else r) + base
+        return [label(r) for r in X], [label(r) for r in O]
+
     # ---- construction and checks ----
 
     def _check(self):
