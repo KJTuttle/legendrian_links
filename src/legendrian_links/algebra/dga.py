@@ -42,7 +42,7 @@ class DGA(DGBase):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
                  lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None,
-                 commutative=False):
+                 commutative=False, lin_only=False):
         """
         :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
             check_d_squared then compares terms up to the order of their factors (signs are not tracked, so this is
@@ -51,6 +51,9 @@ class DGA(DGBase):
         :param coefficient_subs: Values for commuting coefficient variables in the differentials, such as the t's of
             LCH. Augmentations, bilinearized homology and the cylinder use the differentials after this substitution.
         :param coefficient_gradings: Gradings of the coefficient variables, such as |t_j| = -2 rot. Used by degree.
+        :param lin_only: set_all_bilin computes only the linearized polynomials (pairs (i, i)), not the bilinearized
+            ones for pairs of different augmentations, and leaves bilin_poly_list as None. With n augmentations that
+            is n complexes instead of n**2.
         """
         super(DGA, self).__init__(
             gradings=gradings,
@@ -60,12 +63,14 @@ class DGA(DGBase):
             grading_mod=grading_mod
         )
         self.commutative = commutative
+        self.lin_only = lin_only
         self.coefficient_subs = coefficient_subs or dict()
         self.coefficient_gradings = coefficient_gradings or dict()
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
             g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
             for g, d in self.differentials.items()}
         self._differential_words = None  # filled in by differential_words()
+        self._indexed_differential_words = None  # filled in by indexed_differential_words()
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
@@ -222,6 +227,7 @@ class DGA(DGBase):
         storage['coefficient_subs'] = self.coefficient_subs
         storage['coefficient_gradings'] = self.coefficient_gradings
         storage['commutative'] = self.commutative
+        storage['lin_only'] = self.lin_only
         # Data we want to set up
         storage['_aug_vars_set'] = self._aug_vars_set
         storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
@@ -253,7 +259,8 @@ class DGA(DGBase):
             lazy_bilin=True,
             coefficient_subs=storage.get('coefficient_subs'),
             coefficient_gradings=storage.get('coefficient_gradings'),
-            commutative=storage.get('commutative', False)
+            commutative=storage.get('commutative', False),
+            lin_only=storage.get('lin_only', False)
         )
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
@@ -312,6 +319,25 @@ class DGA(DGBase):
             self._differential_words = words
         return self._differential_words
 
+    def indexed_differential_words(self):
+        """differential_words with every generator replaced by its position in self.gradings, together with the
+        gradings by position: ({position: grading}, {position of g: [(coefficient, word of positions), ...]}).
+        Computed once."""
+        if self._indexed_differential_words is None:
+            position = {g: i for i, g in enumerate(self.gradings)}
+            gradings = {i: k for i, k in enumerate(self.gradings.values())}
+            words = {
+                position[g]: [(coeff, tuple(position[s] for s in word)) for coeff, word in terms]
+                for g, terms in self.differential_words().items()
+            }
+            self._indexed_differential_words = (gradings, words)
+        return self._indexed_differential_words
+
+    def augmentation_values(self, aug):
+        """The values of an augmentation as a list of ints in the order of self.gradings. Generators missing from
+        aug (those of nonzero degree) count as 0."""
+        return [int(aug.get(g, 0)) for g in self.gradings]
+
     def bilin_poincare_poly(self, aug_1, aug_2):
         """The Poincare polynomial of the bilinearized homology for aug_1 (left factors) and aug_2 (right factors).
 
@@ -319,37 +345,45 @@ class DGA(DGBase):
         integers: a term c * w_1 ... w_k of d(g) contributes c * aug_1(w_1 ... w_{i-1}) * aug_2(w_{i+1} ... w_k) to
         the coefficient of w_i in the bilinearized d(g), for each i, and the ranks come from sparse elimination.
         Generators missing from an augmentation (those of nonzero degree) count as 0."""
+        return self._bilin_poincare_poly_from_values(self.augmentation_values(aug_1), self.augmentation_values(aug_2))
+
+    def _bilin_poincare_poly_from_values(self, values_1, values_2):
+        """bilin_poincare_poly for augmentations given by augmentation_values. Generators are numbered by their
+        position in self.gradings, so the inner loops index lists of ints."""
+        gradings, words = self.indexed_differential_words()
         columns = dict()
-        for g, terms in self.differential_words().items():
+        for g, terms in words.items():
             column = dict()
             for coeff, word in terms:
+                # suffix[i] = aug_2(w_i ... w_k), the product of the right factors from position i on
+                suffix = [1] * (len(word) + 1)
+                for i in range(len(word) - 1, -1, -1):
+                    suffix[i] = suffix[i + 1] * values_2[word[i]]
+                # prefix = c * aug_1(w_1 ... w_{i-1}), the coefficient times the left factors before position i
+                prefix = coeff
                 for i, x in enumerate(word):
-                    c = coeff
-                    for s in word[:i]:
-                        c *= int(aug_1.get(s, 0))
-                        if not c:
-                            break
-                    if not c:
-                        continue
-                    for s in word[i + 1:]:
-                        c *= int(aug_2.get(s, 0))
-                        if not c:
-                            break
+                    c = prefix * suffix[i + 1]
                     if c:
                         column[x] = column.get(x, 0) + c
+                    prefix *= values_1[x]
+                    if not prefix:
+                        break
             columns[g] = column
-        return sparse_poincare_poly(
-            gradings=self.gradings, columns=columns, coeff_mod=self.coeff_mod, grading_mod=self.grading_mod)
+        return sparse_poincare_poly(gradings=gradings, columns=columns, coeff_mod=self.coeff_mod,
+                                    grading_mod=self.grading_mod)
 
     @utils.log_start_stop
     def set_all_bilin(self):
         """Poincare polynomials of the (bi)linearized homologies for all pairs of augmentations. In a commutative DGA
         only the linearized ones (i == j) are computed: bilinearizing with two different augmentations depends on the
-        order of the factors, which the commutative quotient forgets."""
+        order of the factors, which the commutative quotient forgets. With lin_only, likewise only the linearized
+        ones are computed, and bilin_poly_list is left as None."""
         bilin_counter = 0
+        if not self.spec_poly:
+            aug_values = [self.augmentation_values(aug) for aug in self.augmentations]
         for i in range(self.n_augs):
             for j in range(self.n_augs):
-                if self.commutative and i != j:
+                if (self.commutative or self.lin_only) and i != j:
                     continue
                 aug_1 = self.augmentations[i]
                 aug_2 = self.augmentations[j]
@@ -368,7 +402,7 @@ class DGA(DGBase):
                     )
                     self.bilin_polys[(i, j)] = cx.poincare_poly()
                 else:
-                    self.bilin_polys[(i, j)] = self.bilin_poincare_poly(aug_1, aug_2)
+                    self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_values(aug_values[i], aug_values[j])
                 bilin_counter += 1
                 LOG.debug(f"Computed {bilin_counter} bilinearized Poincare polys so far")
         LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys")
@@ -376,10 +410,13 @@ class DGA(DGBase):
             polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str
         )
-        self.bilin_poly_list = sorted(
-            polynomials.unique_elements(self.bilin_polys.values()),
-            key=str
-        )
+        if self.lin_only:
+            self.bilin_poly_list = None
+        else:
+            self.bilin_poly_list = sorted(
+                polynomials.unique_elements(self.bilin_polys.values()),
+                key=str
+            )
 
     def are_homotopy_equivalent(self, aug_1, aug_2):
         """The augmentations are homotopy equivalent iff the induced map on bilinearized homology to the base field

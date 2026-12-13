@@ -7,6 +7,9 @@ Poincare polynomials for {{ ctx["name"] }} augmentations:
   {% if ctx["commutative"] %}
   <li>Bilinearized: not computed. This DGA is commutative, so only the linearized polynomials (the diagonal of the
     table) are computed.</li>
+  {% elif ctx["lin_only"] %}
+  <li>Bilinearized: not computed, because lin_only is set. The table shows only the linearized polynomials on its
+    diagonal.</li>
   {% else %}
   <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% endif %}
