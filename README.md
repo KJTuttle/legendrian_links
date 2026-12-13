@@ -4,9 +4,11 @@ An interactive application for analyzing Legendrian links. This project is curre
 
 The program focuses on enumerations of augmentations and computation of bilinearized homologies of LCH algebras and [planar diagram algebras (PDA)](https://arxiv.org/abs/2205.13031).  It uses plat diagrams to represent Legendrians in R3. Plats make [holomorphic disks particularly nice](https://arxiv.org/abs/2104.00505) (helping with algorithmic computation), although putting a Legendrian in plat position will typically introduce many extra crossings. Analysis of links is accessible through a web application (with minimal dependencies) for easy visual inspection of link diagrams. This means you don't need to know how to code to analyze basic examples.
 
-Currently everything described below works with Z/2 coefficients. Recently Flore Le Roux has added functionality to compute LCH differentials over the integers as part of her M2 thesis.
+Augmentations and (bi)linearized homology are computed over Z/p for a prime p (`coeff_mod`, default 2). LCH differentials can also be computed over the integers, which Flore Le Roux added as part of her M2 thesis. The planar diagram algebra is computed over Z/2, and the surgery and symplectic homology code works over Q.
 
 Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations. We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink). The most developed parts of this software are performance optimized algorithms for enumerating points in varieties over finite fields (see `src/legendrian_links/polynomials.py`) and algorithmic computations of spectral sequence Betti numbers (see `src/legendrian_links/algebra/`). For an explanation of the latter, see [this note](https://drive.google.com/file/d/1BmXbRcE-ZUWhSj6n8E_wcMgKTp2UKWvf/view?usp=sharing).
+
+For how the code works, with the mathematics behind it, the algorithms and the architecture, see [docs/code_explanation.md](docs/code_explanation.md). Its examples run as tests (`python -m doctest -o NORMALIZE_WHITESPACE docs/code_explanation.md`). [docs/trefoil_walkthrough.md](docs/trefoil_walkthrough.md) follows the trefoil through the LCH computation function by function, and [docs/atlas_links.md](docs/atlas_links.md) reports on the two-component links of Chongchitmate and Ng's atlas.
 
 # Installation
 
@@ -28,13 +30,16 @@ or `python -m legendrian_links.web.app`.
 
 ## Layout
 
-- `src/legendrian_links/`: the package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`.
+- `src/legendrian_links/`: the package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and RSFT methods of `PlatDiagram` are in `lch.py` and `rsft.py`, and `pda.py` computes the planar diagram algebra differential.
+- `src/legendrian_links/grid_diagrams.py`: grid diagrams and their conversion to plats. `atlas.py` holds the two-component links of Chongchitmate and Ng's atlas.
 - `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`) and the `DGA` class (`dga.py`).
 - `src/legendrian_links/polynomials.py`: zero sets of polynomial systems over finite fields.
+- `src/legendrian_links/surgery/`: contact homology after Legendrian surgery and symplectic homology (see [Surgery contact homology](#surgery-contact-homology)).
 - `src/legendrian_links/data/links.json`: the table of links shown in the web app.
 - `src/legendrian_links/web/`: the Flask app and its templates.
 - `tests/`: the tests, one file per area.
 - `scripts/`: longer computations.
+- `docs/`: the code explanation, the trefoil walkthrough and the atlas write-up, with their figures.
 
 # Web interface
 
@@ -123,8 +128,8 @@ The LCH DGA is defined over `Z[t_0^(+-1), ..., t_(s-1)^(+-1)]`, with one variabl
 - A disk gets the factor `t_j^n`, where `n` counts the times its counterclockwise boundary passes the base point of component `j`: `+1` along the orientation of the component and `-1` against it. This is the convention of Etnyre and Ng's survey (section 3.1), and for their standard unknot we get their `d(a) = 1 + t^-1` exactly.
 - The grading is `|t_j| = -2 rot`, which `PlatDiagram.t_gradings` stores. It is computed as how far the Maslov potential is off after going once around the component, so it is also defined with 1-handles. The Maslov potential jumps by that amount at the base point, and with these gradings the differential is homogeneous over Z even when `rot != 0`.
 - Augmentations, bilinearized homology and cylinders are computed at `t_j = -1` (until December 2026 the code used `t_j = 1`; mod 2 the two are the same). The `DGA` argument `coefficient_subs` sets these values.
-- For knots this misses nothing: a Z-graded augmentation of a knot to a field must send `t` to `-1` ([Leverson](https://arxiv.org/abs/1403.4982), Theorem 3.1). At `t = 1` most knots have no augmentations mod an odd prime; the trefoil has none to Z/3, against 10 at `t = -1`.
-- For links, some augmentations may be missed: an augmentation may send each `t_j` to any nonzero value ([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Definition 3.1), and the code only looks at `t_j = -1` for every `j`. For example, the 2-component `polyfillable` has 36 augmentations to Z/3 at `(t_0, t_1) = (-1, -1)`, which the code finds, and 6 at `(1, 1)`, which it does not. Finding them all would mean solving for the `t_j` too.
+- For knots this misses nothing: a Z-graded augmentation of a knot to a field must send `t` to `-1` ([Leverson](https://arxiv.org/abs/1403.4982), Theorem 1.1). At `t = 1` most knots have no augmentations mod an odd prime; the trefoil has none to Z/3, against 10 at `t = -1`.
+- For links, some augmentations may be missed: an augmentation may send each `t_j` to any nonzero value ([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Definition 3.1), and the code only looks at `t_j = -1` for every `j`. For example, the 2-component `polyfillable` has 36 augmentations to Z/3 at `(t_0, t_1) = (-1, -1)`, which the code finds, and 6 at `(1, 1)`, which it does not. Leverson's paper on links (*Augmentations and rulings of Legendrian links in #^k(S^1 x S^2)*, Pacific J. Math. 288 (2017), Theorem 1.1) shows that an even graded augmentation of a link with base points `t_1, ..., t_s` only has to send `t_1 ... t_s` to `(-1)^s`. Finding them all would mean solving for the `t_j` too.
 - Moving the base point changes the DGA by replacing some generators `a` with `t^(+-1) a`.
 
 # Python interface
@@ -147,7 +152,7 @@ For diagrams with 1-handles, pass `num_one_handle` and `num_strands_per_handle` 
 >>> pd.set_lch(coeff_mod=0)
 >>> pd.lch_dga.differentials
 ```
-The `lazy...` options can prevent the kick-off of some potentially heavy computations. All of the URL arguments have counterparts for the python interface's initialization of `ll.PlatDiagram`. We'll improve documentation at some point, but for now, check out the code. Some experimental options for `set_augmentations` are trying to help speed up computations (see the code). We can also fun the above with less commands:
+The `lazy...` options can prevent the kick-off of some potentially heavy computations. All of the URL arguments have counterparts for the python interface's initialization of `ll.PlatDiagram`, and [docs/code_explanation.md](docs/code_explanation.md) explains the options with examples. `set_augmentations` has options for hard cases, `batch_size` and `filtered` (section 6.3 there). We can also run the above with fewer commands:
 ```
 $ python
 >>> import legendrian_links as ll
@@ -186,14 +191,13 @@ $ python
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=1, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
 >>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 >>> pd.lch_dga.set_augmentations(decompress=False)
-2022-03-16 10:09:56,784|utils|INFO|Starting execution set_augmentations
-...
-2022-03-16 10:11:02,702|utils|INFO|Found 8 compressed augmentations of DGA
-2022-03-16 10:11:02,702|utils|INFO|Found 21 (uncompressed) augmentations of DGA
-2022-03-16 10:11:02,702|utils|INFO|Ending execution set_augmentations
+2026-12-13 17:35:36,015|legendrian_links.utils:30|INFO|Starting execution set_augmentations
+2026-12-13 17:35:36,021|legendrian_links.algebra.dga:576|INFO|Found 8 compressed augmentations of DGA
+2026-12-13 17:35:36,021|legendrian_links.algebra.dga:581|INFO|Found 21 (uncompressed) augmentations of DGA
+2026-12-13 17:35:36,021|legendrian_links.utils:32|INFO|Ending execution set_augmentations
 >>> pd.lch_dga.decompress_augmentations()
 ```
-Now we can proceed with computing bilinearized homologies, etc. If the number of augmentations is very large, we can select subsets of the augmentations using the `fill_na` option:
+Each compressed augmentation stands for p^k augmentations, where k is its number of free variables (the values `None`). Now we can proceed with computing bilinearized homologies, etc. If the number of augmentations is very large, we can select subsets of the augmentations using the `fill_na` option:
 ```
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
 ```
@@ -227,10 +231,11 @@ For a spectral sequence, we set
 ```latex
 P^{spec}(r, p, q) = \sum dim(E^{page}_{filt, deg})r^{page - 1}p^{filt}q^{deg}
 ```
-where `page >= 1` is the page number, `filt` is the filtration degree of variables, and `deg` is the homological degree. Note that this convention does not agree with the Leray-Serre convention. In particular, differentials go
+where `page >= 1` is the page number, `filt` is the filtration degree of variables, and `deg` is the homological degree. Page 1 is the homology of the part of the differential that preserves the filtration, and the differential on page `page` lowers the filtration by `page`:
 ```latex
-E^{page}_{filt, deg} --> E^{page}_{filt - page + 1, deg-1}. 
+E^{page}_{filt, deg} --> E^{page}_{filt - page, deg-1}.
 ```
+Note that this convention does not agree with the Leray-Serre convention. The code computes pages up to the length of the filtration, so the coefficient of the last power of `r` is the homology of the whole complex.
 
 The `SpectralSequence` class is available for filtered, Z-graded chain complexes (meaning `grading_mod = 0`). In the following example, we compute the spectral sequence for the Morse homology of a heart-shaped sphere. The dots are critical points and the thin lines are Morse trajectories.
 
@@ -254,15 +259,15 @@ p_poly = specseq.poincare_poly()
 ```
 The result we get can be verified by hand:
 ```python
-p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2)
+p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2))
 ```
 
 # Surgery contact homology
 
-The subpackage `legendrian_links.surgery` gives bounds on the contact homology CH(X) of the contact manifold obtained by contact (-1)-surgery (Legendrian surgery) on a link in the standard contact 3-sphere. By [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026) (Theorem 5.2), CH(X) is the homology of CH(B^4) plus the cyclic complex LH^cyc of the link's LCH DGA, with a connecting map delta between them. Here:
+The subpackage `legendrian_links.surgery` gives bounds on the contact homology CH(X) for contact (-1)-surgery (Legendrian surgery) on a link in the standard contact 3-sphere. Surgery gives a contact 3-manifold Y, and X is its filling, the Weinstein 4-manifold made by attaching 2-handles to B^4 along the link. Following [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026), CH(X) is the contact homology of Y linearized with the augmentation that the filling X induces, so it depends on the filling; CH(B^4) is the same for the standard S^3 and its filling B^4. By their Theorem 5.2, CH(X) is the homology of CH(B^4) plus the cyclic complex LH^cyc of the link's LCH DGA, with a connecting map delta between them. Here:
 
 - `h_k` is the dimension of the degree `k` homology of LH^cyc over Q, computed from cyclic words of chords up to an action weight cap `W`. The words of weight at most `W` span a subcomplex F_W, and `h_k` is the rank of H_k(F_W) -> H_k(F_{W+window}), which removes classes that only survive because the words that kill them are above the cap.
-- `c_k` is the dimension of CH_k(B^4): 1 in each odd degree `k >= 3` and 0 otherwise.
+- `c_k` is the dimension of CH_k(B^4): 1 in each odd degree `k >= 3` and 0 otherwise. These are Bourgeois, Ekholm and Eliashberg's degrees, which grade a Reeb orbit by its Conley-Zehnder index (their section 2.1 and footnote 2); the orbits of S^3 have CZ = 3, 5, 7, ..., which the more common grading CZ + n - 3 would put in degrees 2, 4, 6, ....
 - delta counts holomorphic cylinders and is not computed. So the result gives `h_k + c_k - min(c_{k+1}, h_k) - min(c_k, h_{k-1}) <= dim CH_k(X) <= h_k + c_k`, which is exact whenever delta is forced to vanish.
 
 Conventions: the DGA is the integer LCH DGA at `t_j = -1`, with gradings as in the rest of the package. Every component must have rot = 0, and diagrams with 1-handles are refused (contact homology with 1-handles would need CH(#S^1 x S^2)); symplectic homology, below, takes them. A degree is marked stable when `h_k` equals the same persistence rank one window lower, the rank of H_k(F_{W-window}) -> H_k(F_W). That is evidence that the rank has settled, not a proof. Ranks are computed modulo two large primes and checked exactly over Q for matrices with at most 2,000 columns; the output says which degrees were not checked exactly.
@@ -288,15 +293,15 @@ Cyclic words of action weight <= 10 (h_k from weight 10 to 12, stability checked
 ```
 In the web interface, add `surgery_ch=True` to a URL, e.g. `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&surgery_ch=True`. The web app uses `window=2`.
 
-Limits: the number of cyclic words grows exponentially with the cap, so caps above about 12 take minutes even for the trefoil. For knots like the trefoil, `h_0` grows without bound as the cap goes up, and low degrees stay unstable at any reachable cap, so read those values as truncated. Only degrees marked stable should be treated as invariants of the Legendrian.
+Limits: the number of cyclic words grows exponentially with the cap, so caps above about 12 take minutes even for the trefoil. For knots like the trefoil, `h_0` grows without bound as the cap goes up, and low degrees stay unstable at any reachable cap, so read those values as truncated. Only degrees marked stable should be read as estimates of the true ranks, and even those are not proofs.
 
 ## Cancelling generators
 
 `legendrian_links.surgery.cancel(dga)` shrinks a `QuiverDGA` without changing its homology. Whenever a generator `a` has `d a = ±b + v`, where `v` contains neither `a` nor `b` and `d b` does not contain `a`, the pair is removed: `a` is set to 0 and `b` is replaced by `∓v` everywhere (Chekanov's destabilization). The result is quasi-isomorphic to the original, so the homology of LH^cyc is unchanged. Pairs are chosen heaviest first, then by name, so the output is deterministic. Substituting can make words heavier, so the weights are carried over from the original DGA and raised where needed; `weights_kept` says whether they changed. Do not use the cancelled DGA for augmentations or bilinearized homology.
 
 - `compute_surgery_ch(..., simplify=True)` cancels before building the cyclic complex. The result lists the cancelled pairs in `cancelled`. Ranks at a finite cap can differ from the unsimplified ones until both have settled.
-- `acyclicity_certificate(dga, max_weight)` looks, for each component `i`, for `x` with `d x = e_i` among the degree 1 loops of weight at most `max_weight`, solving exactly over Q. A certificate proves that every homology class of the DGA at that component is zero, as for a stabilized knot; finding none proves nothing. `check_certificate` recomputes `d x`.
-- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}), and `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). The weights are within constant factors of the true action, so the type of growth is meaningful, but these are estimates from a few caps. For the tb = -1 unknot r(W) = W / 2, degree 1.
+- `acyclicity_certificate(dga, max_weight)` looks, for each component `i`, for `x` with `d x = e_i` among the degree 1 loops of weight at most `max_weight`, solving exactly over Q. A certificate proves that every homology class of the DGA at that component is zero, as for a stabilized knot; finding none proves nothing. With a certificate at every component the DGA is acyclic, so its Hochschild homology (symplectic homology, below) vanishes, but the cyclic complex LH^cyc need not, since it leaves out the empty word (the twice stabilized unknot still has h_1 = h_3 = 1). `check_certificate` recomputes `d x`.
+- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for the cyclic complex LH^cyc, and `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). The weights are within constant factors of the true action, so the type of growth is meaningful, but these are estimates from a few caps. For the tb = -1 unknot r(W) = W / 2, degree 1.
 
 ## Symplectic homology
 
@@ -377,14 +382,12 @@ I cannot guarantee that this is not a bad idea!
 - How do we more efficiently store augmentations? Maybe as `SubsNode`s? Currently it appears that compressed augs can expand enormously.
 - Command line interface would make it easy to run scripts.
 - Is there any way to speed up the computations of poincare polynomials? This should boil down to speeding up `rref` computations.
-- Grid -> plat algorithm. From grids could import the knot atlas or do algorithmic exploration. Difficult to enumerate links using plat presentations.
-- Copy knot tables.
+- Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
 - Check if two augmentations are homotopic or not, by seeing if the bilinearized homology has non-zero hom to the base field.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
 - RSFT: integer coefficients with orientation signs (this requires theoretical work), general partitions of the link, 1-handles with `F[H1]` coefficients, and Ng's LSFT. These are Phases 5 to 8 of the RSFT coding plan.
 - RSFT: the web interface does not yet expose `rsft_algebra` or `rsft_h1_coefficients`.
-- Algorithmically determine a plat diagram from a grid diagram.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
 - In the web interface, users can do basic input links, flip components, etc with HTML / javascript input.
@@ -399,5 +402,4 @@ I cannot guarantee that this is not a bad idea!
 
 ## Data sets
 
-- Port knots from the Legendrian knot atlas or other resource into `links.json`.
-- Get two component links from the link atlas.
+- Port more knots from the Legendrian knot atlas or other resources into `links.json`. The two-component links of the link atlas are already in `atlas.py`.

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="790" height="190" viewBox="0 0 790 190" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<text x="220.0" y="22.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Front</text>
+<path d="M 100.0 95.0 C 136.0 95.0 144.0 65.0 180.0 65.0 C 216.0 65.0 224.0 95.0 260.0 95.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 100.0 95.0 C 136.0 95.0 144.0 125.0 180.0 125.0 C 216.0 125.0 224.0 95.0 260.0 95.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92.0" y="95.0" font-size="11" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">left cusp</text>
+<text x="348.0" y="95.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">right cusp</text>
+<path d="M 425 95 L 475 95" stroke="#999999" stroke-width="2" marker-end="url(#arrow-999999)"/>
+<text x="450.0" y="80.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">resolve</text>
+<text x="630.0" y="22.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Resolved diagram</text>
+<line x1="510.0" y1="41.0" x2="510.0" y2="155.0" stroke="#cccccc" stroke-dasharray="4 4"/>
+<line x1="590.0" y1="41.0" x2="590.0" y2="155.0" stroke="#cccccc" stroke-dasharray="4 4"/>
+<line x1="670.0" y1="41.0" x2="670.0" y2="155.0" stroke="#cccccc" stroke-dasharray="4 4"/>
+<line x1="750.0" y1="41.0" x2="750.0" y2="155.0" stroke="#cccccc" stroke-dasharray="4 4"/>
+<text x="550.0" y="165.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">x = 0</text>
+<text x="630.0" y="165.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">x = 1</text>
+<text x="710.0" y="165.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">x = 2</text>
+<path d="M 510.0 95.0 C 510.0 65.0 542.0 65.0 590.0 65.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 510.0 95.0 C 510.0 125.0 542.0 125.0 590.0 125.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 590.0 65.0 C 626.0 65.0 634.0 125.0 670.0 125.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 590.0 125.0 C 605.8 125.0 616.3 113.4 626.0 100.4 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 634.0 89.6 C 643.7 76.6 654.2 65.0 670.0 65.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 670.0 65.0 C 718.0 65.0 750.0 65.0 750.0 95.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 670.0 125.0 C 718.0 125.0 750.0 125.0 750.0 95.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 536.4 67.7 L 546.2 66.3" stroke="#1f6fb4" stroke-width="0.1" marker-end="url(#arrow-1f6fb4)" fill="none"/>
+<path d="M 528.0 120.0 L 521.1 116.8" stroke="#1f6fb4" stroke-width="0.1" marker-end="url(#arrow-1f6fb4)" fill="none"/>
+<circle cx="565.7" cy="65.2" r="4.5" fill="#c0392b"/>
+<text x="577.7" y="52.2" font-size="12" fill="#c0392b" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">t0</text>
+<text x="630.0" y="74.6" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">{1}</text>
+</svg>
