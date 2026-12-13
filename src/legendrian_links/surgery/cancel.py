@@ -25,7 +25,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from .quiver_dga import QuiverDGA, _sorted_terms
-from .weights import NotActionDecreasing, action_weights, word_weight
+from .weights import action_weights, least_weights_above
 
 
 @dataclass(frozen=True)
@@ -62,20 +62,7 @@ def carry_weights(dga, initial):
         raise ValueError(f"{len(w)} initial weights for {n} generators")
     if any(x < 1 for x in w):
         raise ValueError("weights must be positive")
-    kept = True
-    for _ in range(n + 1):
-        changed = False
-        for c in range(n):
-            need = 1 + max([word_weight(w, word) for _, word in dga.differential[c]] + [0])
-            if need > w[c]:
-                w[c] = need
-                changed = True
-                kept = False
-        if not changed:
-            return tuple(w), kept
-    # No fixpoint: the differential has a cycle. action_weights names it.
-    action_weights(dga)
-    raise NotActionDecreasing("the differential is not action-decreasing")
+    return least_weights_above(dga, w)
 
 
 def _find_pair(names, degrees, weights, diff):
@@ -192,7 +179,7 @@ def _loop_words(dga, weights, component, degree, max_weight):
     """Composable words of the given degree and weight <= max_weight that start and end at `component`."""
     gens = dga.generators
     n = len(gens)
-    followers = [[b for b in range(n) if dga.composable(a, b)] for a in range(n)]
+    followers = dga.followers
     found = []
 
     def extend(word, weight, deg):

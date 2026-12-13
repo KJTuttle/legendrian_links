@@ -78,7 +78,7 @@ class HochschildComplex:
                 return self._words[max_weight]
             dga, weights = self.dga, self.weights
             n = len(dga.generators)
-            followers = [[c for c in range(n) if dga.composable(a, c)] for a in range(n)]
+            followers = dga.followers
             out = {}
             stack = [((c,), weights[c], dga.generators[c].degree) for c in range(n) if weights[c] <= max_weight]
             while stack:

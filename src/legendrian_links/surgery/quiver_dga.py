@@ -10,6 +10,7 @@ word rule and the grading are fixed here:
 """
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import cached_property
 
 Word = tuple[int, ...]
 Term = tuple[int, Word]
@@ -40,6 +41,12 @@ class QuiverDGA:
     def composable(self, a, b):
         """Whether the word (a, b) is composable. The only place the word rule is written."""
         return self.generators[a].bottom == self.generators[b].top
+
+    @cached_property
+    def followers(self):
+        """followers[a] lists, in increasing order, the generators b with (a, b) composable."""
+        n = len(self.generators)
+        return tuple(tuple(b for b in range(n) if self.composable(a, b)) for a in range(n))
 
     def is_composable_word(self, word):
         return all(self.composable(word[i], word[i + 1]) for i in range(len(word) - 1))

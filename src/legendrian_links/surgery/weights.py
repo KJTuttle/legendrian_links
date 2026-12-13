@@ -19,8 +19,22 @@ def action_weights(dga):
 
     :raises NotActionDecreasing: naming a cycle, when no such weights exist
     """
+    return least_weights_above(dga, [1] * len(dga.generators))[0]
+
+
+def least_weights_above(dga, initial):
+    """The pointwise smallest integers w >= `initial` with w(c) >= 1 + w(word) for every word of d(c). Returns
+    (weights, kept), kept being True when `initial` already has this property.
+
+    Each round raises w(c) to 1 + max w(word) for every c, carrying the constraints one more step down every chain
+    c -> (letter of d c) -> ...; without a cycle these chains have fewer than n steps, so nothing changes after n
+    rounds.
+
+    :raises NotActionDecreasing: naming a cycle, when no such weights exist
+    """
     n = len(dga.generators)
-    w = [1] * n
+    w = list(initial)
+    kept = True
     for _ in range(n + 1):
         changed = False
         for c in range(n):
@@ -28,8 +42,9 @@ def action_weights(dga):
             if need > w[c]:
                 w[c] = need
                 changed = True
+                kept = False
         if not changed:
-            return tuple(w)
+            return tuple(w), kept
     raise NotActionDecreasing(f"the differential is not action-decreasing: {_find_cycle(dga)}")
 
 

@@ -60,8 +60,8 @@ class ConnesComplex:
             def extend(word, weight, degree):
                 if dga.composable(word[-1], word[0]):
                     out[word] = (degree, weight)
-                for c in range(len(dga.generators)):
-                    if weight + weights[c] <= max_weight and dga.composable(word[-1], c):
+                for c in dga.followers[word[-1]]:
+                    if weight + weights[c] <= max_weight:
                         extend(word + (c,), weight + weights[c], degree + dga.generators[c].degree)
 
             for c in range(len(dga.generators)):
