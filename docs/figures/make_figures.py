@@ -324,18 +324,20 @@ def draw_front(n_strands, front_crossings, frame, stroke=3.0):
 
 def fig_pipeline():
     boxes = {
-        'input': (330, 30, 'n_strands, front_crossings', ''),
-        'pd': (330, 115, 'PlatDiagram', 'plat_diagram.py, front.py, disks.py'),
-        'lch': (120, 245, 'LCH DGA', 'lch.py'),
-        'rsft': (330, 245, 'RSFT DGA', 'rsft.py, pda.py'),
-        'quiver': (575, 245, 'QuiverDGA', 'surgery/'),
-        'dga': (225, 360, 'algebra.DGA', 'algebra/dga.py'),
-        'cyc': (575, 360, 'Cyclic complex', 'surgery/'),
+        'grid': (105, 30, 'grid diagram', '', 190),
+        'input': (360, 30, 'n_strands, front_crossings', '', 215),
+        'pd': (360, 115, 'PlatDiagram', 'plat_diagram.py, front.py, disks.py', 215),
+        'lch': (130, 245, 'LCH DGA', 'lch.py', 215),
+        'rsft': (360, 245, 'RSFT DGA', 'rsft.py, pda.py', 215),
+        'quiver': (610, 245, 'QuiverDGA', 'surgery/quiver_dga.py, cancel.py', 230),
+        'dga': (245, 360, 'algebra.DGA', 'algebra/dga.py', 215),
+        'cyc': (495, 360, 'Cyclic complex', 'surgery/cyclic_complex.py', 215),
+        'hh': (735, 360, 'Hochschild complex', 'surgery/hochschild.py', 215),
     }
-    w, h = 215, 52
+    h = 52
     body = ''
-    for key, (cx, cy, title, sub) in boxes.items():
-        fill = '#eef4fb' if key != 'input' else '#f6f6f6'
+    for key, (cx, cy, title, sub, w) in boxes.items():
+        fill = '#eef4fb' if key not in ('input', 'grid') else '#f6f6f6'
         body += (f'<rect x="{cx - w / 2}" y="{cy - h / 2}" width="{w}" height="{h}" rx="9" fill="{fill}" '
                  f'stroke="{COLORS[0]}" stroke-width="1.5"/>\n')
         if sub:
@@ -348,25 +350,31 @@ def fig_pipeline():
         return (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{INK}" stroke-width="1.5" '
                 f'marker-end="url(#arrow-222222)"/>\n')
 
-    body += arrow(330, 56, 330, 89)
-    body += arrow(300, 141, 140, 219)
-    body += arrow(330, 141, 330, 219)
-    body += arrow(360, 141, 555, 219)
-    body += arrow(140, 271, 205, 334)
-    body += arrow(320, 271, 245, 334)
-    body += arrow(575, 271, 575, 334)
+    body += arrow(200, 30, 250, 30)
+    body += text(225, 18, 'to_plat', size=11, fill=MUTED)
+    body += arrow(360, 56, 360, 89)
+    body += arrow(330, 141, 150, 219)
+    body += arrow(360, 141, 360, 219)
+    body += arrow(390, 141, 590, 219)
+    body += arrow(150, 271, 225, 334)
+    body += arrow(350, 271, 265, 334)
+    body += arrow(590, 271, 515, 334)
+    body += arrow(630, 271, 715, 334)
     # What PlatDiagram computes
     notes = ['resolved diagram, chords', 'components, orientations, base points', 'tb, rot, linking numbers',
              'Maslov potentials, gradings', 'disk segment graph, disks']
     for i, s in enumerate(notes):
-        body += text(455, 88 + 13 * i, '• ' + s, size=11, fill=MUTED, anchor='start')
+        body += text(485, 88 + 13 * i, '• ' + s, size=11, fill=MUTED, anchor='start')
     dga_notes = ['augmentations (polynomials.py)', '(bi)linearized homology', 'spectral sequences']
     for i, s in enumerate(dga_notes):
-        body += text(120, 405 + 15 * i, '• ' + s, size=12, fill=INK, anchor='start')
-    cyc_notes = ['ranks by action weight', 'bounds on CH after surgery']
+        body += text(140, 405 + 15 * i, '• ' + s, size=12, fill=INK, anchor='start')
+    cyc_notes = ['ranks by action weight', 'bounds on CH after surgery', 'growth profiles']
     for i, s in enumerate(cyc_notes):
-        body += text(495, 405 + 15 * i, '• ' + s, size=12, fill=INK, anchor='start')
-    write('pipeline.svg', svg_document(730, 455, body))
+        body += text(400, 405 + 15 * i, '• ' + s, size=12, fill=INK, anchor='start')
+    hh_notes = ['symplectic homology', 'also with 1-handles']
+    for i, s in enumerate(hh_notes):
+        body += text(645, 405 + 15 * i, '• ' + s, size=12, fill=INK, anchor='start')
+    write('pipeline.svg', svg_document(860, 470, body))
 
 
 def fig_hopf_front_and_resolution():
