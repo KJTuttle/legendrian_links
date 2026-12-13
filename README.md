@@ -265,7 +265,7 @@ The subpackage `legendrian_links.surgery` gives bounds on the contact homology C
 - `c_k` is the dimension of CH_k(B^4): 1 in each odd degree `k >= 3` and 0 otherwise.
 - delta counts holomorphic cylinders and is not computed. So the result gives `h_k + c_k - min(c_{k+1}, h_k) - min(c_k, h_{k-1}) <= dim CH_k(X) <= h_k + c_k`, which is exact whenever delta is forced to vanish.
 
-Conventions: the DGA is the integer LCH DGA at `t_j = -1`, with gradings as in the rest of the package. Every component must have rot = 0, and diagrams with 1-handles are refused. A degree is marked stable when `h_k` equals the same persistence rank one window lower, the rank of H_k(F_{W-window}) -> H_k(F_W). That is evidence that the rank has settled, not a proof. Ranks are computed modulo two large primes and checked exactly over Q for matrices with at most 2,000 columns; the output says which degrees were not checked exactly.
+Conventions: the DGA is the integer LCH DGA at `t_j = -1`, with gradings as in the rest of the package. Every component must have rot = 0, and diagrams with 1-handles are refused (contact homology with 1-handles would need CH(#S^1 x S^2)); symplectic homology, below, takes them. A degree is marked stable when `h_k` equals the same persistence rank one window lower, the rank of H_k(F_{W-window}) -> H_k(F_W). That is evidence that the rank has settled, not a proof. Ranks are computed modulo two large primes and checked exactly over Q for matrices with at most 2,000 columns; the output says which degrees were not checked exactly.
 
 From Python:
 ```
@@ -297,6 +297,28 @@ Limits: the number of cyclic words grows exponentially with the cap, so caps abo
 - `compute_surgery_ch(..., simplify=True)` cancels before building the cyclic complex. The result lists the cancelled pairs in `cancelled`. Ranks at a finite cap can differ from the unsimplified ones until both have settled.
 - `acyclicity_certificate(dga, max_weight)` looks, for each component `i`, for `x` with `d x = e_i` among the degree 1 loops of weight at most `max_weight`, solving exactly over Q. A certificate proves that every homology class of the DGA at that component is zero, as for a stabilized knot; finding none proves nothing. `check_certificate` recomputes `d x`.
 - `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}), and `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). The weights are within constant factors of the true action, so the type of growth is meaningful, but these are estimates from a few caps. For the tb = -1 unknot r(W) = W / 2, degree 1.
+
+## Symplectic homology
+
+`compute_symplectic_homology(source, degrees, max_weight, window)` computes the symplectic homology SH(X) of the 4-manifold X obtained by attaching 2-handles to B^4 along the link. Bourgeois, Ekholm and Eliashberg's Corollary 5.7 gives SH(X) = LH^Ho, the Hochschild homology HH(A) of the link's DGA A over R = Q^{components}. Since SH(B^4) = 0 there is no unknown connecting map, so unlike `compute_surgery_ch` the ranks are the answer, up to truncation by action weight.
+
+- The complex (`HochschildComplex`, in `surgery/hochschild.py`) is the small model from the bimodule resolution: the empty loops `t_i` in degree 0, and for each word that closes up into a loop, read from its first letter, a checked copy in degree |w| and a hatted copy (first letter marked) in degree |w| + 1. The module docstring has the differential and its signs. `check_d_squared` tests d^2 = 0, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
+- Degrees: LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; Q) when X = T*Q. The unit of SH is in degree j = 2, and the `t_i` match H^2(X). The result's `sh_degree` gives 2 - j, and `h`, `h_stable` and `window` mean the same as for `compute_surgery_ch`.
+- `simplify=True` cancels pairs of generators first; HH does not change under quasi-isomorphism.
+- Checks: the tb = -1 unknot gives rank 1 in every degree j >= 0, which is H_*(LS^2; Q) for X = T*S^2. A stabilized unknot gives 0. The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10; these are computed, not yet compared with a published table.
+
+1-handles: for a link in #k(S^1 x S^2), X is (♮k S^1 x B^3) with 2-handles, and since the subcritical part has SH = 0, still SH(X) = HH(A), with A the full Ekholm–Ng DGA including the internal handle generators `c^p_{ij}`. Every component must have rot = 0 (`PlatDiagram.rotation_number_with_handles`, Gompf's cusp count), which makes the grading single-valued. The DGA is infinite, so `QuiverDGA.from_plat_diagram(pd, handle_levels=P)` keeps the levels p <= P. Each `c^p` weighs at least 2p - 1, so with the default `handle_model='truncation'` the code takes P = ceil((max_weight + window + 1) / 2), which makes every filtered piece it uses exactly that of the infinite DGA. `handle_model='etgu-lekili'` keeps p <= 1, the subalgebra that Etgü and Lekili (arXiv:1703.04515, Theorem 12) show is quasi-isomorphic to the whole: the same HH with other weights, useful as a cross-check over long windows. A strand through a handle once and closed up (`PlatDiagram(n_strands=1, front_crossings=[], num_one_handle=1, num_strands_per_handle=[1])`) gives SH = 0, as X = B^4, and a standard unknot beside it gives T*S^2 again, in both models.
+
+```
+from legendrian_links import PlatDiagram
+from legendrian_links.surgery import compute_symplectic_homology
+
+result = compute_symplectic_homology(PlatDiagram(n_strands=2, front_crossings=[]), degrees=range(0, 5), max_weight=8, window=4)
+print(result.table())
+```
+From the command line, add `--sh` to the surgery script, and `--handles 2,2` for the strands through each 1-handle: `python scripts/surgery_ch_script.py --sh --n-strands 3 --handles 1 --degrees 0-6 --max-weight 8 --window 4`.
+
+Limits: as for the cyclic complex, the number of words grows exponentially with the cap, and with handles each level adds n^2 generators per handle. The trefoil's degree 0 grows quickly with the cap. Larger examples with handles, such as T*T^2 (two handles and a commutator knot with tb = 1), still have to be drawn in the plat layout and checked.
 
 # Testing
 
@@ -347,7 +369,7 @@ I cannot guarantee that this is not a bad idea!
 
 ## Features
 
-- 1-handles: look into the finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12): the subalgebra generated by only the `c^0_{ij}` and `c^1_{ij}` is quasi-isomorphic to the full internal algebra of a 1-handle. This would be needed for gradings mod 2 or mod 2r, where infinitely many `c^p` fall in each degree and no degree cutoff works. It is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
+- 1-handles: the finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12), in which the subalgebra generated by only the `c^0_{ij}` and `c^1_{ij}` is quasi-isomorphic to the full internal algebra of a 1-handle, is used by `compute_symplectic_homology(..., handle_model='etgu-lekili')`. It would also be needed for LCH gradings mod 2 or mod 2r, where infinitely many `c^p` fall in each degree and no degree cutoff works. It is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
 - Capping paths is storing too much info. We really only need this for rotation numbers.
 - Normalized euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?

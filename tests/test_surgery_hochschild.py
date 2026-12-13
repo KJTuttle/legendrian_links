@@ -1,0 +1,224 @@
+"""Symplectic homology after surgery as Hochschild homology (surgery/hochschild.py, Plan 1), and with 1-handles
+(Plan 2)."""
+import logging
+import unittest
+import legendrian_links as ll
+from legendrian_links.surgery import (HochschildComplex, QuiverDGA, cancel, compute_surgery_ch,
+                                      compute_symplectic_homology)
+from legendrian_links.surgery.connes import ConnesComplex
+from legendrian_links.surgery.quiver_dga import InvalidDGA
+from legendrian_links.surgery.sparse_rank import FilteredRanks, SparseMatrix
+from surgery_examples import EXAMPLES, HOPF, TREFOIL, UNKNOT
+from test_surgery_cancel import hopf_stabilized
+from test_surgery_dga import converted
+
+logging.getLogger('legendrian_links').setLevel(logging.WARNING)
+
+ACYCLIC = ([('e', 1, 0, 0)], {'e': [(1, ())]})
+
+
+def ranks(example, include_tau=True):
+    return FilteredRanks(HochschildComplex(QuiverDGA.from_terms(*example), include_tau=include_tau))
+
+
+def handle_plat(n_strands, crossings, strands_per_handle):
+    return ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, num_one_handle=len(strands_per_handle),
+                          num_strands_per_handle=strands_per_handle, lazy_lch=True)
+
+
+class BarHochschild:
+    """The p = 0 column of ConnesComplex (normalized Hochschild chains relative to R, reduced), with the
+    interface FilteredRanks needs. An independent model of reduced HH to compare against."""
+
+    def __init__(self, dga):
+        self.cc = ConnesComplex(dga)
+
+    def basis(self, degree, cap):
+        return tuple(chain for p, chain in self.cc.basis(degree, cap) if p == 0)
+
+    def weight(self, chain):
+        return self.cc.chain_weight(chain)
+
+    def matrix(self, degree, cap):
+        index, labels, columns = {}, [], []
+        for chain in self.basis(degree, cap):
+            col = {}
+            for target, v in self.cc.hochschild(chain).items():
+                if target not in index:
+                    index[target] = len(labels)
+                    labels.append(target)
+                col[index[target]] = v
+            columns.append(col)
+        return SparseMatrix(columns, len(labels), labels)
+
+
+class TestComplex(unittest.TestCase):
+
+    def test_d_squared(self):
+        for name, example in EXAMPLES.items():
+            cx = HochschildComplex(QuiverDGA.from_terms(*example))
+            cap = 7 if name == 'trefoil' else 9
+            for k in range(-3, 6):
+                with self.subTest(name=name, degree=k):
+                    self.assertEqual(cx.check_d_squared(k, cap), [])
+
+    def test_d_squared_plats(self):
+        for name in ('unknot_n4', 'figure_eight', 'unknot_tb-3'):
+            cx = HochschildComplex(converted(name)[1])
+            for k in range(-2, 4):
+                with self.subTest(name=name, degree=k):
+                    self.assertEqual(cx.check_d_squared(k, 6), [])
+
+    def test_hatted_unknot_words(self):
+        """d(hat a^n) = ((-1)^{n-1} - 1) check a^n for the unknot, by the rotation part alone."""
+        cx = HochschildComplex(QuiverDGA.from_terms(*UNKNOT))
+        for n in range(1, 7):
+            word = (0,) * n
+            expected = {} if n % 2 else {('c', word): -2}
+            self.assertEqual(cx.boundary(('h', word)), expected)
+
+    def test_constant_term_goes_to_tau(self):
+        cx = HochschildComplex(QuiverDGA.from_terms(*ACYCLIC))
+        self.assertEqual(cx.boundary(('c', (0,))), {('t', 0): 1})
+        self.assertEqual(HochschildComplex(QuiverDGA.from_terms(*ACYCLIC), include_tau=False).boundary(('c', (0,))),
+                         {})
+
+    def test_weights_filter(self):
+        """Every term of d(x) is at most as heavy as x, so F_W is a subcomplex."""
+        cx = HochschildComplex(QuiverDGA.from_terms(*TREFOIL))
+        for k in range(-1, 4):
+            for x in cx.basis(k, 8):
+                for y in cx.boundary(x):
+                    self.assertLessEqual(cx.weight(y), cx.weight(x))
+                    self.assertEqual(cx.degree(y), k - 1)
+
+    def test_agrees_with_bar_model(self):
+        """The reduced small model has the same homology as the normalized bar model, degree by degree."""
+        for name, cap in (('unknot', 7), ('hopf', 7), ('trefoil', 5)):
+            dga = QuiverDGA.from_terms(*EXAMPLES[name])
+            small = FilteredRanks(HochschildComplex(dga, include_tau=False))
+            bar = FilteredRanks(BarHochschild(dga))
+            for k in range(-2, 7):
+                with self.subTest(name=name, degree=k):
+                    self.assertEqual(small.homology(k, cap).value, bar.homology(k, cap).value)
+
+
+class TestValues(unittest.TestCase):
+
+    def test_unknot_is_loop_space_of_s2(self):
+        """SH(T*S^2): rank 1 in each degree j >= 0, H_j(LS^2; Q) by Viterbo (Etgu-Lekili, Example 20)."""
+        fr = ranks(UNKNOT)
+        self.assertEqual({k: fr.homology(k, 5).value for k in range(-1, 8)},
+                         {-1: 0, 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 0})
+        self.assertEqual({k: fr.persistence(k, 5, 10).value for k in range(-1, 7)},
+                         {-1: 0, 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1})
+
+    def test_acyclic(self):
+        fr = ranks(ACYCLIC)
+        self.assertEqual([fr.persistence(k, 10, 20).value for k in range(-1, 12)], [0] * 13)
+
+    def test_hopf(self):
+        """The A_2 Milnor fiber. Computed values (the plan's prototype), not yet compared with a published table."""
+        fr = ranks(HOPF)
+        for cap in (6, 8, 10):
+            self.assertEqual({k: fr.persistence(k, cap, 20).value for k in range(-2, 6)},
+                             {-2: 0, -1: 0, 0: 2, 1: 2, 2: 2, 3: 0, 4: 0, 5: 0}, cap)
+        self.assertEqual({k: fr.persistence(k, 12, 20).value for k in range(-2, 6)},
+                         {-2: 0, -1: 0, 0: 2, 1: 2, 2: 2, 3: 1, 4: 1, 5: 0})
+
+    def test_cancelling_pair_keeps_ranks(self):
+        """HH is a quasi-isomorphism invariant: the Hopf DGA with a cancelling pair added, and after cancelling."""
+        for dga in (hopf_stabilized(), cancel(hopf_stabilized()).dga):
+            fr = FilteredRanks(HochschildComplex(dga))
+            self.assertEqual({k: fr.persistence(k, 10, 20).value for k in range(-1, 5)},
+                             {-1: 0, 0: 2, 1: 2, 2: 2, 3: 0, 4: 0})
+
+    def test_stabilized_unknot_is_zero(self):
+        result = compute_symplectic_homology(converted('unknot_tb-3')[1], range(-1, 6), 6, window=3)
+        self.assertEqual(set(result.h.values()), {0})
+
+
+class TestEntryPoint(unittest.TestCase):
+
+    def test_unknot_plat(self):
+        result = compute_symplectic_homology(ll.PlatDiagram(n_strands=2, front_crossings=[]), range(-1, 5), 8,
+                                             window=4)
+        self.assertEqual(result.h, {-1: 0, 0: 1, 1: 1, 2: 1, 3: 1, 4: 1})
+        self.assertTrue(all(result.h_stable.values()))
+        self.assertEqual(result.sh_degree[2], 0)
+        self.assertIsNone(result.handle_levels)
+        self.assertIn('rank', result.table())
+        self.assertEqual(result.to_dict()['h']['2'], 1)
+
+    def test_hopf_plat_matches_hand_dga(self):
+        plat = compute_symplectic_homology(converted('hopf')[1], range(-2, 5), 10, window=4)
+        hand = compute_symplectic_homology(QuiverDGA.from_terms(*HOPF), range(-2, 5), 10, window=4)
+        self.assertEqual(plat.h, hand.h)
+
+    def test_simplify(self):
+        dga = converted('figure_eight')[1]
+        plain = compute_symplectic_homology(dga, [-1, 1, 2], 6, window=2)
+        simple = compute_symplectic_homology(dga, [-1, 1, 2], 6, window=2, simplify=True)
+        self.assertEqual(len(simple.cancelled), 1)
+        self.assertEqual(simple.h, plain.h)
+
+    def test_bad_arguments(self):
+        dga = QuiverDGA.from_terms(*UNKNOT)
+        with self.assertRaises(ValueError):
+            compute_symplectic_homology(dga, [], 5)
+        with self.assertRaises(ValueError):
+            compute_symplectic_homology(dga, [0], 0)
+
+
+class TestOneHandles(unittest.TestCase):
+
+    def test_rotation_number_with_handles(self):
+        """The cusp count equals -1/2 the Maslov mismatch, which is what the grading needs."""
+        for n, crossings, handles in [(3, [1], [1]), (1, [], [1]), (3, [], [1]), (4, [], [2]),
+                                      (5, [2, 1, 3, 0, 2, 3, 1], [3]), (8, [3, 5, 2, 6], [4, 2])]:
+            pd = handle_plat(n, crossings, handles)
+            pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
+            for k, knot in enumerate(pd.knots):
+                self.assertIsNone(knot['rot'])
+                self.assertEqual(-2 * pd.rotation_number_with_handles(k), knot['maslov_mismatch'])
+
+    def test_handle_generators(self):
+        dga = QuiverDGA.from_plat_diagram(handle_plat(4, [], [2]), handle_levels=3)
+        names = {g.name for g in dga.generators}
+        self.assertIn('C0_0_1_0', names)
+        self.assertIn('C3_1_1_0', names)
+        self.assertNotIn('C4_0_0_0', names)
+        self.assertEqual(sum(1 for name in names if name.startswith('C')), 1 + 3 * 4)
+        weights = dict(zip((g.name for g in dga.generators), HochschildComplex(dga).weights))
+        for p in range(1, 4):
+            for i in (0, 1):
+                for j in (0, 1):
+                    self.assertGreaterEqual(weights[f'C{p}_{i}_{j}_0'], 2 * p - 1)
+
+    def test_cancelling_handle(self):
+        """One strand through one handle: X is B^4, so SH = 0. dim H_j(F_9) is not 0 near the cap (7 and 8 in
+        degrees 9 and 10), while every persistent rank is."""
+        result = compute_symplectic_homology(handle_plat(1, [], [1]), range(-1, 12), 9, window=3)
+        self.assertEqual(result.handle_levels, 7)
+        self.assertEqual(set(result.h.values()), {0})
+        self.assertEqual((result.h_ranks[9][0], result.h_ranks[10][0]), (7, 8))
+
+    def test_unknot_with_cancelling_pair(self):
+        """A standard unknot beside a cancelling handle pair: X = T*S^2, in both handle models."""
+        for model in ('truncation', 'etgu-lekili'):
+            result = compute_symplectic_homology(handle_plat(3, [], [1]), range(-1, 8), 8, window=4,
+                                                 handle_model=model)
+            self.assertEqual(result.h, {-1: 0, 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1}, model)
+            self.assertEqual(result.handle_levels, 7 if model == 'truncation' else 1)
+
+    def test_refusals(self):
+        with self.assertRaisesRegex(InvalidDGA, 'compute_symplectic_homology'):
+            compute_surgery_ch(handle_plat(3, [], [1]), range(0, 3), 5)
+        with self.assertRaisesRegex(InvalidDGA, 'rot = -1'):
+            compute_symplectic_homology(handle_plat(3, [1], [1]), range(0, 3), 5)
+        with self.assertRaises(ValueError):
+            compute_symplectic_homology(handle_plat(3, [], [1]), range(0, 3), 5, handle_model='other')
+
+
+if __name__ == '__main__':
+    unittest.main()

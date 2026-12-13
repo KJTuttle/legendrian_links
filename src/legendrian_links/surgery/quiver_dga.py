@@ -155,31 +155,66 @@ class QuiverDGA:
         return dga
 
     @classmethod
-    def from_plat_diagram(cls, pd, t_value=-1):
-        """The LCH DGA of a plat diagram over Z with every t_j = t_value, generators ordered by chord.x.
+    def from_plat_diagram(cls, pd, t_value=-1, handle_levels=None):
+        """The LCH DGA of a plat diagram over Z with every t_j = t_value, chord generators ordered by chord.x.
 
-        Refuses diagrams with 1-handles and components with rot != 0, since BEE's Z-grading needs rot = 0.
+        Refuses components with rot != 0, since BEE's Z-grading needs rot = 0. A diagram with 1-handles is refused
+        unless handle_levels = P is given: then the DGA also has the internal generators c^p_{ij} of every handle
+        with p <= P (Ekholm-Ng, arXiv:1307.8436, section 2.3), named "C{p}_{i}_{j}_{handle}", with top and bottom the
+        components of strands i and j. Since d(c^p) only uses levels <= p and chords only use c^0, this is a sub-DGA,
+        and it has the same least action weights as the infinite DGA, with weight(c^p) >= 2p - 1. If pd keeps fewer
+        levels, its LCH DGA is rebuilt with a larger handle_max_degree (which changes pd).
         """
         import sympy
 
-        if pd.has_one_handles():
-            raise InvalidDGA("surgery CH is not implemented for links in #k(S^1 x S^2) (diagrams with 1-handles)")
+        has_handles = pd.has_one_handles()
+        if has_handles and handle_levels is None:
+            raise InvalidDGA("surgery CH is not implemented for links in #k(S^1 x S^2) (diagrams with 1-handles): "
+                             "contact homology with 1-handles needs CH(#S^1 x S^2); use compute_symplectic_homology")
+        if has_handles and handle_levels < 1:
+            raise InvalidDGA("handle_levels must be at least 1")
+        if pd.lch_dga is None:
+            pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
         for label, knot in enumerate(pd.knots):
-            if knot['rot'] != 0:
-                raise InvalidDGA(f"component {label} has rot = {knot['rot']}; surgery CH needs rot = 0 on every "
-                                 "component")
+            rot = pd.rotation_number_with_handles(label) if has_handles else knot['rot']
+            if rot != 0 or knot.get('maslov_mismatch', 0) != 0:
+                raise InvalidDGA(f"component {label} has rot = {rot}; surgery needs rot = 0 on every component")
+        if has_handles:
+            spread = max(max(m.values()) - min(m.values()) for m in pd.handle_potentials)
+            needed = 2 * handle_levels - 1 + spread
+            if pd.handle_max_degree < needed:
+                pd.handle_max_degree = needed
+                pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
         if pd.lch_dga is None or pd.lch_dga.coeff_mod != 0:
             pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
+
         lch_generators = sorted(pd.lch_generators, key=lambda g: g.chord.x)
-        symbols = {g.symbol: i for i, g in enumerate(lch_generators)}
-        gens = tuple(Generator(name=str(g.symbol), degree=int(g.grading),
-                               top=int(g.chord.top_line_segment.knot_label),
-                               bottom=int(g.chord.bottom_line_segment.knot_label))
-                     for g in lch_generators)
+        gens = [Generator(name=str(g.symbol), degree=int(g.grading),
+                          top=int(g.chord.top_line_segment.knot_label),
+                          bottom=int(g.chord.bottom_line_segment.knot_label))
+                for g in lch_generators]
+        symbol_list = [g.symbol for g in lch_generators]
+        if has_handles:
+            handle_generators = sorted((g for g in pd.handle_generators.values() if g.p <= handle_levels),
+                                       key=lambda g: (g.handle_index, g.p, g.i, g.j))
+            for h in range(len(pd.num_strands_per_handle)):
+                levels = {g.p for g in handle_generators if g.handle_index == h}
+                first = 0 if pd.num_strands_per_handle[h] > 1 else 1     # c^0_ij needs i < j
+                if levels != set(range(first, handle_levels + 1)):
+                    raise InvalidDGA(f"handle {h} has levels {sorted(levels)}, not {first}..{handle_levels}")
+            component = {}
+            for h in range(len(pd.num_strands_per_handle)):
+                for y in pd.handle_potentials[h]:
+                    component[(h, y)] = int(pd.get_line_segment_by_left_xy(x=0, y=y).knot_label)
+            gens += [Generator(name=str(g.symbol), degree=int(g.grading), top=component[(g.handle_index, g.i)],
+                               bottom=component[(g.handle_index, g.j)])
+                     for g in handle_generators]
+            symbol_list += [g.symbol for g in handle_generators]
+        symbols = {sym: i for i, sym in enumerate(symbol_list)}
         subs = {t: t_value for t in pd.t_symbols}
         diff = []
-        for g in lch_generators:
-            expr = sympy.expand(sympy.sympify(pd.lch_dga.differentials[g.symbol].expression).subs(subs))
+        for sym in symbol_list:
+            expr = sympy.expand(sympy.sympify(pd.lch_dga.differentials[sym].expression).subs(subs))
             terms = defaultdict(int)
             for term in sympy.Add.make_args(expr):
                 if term == 0:
@@ -194,12 +229,12 @@ class QuiverDGA:
                     elif base in symbols and exp.is_Integer and exp > 0:
                         word += [symbols[base]] * int(exp)
                     else:
-                        raise InvalidDGA(f"d({g.symbol}) has the unexpected factor {factor}")
+                        raise InvalidDGA(f"d({sym}) has the unexpected factor {factor}")
                 if not coeff.is_Integer:
-                    raise InvalidDGA(f"d({g.symbol}) has the non-integer coefficient {coeff}")
+                    raise InvalidDGA(f"d({sym}) has the non-integer coefficient {coeff}")
                 terms[tuple(word)] += int(coeff)
             diff.append(_sorted_terms(terms))
-        dga = cls(gens, tuple(diff), len(pd.knots))
+        dga = cls(tuple(gens), tuple(diff), len(pd.knots))
         dga.validate()
         return dga
 

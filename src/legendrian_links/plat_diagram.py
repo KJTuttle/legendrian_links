@@ -508,27 +508,35 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             self_chords = [c for c in self.chords
                            if c.top_line_segment.knot_label == kl and c.bottom_line_segment.knot_label == kl]
             tb = sum([c.sign for c in self_chords])
-            # compute rot from the left and right cusps
-            rot = 0
-            for ls in knot_line_segments:
-                if self.line_segment_is_incoming_to_left_down_cusp(ls):
-                    rot += 1
-                if self.line_segment_is_incoming_to_right_up_cusp(ls):
-                    rot += 1
-                if self.line_segment_is_incoming_to_left_up_cusp(ls):
-                    rot -= 1
-                if self.line_segment_is_incoming_to_right_down_cusp(ls):
-                    rot -= 1
-            rot = rot // 2
-
             knots.append({
                 'line_segments': knot_line_segments,
                 'tb': tb,
-                'rot': rot
+                'rot': self._cusp_rotation_number(knot_line_segments)
             })
 
         self.knots = knots
         self.link_is_connected = len(self.knots) == 1
+
+    def _cusp_rotation_number(self, knot_line_segments):
+        """Half the signed count of the cusps a component meets: (down cusps - up cusps) / 2, read along its
+        orientation (Gompf, Ann. of Math. 148 (1998), standard form). Strands through 1-handles add no cusps."""
+        rot = 0
+        for ls in knot_line_segments:
+            if self.line_segment_is_incoming_to_left_down_cusp(ls):
+                rot += 1
+            if self.line_segment_is_incoming_to_right_up_cusp(ls):
+                rot += 1
+            if self.line_segment_is_incoming_to_left_up_cusp(ls):
+                rot -= 1
+            if self.line_segment_is_incoming_to_right_down_cusp(ls):
+                rot -= 1
+        return rot // 2
+
+    def rotation_number_with_handles(self, knot_label):
+        """Gompf's rotation number of a component, also when it passes through 1-handles, where knots[k]['rot'] is
+        None. For a diagram with 1-handles, rot = 0 on every component means the Maslov potentials are single-valued,
+        so the DGA is Z-graded and c_1 of the surgered 4-manifold vanishes (Gompf, Prop. 2.3)."""
+        return self._cusp_rotation_number(self.knots[knot_label]['line_segments'])
 
     def _set_linking_matrix(self):
         """Build self.linking_matrix[(i, j)], half the signed count of crossings between components i and j (None with
