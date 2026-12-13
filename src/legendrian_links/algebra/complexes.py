@@ -143,7 +143,8 @@ def sparse_poincare_poly(gradings, columns, coeff_mod=0, grading_mod=0):
     generator g to the linear combination columns[g] ({generator: int}); entries outside degree |g| - 1 are ignored, as
     LinearMap ignores them. It equals ChainComplex(gradings, differentials, coeff_mod, grading_mod).poincare_poly() for
     the same differential, but needs no sympy: dim H_k = dim C_k - rank d_k - rank d_{k+1}, with each rank found by
-    sparse elimination mod coeff_mod (or exactly over Q when coeff_mod is 0).
+    sparse elimination mod coeff_mod (or exactly over Q when coeff_mod is 0). For many differentials on the same
+    generators, build one SparseGradedLayout and call its poincare_poly.
 
     :param gradings: dict generator -> int, already reduced mod grading_mod
     :param columns: dict generator -> dict generator -> int
@@ -151,34 +152,55 @@ def sparse_poincare_poly(gradings, columns, coeff_mod=0, grading_mod=0):
     :param grading_mod: int
     :return: sympy expression in DEGREE_VAR
     """
-    if coeff_mod != 0 and not sympy.isprime(coeff_mod):
-        raise ValueError(f"Coefficient modulus {coeff_mod} is not 0 or prime")
-    by_grading = dict()
-    for g, k in gradings.items():
-        by_grading.setdefault(k, []).append(g)
-    if grading_mod != 0:
-        all_gradings = polynomials.finite_field_elements(grading_mod)
-    else:
-        all_gradings = range(min(by_grading), max(by_grading) + 1)
+    return SparseGradedLayout(gradings, coeff_mod=coeff_mod, grading_mod=grading_mod).poincare_poly(columns)
 
-    def rank_d(k):
-        """Rank of the differential out of degree k."""
-        domain = by_grading.get(k, [])
-        k_min_1 = (k - 1) % grading_mod if grading_mod != 0 else k - 1
-        row_index = {g: i for i, g in enumerate(by_grading.get(k_min_1, []))}
-        if not domain or not row_index:
-            return 0
-        matrix = SparseMatrix(
-            columns=[{row_index[x]: c for x, c in columns[g].items() if x in row_index} for g in domain],
-            n_rows=len(row_index))
-        return rank_mod_p(matrix, coeff_mod) if coeff_mod != 0 else rank_exact(matrix)
 
-    ranks = {k: rank_d(k) for k in all_gradings}
-    dims = []
-    for k in all_gradings:
-        k_plus_1 = (k + 1) % grading_mod if grading_mod != 0 else k + 1
-        dims.append((k, len(by_grading.get(k, [])) - ranks[k] - ranks.get(k_plus_1, 0)))
-    return _poincare_poly_from_dims(tuple(dims))
+class SparseGradedLayout:
+    """The generators of a graded vector space sorted by degree, so that sparse_poincare_poly can be computed for many
+    differentials on the same generators without sorting them again each time. by_grading[k] lists the generators of
+    degree k, the columns of the matrix of d_k, and row_of[k][x] is the row of a generator x of degree k - 1 in it."""
+
+    def __init__(self, gradings, coeff_mod=0, grading_mod=0):
+        """
+        :param gradings: dict generator -> int, already reduced mod grading_mod
+        :param coeff_mod: 0 or a prime
+        :param grading_mod: int
+        """
+        if coeff_mod != 0 and not sympy.isprime(coeff_mod):
+            raise ValueError(f"Coefficient modulus {coeff_mod} is not 0 or prime")
+        self.coeff_mod = coeff_mod
+        self.grading_mod = grading_mod
+        self.by_grading = dict()
+        for g, k in gradings.items():
+            self.by_grading.setdefault(k, []).append(g)
+        if grading_mod != 0:
+            self.all_gradings = list(polynomials.finite_field_elements(grading_mod))
+        else:
+            self.all_gradings = list(range(min(self.by_grading), max(self.by_grading) + 1))
+        self.row_of = {k: {x: i for i, x in enumerate(self.by_grading.get(self.shift(k, -1), []))}
+                       for k in self.all_gradings}
+
+    def shift(self, k, by):
+        """The degree k + by, mod grading_mod."""
+        return (k + by) % self.grading_mod if self.grading_mod != 0 else k + by
+
+    def poincare_poly(self, columns):
+        """sparse_poincare_poly for the differential sending g to columns[g] ({generator: int}); generators missing
+        from columns are sent to 0."""
+        ranks = dict()
+        for k in self.all_gradings:
+            domain = self.by_grading.get(k, [])
+            row_index = self.row_of[k]
+            if not domain or not row_index:
+                ranks[k] = 0
+                continue
+            matrix = SparseMatrix(
+                columns=[{row_index[x]: c for x, c in columns.get(g, {}).items() if x in row_index} for g in domain],
+                n_rows=len(row_index))
+            ranks[k] = rank_mod_p(matrix, self.coeff_mod) if self.coeff_mod != 0 else rank_exact(matrix)
+        dims = tuple((k, len(self.by_grading.get(k, [])) - ranks[k] - ranks.get(self.shift(k, 1), 0))
+                     for k in self.all_gradings)
+        return _poincare_poly_from_dims(dims)
 
 
 @functools.lru_cache(maxsize=None)
