@@ -25,9 +25,12 @@ and i + 1, as in PlatDiagram. to_plat checks the plat's tb and linking numbers a
 differ.
 """
 from collections import Counter
+from fractions import Fraction
 
 
 class GridDiagram(object):
+    """A grid diagram, with its segments and crossings, the classical invariants read off it (tb, rot, linking
+    numbers) and its conversion to a plat (to_plat)."""
 
     def __init__(self, components):
         """:param components: list of components, each a list of vertices (column, row) in cyclic order."""
@@ -35,6 +38,7 @@ class GridDiagram(object):
         self._check()
         self.size = 1 + max(max(c for c, _ in comp) for comp in self.components)
         self._set_segments()
+        self._set_crossings()
 
     @classmethod
     def from_xo(cls, X, O, one_based=True, rows_from_bottom=True):
@@ -89,6 +93,7 @@ class GridDiagram(object):
                 c2, r2 = comp[(i + 1) % len(comp)]
                 if c == c2:
                     X[c], O[c] = r, r2
+
         def label(r):
             return (n - 1 - r if rows_from_bottom else r) + base
         return [label(r) for r in X], [label(r) for r in O]
@@ -127,6 +132,20 @@ class GridDiagram(object):
                 kind = 'h' if v[1] == w[1] else 'v'
                 self.segments.append({'comp': k, 'kind': kind, 'start': v, 'end': w, 'index': i})
 
+    def _set_crossings(self):
+        """self._crossings: the list that crossings() returns, computed once."""
+        self._crossings = []
+        verticals = [s for s in self.segments if s['kind'] == 'v']
+        horizontals = [s for s in self.segments if s['kind'] == 'h']
+        for v in verticals:
+            c = v['start'][0]
+            r_lo, r_hi = sorted([v['start'][1], v['end'][1]])
+            for h in horizontals:
+                r = h['start'][1]
+                c_lo, c_hi = sorted([h['start'][0], h['end'][0]])
+                if c_lo < c < c_hi and r_lo < r < r_hi:
+                    self._crossings.append((v, h, c, r))
+
     # ---- invariants read off the grid ----
 
     def corner_type(self, comp, i):
@@ -142,19 +161,8 @@ class GridDiagram(object):
         return {('E', 'S'): 'NW', ('W', 'S'): 'NE', ('E', 'N'): 'SW', ('W', 'N'): 'SE'}[(ew, ns)]
 
     def crossings(self):
-        """List of (vertical segment, horizontal segment, column, row)."""
-        out = []
-        verticals = [s for s in self.segments if s['kind'] == 'v']
-        horizontals = [s for s in self.segments if s['kind'] == 'h']
-        for v in verticals:
-            c = v['start'][0]
-            r_lo, r_hi = sorted([v['start'][1], v['end'][1]])
-            for h in horizontals:
-                r = h['start'][1]
-                c_lo, c_hi = sorted([h['start'][0], h['end'][0]])
-                if c_lo < c < c_hi and r_lo < r < r_hi:
-                    out.append((v, h, c, r))
-        return out
+        """List of (vertical segment, horizontal segment, column, row), one entry per crossing."""
+        return list(self._crossings)
 
     @staticmethod
     def crossing_sign(vertical, horizontal):
@@ -171,7 +179,7 @@ class GridDiagram(object):
         (southeast corners)."""
         out = []
         for k in range(len(self.components)):
-            writhe = sum(self.crossing_sign(v, h) for v, h, _, _ in self.crossings()
+            writhe = sum(self.crossing_sign(v, h) for v, h, _, _ in self._crossings
                          if v['comp'] == k and h['comp'] == k)
             se = sum(1 for i in range(len(self.components[k])) if self.corner_type(k, i) == 'SE')
             out.append(writhe - se)
@@ -200,12 +208,15 @@ class GridDiagram(object):
         return out
 
     def linking_number(self, a=0, b=1):
-        crossings = [(v, h) for v, h, _, _ in self.crossings() if {v['comp'], h['comp']} == {a, b}]
+        """Linking number of components a and b, oriented along the order of their vertices: half the signed count of
+        their crossings."""
+        crossings = [(v, h) for v, h, _, _ in self._crossings if {v['comp'], h['comp']} == {a, b}]
         total = sum(self.crossing_sign(v, h) for v, h in crossings)
         assert total % 2 == 0
         return total // 2
 
     def n_left_cusps(self):
+        """Number of left cusps (northwest corners) of the front, over all components."""
         return sum(1 for k, verts in enumerate(self.components) for i in range(len(verts))
                    if self.corner_type(k, i) == 'NW')
 
@@ -233,7 +244,7 @@ class GridDiagram(object):
             return tuple(sorted([fx(seg['start']), fx(seg['end'])]))
 
         xs = sorted({fx(v) for comp in self.components for v in comp}
-                    | {c + r for _, _, c, r in self.crossings()})
+                    | {c + r for _, _, c, r in self._crossings})
         events = []
         prev_order = []
         for x in range(min(xs), max(xs) + 1):
@@ -254,18 +265,8 @@ class GridDiagram(object):
 
         comps = self.components
 
-        def continuation(seg):
-            """The segment that continues seg past a smoothed corner, or None if seg ends at a cusp here."""
-            return seg
-
         # Identify each strand of `before` with a strand of `after` when they are the same curve (same segment, or
         # consecutive segments meeting at a smoothed corner at this x).
-        def corner_at_end(seg, which):
-            v = seg[which]
-            k = seg['comp']
-            i = comps[k].index(v)
-            return self.corner_type(k, i), i
-
         def same_curve(s, t):
             if key(s) == key(t):
                 return True
@@ -301,7 +302,7 @@ class GridDiagram(object):
                 events.append(('right_cusp', i, k))
                 del current[i:i + 2]
         # crossings at this x: swap adjacent strands
-        for v, h, c, r in self.crossings():
+        for v, h, c, r in self._crossings:
             if c + r != x:
                 continue
             i, j = sorted([current.index(v), current.index(h)])
@@ -427,11 +428,11 @@ class GridDiagram(object):
             if to_grid.setdefault(c, pair_components[k]) != pair_components[k]:
                 raise RuntimeError('plat component does not match a grid component')
         if len(to_grid) != len(self.components):
-            raise RuntimeError('plat has %d components, grid has %d' % (len(to_grid), len(self.components)))
+            raise RuntimeError(f'plat has {len(to_grid)} components, grid has {len(self.components)}')
         n = len(self.components)
         tb = [0] * n
         lk = Counter()
-        for k, c in enumerate(comp_of_pair):
+        for c in comp_of_pair:
             tb[to_grid[c]] -= 1            # one right cusp per pair
         for (oc, uc, sign) in info:
             a, b = to_grid[oc], to_grid[uc]
@@ -439,8 +440,9 @@ class GridDiagram(object):
                 tb[a] += sign
             else:
                 lk[tuple(sorted((a, b)))] += sign
-        if tb != self.tb():
-            raise RuntimeError('plat tb %s differs from grid tb %s' % (tb, self.tb()))
+        grid_tb = self.tb()
+        if tb != grid_tb:
+            raise RuntimeError(f'plat tb {tb} differs from grid tb {grid_tb}')
         for a in range(n):
             for b in range(a + 1, n):
                 if abs(lk[(a, b)]) != 2 * abs(self.linking_number(a, b)):
@@ -459,6 +461,7 @@ def _padd(p, q, shift=0, scale=1):
 
 
 def _pmul(p, q):
+    """The product of two Laurent polynomials {power of A: coefficient}."""
     out = {}
     for k, v in q.items():
         _padd(out, p, k, v)
@@ -522,7 +525,6 @@ def trace_plat(n_strands, front_crossings):
     the top strand of its first left cusp pair going right. The over strand at a front crossing is the one going down
     to the right."""
     n_cols = len(front_crossings)
-    # pos[t][p]: position at column t of the strand at position p in column t-1 ... simpler: walk explicitly
     comp_of_pair = [None] * (n_strands // 2)
     info = [None] * n_cols
     dirs = [dict() for _ in range(n_cols)]   # dirs[t][role] = (comp, +1 rightward / -1 leftward), role 'down'/'up'
@@ -560,7 +562,7 @@ def trace_plat(n_strands, front_crossings):
                     continue
                 t -= 1
                 i = front_crossings[t]
-                # going left through column t: the strand at p on the right came from the left at
+                # going left through column t: the strand at p on the right of the crossing continues on the left
                 if p == i + 1:
                     dirs[t]['down'] = (comp, -1)
                     p = i
@@ -580,16 +582,15 @@ def jones_polynomial_plat(n_strands, front_crossings, flip=None):
     """Jones polynomial of the plat front as a knot diagram, as {power of t (a Fraction, a multiple of 1/2):
     coefficient}, with the orientation of trace_plat; flip is a list of components whose orientation is reversed.
     V(t) = (-A^3)^(-writhe) <D> at A = t^(-1/4)."""
-    from fractions import Fraction
     flip = set(flip or [])
     _, info = trace_plat(n_strands, front_crossings)
     writhe = 0
     for oc, uc, sign in info:
         writhe += -sign if ((oc in flip) != (uc in flip)) else sign
     bracket = kauffman_bracket_plat(n_strands, front_crossings)
-    sign = -1 if writhe % 2 else 1
+    writhe_sign = -1 if writhe % 2 else 1     # the sign of (-A^3)^(-writhe)
     out = {}
     for power, coeff in bracket.items():
         a_power = power - 3 * writhe
-        out[Fraction(-a_power, 4)] = sign * coeff
+        out[Fraction(-a_power, 4)] = writhe_sign * coeff
     return dict(sorted(out.items()))
