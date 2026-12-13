@@ -144,7 +144,7 @@ Why plats? There are two reasons.
 Ng calls a front *simple* when it is smoothly isotopic to a front whose right cusps all have the same $`x`$
 coordinate, and shows that every Legendrian link has a simple front
 ([Ng, *Computable Legendrian invariants*](https://arxiv.org/abs/math/0011265)).
-For a simple front, Ng shows that the disks counted by the differential are embedded and can be read off the front:
+For a simple front, Ng shows that the disks counted by the differential can be read off the front:
 each one starts at a crossing or a right cusp and runs to the left until it reaches a left cusp. A plat is a simple
 front that also has all of its left cusps at the same $`x`$ coordinate, and the search of section 4 is a systematic way
 of listing these disks.
@@ -262,7 +262,7 @@ The conversion has two steps.
    the move adds two crossings. At the end it checks that the plat has the same $`tb`$ and linking numbers as the
    grid, and raises an error if not.
 
-The first diagram of the left-handed trefoil in the atlas becomes a plat on 4 strands with 7 crossings, with
+The atlas's first diagram of $`m(3_1)`$, which in its convention is the right-handed trefoil, becomes a plat on 4 strands with 7 crossings, with
 $`tb = 1`$:
 
 ```pycon
@@ -275,7 +275,8 @@ $`tb = 1`$:
 ```
 
 Because of the Reidemeister II moves, a plat made from a grid is usually larger than one drawn by hand. The Hopf link
-on a $`4 \times 4`$ grid becomes a plat with 6 crossings instead of the 2 of section 2.2, with the same invariants:
+on a $`4 \times 4`$ grid becomes a plat with 6 crossings instead of the 2 of section 2.2. Each component is again an
+unknot with $`tb = -1`$ and $`\mathrm{rot} = 0`$:
 
 ```pycon
 >>> hopf_grid = ll.PlatDiagram.from_grid(grid=[[(0, 0), (2, 0), (2, 2), (0, 2)], [(1, 1), (3, 1), (3, 3), (1, 3)]])
@@ -285,6 +286,10 @@ on a $`4 \times 4`$ grid becomes a plat with 6 crossings instead of the 2 of sec
 ([(-1, 0), (-1, 0)], 1)
 
 ```
+
+The linking number is $`+1`$ here and $`-1`$ in section 2.3 because the two plats orient one component in opposite
+directions (a grid's components are oriented along the order of their corners), and reversing one component changes
+the sign.
 
 The grid is kept as `pd.grid_diagram`, and other keyword arguments of `from_grid` are passed on to `PlatDiagram`. The
 web app takes a grid in the URL arguments `grid_x` and `grid_o`, or `grid`, in place of `n_strands` and `crossings`.
@@ -340,8 +345,9 @@ potentials differ by one, so it always has degree 1. For the Hopf link:
 
 ```
 
-When some component has $`\mathrm{rot} \neq 0`$, the gradings of its pure chords are only defined mod $`2\,\mathrm{rot}`$, and the code then
-grades the LCH DGA mod 2 (`lch_grading_mod`). The trefoil walkthrough (step 5) shows the potentials of the trefoil
+When some component has $`\mathrm{rot} \neq 0`$, the gradings of its pure chords are only defined mod $`2\,\mathrm{rot}`$. The LCH DGA is
+still graded in $`\mathbb{Z}`$, because the $`t_j`$ carry the difference: $`\vert t_j \vert = -2\,\mathrm{rot}_j`$ (section 5.3), so
+`lch_grading_mod` is always 0. The trefoil walkthrough (step 5) shows the potentials of the trefoil
 segment by segment.
 
 ## 4. Disks
@@ -420,7 +426,7 @@ Vertex 0 is the strip closed off by the upper left cusp, and three paths lead fr
 search starts from vertex 0, so these are disks 0, 1 and 2, and disk 2 is the third path. Read its segments from left
 to right: it starts at the left cusp of strands 0 and 1 (the values `0.5` are the cusp point), has the chords at
 `x = 1, 2, 3` on its bottom boundary (three `'d'` corners, which are negative),
-and ends at the chord of the right cusp at `x = 4` (an `'r'` corner, which is positive). ($`L`$ and $`\mathbb{R}`$ are the heights
+and ends at the chord of the right cusp at `x = 4` (an `'r'` corner, which is positive). (`L` and `R` are the heights
 of the segment's top and bottom boundary at its left and right ends, and `C0` would name the 1-handle generator if the
 segment ended in a 1-handle, as in section 8.) So it contributes the word `{1}{2}{3}` to the differential of
 `{4}`. Here are the three disks of the graph above, drawn on the trefoil's diagram, with the sign of each corner:
@@ -884,7 +890,7 @@ with $`\mu`$ the Maslov potential, which is Avdek's formula in the code's conven
 when every rotation number is 0. Otherwise the potential jumps at the base points, and the degree is only defined
 modulo $`2\gcd(\mathrm{rot})`$. With `rsft_h1_coefficients=True`, the code uses coefficients in $`\mathbb{F}[H_1]`$, with one variable
 $`T_j`$ of degree $`-2\,\mathrm{rot}_j`$ for each component (counted at the same base points as the $`t_j`$ of LCH), and the grading
-is in $`\mathbb{Z}`$ again. With 1-handles the rotation numbers are undefined and the grading is mod 2.
+is in $`\mathbb{Z}`$ again. With 1-handles, the RSFT code does not use Gompf's rotation number (section 8), and grades words mod 2.
 
 **Filtration.** The *filtration level* of a word is its length. Section 10 explains what it is used for.
 
@@ -1105,8 +1111,9 @@ P(r, p, q) = \sum_{k \geq 0} \sum_{f, d} \dim E_{k+1}^{f, d} \, r^k p^f q^d.
 ```
 
 So the coefficient of $`r^0`$ is $`E_1`$, the homology of the filtration-preserving part; the coefficient of $`r^1`$ is the
-page left after the differential that lowers the filtration by one; and so on. The last power of $`r`$ gives the page
-where the spectral sequence stops, which is the homology of the whole complex. (This is not the Leray–Serre indexing.
+page left after the differential that lowers the filtration by one; and so on. The code computes pages up to the
+length of the filtration, so the coefficient of the last power of $`r`$ is the homology of the whole complex, even when
+the pages stopped changing earlier. (This is not the Leray–Serre indexing.
 In the README's notation the coefficient of $`r^k`$ is page $`k + 1`$.)
 
 The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex. The README's example is the Morse complex of a
@@ -1349,8 +1356,8 @@ where needed, and `cancelled.weights_kept` says whether any changed. `compute_su
 `compute_symplectic_homology(..., simplify=True)` cancel first and list the cancelled pairs in their result. Ranks at a
 finite cap can differ from the unsimplified ones until both have settled, because the two truncations are different.
 
-The cancelled DGA has the same homology, but not the same augmentations (a stable tame isomorphism would be needed for
-that), so it is not meant for augmentations or bilinearized homology.
+The code uses the cancelled DGA only for homology. The README advises against using it for augmentations or
+bilinearized homology.
 
 ### 11.5 Proofs of vanishing and growth rates
 
