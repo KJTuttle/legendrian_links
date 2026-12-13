@@ -187,6 +187,8 @@ def get_dga_context(dga, name, skip_augs=False):
     output["coeff_mod"] = dga.coeff_mod
     # A commutative DGA (RSFT with rsft_algebra='commutative') only gets linearized polynomials, for i == j
     output["commutative"] = dga.commutative
+    # With lin_only only the linearized polynomials are computed, for i == j
+    output["lin_only"] = dga.lin_only
     generators = [
         {
             "symbol": g,
@@ -340,6 +342,7 @@ def home():
                     lazy_rsft = False
             lazy_disks = flag('lazy_disks')
             spec_poly = flag('spec_poly')
+            lin_only = flag('lin_only')
             pd = ll.PlatDiagram(
                 n_strands=n_strands,
                 front_crossings=crossings,
@@ -351,6 +354,7 @@ def home():
                 lazy_rsft=lazy_rsft,
                 aug_fill_na=aug_fill_na,
                 spec_poly=spec_poly,
+                lin_only=lin_only,
                 num_one_handle=num_one_handle,
                 num_strands_per_handle=num_strands_per_handle
             )

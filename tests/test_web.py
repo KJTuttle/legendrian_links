@@ -20,6 +20,10 @@ class TestWebLinkPage(unittest.TestCase):
         # The LCH DGA is not commutative, so its bilinearized list is shown
         self.assertIn('<li>Bilinearized: ', html)
 
+    def test_lin_only_says_bilinearized_not_computed(self):
+        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&lin_only=true').get_data(as_text=True)
+        self.assertIn('Bilinearized: not computed, because lin_only is set', html)
+
     def test_lch_signs(self):
         response = self.client.get('/?n_strands=4&crossings=1,1,1&lch_signs=true')
         self.assertEqual(response.status_code, 200)
