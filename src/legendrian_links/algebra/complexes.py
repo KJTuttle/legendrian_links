@@ -1,4 +1,5 @@
 """Chain complexes and spectral sequences, with their Poincare polynomials."""
+import functools
 import numpy as np
 import sympy
 from .. import utils, polynomials
@@ -173,12 +174,19 @@ def sparse_poincare_poly(gradings, columns, coeff_mod=0, grading_mod=0):
         return rank_mod_p(matrix, coeff_mod) if coeff_mod != 0 else rank_exact(matrix)
 
     ranks = {k: rank_d(k) for k in all_gradings}
-    output = 0
+    dims = []
     for k in all_gradings:
         k_plus_1 = (k + 1) % grading_mod if grading_mod != 0 else k + 1
-        rank_homology = len(by_grading.get(k, [])) - ranks[k] - ranks.get(k_plus_1, 0)
-        output += rank_homology * (DEGREE_VAR ** k)
-    return output
+        dims.append((k, len(by_grading.get(k, [])) - ranks[k] - ranks.get(k_plus_1, 0)))
+    return _poincare_poly_from_dims(tuple(dims))
+
+
+@functools.lru_cache(maxsize=None)
+def _poincare_poly_from_dims(dims):
+    """The sum of dim * DEGREE_VAR**k over the pairs (k, dim) in dims. Cached, because the many complexes of one DGA
+    share a few Poincare polynomials, and building a sympy expression for each one takes a large share of the time
+    for small complexes."""
+    return sympy.Add(*[dim * DEGREE_VAR ** k for k, dim in dims])
 
 
 class MatrixChainComplex(object):
