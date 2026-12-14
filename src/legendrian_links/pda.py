@@ -129,7 +129,7 @@ def differential(words, disks, weights=None, blocks=None):
     for w in words:
         for chord in w:
             words_with_chord.setdefault(chord, []).append(w)
-    for corners, weight in zip(disks, weights):
+    for corners, weight in zip(disks, weights, strict=True):
         positive = [chord for chord, pn in corners if pn == '+']
         if not positive:
             continue

@@ -3,9 +3,11 @@ import random
 import unittest
 from contextlib import contextmanager
 from unittest import mock
+
 import sympy
-from legendrian_links import polynomials
+
 from helpers import comparable_list_of_dicts
+from legendrian_links import polynomials
 
 
 class TestZeroSet(unittest.TestCase):
@@ -212,7 +214,7 @@ class TestZeroSetBruteForce(unittest.TestCase):
                              for _ in range(rng.randrange(1, 4))]
                 polys.append(sympy.expand(sum(rng.randrange(1, p) * m for m in monomials)))
             expected = sorted(point for point in itertools.product(range(p), repeat=k)
-                              if all(int(f.subs(dict(zip(syms, point)))) % p == 0 for f in polys))
+                              if all(int(f.subs(dict(zip(syms, point, strict=True)))) % p == 0 for f in polys))
             levels = {x: rng.randrange(3) for x in syms}
             searches = {
                 'zero_set': lambda: polynomials.zero_set(polys, syms, modulus=p),

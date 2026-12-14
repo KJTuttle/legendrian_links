@@ -459,7 +459,7 @@ def fig_trefoil_disks():
     body = ''
     sx, sy = 58, 44
     panel_w = sx * trefoil.max_x_right + 40
-    for i, (disk_index, path) in enumerate(zip([0, 1, 2], paths)):
+    for i, (disk_index, path) in enumerate(zip([0, 1, 2], paths, strict=False)):
         disk = trefoil.disks[disk_index]
         ox = 30 + i * (panel_w + 10)
         f = Frame(ox, 70, sx, sy)
@@ -493,7 +493,7 @@ def fig_disk_graph():
             pos[i] = (ox + col_w * x, top + r * row_h)
     on_path = {}
     for k, path in enumerate(paths):
-        for a, b in zip(path, path[1:]):
+        for a, b in zip(path, path[1:], strict=False):
             on_path.setdefault((a, b), []).append(k)
     body = ''
     for a, b in g.edges:
@@ -604,7 +604,7 @@ def fig_unknot3_inscription():
         m = lerp(a, b, 0.5)
         body += text(m[0] + (m[0] - cx) * 0.22, m[1] + (m[1] - cy) * 0.22, f'edge {edge_comp[i]}', size=11,
                      fill=COLORS[edge_comp[i]])
-    for (x, y), name in zip(verts, names):
+    for (x, y), name in zip(verts, names, strict=False):
         body += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{INK}"/>\n'
         body += text(x + (x - cx) * 0.17, y + (y - cy) * 0.17, name, size=14, weight='bold')
     body += text(cx, cy + 10, '+{6}', size=13, weight='bold')

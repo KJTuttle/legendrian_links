@@ -1,8 +1,10 @@
 """Homology of the cyclic complex against the prototype's numbers and known answers (milestones M5 onwards)."""
-import unittest
-import pytest
 import json
 import logging
+import unittest
+
+import pytest
+
 import legendrian_links as ll
 from legendrian_links.surgery import QuiverDGA, ch_b4_rank, compute_surgery_ch
 from legendrian_links.surgery.assemble import ch_bounds

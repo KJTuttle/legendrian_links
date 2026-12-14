@@ -1,6 +1,7 @@
 """Differentials of single generators, and matrices and linear maps over Z or Z/m."""
 import numpy as np
 import sympy
+
 from .. import polynomials
 
 

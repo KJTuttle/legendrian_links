@@ -1,14 +1,15 @@
 # coding=utf-8
 import json
 import os
+
 from flask import Flask, make_response, request
 from jinja2 import Environment, FileSystemLoader
+
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.data import LINKS
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.surgery import compute_surgery_ch, parse_degrees
-
 
 LOG = utils.get_logger(__name__)
 

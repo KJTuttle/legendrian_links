@@ -22,6 +22,7 @@ cyclic complex at every W.
 """
 from collections import defaultdict
 from itertools import combinations
+
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, SparseMatrix, rank_q
 from .weights import action_weights
 

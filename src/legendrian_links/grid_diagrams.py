@@ -59,7 +59,7 @@ class GridDiagram(object):
         for name, perm in (('X', X), ('O', O)):
             if sorted(perm) != list(range(base, base + n)):
                 raise ValueError(f"{name} must list each row {base}, ..., {base + n - 1} once")
-        if any(x == o for x, o in zip(X, O)):
+        if any(x == o for x, o in zip(X, O, strict=True)):
             raise ValueError("a column has its X and O in the same row")
 
         def row(v):

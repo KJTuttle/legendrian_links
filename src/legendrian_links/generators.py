@@ -1,5 +1,6 @@
 """Generators of the LCH and RSFT DGAs: Reeb chords, words of chords, and the internal generators of 1-handles."""
 import sympy
+
 from .front import HALF, Chord
 
 

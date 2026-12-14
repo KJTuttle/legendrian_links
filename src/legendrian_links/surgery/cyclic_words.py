@@ -32,7 +32,7 @@ def canonical(dga, word):
     sign, current = 1, word
     # Rotating does not change the degree of the word, so it is added up once
     word_degree = dga.word_degree(word)
-    for r in range(1, m + 1):
+    for _r in range(1, m + 1):
         sign *= rotation_sign(dga, current, word_degree)
         current = current[1:] + current[:1]
         if current == word:

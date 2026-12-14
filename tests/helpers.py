@@ -1,6 +1,8 @@
 """Helpers shared by the tests."""
 import json
+
 import sympy
+
 from legendrian_links import algebra
 
 

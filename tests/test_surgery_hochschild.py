@@ -2,9 +2,15 @@
 (Plan 2)."""
 import logging
 import unittest
+
 import legendrian_links as ll
-from legendrian_links.surgery import (HochschildComplex, QuiverDGA, cancel, compute_surgery_ch,
-                                      compute_symplectic_homology)
+from legendrian_links.surgery import (
+    HochschildComplex,
+    QuiverDGA,
+    cancel,
+    compute_surgery_ch,
+    compute_symplectic_homology,
+)
 from legendrian_links.surgery.connes import ConnesComplex
 from legendrian_links.surgery.quiver_dga import InvalidDGA
 from legendrian_links.surgery.sparse_rank import FilteredRanks, SparseMatrix
@@ -209,7 +215,7 @@ class TestOneHandles(unittest.TestCase):
         self.assertIn('C3_1_1_0', names)
         self.assertNotIn('C4_0_0_0', names)
         self.assertEqual(sum(1 for name in names if name.startswith('C')), 1 + 3 * 4)
-        weights = dict(zip((g.name for g in dga.generators), HochschildComplex(dga).weights))
+        weights = dict(zip((g.name for g in dga.generators), HochschildComplex(dga).weights, strict=True))
         for p in range(1, 4):
             for i in (0, 1):
                 for j in (0, 1):

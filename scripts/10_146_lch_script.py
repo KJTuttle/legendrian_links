@@ -1,4 +1,5 @@
 import sys
+
 import legendrian_links as ll  # noqa: F401 (used by the commented-out setup below)
 from legendrian_links import algebra, utils
 

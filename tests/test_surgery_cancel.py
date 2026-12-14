@@ -1,8 +1,17 @@
 """Cancelling pairs of generators (surgery/cancel.py), the acyclicity certificate and growth estimates (Plan 3)."""
 import unittest
 from fractions import Fraction
-from legendrian_links.surgery import (QuiverDGA, acyclicity_certificate, cancel, carry_weights, check_certificate,
-                                      compute_surgery_ch, fit_growth, growth_profile)
+
+from legendrian_links.surgery import (
+    QuiverDGA,
+    acyclicity_certificate,
+    cancel,
+    carry_weights,
+    check_certificate,
+    compute_surgery_ch,
+    fit_growth,
+    growth_profile,
+)
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
 from legendrian_links.surgery.sparse_rank import FilteredRanks
 from surgery_examples import EXAMPLES, HOPF, TREFOIL, UNKNOT

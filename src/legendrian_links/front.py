@@ -1,5 +1,6 @@
 """The front diagram: line segments, crossings (Reeb chords), capping paths, and columns (plat segments)."""
 import sympy
+
 from . import utils
 from .disks import DiskCorner, DiskSegment
 

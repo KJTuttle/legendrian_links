@@ -7,7 +7,6 @@ from .grid_diagrams import GridDiagram
 from .lch import LCHMixin
 from .rsft import RSFTMixin
 
-
 LOG = utils.get_logger(__name__)
 
 

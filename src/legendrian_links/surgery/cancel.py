@@ -24,6 +24,7 @@ counting them needs the change of variables, which is not tracked here.
 from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
+
 from .quiver_dga import QuiverDGA, _sorted_terms
 from .weights import action_weights, least_weights_above
 
@@ -47,7 +48,7 @@ class CancellationResult:
 
     @property
     def weights_by_name(self):
-        return {g.name: w for g, w in zip(self.dga.generators, self.weights)}
+        return {g.name: w for g, w in zip(self.dga.generators, self.weights, strict=True)}
 
 
 def carry_weights(dga, initial):
@@ -119,7 +120,7 @@ def cancel(dga, weights=None, max_pairs=None):
     original = tuple(weights) if weights is not None else action_weights(dga)
     names = [g.name for g in dga.generators]
     by_name = {g.name: g for g in dga.generators}
-    start = dict(zip(names, original))
+    start = dict(zip(names, original, strict=True))
     weight = dict(start)
     degrees = {g.name: g.degree for g in dga.generators}
     diff = {g.name: [(coeff, tuple(names[i] for i in word)) for coeff, word in dga.differential[c]]
@@ -143,7 +144,7 @@ def cancel(dga, weights=None, max_pairs=None):
         # The new words may be heavier: the least weights above the original ones, for the next choice of pair
         sub = _build(dga, by_name, alive, diff)
         new_w, _ = carry_weights(sub, [start[x] for x in alive])
-        weight = dict(zip(alive, new_w))
+        weight = dict(zip(alive, new_w, strict=True))
 
     result = _build(dga, by_name, alive, diff)
     result.validate()

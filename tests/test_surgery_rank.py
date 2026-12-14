@@ -2,11 +2,20 @@
 import math
 import random
 import unittest
+
 import sympy
 from sympy.polys.matrices import DomainMatrix
+
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
 from legendrian_links.surgery.sparse_rank import (
-    DEFAULT_PRIMES, FilteredRanks, SparseMatrix, persistence_rank, rank_exact, rank_mod_p, rank_q)
+    DEFAULT_PRIMES,
+    FilteredRanks,
+    SparseMatrix,
+    persistence_rank,
+    rank_exact,
+    rank_mod_p,
+    rank_q,
+)
 from test_surgery_dga import converted
 
 

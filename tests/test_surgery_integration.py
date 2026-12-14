@@ -12,7 +12,6 @@ import pytest
 from legendrian_links.surgery import parse_degrees
 from legendrian_links.web.app import APP
 
-
 SCRIPT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts', 'surgery_ch_script.py')
 
 

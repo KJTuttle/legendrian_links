@@ -7,7 +7,9 @@ The examples are a trefoil on the plat strands with a 2-strand handle on top, an
 found by a random search for diagrams with several augmentations."""
 import logging
 import unittest
+
 import sympy
+
 import legendrian_links as ll
 from legendrian_links.algebra import DEGREE_VAR as q
 from test_lch_invariants import brute_force_augmentations, chi_star, comparable, kinked

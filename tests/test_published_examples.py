@@ -1,8 +1,10 @@
 import unittest
+
 import sympy
+
 import legendrian_links as ll
-from legendrian_links.data import LINKS
 from helpers import apply_differential, at_t_equals_1, generators_by_index, mod_2
+from legendrian_links.data import LINKS
 
 
 class TestSivekM10132(unittest.TestCase):

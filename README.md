@@ -339,10 +339,11 @@ To run the tests from the root of the project:
 $ python -m pytest
 ```
 Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
-`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names and similar mistakes:
+`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports and likely bugs (the pyflakes, isort and bugbear rules):
 ```
 $ ruff check .
 ```
+`ruff check --fix .` sorts the imports. Every `zip` names `strict=`: `True` when the two sides must have the same length, `False` when one is meant to be shorter.
 The tests and the ruff check run on GitHub on every push and pull request.
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
@@ -404,7 +405,7 @@ I cannot guarantee that this is not a bad idea!
 - dga.py test cases needed for more polynomials.
 - `DGA.are_homotopy_equivalent` is not implemented yet.
 - `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
-- Turn on more ruff rules, such as line length, in `pyproject.toml`.
+- Turn on more ruff rules in `pyproject.toml`, such as line length (`E501`; 42 lines are over the 120 characters set there) and pyupgrade (`UP`).
 - Review relationships between data structures.
 
 ## Data sets

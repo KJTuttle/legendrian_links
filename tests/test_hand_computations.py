@@ -54,7 +54,7 @@ def linearized_homology(dga, augmentation):
     meaning 0. Raises ValueError unless the augmentation is graded and kills every differential."""
     gens = dga.generators
     e = [augmentation.get(g.name, 0) for g in gens]
-    if any(value and g.degree != 0 for value, g in zip(e, gens)):
+    if any(value and g.degree != 0 for value, g in zip(e, gens, strict=True)):
         raise ValueError("an augmentation vanishes off degree 0")
     for c, terms in enumerate(dga.differential):
         if sum(coeff * prod(e[letter] for letter in word) for coeff, word in terms):

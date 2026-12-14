@@ -61,8 +61,17 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
-from .groups import (SmallCancellationGroup, _perm_inverse, cyclic_reduce, finite_quotient, free_reduce, invert,
-                     least_rotation, presented_group)
+
+from .groups import (
+    SmallCancellationGroup,
+    _perm_inverse,
+    cyclic_reduce,
+    finite_quotient,
+    free_reduce,
+    invert,
+    least_rotation,
+    presented_group,
+)
 from .quiver_dga import Generator, InvalidDGA, QuiverDGA
 from .sparse_rank import FilteredComplex
 from .weights import NotActionDecreasing
@@ -239,7 +248,7 @@ class LaurentDGA:
             except NotImplementedError:
                 pass
         for c, g in enumerate(self.generators):
-            for coeff, w in self.differential[c]:
+            for _coeff, w in self.differential[c]:
                 if self.reduce(w) != w:
                     raise InvalidDGA(f"d({g.name}) has the unreduced term {self.show(w)}")
                 if not w:
@@ -411,7 +420,7 @@ def loop_words(pd, dga):
     def label(top, bottom):
         return free_reduce(phi[id(top)] + invert(phi[id(bottom)]))
     chords = sorted(pd.chords, key=lambda c: c.x)
-    for g, chord in zip(dga.generators, chords):
+    for g, chord in zip(dga.generators, chords, strict=False):
         out[g.name] = label(chord.top_line_segment, chord.bottom_line_segment)
     for g in dga.generators:
         m = HANDLE_NAME.match(g.name)
@@ -452,14 +461,14 @@ def loop_classes(pd, dga):
                              "not split HH(X); pass loop_class=None")
     out = {}
     chords = sorted(pd.chords, key=lambda c: c.x)
-    for g, chord in zip(dga.generators, chords):
-        out[g.name] = tuple(a - b for a, b in zip(phi[id(chord.top_line_segment)], phi[id(chord.bottom_line_segment)]))
+    for g, chord in zip(dga.generators, chords, strict=False):
+        out[g.name] = tuple(a - b for a, b in zip(phi[id(chord.top_line_segment)], phi[id(chord.bottom_line_segment)], strict=True))
     for g in dga.generators:
         m = HANDLE_NAME.match(g.name)
         if m:
             i, j = int(m.group(2)), int(m.group(3))
             top, bottom = (pd.get_line_segment_by_left_xy(x=0, y=y) for y in (i, j))
-            out[g.name] = tuple(a - b for a, b in zip(phi[id(top)], phi[id(bottom)]))
+            out[g.name] = tuple(a - b for a, b in zip(phi[id(top)], phi[id(bottom)], strict=True))
     return out
 
 
@@ -773,10 +782,10 @@ class LaurentHochschildComplex(FilteredComplex):
             r = max_weight - weight
             if not (degree + rise[r] >= low and degree - fall[r] <= high):
                 return False
-            return target is None or sum(abs(a - b) for a, b in zip(target, cls)) * slope_den <= slope_num * r
+            return target is None or sum(abs(a - b) for a, b in zip(target, cls, strict=True)) * slope_den <= slope_num * r
 
         zero = tuple(0 for _ in L.handles)
-        add = (lambda cls, c: tuple(a + b for a, b in zip(cls, classes[c]))) if target is not None else \
+        add = (lambda cls, c: tuple(a + b for a, b in zip(cls, classes[c], strict=True))) if target is not None else \
             (lambda cls, c: zero)
 
         # Conjugacy pruning: a word whose image in a finite quotient Q of pi_1 cannot be completed to the target's

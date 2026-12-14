@@ -1,9 +1,16 @@
 """Tests of cyclic words: the rotation sign, canonical representatives and the enumeration (milestone M3)."""
 import itertools
 import unittest
+
 import pytest
+
 from legendrian_links.surgery.cyclic_words import (
-    canonical, cyclic_words, is_cyclically_composable, rotation_sign, word_counts_by_degree)
+    canonical,
+    cyclic_words,
+    is_cyclically_composable,
+    rotation_sign,
+    word_counts_by_degree,
+)
 from legendrian_links.surgery.necklace import necklace_series, necklace_series_weighted
 from legendrian_links.surgery.quiver_dga import QuiverDGA
 from legendrian_links.surgery.weights import action_weights, word_weight
