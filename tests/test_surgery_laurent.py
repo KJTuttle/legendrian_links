@@ -1,3 +1,4 @@
+from collections import defaultdict
 """The 'laurent' handle model (surgery/laurent.py): 2-strand 1-handles as invertible letters, and cancelling
 against units."""
 import logging
@@ -242,6 +243,80 @@ class TestHandlesWithMoreStrands(unittest.TestCase):
         long = compute_symplectic_homology(pd, range(-1, 2), 12, window=6, handle_model='etgu-lekili',
                                            simplify=True, certify_below=0)
         self.assertEqual(long.h, laurent.h)
+
+
+T_STAR_T2_FRONT = [3, 4, 2, 3, 1, 2, 0, 1, 1, 3, 2, 4, 3, 5, 4, 6, 5, 1, 3, 4, 1, 0, 2, 1, 3, 2, 4, 3, 0, 2, 1]
+
+
+def _bubble(order, target):
+    """Front crossings (one per pair of strands) taking the strand order `order` to `target`."""
+    order, word, pos = list(order), [], {s: i for i, s in enumerate(target)}
+    for _ in order:
+        for j in range(len(order) - 1):
+            if pos[order[j]] > pos[order[j + 1]]:
+                order[j], order[j + 1] = order[j + 1], order[j]
+                word.append(j)
+    return word
+
+
+def surface_plat(genus):
+    """The 2-handle of T*Sigma_g as Etgu-Lekili build it (arXiv:1703.04515, Section 4.1, Fig. 10): the Legendrian
+    connected sum of g copies of the T*T^2 knot of their Fig. 9, stacked, through 2g handles. The handle strands sit at
+    the top of a plat, so each copy's cusps are moved past the next copies' handle strands (Legendrian Reidemeister II
+    moves, one crossing per pair of strands), and one crossing next to the left cusps joins neighbouring copies."""
+    handle = [('h', c, k) for c in range(genus) for k in range(4)]
+    plat = [('p', c, k) for c in range(genus) for k in range(4)]
+    blocks = [x for c in range(genus) for x in handle[4 * c:4 * c + 4] + plat[4 * c:4 * c + 4]]
+    joins = [4 * genus + 4 * c + 3 for c in range(genus - 1)]
+    word = _bubble(handle + plat, blocks)
+    for c in range(genus):
+        word += [x + 8 * c for x in T_STAR_T2_FRONT]
+    word += _bubble(blocks, handle + plat)
+    return ll.PlatDiagram(n_strands=8 * genus, front_crossings=joins + word, num_one_handle=2 * genus,
+                          num_strands_per_handle=[2] * (2 * genus), lazy_lch=True)
+
+
+def _surface_genus(relator, n_generators):
+    """The genus of the closed orientable surface glued from the polygon of a quadratic relator (one vertex class
+    expected), from its Euler characteristic V - E + F with E = n_generators and F = 1."""
+    n, parent, ends = len(relator), list(range(len(relator))), defaultdict(list)
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+    for i, (letter, exponent) in enumerate(relator):
+        ends[letter].append((i, (i + 1) % n) if exponent == 1 else ((i + 1) % n, i))
+    for (t1, h1), (t2, h2) in ends.values():
+        parent[find(t1)] = find(t2)
+        parent[find(h1)] = find(h2)
+    chi = len({find(i) for i in range(n)}) - n_generators + 1
+    return (2 - chi) // 2
+
+
+class TestSurfaces(unittest.TestCase):
+    """T*Sigma_g: the plat reduces to Etgu-Lekili's Lemma 18 DGA, one chord x with d x = A - B where A B^-1 is a
+    genus-g surface relator, so HH is HH(K[pi_1 Sigma_g]) = H_*(L Sigma_g)."""
+
+    def test_genus_2_and_3(self):
+        for genus in (2, 3):
+            pd = surface_plat(genus)
+            self.assertEqual(pd.n_components, 1)
+            self.assertEqual(pd.rotation_number_with_handles(0), 0)
+            chords = sorted(pd.chords, key=lambda c: c.x)
+            tb = sum(c.sign for c in chords[:len(pd.front_crossings)]) - 2 * genus
+            self.assertEqual(tb, 2 * genus - 1)
+            ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(pd))
+            self.assertEqual(ldga.n_chords, 1)
+            self.assertEqual(ldga.generators[0].degree, 1)
+            (c1, a), (c2, b) = ldga.differential[0]
+            self.assertEqual(c1, -c2)
+            self.assertTrue(all(not ldga.is_chord(x) for x in a + b))
+
+            def letters(word):
+                return [(ldga.handle_of(x), -1 if ldga.is_inverse_letter(x) else 1) for x in word]
+            relator = letters(a) + [(h, -e) for h, e in reversed(letters(b))]
+            self.assertEqual(_surface_genus(relator, 2 * genus), genus)
 
 
 class TestRefusals(unittest.TestCase):
