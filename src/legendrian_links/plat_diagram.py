@@ -51,7 +51,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             self, n_strands, front_crossings=None, n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
             lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
             handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative',
-            rsft_h1_coefficients=False, lin_only=False
+            rsft_h1_coefficients=False, lin_only=False, rsft_partition=None
     ):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.
@@ -66,6 +66,9 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             base points of the LCH t_j. The grading is then Z even when rotation numbers are nonzero.
         :param lin_only: The LCH and RSFT DGAs compute only linearized homology, one complex per augmentation, and
             not bilinearized homology for pairs of augmentations. See DGA.
+        :param rsft_partition: A partition of the components into sublinks for the RSFT DGA, as a list of lists of
+            component indices, such as [[0, 1], [2]]. Words visit each block at most once. None (default) is the
+            finest partition, each component its own block; one block gives the LCH DGA (mod 2, t = 1).
         """
         self.lch_dga = None
         self.rsft_dga = None
@@ -86,6 +89,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.rsft_method = rsft_method
         self.rsft_algebra = rsft_algebra
         self.rsft_h1_coefficients = rsft_h1_coefficients
+        self.rsft_partition = None
+        self._rsft_partition_arg = rsft_partition
         LOG.info(
             f"PlatDiagram(n_strands={n_strands}, front_crossings={front_crossings}, mirror={mirror}, "
             f"n_copy={n_copy}, lazy_disks={lazy_disks}, lazy_lch={lazy_lch}, lazy_rsft={lazy_rsft}), "
@@ -106,6 +111,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         # wait to set crossings until the line segments have been labeled
         self._set_chords()
         self._set_knots()
+        self.set_rsft_partition(self._rsft_partition_arg)
         self._set_linking_matrix()
         if lazy_disks:
             LOG.debug("lazy_disks=True: skipping disks and DGAs")
@@ -316,26 +322,36 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_disk_graph()
         self._set_disks()
 
-    def set_lch(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
-        """Build self.lch_dga. The steps are in lch.py."""
-        # Skip augmentations with 1-handles for now: bilinearized homology would need a degree window, since the
-        # internal generators c^p are truncated at handle_max_degree.
-        if self.has_one_handles():
-            lazy_augs = True
-            lazy_bilin = True
+    def set_lch(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2, t_values=None):
+        """Build self.lch_dga. The steps are in lch.py.
+
+        :param t_values: Values of the t_j in augmentations: None for every t_j = -1, a tuple with one value per
+            component, or 'all' to also find the augmentations at every choice of units (self.lch_dgas_by_t and
+            self.lch_n_augs_by_t), as for links, where augmentations need not send each t_j to -1.
+        """
+        # With 1-handles the internal generators c^p are kept up to degree handle_max_degree. Augmentations only see
+        # degrees 0 and 1, so they need handle_max_degree >= 1, and the (bi)linearized polynomials are cut off at
+        # degree handle_max_degree - 1, the last degree whose homology the truncation leaves right.
+        if self.has_one_handles() and not lazy_augs and self.handle_max_degree < 1:
+            raise ValueError(f"Augmentations with 1-handles need handle_max_degree >= 1, not {self.handle_max_degree}")
         self._set_lch_grading_mod()
         self._set_t_variables()
         self._set_lch_generators()
         self._set_handle_generators()
-        self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod)
+        self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod, t_values=t_values)
 
-    def set_rsft(self, lazy_augs=False, lazy_bilin=False, method=None, rsft_algebra=None, h1_coefficients=None):
+    def set_rsft(self, lazy_augs=False, lazy_bilin=False, method=None, rsft_algebra=None, h1_coefficients=None,
+                 partition='default'):
         """Build self.rsft_dga. The steps are in rsft.py. Arguments left as None take the values given to __init__.
 
         :param method: 'pda' (inscription into planar diagrams, pda.py) or 'legacy' (the original disk extensions).
         :param rsft_algebra: 'tensor', 'commutative' or 'cyclic'.
         :param h1_coefficients: Use F[H1] coefficients, one T_j per component.
+        :param partition: A partition of the components (see rsft_partition of __init__); None for the finest. Left
+            out, it keeps the current one.
         """
+        if partition != 'default':
+            self.set_rsft_partition(partition)
         method = method or self.rsft_method
         rsft_algebra = rsft_algebra or self.rsft_algebra
         h1_coefficients = self.rsft_h1_coefficients if h1_coefficients is None else h1_coefficients

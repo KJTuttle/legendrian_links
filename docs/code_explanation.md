@@ -591,7 +591,7 @@ equation.
 
 ### 6.2 Setting t_j = -1
 
-An augmentation also has to say what each $`t_j`$ goes to. The code always sets $`t_j = -1`$ before solving
+An augmentation also has to say what each $`t_j`$ goes to. By default the code sets $`t_j = -1`$ before solving
 (`coefficient_subs` in `algebra.DGA`; `dga.specialized_differentials` holds the differentials after this
 substitution). Mod 2 this is the same as $`t_j = 1`$.
 
@@ -602,9 +602,22 @@ says this for every even grading). For links, an augmentation may send each $`t_
 (*Augmentations and rulings of Legendrian links in* $`\#^k(S^1 \times S^2)`$, Theorem 1.1) shows that an even graded
 augmentation of a link with base points $`t_1, \dots, t_s`$ only has to satisfy
 $`\varepsilon(t_1 \cdots t_s) = (-1)^s`$, and her Example 2.10 has an augmentation with $`\varepsilon(t_2)`$ any nonzero value
-and $`\varepsilon(t_3) = \varepsilon(t_2)^{-1}`$. So the code finds only the augmentations with every $`t_j = -1`$, and for links it can miss some. For example, the
-polyfillable link of section 9.6 has 36 augmentations to $`\mathbb{Z}/3`$ at $`(t_0, t_1) = (-1, -1)`$, which the code
-finds, and 6 more at $`(1, 1)`$, which it does not. Finding all of them would mean solving for the $`t_j`$ too.
+and $`\varepsilon(t_3) = \varepsilon(t_2)^{-1}`$. So with the default the code finds only the augmentations with every $`t_j = -1`$, and for links it can miss some.
+`set_lch(t_values='all')` finds the rest: it builds one DGA for each choice of a unit for each $`t_j`$
+(`pd.lch_dgas_by_t`, with the counts in `pd.lch_n_augs_by_t`) and keeps `pd.lch_dga` at $`t_j = -1`$. Units are written
+between $`-p/2`$ and $`p/2`$. The polyfillable link of section 9.6 has 36 augmentations to $`\mathbb{Z}/3`$ at
+$`(t_0, t_1) = (-1, -1)`$ and 6 more at $`(1, 1)`$:
+
+```pycon
+>>> poly_t = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3])
+>>> poly_t.set_lch(coeff_mod=3, t_values='all', lazy_bilin=True)
+>>> poly_t.lch_n_augs_by_t
+{(-1, -1): 36, (-1, 1): 0, (1, -1): 0, (1, 1): 6}
+
+```
+
+Each choice with augmentations has $`t_0 t_1 = 1`$, as Leverson's theorem says. `t_values` also takes one choice, as a
+tuple.
 
 For the Hopf link, the generators have degrees $`-1, 1, 1, 1`$, so there are no degree 0 generators and no
 equations, and the only augmentation is the zero map:
@@ -864,7 +877,7 @@ Here is the trefoil's plat with its top two strands sent through one 1-handle, o
 >>> handle = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2])
 >>> handle.n_components, [k['tb'] for k in handle.knots], len(handle.chords), len(handle.disks)
 (2, [None, None], 5, 10)
->>> handle.set_lch(coeff_mod=0)
+>>> handle.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
 >>> for g, d in handle.lch_dga.differentials.items():
 ...     print(g, handle.lch_dga.gradings[g], '->', d)
 {1} 0 -> 0
@@ -885,7 +898,18 @@ C1_1_1_0 1 -> 1 + C1_1_0_0*C0_0_1_0
 The chord `{4}` used to come from a right cusp. Now its strands go through the handle, so it is a half twist
 crossing, and its disks end in the handle and pick up `C0_0_1_0`. The signs of these new corners cannot be checked
 by $`\partial^2 = 0`$ alone, so the tests compare them with a case worked by hand and with Ekholm and Ng's Proposition 3.6.
-Augmentations and bilinearized homology are not implemented yet with 1-handles, and `set_lch` skips them.
+Augmentations and (bi)linearized homology work with 1-handles too. Augmentations only see the generators of degree
+0 and the differentials of degree 1, which the default `handle_max_degree=1` keeps, so the search is exact; the
+Poincaré polynomials stop at degree `handle_max_degree - 1` (the DGA's `homology_max_degree`), the last degree the
+truncation leaves right. This diagram has no augmentations to $`\mathbb{Z}/2`$; `tests/test_handle_augmentations.py`
+has diagrams with several, checked against a brute-force search.
+
+```pycon
+>>> handle.set_lch()
+>>> handle.lch_dga.n_augs
+0
+
+```
 
 ```pycon
 >>> [handle.rotation_number_with_handles(k) for k in range(handle.n_components)]
@@ -923,8 +947,23 @@ So a word goes from component to component along chords and comes back to where 
 at most once. Its length is at most the number of components, and a word of length 1 is a pure chord. Rotations of a
 word count as different generators.
 
-(Avdek's theory allows any partition of the link into groups of components. The code always uses the partition that
-separates every component, which is the setting described here.)
+(Avdek's theory allows any partition of the link into groups of components, its blocks. The default partition
+separates every component, which is the setting described here. `PlatDiagram(rsft_partition=[[0, 1], [2]])`, or
+`set_rsft(partition=...)`, groups components into blocks: then "component" in this section means block, so a word
+visits each block at most once and the arcs of $`PD(w)`$ are labeled by blocks (`pda.top` and `pda.bottom` take the
+block of each component). With the whole link in one block every word is a single chord and only disks with one
+positive corner inscribe, so the algebra is the LCH DGA mod 2:
+
+```pycon
+>>> one_block = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3], rsft_partition=[[0, 1]])
+>>> one_block.set_rsft()
+>>> one_block.set_lch()
+>>> sorted(map(str, one_block.rsft_dga.lin_poly_list)) == sorted(map(str, one_block.lch_dga.lin_poly_list))
+True
+
+```
+
+The legacy method does not take partitions.)
 
 The code builds these words in `RSFTMixin._set_composable_admissible_words`. It starts with the words of length 1
 and builds the words of length $`n`$ from those of length $`n - 1`$, adding a chord at the end when it is composable
@@ -1200,21 +1239,28 @@ and the last page agrees with the homology of the sphere, $`1 + q^2`$.
 
 ### 10.3 How the code computes the pages
 
-`SpectralSequence.poincare_poly` computes the pages one at a time, with matrices only.
+`SpectralSequence.poincare_poly` and `DGA.bilin_spectral_poly` both use `SparseFilteredLayout`
+(`algebra/complexes.py`), which finds every page from ranks alone. Write $`F_f`$ for the span of the generators of
+filtration level at most $`f`$. With $`Z^k_f = \{x \in F_f : dx \in F_{f-k}\}`$ and $`B^k_f = F_f \cap d(F_{f+k})`$, the
+standard formula is
 
-1. It sorts the generators by `(filtration, degree)` and cuts the differential into blocks, one matrix for each pair
-   of `(filtration, degree)` cells.
-2. In pass $`k`$ (for $`k = 0, 1, 2, \dots`$), the cells joined by $`d_k`$, $`(f, d) \to (f - k, d - 1)`$, form chains of cells.
-   Each chain is a small chain complex (`MatrixChainComplex`), and its homology gives the dimensions of $`E_{k+1}`$,
-   which is the coefficient of $`r^k`$.
-3. To get the differentials of the next page, it computes a change of basis for each small complex
-   (`MatrixChainComplex.set_qrs_decomposition`). In the new basis, each space splits into a part that maps
-   isomorphically onto the image, a part that represents the homology, and the image of the previous map. Applying
-   these changes of basis to the remaining blocks and keeping only the rows and columns of the homology gives the
-   matrices of the next page.
+```math
+\dim E_k^f = \dim Z^k_f - \dim Z^{k-1}_{f-1} - \dim B^{k-1}_f + \dim B^k_{f-1},
+```
 
-All of this is linear algebra mod $`p`$, done with the same row reduction as in section 7. The `SpectralSequence`
-class needs a Z grading.
+degree by degree. Each term is a rank $`R(a, b)`$ of the differential with the columns of level above $`a`$ dropped and
+the rows of level above $`b`$ zeroed: $`\dim Z^k_f = \dim F_f - R(f, \infty) + R(f, f - k)`$ and
+$`\dim B^k_f = R(f + k, \infty) - R(f + k, f)`$. One row reduction of the columns in order of level, with rows also in
+order of level and each pivot at the largest row of its column, gives every $`R(a, b)`$: after the columns up to level
+$`a`$, $`R(a, b)`$ is the number of pivots in rows of level at most $`b`$. So the whole sequence costs one sparse row
+reduction per degree (`pivot_rows_by_prefix` in `surgery/sparse_rank.py`), against one per page and per block before.
+Parts of the differential that raise the filtration are left out, as the earlier code did.
+
+The earlier page-by-page computation is kept as `SpectralSequence.dense_poincare_poly`. It turned out to give wrong
+later pages on some complexes (its last page was not the homology) and to stop with an error mod odd primes and on
+some links, such as m(5_2) in the commutative algebra. The tests check the new one on random filtered complexes whose
+pages are known, and that its last page is the homology. On the sample links it is 4 to 300 times faster; for
+`poly_double_trefoil` in the tensor algebra, 7056 pairs of augmentations take 0.8 s instead of 242 s.
 
 For the PDA, `PlatDiagram(..., spec_poly=True)` computes these polynomials for each pair of augmentations. For the
 polyfillable link in the tensor algebra:
@@ -1754,7 +1800,7 @@ long computation spends its time.
 | $`t_j`$ | Counted when a disk's counterclockwise boundary passes the base point: `+1` with the orientation, `-1` against it. $`\vert t_j \vert = -2\,\mathrm{rot}`$. |
 | Disk words | Negative corners in counterclockwise order, starting after the positive corner. |
 | Disk signs (over $`\mathbb{Z}`$) | Product of orientation signs of the corners, as in Etnyre and Ng. |
-| Augmentations | Over $`\mathbb{Z}/p`$, with every $`t_j = -1`$. `None` in a compressed augmentation means "any value". |
+| Augmentations | Over $`\mathbb{Z}/p`$, with every $`t_j = -1`$ unless `t_values` says otherwise. `None` in a compressed augmentation means "any value". |
 | Bilinearized differential | $`\varepsilon_1`$ on factors to the left of the kept factor, $`\varepsilon_2`$ on factors to the right. |
 | Poincaré polynomials | $`\sum_k \dim H_k \, q^k`$. |
 | Spectral sequence polynomials | Coefficient of $`r^k p^f q^d`$ is $`\dim E_{k+1}`$ in filtration $`f`$ and degree $`d`$, where $`E_{k+1}`$ is the homology of $`d_k`$, which lowers the filtration by $`k`$. |
@@ -1770,11 +1816,12 @@ long computation spends its time.
 - **RSFT in the tensor algebra.** Whether $`\partial^2 = 0`$ holds in the tensor algebra, and so which algebra the code should
   use, is open (section 9.5). The commutative algebra is the default for now.
 - **RSFT coefficients.** RSFT is computed mod 2 only. Integer coefficients need orientation signs for disks with
-  several positive corners, which need theoretical work. General partitions of the link, 1-handles with $`\mathbb{F}[H_1]`$
-  coefficients, and Ng's Legendrian RSFT are not implemented.
-- **Augmentations of links.** Only augmentations with every $`t_j = -1`$ are found (section 6.2).
-- **1-handles.** Augmentations and bilinearized homology are not implemented for diagrams with 1-handles, and
-  `compute_surgery_ch` refuses them. The LCH DGA truncates the internal generators by degree, which does not work when
+  several positive corners, which need theoretical work. 1-handles with $`\mathbb{F}[H_1]`$ coefficients (which need theory
+  for how disks through a handle inscribe) and Ng's Legendrian RSFT are not implemented. Partitions coarser than the
+  finest use the Maslov potentials of the components as they are for the grading.
+- **Augmentations of links.** By default only augmentations with every $`t_j = -1`$ are found; `t_values='all'` tries every choice of units, one DGA each, so bilinearized homology only pairs augmentations with the same $`t`$ values (section 6.2).
+- **1-handles.** Augmentations and (bi)linearized homology work with 1-handles in the $`\mathbb{Z}`$ graded truncated model,
+  but `compute_surgery_ch` refuses 1-handles. The LCH DGA truncates the internal generators by degree, which does not work when
   the grading is mod 2 or mod $`2r`$; Etgü and Lekili's finite model, which symplectic homology already uses as an
   option, is a possible fix.
 - **Surgery.** Action weights are combinatorial, not true actions, and stability is evidence, not proof. The

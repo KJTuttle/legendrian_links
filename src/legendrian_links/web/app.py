@@ -32,6 +32,9 @@ KNOT_COLORS = [
     (0, 255, 0),
     (128, 128, 0)
 ]
+# Values of the rsft_algebra argument, as PlatDiagram takes them
+RSFT_ALGEBRAS = ('commutative', 'cyclic', 'tensor')
+
 # Contact homology after Legendrian surgery (surgery_ch=True)
 SURGERY_DEFAULT_MAX_WEIGHT = 8
 SURGERY_LARGEST_MAX_WEIGHT = 10
@@ -343,21 +346,37 @@ def home():
             lazy_disks = flag('lazy_disks')
             spec_poly = flag('spec_poly')
             lin_only = flag('lin_only')
-            pd = ll.PlatDiagram(
-                n_strands=n_strands,
-                front_crossings=crossings,
-                n_copy=n_copy,
-                mirror=mirror,
-                orientation_flips=orientation_flips,
-                lazy_disks=lazy_disks,
-                lazy_lch=lazy_lch,
-                lazy_rsft=lazy_rsft,
-                aug_fill_na=aug_fill_na,
-                spec_poly=spec_poly,
-                lin_only=lin_only,
-                num_one_handle=num_one_handle,
-                num_strands_per_handle=num_strands_per_handle
-            )
+            rsft_algebra = request.args.get('rsft_algebra', 'commutative').lower()
+            if rsft_algebra not in RSFT_ALGEBRAS:
+                return make_response(f"rsft_algebra must be one of {', '.join(RSFT_ALGEBRAS)}, not {rsft_algebra}", 400)
+            rsft_h1_coefficients = flag('rsft_h1_coefficients')
+            rsft_partition = request.args.get('rsft_partition')
+            try:
+                rsft_partition = ([[int(c) for c in block.split(',')] for block in rsft_partition.split('|')]
+                                  if rsft_partition else None)
+            except ValueError as e:
+                return make_response(f"Bad rsft_partition: {e}", 400)
+            try:
+                pd = ll.PlatDiagram(
+                    n_strands=n_strands,
+                    front_crossings=crossings,
+                    n_copy=n_copy,
+                    mirror=mirror,
+                    orientation_flips=orientation_flips,
+                    lazy_disks=lazy_disks,
+                    lazy_lch=lazy_lch,
+                    lazy_rsft=lazy_rsft,
+                    aug_fill_na=aug_fill_na,
+                    spec_poly=spec_poly,
+                    lin_only=lin_only,
+                    rsft_algebra=rsft_algebra,
+                    rsft_h1_coefficients=rsft_h1_coefficients,
+                    rsft_partition=rsft_partition,
+                    num_one_handle=num_one_handle,
+                    num_strands_per_handle=num_strands_per_handle
+                )
+            except ValueError as e:
+                return make_response(f"Bad link arguments: {e}", 400)
             template_context = get_template_context(pd=pd)
     else:
         # Display a default link

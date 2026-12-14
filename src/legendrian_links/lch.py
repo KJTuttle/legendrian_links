@@ -1,6 +1,8 @@
 """Builds the LCH DGA of a plat diagram, including the internal generators of 1-handles and the t_j base point
 variables. PlatDiagram inherits these methods; set_lch is the entry point."""
+import itertools
 import logging
+import math
 import sympy
 from . import algebra, utils
 from .algebra.linear import prod
@@ -9,6 +11,20 @@ from .generators import HandleGenerator, LCHGenerator
 
 LOG = utils.get_logger(__name__)
 
+
+
+def t_unit_choices(n_components, coeff_mod):
+    """Every choice of a unit of Z/coeff_mod for each of n_components t_j, written as -coeff_mod/2 < value <=
+    coeff_mod/2 so that -1 reads as -1 (over Z/2 the only unit is 1 = -1, written -1). Over Z (coeff_mod=0) the
+    units are 1 and -1."""
+    if coeff_mod == 0:
+        units = [-1, 1]
+    elif coeff_mod == 2:
+        units = [-1]
+    else:
+        units = sorted(u if u <= coeff_mod // 2 else u - coeff_mod for u in range(1, coeff_mod)
+                       if math.gcd(u, coeff_mod) == 1)
+    return list(itertools.product(units, repeat=n_components))
 
 class LCHMixin(object):
     """LCH methods of PlatDiagram. They use the diagram's chords, line segments, knots and disks."""
@@ -178,14 +194,17 @@ class LCHMixin(object):
         return pos_chord, neg_symbols
 
     @utils.log_start_stop
-    def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2):
+    def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2, t_values=None):
         """Build self.lch_dga. Each LCH disk adds (orientation sign) * (t monomial) * (word of negative chords) to the
         differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Augmentations take
-        t_j = -1 (coefficient_subs).
+        t_j = -1 (coefficient_subs) unless t_values says otherwise.
 
         :param lazy_augs: skip computing augmentations
         :param lazy_bilin: skip computing bilinearized homologies
         :param coeff_mod: coefficient modulus passed to the DGA
+        :param t_values: None for t_j = -1; a tuple with one value per component; or 'all', which also builds one DGA
+            for each choice of units t_j in Z/coeff_mod (self.lch_dgas_by_t), as augmentations of a link may send the
+            t_j to any units (Henry-Rutherford, arXiv:1308.4662). self.lch_dga is then the one at t_j = -1.
         """
         lch_disks = [d for d in self.disks if d.is_lch()]
         lch_terms = {g: [] for g in self.lch_generators}
@@ -209,8 +228,29 @@ class LCHMixin(object):
         for g in self.handle_generators.values():
             lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
 
-        self.lch_dga = algebra.DGA(
-            gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
-            lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na, lin_only=self.lin_only,
-            coefficient_subs={t: -1 for t in self.t_symbols}, coefficient_gradings=self.t_gradings
-        )
+
+        def build(values):
+            return algebra.DGA(
+                gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
+                lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na, lin_only=self.lin_only,
+                coefficient_subs=dict(zip(self.t_symbols, values)), coefficient_gradings=self.t_gradings,
+                homology_max_degree=self.handle_max_degree - 1 if self.has_one_handles() else None
+            )
+
+        minus_ones = (-1,) * self.n_components
+        self.lch_dgas_by_t = None
+        if t_values == 'all':
+            self.lch_dgas_by_t = {values: build(values) for values in t_unit_choices(self.n_components, coeff_mod)}
+            self.lch_dga = self.lch_dgas_by_t[minus_ones]
+        else:
+            t_values = minus_ones if t_values is None else tuple(t_values)
+            if len(t_values) != self.n_components:
+                raise ValueError(f"t_values needs one value per component ({self.n_components}), not {t_values}")
+            self.lch_dga = build(t_values)
+
+    @property
+    def lch_n_augs_by_t(self):
+        """The number of augmentations at each choice of units t_j (set_lch with t_values='all'), or None."""
+        if self.lch_dgas_by_t is None:
+            return None
+        return {values: dga.n_augs for values, dga in self.lch_dgas_by_t.items()}

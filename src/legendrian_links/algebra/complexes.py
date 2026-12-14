@@ -3,7 +3,8 @@ import functools
 import numpy as np
 import sympy
 from .. import utils, polynomials
-from ..surgery.sparse_rank import SparseMatrix, rank_exact, rank_mod_p
+from bisect import bisect_left, bisect_right
+from ..surgery.sparse_rank import SparseMatrix, pivot_rows_by_prefix, rank_exact, rank_mod_p
 from .linear import Differential, Matrix, LinearMap, one_hot_array
 
 LOG = utils.get_logger(__name__)
@@ -160,16 +161,21 @@ class SparseGradedLayout:
     differentials on the same generators without sorting them again each time. by_grading[k] lists the generators of
     degree k, the columns of the matrix of d_k, and row_of[k][x] is the row of a generator x of degree k - 1 in it."""
 
-    def __init__(self, gradings, coeff_mod=0, grading_mod=0):
+    def __init__(self, gradings, coeff_mod=0, grading_mod=0, max_degree=None):
         """
         :param gradings: dict generator -> int, already reduced mod grading_mod
         :param coeff_mod: 0 or a prime
         :param grading_mod: int
+        :param max_degree: leave the degrees above this out of the Poincare polynomial (with grading_mod 0), as for a
+            DGA truncated by degree, whose homology is only right up to some degree
         """
         if coeff_mod != 0 and not sympy.isprime(coeff_mod):
             raise ValueError(f"Coefficient modulus {coeff_mod} is not 0 or prime")
+        if max_degree is not None and grading_mod != 0:
+            raise ValueError("max_degree needs grading_mod=0")
         self.coeff_mod = coeff_mod
         self.grading_mod = grading_mod
+        self.max_degree = max_degree
         self.by_grading = dict()
         for g, k in gradings.items():
             self.by_grading.setdefault(k, []).append(g)
@@ -188,7 +194,9 @@ class SparseGradedLayout:
         """sparse_poincare_poly for the differential sending g to columns[g] ({generator: int}); generators missing
         from columns are sent to 0."""
         ranks = dict()
-        for k in self.all_gradings:
+        needed = self.all_gradings if self.max_degree is None else \
+            [k for k in self.all_gradings if k <= self.max_degree + 1]
+        for k in needed:
             domain = self.by_grading.get(k, [])
             row_index = self.row_of[k]
             if not domain or not row_index:
@@ -199,8 +207,104 @@ class SparseGradedLayout:
                 n_rows=len(row_index))
             ranks[k] = rank_mod_p(matrix, self.coeff_mod) if self.coeff_mod != 0 else rank_exact(matrix)
         dims = tuple((k, len(self.by_grading.get(k, [])) - ranks[k] - ranks.get(self.shift(k, 1), 0))
-                     for k in self.all_gradings)
+                     for k in self.all_gradings if self.max_degree is None or k <= self.max_degree)
         return _poincare_poly_from_dims(dims)
+
+
+class SparseFilteredLayout:
+    """The generators of a filtered, Z-graded vector space sorted by degree and then filtration level, so that the
+    spectral sequence Poincare polynomial of many differentials on the same generators (as for the bilinearized
+    complexes of a DGA) can be computed from sparse integer columns, with no sympy and no dense matrices.
+
+    The polynomial is the one SpectralSequence.poincare_poly gives: the sum over pages k = 0, ..., max_filtration - 1,
+    filtration levels f = 1, ..., max_filtration and degrees d of dim E_{k+1}^{f, d} r^k p^f q^d, where d_k lowers the
+    filtration by k and E_{k+1} is the homology of d_k. Like SpectralSequence, the parts of the differential that
+    raise the filtration are dropped.
+
+    It uses the usual description of the pages of the filtered complex F_f (the span of the generators of level <= f):
+    with Z^k_f = {x in F_f : dx in F_{f-k}} and B^k_f = F_f ∩ d(F_{f+k}),
+
+        E_k^f = Z^k_f / (Z^{k-1}_{f-1} + B^{k-1}_f),   dim E_k^f = z(k, f) - z(k-1, f-1) - b(k-1, f) + b(k, f-1),
+
+    since Z^{k-1}_{f-1} ∩ B^{k-1}_f = F_{f-1} ∩ d(F_{f+k-1}) = B^k_{f-1}. Every term is a rank of the matrix of d with
+    the columns of level <= a and the rows of level <= b set to zero, R(a, b). With the columns sorted by level and the
+    rows by level, one elimination of the columns in order gives R(a, b) for every a and b (see
+    pivot_rows_by_prefix)."""
+
+    def __init__(self, gradings, filtration_levels, coeff_mod=2):
+        """
+        :param gradings: dict generator -> int (Z gradings)
+        :param filtration_levels: dict generator -> int, at least 1
+        :param coeff_mod: 0 or a prime
+        """
+        if coeff_mod != 0 and not sympy.isprime(coeff_mod):
+            raise ValueError(f"Coefficient modulus {coeff_mod} is not 0 or prime")
+        self.coeff_mod = coeff_mod
+        self.levels = dict(filtration_levels)
+        self.max_filtration = max(self.levels.values())
+        self.by_grading = dict()
+        for g in sorted(gradings, key=lambda g: (self.levels[g], str(g))):
+            self.by_grading.setdefault(gradings[g], []).append(g)
+        self.degrees = list(range(min(self.by_grading), max(self.by_grading) + 1))
+        self.row_of = {k: {x: i for i, x in enumerate(self.by_grading.get(k - 1, []))} for k in self.degrees}
+        # level_ends[k][f] = the number of generators of degree k with level <= f, for f = 0, ..., max_filtration
+        self.level_ends = dict()
+        for k in self.degrees + [self.degrees[-1] + 1]:
+            levels = [self.levels[g] for g in self.by_grading.get(k, [])]
+            self.level_ends[k] = [bisect_right(levels, f) for f in range(self.max_filtration + 1)]
+
+    def poincare_poly(self, columns):
+        """The spectral sequence Poincare polynomial of the differential sending g to columns[g] ({generator: int});
+        generators missing from columns are sent to 0, and entries outside degree |g| - 1 or of a higher level than g
+        are ignored."""
+        top = self.max_filtration
+        pivots = dict()
+        for k in self.degrees:
+            domain, row_index = self.by_grading.get(k, []), self.row_of[k]
+            if not domain or not row_index:
+                pivots[k] = None
+                continue
+            matrix = SparseMatrix(
+                columns=[{row_index[x]: c for x, c in columns.get(g, {}).items()
+                          if x in row_index and self.levels[x] <= self.levels[g]} for g in domain],
+                n_rows=len(row_index))
+            pivots[k] = pivot_rows_by_prefix(matrix, self.level_ends[k], self.coeff_mod)
+
+        def rank(k, a, b):
+            """R_k(a, b): the rank of d out of degree k on the columns of level <= a, rows of level <= b set to 0."""
+            if pivots.get(k) is None or a < 1:
+                return 0
+            rows = pivots[k][min(a, top)]
+            split = self.level_ends[k - 1][max(0, min(b, top))] if b >= 0 else 0
+            return len(rows) - bisect_left(rows, split)
+
+        def z(k, page, f):
+            """dim Z^page_f in degree k."""
+            if f < 1:
+                return 0
+            return self.level_ends[k][min(f, top)] - rank(k, f, f - page)
+
+        def b(k, page, f):
+            """dim B^page_f in degree k."""
+            if f < 1:
+                return 0
+            return rank(k + 1, f + page, -1) - rank(k + 1, f + page, f)
+
+        terms = []
+        for page in range(1, top + 1):
+            for f in range(1, top + 1):
+                for k in self.degrees:
+                    dim = z(k, page, f) - z(k, page - 1, f - 1) - b(k, page - 1, f) + b(k, page, f - 1)
+                    if dim:
+                        terms.append(dim * PAGE_VAR ** (page - 1) * FILTRATION_VAR ** f * DEGREE_VAR ** k)
+        return sympy.Add(*terms)
+
+
+def sparse_spectral_poincare_poly(gradings, filtration_levels, columns, coeff_mod=2):
+    """SparseFilteredLayout(gradings, filtration_levels, coeff_mod).poincare_poly(columns): the
+    SpectralSequence.poincare_poly of the filtered complex whose differential sends g to columns[g]
+    ({generator: int})."""
+    return SparseFilteredLayout(gradings, filtration_levels, coeff_mod=coeff_mod).poincare_poly(columns)
 
 
 @functools.lru_cache(maxsize=None)
@@ -422,9 +526,25 @@ class SpectralSequence(DGBase):
 
     @utils.log_start_stop
     def poincare_poly(self):
-        if self._poincare_poly is not None:
-            return self._poincare_poly
+        """The polynomial sum over pages k >= 0 of dim E_{k+1}^{f, d} r^k p^f q^d, computed by
+        SparseFilteredLayout. dense_poincare_poly is the older page-by-page computation, kept for comparison: it
+        gives wrong pages on some complexes and fails on others (TypeError mod odd primes)."""
+        if self._poincare_poly is None:
+            columns = dict()
+            for g, d in self.differentials.items():
+                column = dict()
+                for term, c in sympy.expand(sympy.sympify(d.expression)).as_coefficients_dict().items():
+                    value = int(c) % self.coeff_mod if self.coeff_mod else int(c)
+                    if value and term != 1:
+                        column[term] = value
+                columns[g] = column
+            levels = self.filtration_levels or {g: 1 for g in self.gradings}
+            self._poincare_poly = sparse_spectral_poincare_poly(self.gradings, levels, columns,
+                                                                coeff_mod=self.coeff_mod)
+        return self._poincare_poly
 
+    @utils.log_start_stop
+    def dense_poincare_poly(self):
         self._set_filtered_vars()
         self._set_filtered_differentials()
         self._set_initial_matrices()
@@ -555,8 +675,7 @@ class SpectralSequence(DGBase):
                 new_matrices[(loc_dom, loc_target)] = Matrix(mat, coeff_mod=self.coeff_mod)
             self._matrices = new_matrices
             page_num += 1
-        self._poincare_poly = poincare_poly
-        return self._poincare_poly
+        return poincare_poly
 
     def _verify_z_grading(self):
         if self.grading_mod != 0:

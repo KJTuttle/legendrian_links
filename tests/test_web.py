@@ -24,6 +24,36 @@ class TestWebLinkPage(unittest.TestCase):
         html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&lin_only=true').get_data(as_text=True)
         self.assertIn('Bilinearized: not computed, because lin_only is set', html)
 
+    def test_rsft_algebra(self):
+        """rsft_algebra=tensor computes bilinearized homology for the RSFT DGA, which the commutative default does
+        not; a bad value is refused."""
+        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=rsft&rsft_algebra=tensor').get_data(
+            as_text=True)
+        self.assertNotIn('Bilinearized: not computed', html)
+        self.assertIn('<li>Bilinearized: ', html)
+        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=rsft&rsft_algebra=cyclic').get_data(
+            as_text=True)
+        self.assertIn('Bilinearized: not computed', html)
+        response = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=rsft&rsft_algebra=free')
+        self.assertEqual(response.status_code, 400)
+
+    def test_rsft_h1_coefficients(self):
+        """With F[H1] coefficients the RSFT differentials carry the T_j of each component."""
+        url = '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft'
+        self.assertNotIn('T_0', self.client.get(url).get_data(as_text=True))
+        html = self.client.get(url + '&rsft_h1_coefficients=true').get_data(as_text=True)
+        self.assertIn('T_0', html)
+
+    def test_rsft_partition(self):
+        """One block for the whole polyfillable link gives words of one chord only; a partition that leaves out a
+        component is refused."""
+        url = '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&rsft_algebra=tensor'
+        self.assertIn('{2,4}', self.client.get(url).get_data(as_text=True))
+        html = self.client.get(url + '&rsft_partition=0,1').get_data(as_text=True)
+        self.assertNotIn('{2,4}', html)
+        for bad in ('0', '0|x', '0,1|1'):
+            self.assertEqual(self.client.get(url + '&rsft_partition=' + bad).status_code, 400, bad)
+
     def test_lch_signs(self):
         response = self.client.get('/?n_strands=4&crossings=1,1,1&lch_signs=true')
         self.assertEqual(response.status_code, 200)

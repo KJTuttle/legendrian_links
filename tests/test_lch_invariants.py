@@ -200,7 +200,7 @@ class TestAugmentations(unittest.TestCase):
         """Leverson, "Augmentations and rulings of Legendrian knots", arXiv:1403.4982, Theorem 3.1: a Z-graded
         augmentation of a knot to a field sends t to -1. Over Z/3 the brute-force search finds augmentations only at
         t = -1, and the code finds the same ones. For a link that is not so: the 2-component polyfillable has 6
-        augmentations at t = (1, 1), which the code, at t = (-1, -1), does not find (the README says so)."""
+        augmentations at t = (1, 1) besides the 36 at t = (-1, -1), which set_lch(t_values='all') finds."""
 
         def brute_force_at(dga, values):
             return brute_force_augmentations(algebra.DGA(
@@ -212,11 +212,34 @@ class TestAugmentations(unittest.TestCase):
             [t] = pd.t_symbols
             self.assertEqual(brute_force_at(pd.lch_dga, {t: 1}), [], name)
             self.assertGreater(pd.lch_dga.n_augs, 0, name)
+            pd.set_lch(coeff_mod=3, lazy_bilin=True, t_values='all')
+            self.assertEqual(pd.lch_n_augs_by_t[(1,)], 0, name)
         pd = link('polyfillable', coeff_mod=3, lazy_bilin=True)
         counts = {values: len(brute_force_at(pd.lch_dga, dict(zip(pd.t_symbols, values))))
                   for values in itertools.product([1, -1], repeat=2)}
         self.assertEqual(counts, {(1, 1): 6, (1, -1): 0, (-1, 1): 0, (-1, -1): 36})
         self.assertEqual(pd.lch_dga.n_augs, 36)
+        pd.set_lch(coeff_mod=3, t_values='all')
+        self.assertEqual(pd.lch_n_augs_by_t, counts)
+        self.assertEqual(pd.lch_dga.n_augs, 36)
+        for values, dga in pd.lch_dgas_by_t.items():
+            self.assertEqual(comparable(dga.augmentations, dga),
+                             comparable(brute_force_at(dga, dict(zip(pd.t_symbols, values))), dga), values)
+        self.assertEqual(set(map(str, pd.lch_dgas_by_t[(1, 1)].lin_poly_list)), {'q + 1'})
+
+    def test_t_values(self):
+        """Over Z/5 the polyfillable has augmentations at four choices of t, among them t = (2, -2), where t_0 t_1 = 1
+        as at (1, 1) and (-1, -1); t_values also takes one choice."""
+        pd = link('polyfillable', coeff_mod=5, lazy_bilin=True)
+        pd.set_lch(coeff_mod=5, lazy_bilin=True, t_values='all')
+        nonzero = {values: n for values, n in pd.lch_n_augs_by_t.items() if n}
+        self.assertEqual(nonzero, {(-2, 2): 20, (-1, -1): 150, (1, 1): 20, (2, -2): 20})
+        self.assertEqual(len(pd.lch_n_augs_by_t), 16)
+        pd.set_lch(coeff_mod=5, lazy_bilin=True, t_values=(2, -2))
+        self.assertEqual(pd.lch_dga.n_augs, 20)
+        self.assertIsNone(pd.lch_n_augs_by_t)
+        with self.assertRaises(ValueError):
+            pd.set_lch(coeff_mod=5, lazy_bilin=True, t_values=(1,))
 
     def test_bad_arguments(self):
         dga = link('m3_1', lazy_augs=True, lazy_bilin=True).lch_dga

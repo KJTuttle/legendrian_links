@@ -1,9 +1,8 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
-import logging
 import pickle
 import sympy
 from .. import utils, polynomials
-from .complexes import DGBase, SparseGradedLayout, SpectralSequence
+from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod
 
 LOG = utils.get_logger(__name__)
@@ -52,7 +51,7 @@ class DGA(DGBase):
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
                  lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None,
-                 commutative=False, lin_only=False):
+                 commutative=False, lin_only=False, homology_max_degree=None):
         """
         :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
             check_d_squared then compares terms up to the order of their factors (signs are not tracked, so this is
@@ -64,6 +63,10 @@ class DGA(DGBase):
         :param lin_only: set_all_bilin computes only the linearized polynomials (pairs (i, i)), not the bilinearized
             ones for pairs of different augmentations, and leaves bilin_poly_list as None. With n augmentations that
             is n complexes instead of n**2.
+        :param homology_max_degree: The (bi)linearized Poincare polynomials leave out the degrees above this. For a DGA
+            truncated by degree, as the LCH DGA with 1-handles keeps only the internal generators up to
+            handle_max_degree, homology is only right in the degrees d whose generators in degrees d - 1, d and d + 1
+            are all there.
         """
         super(DGA, self).__init__(
             gradings=gradings,
@@ -74,6 +77,7 @@ class DGA(DGBase):
         )
         self.commutative = commutative
         self.lin_only = lin_only
+        self.homology_max_degree = homology_max_degree
         self.coefficient_subs = coefficient_subs or dict()
         self.coefficient_gradings = coefficient_gradings or dict()
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
@@ -83,6 +87,7 @@ class DGA(DGBase):
         self._indexed_differential_words = None  # filled in by indexed_differential_words()
         self._bilinearized_slots = None  # filled in by bilinearized_slots()
         self._bilinearized_layout = None  # filled in by _bilin_poincare_poly_from_factors()
+        self._filtered_layout = None  # filled in by _bilin_spectral_poly_from_factors()
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
@@ -240,6 +245,7 @@ class DGA(DGBase):
         storage['coefficient_gradings'] = self.coefficient_gradings
         storage['commutative'] = self.commutative
         storage['lin_only'] = self.lin_only
+        storage['homology_max_degree'] = self.homology_max_degree
         # Data we want to set up
         storage['_aug_vars_set'] = self._aug_vars_set
         storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
@@ -272,7 +278,8 @@ class DGA(DGBase):
             coefficient_subs=storage.get('coefficient_subs'),
             coefficient_gradings=storage.get('coefficient_gradings'),
             commutative=storage.get('commutative', False),
-            lin_only=storage.get('lin_only', False)
+            lin_only=storage.get('lin_only', False),
+            homology_max_degree=storage.get('homology_max_degree')
         )
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
@@ -400,21 +407,45 @@ class DGA(DGBase):
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         return self._bilin_poincare_poly_from_factors(left_1, right_2)
 
-    def _bilin_poincare_poly_from_factors(self, left_1, right_2):
-        """bilin_poincare_poly from the left factors of aug_1 and the right factors of aug_2, as bilinearized_factors
-        gives them."""
+    def _bilin_columns(self, left_1, right_2):
+        """The bilinearized differential from the left factors of aug_1 and the right factors of aug_2, as sparse
+        integer columns {position of g: {position of x: coefficient}}."""
         columns = dict()
         for (g, x, _, _, _), a, b in zip(self.bilinearized_slots(), left_1, right_2):
             c = a * b
             if c:
                 column = columns.setdefault(g, dict())
                 column[x] = column.get(x, 0) + c
+        return columns
+
+    def _bilin_poincare_poly_from_factors(self, left_1, right_2):
+        """bilin_poincare_poly from the left factors of aug_1 and the right factors of aug_2, as bilinearized_factors
+        gives them."""
+        columns = self._bilin_columns(left_1, right_2)
         if self._bilinearized_layout is None:
             # Every pair has the same generators, so they are sorted by degree once
             gradings, _ = self.indexed_differential_words()
             self._bilinearized_layout = SparseGradedLayout(gradings, coeff_mod=self.coeff_mod,
-                                                           grading_mod=self.grading_mod)
+                                                           grading_mod=self.grading_mod,
+                                                           max_degree=self.homology_max_degree)
         return self._bilinearized_layout.poincare_poly(columns)
+
+    def bilin_spectral_poly(self, aug_1, aug_2):
+        """The spectral sequence Poincare polynomial of the bilinearized complex for aug_1 (left factors) and aug_2
+        (right factors), filtered by self.filtration_levels. It equals SpectralSequence(self.gradings,
+        self.get_bilin_differential(aug_1, aug_2), self.filtration_levels, ...).poincare_poly() but works on sparse
+        integer columns (SparseFilteredLayout)."""
+        left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
+        _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
+        return self._bilin_spectral_poly_from_factors(left_1, right_2)
+
+    def _bilin_spectral_poly_from_factors(self, left_1, right_2):
+        """bilin_spectral_poly from the factors of the two augmentations, as bilinearized_factors gives them."""
+        if self._filtered_layout is None:
+            gradings, _ = self.indexed_differential_words()
+            levels = {i: self.filtration_levels[g] for i, g in enumerate(self.gradings)}
+            self._filtered_layout = SparseFilteredLayout(gradings, levels, coeff_mod=self.coeff_mod)
+        return self._filtered_layout.poincare_poly(self._bilin_columns(left_1, right_2))
 
     @utils.log_start_stop
     def set_all_bilin(self):
@@ -423,28 +454,13 @@ class DGA(DGBase):
         order of the factors, which the commutative quotient forgets. With lin_only, likewise only the linearized
         ones are computed, and bilin_poly_list is left as None."""
         bilin_counter = 0
-        if not self.spec_poly:
-            factors = [self.bilinearized_factors(self.augmentation_values(aug)) for aug in self.augmentations]
+        factors = [self.bilinearized_factors(self.augmentation_values(aug)) for aug in self.augmentations]
         for i in range(self.n_augs):
             for j in range(self.n_augs):
                 if (self.commutative or self.lin_only) and i != j:
                     continue
-                aug_1 = self.augmentations[i]
-                aug_2 = self.augmentations[j]
                 if self.spec_poly:
-                    bilin_diff = self.get_bilin_differential(aug_1, aug_2)
-                    if LOG.isEnabledFor(logging.DEBUG):
-                        LOG.debug(f"Computing bilinearized spectral sequence for augmentations {i}, {j}\n"
-                                  f"gradings={self.gradings}\n"
-                                  f"differentials={bilin_diff}")
-                    cx = SpectralSequence(
-                        gradings=self.gradings,
-                        filtration_levels=self.filtration_levels,
-                        differentials=bilin_diff,
-                        grading_mod=self.grading_mod,
-                        coeff_mod=self.coeff_mod,
-                    )
-                    self.bilin_polys[(i, j)] = cx.poincare_poly()
+                    self.bilin_polys[(i, j)] = self._bilin_spectral_poly_from_factors(factors[i][0], factors[j][1])
                 else:
                     self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_factors(factors[i][0], factors[j][1])
                 bilin_counter += 1
