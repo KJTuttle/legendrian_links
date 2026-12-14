@@ -328,6 +328,7 @@ class SymplecticResult:
     handle_levels: int = None  # for diagrams with 1-handles, the levels p <= handle_levels of c^p_ij used
     handle_model: str = None  # for diagrams with 1-handles: 'truncation', 'etgu-lekili' or 'laurent'
     loop_class: tuple = None  # with handle_model='laurent', the loop class in Z^{handles} computed (None: all)
+    conjugacy_class: str = None  # with handle_model='laurent', the conjugacy class of pi_1(X) computed, as a word
 
     def table(self):
         """One row per requested degree: j, the SH degree 2 - j, the rank and whether it looks stable."""
@@ -360,12 +361,13 @@ class SymplecticResult:
             'handle_levels': self.handle_levels,
             'handle_model': self.handle_model,
             'loop_class': list(self.loop_class) if self.loop_class is not None else None,
+            'conjugacy_class': self.conjugacy_class,
         }
 
 
 def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES,
                                 certify_below=DEFAULT_CERTIFY_BELOW, t_value=-1, simplify=False,
-                                handle_model='truncation', loop_class=None):
+                                handle_model='truncation', loop_class=None, conjugacy_class=None):
     """The symplectic homology of the 4-manifold X obtained by Legendrian surgery on a link, as LH^Ho = HH(A)
     (Bourgeois, Ekholm and Eliashberg, arXiv:0911.0026, Corollary 5.7), in the given degrees j. LH^Ho_j is
     SH^{2 - j}(X) in the cohomological convention, and H_j(LQ; Q) when X = T*Q.
@@ -395,13 +397,18 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         diagram can mix both kinds
     :param loop_class: with handle_model='laurent', compute only this loop class in Z^{handles} (the H_1 class of
         the loop in #(S^1 x S^2), coordinates counting handle crossings); None computes all classes together
+    :param conjugacy_class: with handle_model='laurent' and a PlatDiagram, compute only this free homotopy class of
+        loops in X (a conjugacy class of pi_1(X)), given as a word in the handle letters of the cancelled DGA ('u0',
+        'u0 u1^-1', '1' for contractible loops). It refines loop_class: for X = T*Sigma_g with g >= 2 every H_1 class
+        holds infinitely many conjugacy classes. pi_1(X) needs a conjugacy algorithm (free, free abelian, or C'(1/6)
+        small cancellation, see groups.py)
     :return: SymplecticResult
     """
     if handle_model == 'laurent':
         return _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value,
-                                            loop_class)
-    if loop_class is not None:
-        raise ValueError("loop_class needs handle_model='laurent'")
+                                            loop_class, conjugacy_class)
+    if loop_class is not None or conjugacy_class is not None:
+        raise ValueError("loop_class and conjugacy_class need handle_model='laurent'")
     handle_levels = None
     if isinstance(source, QuiverDGA):
         dga = source
@@ -453,7 +460,8 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         handle_model=handle_model if handle_levels is not None else None)
 
 
-def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value, loop_class):
+def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value, loop_class,
+                                 conjugacy_class=None):
     """compute_symplectic_homology with handle_model='laurent': the handle letters always get cancelled against
     (cancel_units), since that is what makes the model small."""
     if isinstance(source, LaurentDGA):
@@ -463,10 +471,11 @@ def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, ce
     else:
         if not source.has_one_handles():
             raise ValueError("handle_model='laurent' needs a diagram with 1-handles")
-        ldga = LaurentDGA.from_plat_diagram(source, t_value=t_value, split_classes=loop_class is not None)
+        ldga = LaurentDGA.from_plat_diagram(source, t_value=t_value,
+                                            split_classes=loop_class is not None or conjugacy_class is not None)
     ldga, pairs = cancel_units(ldga)
     degrees = _checked_degrees(degrees, max_weight, window)
-    cx = LaurentHochschildComplex(ldga, loop_class=loop_class)
+    cx = LaurentHochschildComplex(ldga, loop_class=loop_class, conjugacy_class=conjugacy_class)
     h, h_stable, h_ranks, certified, word_counts = _persistence_ranks(
         cx, FilteredRanks(cx, primes, certify_below), degrees, degrees, max_weight, window)
     warnings = []
@@ -497,7 +506,8 @@ def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, ce
         certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
         weights=dict(zip(names, cx.weights)), conventions=conventions, warnings=tuple(warnings),
         cancelled=tuple((pair.a, pair.b) for pair in pairs), handle_model='laurent',
-        loop_class=tuple(loop_class) if loop_class is not None else None)
+        loop_class=cx.loop_class, conjugacy_class=(' '.join(ldga.name(c) for c in cx.target_word) or '1')
+        if cx.target is not None else None)
 
 
 _HANDLE_NAME = re.compile(r'C(\d+)_\d+_\d+_\d+')

@@ -58,6 +58,18 @@ class TestLaurentDGA(unittest.TestCase):
                 self.assertEqual(cx.check_d_squared(j, 6), [])
             self.assertEqual(ranks(cx, range(0, 3), 4, 6), {0: 1, 1: 1, 2: 0}, cls)
 
+    def test_weights_make_a_filtration(self):
+        """d c = u0 u1^-1 - u1^-1 u0: marking u1^-1 gives -u1^-1 du1 u1^-1, two letters longer, so c needs weight
+        1 + 2 + 2 = 5 for every F_W to be a subcomplex (with weight 3, dim H_2(F_10) of T*T^2 came out negative)."""
+        handles = (HandleLetter('u0', 0, 0, 'C0_0_1_0'), HandleLetter('u1', 0, 0, 'C0_2_3_1'))
+        L = LaurentDGA((Generator('c', 1, 0, 0),), (((1, (1, 4)), (-1, (4, 1))),), handles, 1)
+        L.validate()
+        self.assertEqual(L.least_weights()[0], 5)
+        cx = LaurentHochschildComplex(L)
+        for j in range(0, 4):
+            for e in cx.basis(j, 10):
+                self.assertTrue(all(cx.weight(t) <= cx.weight(e) for t in cx.boundary(e)), cx.show(e))
+
     def test_unit_cancellation(self):
         """d a = u b q + 1 with q = u: b is replaced by -u^-1 u^-1, and nothing is left."""
         gens = (Generator('a', 1, 0, 0), Generator('b', 0, 0, 0))
@@ -317,6 +329,48 @@ class TestSurfaces(unittest.TestCase):
                 return [(ldga.handle_of(x), -1 if ldga.is_inverse_letter(x) else 1) for x in word]
             relator = letters(a) + [(h, -e) for h, e in reversed(letters(b))]
             self.assertEqual(_surface_genus(relator, 2 * genus), genus)
+
+
+class TestConjugacyClasses(unittest.TestCase):
+    """SH split by free homotopy class of loops, a conjugacy class of pi_1(X) (loop_words, groups.py)."""
+
+    def test_t_star_t2_is_abelian(self):
+        """pi_1 of T*T^2 is Z^2, so conjugacy classes are the loop classes and the split is the same."""
+        ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(t_star_t2()))
+        self.assertEqual(type(ldga.group).__name__, 'FreeAbelianGroup')
+        for word, cls in (('1', (0, 0)), ('u0', None), ('u0 u1', None)):
+            by_class = compute_symplectic_homology(t_star_t2(), range(0, 3), 7, window=2, handle_model='laurent',
+                                                   conjugacy_class=word, certify_below=0)
+            by_h1 = compute_symplectic_homology(t_star_t2(), range(0, 3), 7, window=2, handle_model='laurent',
+                                                loop_class=by_class.loop_class, certify_below=0)
+            self.assertEqual(by_class.h, by_h1.h, word)
+            self.assertEqual(by_class.conjugacy_class, word)
+
+    def test_genus_2_labels(self):
+        """The labels of the T*Sigma_2 plat give the surface group, and the differential respects them."""
+        ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))
+        group = ldga.group
+        self.assertEqual(type(group).__name__, 'SmallCancellationGroup')
+        (relator,) = group.relators
+        self.assertEqual(len(relator), 8)
+        self.assertEqual(group.max_piece(), 1)
+        for c in range(ldga.n_chords):
+            for _, w in ldga.differential[c]:
+                self.assertTrue(group.equal(ldga.word_label(w), ldga.labels[c]))
+
+    def test_genus_2_classes(self):
+        """H_*(L Sigma_2): the contractible loops give 1, 2g = 4 in degrees 0, 1, and the class of u0 gives 1, 1 (the
+        degree-2 class of the contractible loops lies above these caps)."""
+        for word, expected in (('1', {0: 1, 1: 4}), ('u0', {0: 1, 1: 1})):
+            result = compute_symplectic_homology(surface_plat(2), range(0, 2), 6, window=2, handle_model='laurent',
+                                                 conjugacy_class=word, certify_below=0)
+            self.assertEqual(result.h, expected, word)
+            self.assertTrue(all(result.h_stable.values()), word)
+
+    def test_needs_labels(self):
+        with self.assertRaisesRegex(ValueError, 'labels'):
+            LaurentHochschildComplex(LaurentDGA.from_quiver_dga(QuiverDGA.from_terms(*UNKNOT)),
+                                     conjugacy_class='1')
 
 
 class TestRefusals(unittest.TestCase):

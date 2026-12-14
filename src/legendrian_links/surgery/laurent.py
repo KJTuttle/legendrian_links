@@ -47,18 +47,32 @@ Etgu and Lekili's finite subalgebra A_n (the c^0 and c^1 of that handle, their T
 diagram can mix 2-strand letters with 3+ strand handles; the cancellation and the recomputed weights then act on both.
 1-strand handles are refused (use handle_model='etgu-lekili' or 'truncation').
 
+HH splits by free homotopy class of loops in X. loop_classes gives the H_1 class of every letter in Z^{handles};
+loop_words gives its label in the free group on the handles, with one relator per component, so that a closed word's
+label is a conjugacy class of pi_1(X). LaurentHochschildComplex(conjugacy_class=...) keeps one such class, deciding
+conjugacy with groups.py, which is what makes T*Sigma_g (g >= 2) computable: there each H_1 class holds infinitely
+many conjugacy classes.
+
 Letters of a word: chords are 0..n-1; handle h is the letter n + 2h (u_h) and its inverse n + 2h + 1 (u_h^-1), of
 degrees |c^0_{12}| and -|c^0_{12}|. A word is a tuple of letters, always kept reduced (no u u^-1 or u^-1 u next to
 each other).
 """
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cached_property, lru_cache
+from .groups import (SmallCancellationGroup, _perm_inverse, cyclic_reduce, finite_quotient, free_reduce, invert,
+                     least_rotation, presented_group)
 from .quiver_dga import Generator, InvalidDGA, QuiverDGA
 from .sparse_rank import FilteredComplex
 from .weights import NotActionDecreasing
 
 HANDLE_NAME = re.compile(r'C(\d+)_(\d+)_(\d+)_(\d+)$')
+
+
+@lru_cache(maxsize=64)
+def _presented_group(n_generators, relators):
+    return presented_group(n_generators, relators)
 
 
 def _sign(exponent):
@@ -82,12 +96,17 @@ class LaurentDGA:
 
     differential[c] is a tuple of (integer coefficient, reduced word) for chord c, the empty word standing for 1.
     classes, when given, is the loop class in Z^{handles} of every letter (chords first, then u_0, u_0^-1, u_1, ...),
-    and every differential is homogeneous for it."""
+    and every differential is homogeneous for it. labels, when given, is the label of every letter in the free group on
+    the plat's n_handle_generators handles (words as in groups.py), and relators the words that the 2-handles kill
+    (see loop_words); every term of every differential then has the label of its chord in pi_1(X) = group."""
     generators: tuple[Generator, ...]
     differential: tuple[tuple[tuple[int, tuple[int, ...]], ...], ...]
     handles: tuple[HandleLetter, ...]
     n_components: int
     classes: tuple = None
+    labels: tuple = None
+    relators: tuple = ()
+    n_handle_generators: int = 0
 
     # ---- letters ----
 
@@ -169,6 +188,20 @@ class LaurentDGA:
                 total[i] += x
         return tuple(total)
 
+    def word_label(self, word):
+        """The label of a word in the free group on the handle generators (freely reduced)."""
+        return free_reduce([x for c in word for x in self.labels[c]])
+
+    @cached_property
+    def group(self):
+        """pi_1(X) as a presented group (groups.presented_group), from the labels' relators.
+
+        :raises NotImplementedError: when no conjugacy algorithm applies to the presentation
+        """
+        if self.labels is None:
+            raise ValueError("this LaurentDGA has no loop labels")
+        return _presented_group(self.n_handle_generators, self.relators)
+
     # ---- the differential ----
 
     def apply_differential(self, word):
@@ -185,7 +218,14 @@ class LaurentDGA:
 
     def validate(self):
         """Raise InvalidDGA unless every term of every d(c) is reduced, composable, of degree |c| - 1 with the ends of
-        c, homogeneous for the loop classes (when given), and d^2 = 0."""
+        c, homogeneous for the loop classes and labels (when given; labels only when the group has a conjugacy
+        algorithm), and d^2 = 0."""
+        group = None
+        if self.labels is not None:
+            try:
+                group = self.group
+            except NotImplementedError:
+                pass
         for c, g in enumerate(self.generators):
             for coeff, w in self.differential[c]:
                 if self.reduce(w) != w:
@@ -202,6 +242,8 @@ class LaurentDGA:
                     raise InvalidDGA(f"d({g.name}) has the term {self.show(w)} of the wrong degree")
                 if self.classes is not None and self.word_class(w) != self.letter_class(c):
                     raise InvalidDGA(f"d({g.name}) has the term {self.show(w)} in another loop class")
+                if group is not None and not group.equal(self.word_label(w), self.labels[c]):
+                    raise InvalidDGA(f"d({g.name}) has the term {self.show(w)} with another label in pi_1")
             total = defaultdict(int)
             for coeff, w in self.differential[c]:
                 for w2, v in self.apply_differential(w).items():
@@ -210,15 +252,23 @@ class LaurentDGA:
                 raise InvalidDGA(f"d^2 != 0 on {g.name}")
 
     def least_weights(self, initial=None):
-        """The least chord weights w >= initial (default 1) with w(c) >= 1 + w(word) for every word of d(c), handle
-        letters weighing 1. Returns the weights of all letters (chords first, then u_0, u_0^-1, ...)."""
+        """The least chord weights w >= initial (default 1) with w(c) >= 1 + w(word) + 2 w(u) for every word of d(c)
+        and every inverse letter u^-1 in it (w(c) >= 1 + w(word) when it has none), handle letters weighing 1.
+
+        The extra 2 w(u) is what makes every weight-truncation F_W of the Hochschild complex a subcomplex: its
+        differential marks each letter of d(c) in turn, and marking u^-1 gives -u^-1 du u^-1, two letters longer.
+        Returns the weights of all letters (chords first, then u_0, u_0^-1, ...)."""
         n = len(self.generators)
         w = list(initial) if initial is not None else [1] * n
         w += [1] * (2 * len(self.handles))
+
+        def bound(word):
+            extra = max([2 * w[x] for x in word if self.is_inverse_letter(x)] + [0])
+            return sum(w[x] for x in word) + extra
         for _ in range(n + 1):
             changed = False
             for c in range(n):
-                need = 1 + max([sum(w[x] for x in word) for _, word in self.differential[c]] + [0])
+                need = 1 + max([bound(word) for _, word in self.differential[c]] + [0])
                 if need > w[c]:
                     w[c] = need
                     changed = True
@@ -229,13 +279,14 @@ class LaurentDGA:
     # ---- construction ----
 
     @classmethod
-    def from_quiver_dga(cls, dga, classes=None):
+    def from_quiver_dga(cls, dga, classes=None, labels=None):
         """Replace the handle generators of each 2-strand handle of a QuiverDGA (named 'C{p}_{i}_{j}_{h}', as
         from_plat_diagram names them) by a handle letter: c^0_{ij} -> u_h, every other c^p dropped (Etgu-Lekili,
         arXiv:1703.04515, Section 3.2). The letter keeps the degree of c^0_{ij}. A handle with 3 or more strands keeps
         its generators c^0, c^1 as ordinary generators (Etgu-Lekili, Theorem 12).
 
         :param classes: optional {generator name: loop class} for the chords and every kept handle generator
+        :param labels: optional (labels, relators, number of handles) from loop_words, labels by generator name
         :raises InvalidDGA: for a 1-strand handle, a 3+ strand handle with levels other than 0 and 1, or a chord that
             uses a dropped generator
         """
@@ -290,16 +341,72 @@ class LaurentDGA:
                 cl = tuple(classes[u.source])
                 letter_classes += [cl, tuple(-x for x in cl)]
             letter_classes = tuple(letter_classes)
+        letter_labels, relators, n_handle_generators = None, (), 0
+        if labels is not None:
+            names, relators, n_handle_generators = labels
+            letter_labels = [names[dga.generators[c].name] for c in chords]
+            for u in handles:
+                letter_labels += [names[u.source], invert(names[u.source])]
+            letter_labels = tuple(letter_labels)
         out = cls(tuple(dga.generators[c] for c in chords), tuple(diff), tuple(handles), dga.n_components,
-                  letter_classes)
+                  letter_classes, letter_labels, tuple(relators), n_handle_generators)
         out.validate()
         return out
 
     @classmethod
     def from_plat_diagram(cls, pd, t_value=-1, split_classes=True):
-        """The Laurent DGA of a plat with 1-handles, with loop classes when split_classes (see loop_classes)."""
+        """The Laurent DGA of a plat with 1-handles, with loop classes and pi_1 labels when split_classes (see
+        loop_classes and loop_words)."""
         dga = QuiverDGA.from_plat_diagram(pd, t_value=t_value, handle_levels=1)
-        return cls.from_quiver_dga(dga, loop_classes(pd, dga) if split_classes else None)
+        if not split_classes:
+            return cls.from_quiver_dga(dga)
+        labels, relators = loop_words(pd, dga)
+        return cls.from_quiver_dga(dga, loop_classes(pd, dga),
+                                   (labels, relators, len(pd.num_strands_per_handle)))
+
+
+def loop_words(pd, dga):
+    """Labels in pi_1(X) for the chords and handle generators of a plat with 1-handles, and the relators of pi_1(X).
+
+    pi_1 of the 1-handlebody is free on one generator g_h per handle, the class of a loop through handle h once from
+    right to left. Walk each component from its first line segment, recording the word phi(segment) of handles crossed
+    so far (g_h when crossing right to left, g_h^-1 the other way), and give a chord or handle generator the label
+    phi(upper strand) phi(lower strand)^-1. A closed word c_1 ... c_k then traces a loop of class
+    phi(t_1) phi(b_1)^-1 ... phi(t_k) phi(b_k)^-1 up to conjugacy (the knot paths from b_i to t_{i+1} carry
+    phi(b_i)^-1 phi(t_{i+1}), the chords themselves stay in the simply connected front), and the word R_i of each whole
+    component is killed by its 2-handle, so labels live in pi_1(X) = F / <<R_1, ..., R_m>>. Abelianized, these are the
+    classes of loop_classes.
+
+    :return: ({generator name: word}, (R_1, ..., R_m)), words as tuples of +-(h + 1) (see groups.py)
+    """
+    phi, relators = {}, []
+    for knot in pd.knots:
+        start = knot['line_segments'][0]
+        current, orientation, v = start, start.orientation, []
+        while True:
+            phi[id(current)] = tuple(v)
+            nxt, next_orientation = pd._next_line_segment_and_orientation(current, orientation)
+            h = current.one_handle_index
+            if h is not None and ((orientation == 'r' and current.x_left == pd.max_x_left and nxt.x_left == 0) or
+                                  (orientation == 'l' and current.x_left == 0 and nxt.x_left == pd.max_x_left)):
+                v = list(free_reduce(v + [h + 1 if orientation == 'r' else -(h + 1)]))
+            current, orientation = nxt, next_orientation
+            if current is start:
+                break
+        relators.append(tuple(v))
+    out = {}
+
+    def label(top, bottom):
+        return free_reduce(phi[id(top)] + invert(phi[id(bottom)]))
+    chords = sorted(pd.chords, key=lambda c: c.x)
+    for g, chord in zip(dga.generators, chords):
+        out[g.name] = label(chord.top_line_segment, chord.bottom_line_segment)
+    for g in dga.generators:
+        m = HANDLE_NAME.match(g.name)
+        if m:
+            i, j = int(m.group(2)), int(m.group(3))
+            out[g.name] = label(*(pd.get_line_segment_by_left_xy(x=0, y=y) for y in (i, j)))
+    return out, tuple(relators)
 
 
 def loop_classes(pd, dga):
@@ -437,12 +544,16 @@ def _conjugated(ldga, c, p, q):
     gens = list(ldga.generators)
     gens[c] = Generator(name=g.name, degree=ldga.word_degree(p) + g.degree + ldga.word_degree(q), top=top,
                         bottom=bottom)
-    classes = ldga.classes
+    classes, labels = ldga.classes, ldga.labels
     if classes is not None:
         classes = list(classes)
         classes[c] = ldga.word_class(p + (c,) + q)
         classes = tuple(classes)
-    moved = LaurentDGA(tuple(gens), ldga.differential, ldga.handles, ldga.n_components, classes)
+    if labels is not None:
+        labels = list(labels)
+        labels[c] = ldga.word_label(p + (c,) + q)
+        labels = tuple(labels)
+    moved = replace(ldga, generators=tuple(gens), classes=classes, labels=labels)
     out = _rebuild(moved, list(range(ldga.n_chords)), diff, validate=False)
     if any(_has_constant_problem(out, x) for x in range(out.n_chords)):
         return None
@@ -510,10 +621,13 @@ def _rebuild(ldga, alive, diff, validate=True):
         for coeff, w in diff[c]:
             collected[tuple(index[x] for x in w)] += coeff
         terms.append(tuple((v, w) for w, v in sorted(collected.items(), key=lambda t: (len(t[0]), t[0])) if v))
-    classes = None
+    classes = labels = None
     if ldga.classes is not None:
         classes = tuple(ldga.classes[c] for c in alive) + ldga.classes[n_old:]
-    out = LaurentDGA(tuple(ldga.generators[c] for c in alive), tuple(terms), ldga.handles, ldga.n_components, classes)
+    if ldga.labels is not None:
+        labels = tuple(ldga.labels[c] for c in alive) + ldga.labels[n_old:]
+    out = replace(ldga, generators=tuple(ldga.generators[c] for c in alive), differential=tuple(terms),
+                  classes=classes, labels=labels)
     if validate:
         out.validate()
     return out
@@ -540,9 +654,43 @@ class LaurentHochschildComplex(FilteredComplex):
 
     :param loop_class: a tuple in Z^{handles} (needs ldga.classes), or None for every class at once
     :param weights: weights of all letters (default ldga.least_weights())
+    :param conjugacy_class: a free homotopy class of loops in X, that is a conjugacy class of pi_1(X), given by a
+        word in the handle letters (names separated by spaces, as 'u0 u1^-1', or '1' for the trivial class) or as a
+        tuple of letters; keeps only the words whose label (ldga.labels) is conjugate to its label in ldga.group.
+        Needs labels; the loop class in Z^{handles} is then that word's class, used for pruning only
     """
 
-    def __init__(self, ldga, loop_class=None, weights=None, include_tau=True):
+    def __init__(self, ldga, loop_class=None, weights=None, include_tau=True, conjugacy_class=None):
+        self.target = None
+        if conjugacy_class is not None:
+            if ldga.labels is None:
+                raise ValueError("conjugacy_class needs a LaurentDGA with loop labels (split_classes=True)")
+            if isinstance(conjugacy_class, str):
+                names = {ldga.name(c): c for c in range(ldga.n_letters)}
+                letters = []
+                for token in conjugacy_class.split():
+                    if token != '1' and token not in names:
+                        raise ValueError(f"unknown letter {token!r} in conjugacy_class (letters: "
+                                         f"{', '.join(names)})")
+                    if token != '1':
+                        letters.append(names[token])
+                conjugacy_class = tuple(letters)
+            word = tuple(conjugacy_class)
+            group = ldga.group
+            self.target = cyclic_reduce(ldga.word_label(word))
+            self.target_word = word
+            self.target_trivial = group.is_trivial(self.target)
+            if ldga.classes is not None:
+                cls = ldga.word_class(word)
+                if loop_class is not None and tuple(loop_class) != cls:
+                    raise ValueError(f"conjugacy_class has the loop class {cls}, not {tuple(loop_class)}")
+                loop_class = cls
+            self._conjugate = {}
+            self.quotient = (finite_quotient(group.n_generators, group.relators, degree=6)
+                             if isinstance(group, SmallCancellationGroup) else None)
+            if self.quotient is not None:
+                self._target_in_quotient = self.quotient.conjugacy_class(self.quotient.image(self.target))
+        self._table = None
         if loop_class is not None:
             if ldga.classes is None:
                 raise ValueError("loop_class needs a LaurentDGA with loop classes")
@@ -554,7 +702,7 @@ class LaurentHochschildComplex(FilteredComplex):
         self.weights = tuple(weights) if weights is not None else ldga.least_weights()
         if any(w < 1 for w in self.weights):
             raise ValueError("every letter needs weight >= 1")
-        self.include_tau = include_tau and (loop_class is None or not any(loop_class))
+        self.include_tau = include_tau and (loop_class is None or not any(loop_class)) and (self.target is None or self.target_trivial)
         self._words = {}
         self._basis = {}
         self._boundary = {}
@@ -568,7 +716,19 @@ class LaurentHochschildComplex(FilteredComplex):
         return self.ldga.word_degree(element[1]) + (1 if element[0] == 'h' else 0)
 
     def _in_class(self, word):
-        return self.loop_class is None or self.ldga.word_class(word) == self.loop_class
+        if self.loop_class is not None and self.ldga.word_class(word) != self.loop_class:
+            return False
+        if self.target is None:
+            return True
+        key = least_rotation(cyclic_reduce(self.ldga.word_label(word)))
+        found = self._conjugate.get(key)
+        if found is None:
+            if self.quotient is not None and self.quotient.image(key) not in self._target_in_quotient:
+                found = False
+            else:
+                found = self.ldga.group.is_conjugate(key, self.target)
+            self._conjugate[key] = found
+        return found
 
     def _search(self, max_weight, low, high):
         """Reduced composable words (the empty one excluded) of weight <= max_weight and degree in [low, high], as a
@@ -604,22 +764,64 @@ class LaurentHochschildComplex(FilteredComplex):
         zero = tuple(0 for _ in L.handles)
         add = (lambda cls, c: tuple(a + b for a, b in zip(cls, classes[c]))) if target is not None else \
             (lambda cls, c: zero)
+
+        # Conjugacy pruning: a word whose image in a finite quotient Q of pi_1 cannot be completed to the target's
+        # conjugacy class by letters of total weight <= the weight left is dropped. Composability is ignored, and the
+        # class of a closed word is rotation invariant, so the same holds for the words after a marked letter.
+        good = self._quotient_table(max_weight)
+        if good is not None:
+            images, identity, multiply = good[0], good[1], good[2]
+            good = good[3]
+            step = lambda q, c: multiply(q, images[c])  # noqa: E731
+        else:
+            identity = None
+            step = lambda q, c: None  # noqa: E731
+
+        def allowed(weight, q):
+            return good is None or q in good[max_weight - weight]
         out = []
         stack = []
         for c in range(n):
-            cls = add(zero, c)
-            if weights[c] <= max_weight and reachable(weights[c], degrees[c], cls):
-                stack.append(((c,), weights[c], degrees[c], cls))
+            cls, q = add(zero, c), step(identity, c)
+            if weights[c] <= max_weight and reachable(weights[c], degrees[c], cls) and allowed(weights[c], q):
+                stack.append(((c,), weights[c], degrees[c], cls, q))
         while stack:
-            word, weight, degree, cls = stack.pop()
+            word, weight, degree, cls, q = stack.pop()
             if low <= degree <= high:
                 out.append((word, degree, weight))
             for c in followers[word[-1]]:
                 w, d, k = weight + weights[c], degree + degrees[c], add(cls, c)
                 if w <= max_weight and reachable(w, d, k):
-                    stack.append((word + (c,), w, d, k))
+                    q2 = step(q, c)
+                    if allowed(w, q2):
+                        stack.append((word + (c,), w, d, k, q2))
         self._words[key] = out
         return out
+
+    def _quotient_table(self, max_weight):
+        """For a conjugacy class target in a group with a finite quotient Q: (letter images, identity, multiply,
+        good) with good[r] the elements q of Q such that q s lies in the target's class in Q for the image s of some
+        word of weight <= r; None otherwise."""
+        if self.target is None or self.quotient is None:
+            return None
+        if self._table is not None and self._table[0] >= max_weight:
+            return self._table[1]
+        Q, L = self.quotient, self.ldga
+        images = [Q.image(L.labels[c]) for c in range(L.n_letters)]
+        target = Q.conjugacy_class(Q.image(self.target))
+        reach = [{Q.identity}]
+        for r in range(1, max_weight + 1):
+            new = set(reach[r - 1])
+            for c in range(L.n_letters):
+                if self.weights[c] <= r:
+                    new.update(Q.multiply(x, images[c]) for x in reach[r - self.weights[c]])
+            reach.append(new)
+        good = []
+        for r in range(max_weight + 1):
+            good.append(frozenset(Q.multiply(t, _perm_inverse(s)) for t in target for s in reach[r]))
+        table = (images, Q.identity, Q.multiply, good)
+        self._table = (max_weight, table)
+        return table
 
     def basis(self, degree, max_weight):
         key = (degree, max_weight)
