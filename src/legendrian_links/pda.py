@@ -17,17 +17,23 @@ A disk (corners counterclockwise) contributes to d(w) when it inscribes into PD(
 Each region gives an output word: the negative chord followed by the vertices it skips. The term is the product of
 these words, ordered by order_output_words.
 
+For a partition of the link into sublinks (Avdek allows any), "component" above means the block of the partition:
+arcs of PD(w) are labeled by blocks, and a word visits each block at most once as a top. The functions take the
+block of each component as a dict `blocks` (component -> block), and None for the finest partition.
+
 Words here are plain tuples. The functions only use chord.top_line_segment.knot_label and
 chord.bottom_line_segment.knot_label, so they work for any objects with those attributes.
 """
 
 
-def top(chord):
-    return chord.top_line_segment.knot_label
+def top(chord, blocks=None):
+    label = chord.top_line_segment.knot_label
+    return label if blocks is None else blocks[label]
 
 
-def bottom(chord):
-    return chord.bottom_line_segment.knot_label
+def bottom(chord, blocks=None):
+    label = chord.bottom_line_segment.knot_label
+    return label if blocks is None else blocks[label]
 
 
 def order_output_words(regions):
@@ -48,15 +54,16 @@ def order_output_words(regions):
     return tuple(word for _, word in sorted(words, key=lambda pair: pair[0]))
 
 
-def inscribe(word, corners):
+def inscribe(word, corners, blocks=None):
     """Inscribe a disk into PD(word).
 
     :param word: tuple of chords, an admissible cyclic word
     :param corners: list of (chord, pos_neg) counterclockwise around the disk, pos_neg in {'+', '-'}
+    :param blocks: the block of each component, or None for the finest partition
     :return: list of regions in the format of order_output_words, or None if the disk does not inscribe
     """
     length = len(word)
-    arc_labels = [top(c) for c in word]
+    arc_labels = [top(c, blocks) for c in word]
     arc_of_label = {label: i for i, label in enumerate(arc_labels)}
     positive = [k for k, (_, pn) in enumerate(corners) if pn == '+']
     if not positive:
@@ -73,14 +80,14 @@ def inscribe(word, corners):
         if pos_neg == '+':
             # The next vertex of PD(w), reached along the arc labeled bottom(chord)
             next_vertex = (arc + 1) % length
-            if arc_labels[arc] != bottom(chord) or word[next_vertex] is not chord:
+            if arc_labels[arc] != bottom(chord, blocks) or word[next_vertex] is not chord:
                 return None
             arc = next_vertex
             progress += 1
         else:
-            if arc_labels[arc] != top(chord) or bottom(chord) not in arc_of_label:
+            if arc_labels[arc] != top(chord, blocks) or bottom(chord, blocks) not in arc_of_label:
                 return None
-            new_arc = arc_of_label[bottom(chord)]
+            new_arc = arc_of_label[bottom(chord, blocks)]
             skipped = [(arc + k) % length for k in range(1, (new_arc - arc) % length + 1)]
             region = [((arc, 1, len(regions)), chord)] + [((i, 0, 0), word[i]) for i in skipped]
             regions.append(region)
@@ -93,22 +100,23 @@ def inscribe(word, corners):
     return regions
 
 
-def disk_term(word, corners):
+def disk_term(word, corners, blocks=None):
     """The output words of a disk inscribed into PD(word), in order, or None if it does not inscribe.
     () means the disk has no negative corners and contributes 1."""
-    regions = inscribe(word, corners)
+    regions = inscribe(word, corners, blocks)
     if regions is None:
         return None
     return order_output_words(regions)
 
 
-def differential(words, disks, weights=None):
+def differential(words, disks, weights=None, blocks=None):
     """d(w) for each word, mod 2.
 
     :param words: iterable of tuples of chords, the generators
     :param disks: iterable of corner lists [(chord, pos_neg), ...], counterclockwise
     :param weights: optional list of hashable coefficients, one per disk, such as the exponents of the T variables
         of F[H1]. Defaults to () for every disk.
+    :param blocks: the block of each component, or None for the finest partition
     :return: dict mapping each word to the set of its terms. A term is (weight, monomial), the monomial a tuple of
         words. A term appearing an even number of times cancels.
     """
@@ -126,7 +134,7 @@ def differential(words, disks, weights=None):
         if not positive:
             continue
         for w in words_with_chord.get(positive[0], []):
-            term = disk_term(w, corners)
+            term = disk_term(w, corners, blocks)
             if term is not None:
                 output[w] ^= {(weight, term)}
     return output

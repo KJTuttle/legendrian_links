@@ -575,3 +575,65 @@ def test_maslov_gradings_agree_with_capping_paths(name):
     pd = quick_link(name)
     for g in pd.rsft_generators:
         assert g.grading == pd.rsft_capping_path_grading(g), str(g)
+
+
+# --- Partitions of the link (Phase 5 of the RSFT plan) -------------------------------------------------------------
+
+def lin_polys(dga):
+    return sorted(map(str, dga.lin_poly_list))
+
+
+@pytest.mark.parametrize('name', ['polyfillable', 'poly_double_trefoil'])
+def test_one_block_partition_is_lch(name):
+    """With the whole link in one block, every chord is a word of length 1 and only disks with one positive corner
+    inscribe, so the RSFT DGA is the LCH DGA mod 2 (where t = -1 = 1): same generators, gradings and linearized
+    homology, in both the tensor and the commutative algebra."""
+    pd = ll.PlatDiagram(**link_args(name))
+    pd.set_lch(coeff_mod=2)
+    for rsft_algebra in ('tensor', 'commutative'):
+        pd.set_rsft(rsft_algebra=rsft_algebra, partition=[list(range(len(pd.knots)))])
+        assert len(pd.rsft_generators) == len(pd.lch_generators)
+        assert sorted(g.grading for g in pd.rsft_generators) == sorted(int(g.grading) for g in pd.lch_generators)
+        assert pd.rsft_dga.n_augs == pd.lch_dga.n_augs
+        assert lin_polys(pd.rsft_dga) == lin_polys(pd.lch_dga)
+        assert bad_generators(pd, commutative=rsft_algebra != 'tensor') == []
+
+
+def test_partitions_of_unknot_3_copy():
+    """The 3-copy of the unknot has three partitions into a pair and a single component. Each has 13 generators: the
+    chords with both ends in one block, and the cyclic words of two chords through both blocks. d^2 = 0 in the
+    commutative algebra. In the tensor
+    algebra d^2 = 0 fails for one of them, as it does for some links with the finest partition."""
+    pd = ll.PlatDiagram(n_strands=2, front_crossings=[], n_copy=3)
+    bad_tensor = []
+    for partition in ([[0, 1], [2]], [[0, 2], [1]], [[1, 2], [0]]):
+        for rsft_algebra in ('tensor', 'commutative'):
+            pd.set_rsft(lazy_augs=True, lazy_bilin=True, rsft_algebra=rsft_algebra, partition=partition)
+            assert len(pd.rsft_generators) == 13
+            blocks = pd.rsft_blocks()
+            pure = [c for c in pd.chords
+                    if blocks[c.top_line_segment.knot_label] == blocks[c.bottom_line_segment.knot_label]]
+            assert sum(len(g.word) == 1 for g in pd.rsft_generators) == len(pure)
+            assert all(len(g.word) <= 2 for g in pd.rsft_generators)
+            commutative = rsft_algebra != 'tensor'
+            if bad_generators(pd, commutative=commutative):
+                assert not commutative
+                bad_tensor.append(partition)
+    assert bad_tensor == [[[0, 2], [1]]]
+
+
+def test_finest_partition_is_the_default():
+    pd = ll.PlatDiagram(**POLYFILLABLE_ARGS, rsft_partition=[[1], [0]])
+    assert pd.rsft_partition is None
+    pd.set_rsft(lazy_augs=True, lazy_bilin=True, rsft_algebra='tensor')
+    def words(diagram):
+        return {tuple(c.x for c in g.word) for g in diagram.rsft_generators}
+
+    assert words(pd) == words(build_rsft(**POLYFILLABLE_ARGS))
+    with pytest.raises(ValueError):
+        pd.set_rsft_partition([[0]])
+    with pytest.raises(ValueError):
+        pd.set_rsft_partition([[0, 1], [1]])
+    pd.set_rsft_partition([[0, 1]])
+    with pytest.raises(ValueError):
+        pd.set_rsft(lazy_augs=True, lazy_bilin=True, method='legacy')

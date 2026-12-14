@@ -90,22 +90,28 @@ def _pivot_rows_mod_p(matrix, p):
     vanish there, so their number is the rank of that restricted matrix."""
     pivots = {}
     for column in matrix.columns:
-        col = {i: v % p for i, v in column.items() if v % p}
-        while col:
-            lead = max(col)
-            pivot = pivots.get(lead)
-            if pivot is None:
-                inv = pow(col[lead], p - 2, p)
-                pivots[lead] = {i: (v * inv) % p for i, v in col.items()}
-                break
-            f = col[lead]
-            for i, v in pivot.items():
-                x = (col.get(i, 0) - f * v) % p
-                if x:
-                    col[i] = x
-                else:
-                    col.pop(i, None)
+        _add_column_mod_p(pivots, column, p)
     return pivots.keys()
+
+
+def _add_column_mod_p(pivots, column, p):
+    """Reduce one column modulo p against pivots ({leading row: pivot column}, changed in place) and keep it as a new
+    pivot if it does not reduce to zero."""
+    col = {i: v % p for i, v in column.items() if v % p}
+    while col:
+        lead = max(col)
+        pivot = pivots.get(lead)
+        if pivot is None:
+            inv = pow(col[lead], p - 2, p)
+            pivots[lead] = {i: (v * inv) % p for i, v in col.items()}
+            return
+        f = col[lead]
+        for i, v in pivot.items():
+            x = (col.get(i, 0) - f * v) % p
+            if x:
+                col[i] = x
+            else:
+                col.pop(i, None)
 
 
 def rank_mod_p(matrix, p):
@@ -121,30 +127,55 @@ def _pivot_rows_exact(matrix):
     divided by the gcd of its entries to keep the integers small."""
     pivots = {}
     for column in matrix.columns:
-        col = {i: v for i, v in column.items() if v}
-        while col:
-            lead = max(col)
-            pivot = pivots.get(lead)
-            if pivot is None:
-                pivots[lead] = col
-                break
-            a, b = pivot[lead], col[lead]
-            g = gcd(a, b)
-            a, b = a // g, b // g
-            new = {i: a * v for i, v in col.items()}
-            for i, v in pivot.items():
-                x = new.get(i, 0) - b * v
-                if x:
-                    new[i] = x
-                else:
-                    new.pop(i, None)
-            content = 0
-            for v in new.values():
-                content = gcd(content, v)
-                if content == 1:
-                    break
-            col = {i: v // content for i, v in new.items()} if content > 1 else new
+        _add_column_exact(pivots, column)
     return pivots.keys()
+
+
+def _add_column_exact(pivots, column):
+    """Reduce one column over Q, without fractions, against pivots ({leading row: pivot column}, changed in place) and
+    keep it as a new pivot if it does not reduce to zero."""
+    col = {i: v for i, v in column.items() if v}
+    while col:
+        lead = max(col)
+        pivot = pivots.get(lead)
+        if pivot is None:
+            pivots[lead] = col
+            return
+        a, b = pivot[lead], col[lead]
+        g = gcd(a, b)
+        a, b = a // g, b // g
+        new = {i: a * v for i, v in col.items()}
+        for i, v in pivot.items():
+            x = new.get(i, 0) - b * v
+            if x:
+                new[i] = x
+            else:
+                new.pop(i, None)
+        content = 0
+        for v in new.values():
+            content = gcd(content, v)
+            if content == 1:
+                break
+        col = {i: v // content for i, v in new.items()} if content > 1 else new
+
+
+def pivot_rows_by_prefix(matrix, ends, p=0):
+    """For each end in `ends` (increasing), the sorted leading rows of the pivots of the first `end` columns of a
+    SparseMatrix, modulo the prime p (or over Q when p is 0), in one pass over the columns.
+
+    Column elimination only ever adds pivots, so the pivots after the first `end` columns are those of that prefix,
+    and, as in _pivot_rows_mod_p, the number of them led by a row >= split is the rank of that prefix with the rows
+    below split set to zero."""
+    pivots, out, j = {}, [], 0
+    for end in ends:
+        while j < end:
+            if p:
+                _add_column_mod_p(pivots, matrix.columns[j], p)
+            else:
+                _add_column_exact(pivots, matrix.columns[j])
+            j += 1
+        out.append(sorted(pivots))
+    return out
 
 
 def rank_exact(matrix):

@@ -227,3 +227,85 @@ class TestLinearHelpers(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestSparseSpectralSequence(unittest.TestCase):
+    """The sparse spectral sequence (algebra.complexes.SparseFilteredLayout), which DGA.bilin_spectral_poly uses."""
+
+    @staticmethod
+    def random_complex(rng, p):
+        """A filtered complex that splits into pairs x -> y and free generators, hidden by a random change of basis
+        that keeps degree and filtration. A pair whose filtration levels differ by s lives on the pages 1 to s (none
+        when s = 0), and a free generator on every page, which gives the expected polynomial."""
+        from legendrian_links.algebra import DEGREE_VAR as q, FILTRATION_VAR as f, PAGE_VAR as r
+        gens, diff, pages = [], {}, []
+
+        def new(degree, level):
+            g = sympy.Symbol(f"g{len(gens)}")
+            gens.append((g, degree, level))
+            diff[g] = {}
+            return g
+
+        for _ in range(rng.randint(0, 5)):
+            degree, lx = rng.randint(0, 3), rng.randint(1, 4)
+            ly = rng.randint(1, lx)
+            x, y = new(degree, lx), new(degree - 1, ly)
+            diff[x] = {y: rng.randint(1, p - 1)}
+            pages.append((degree, lx, lx - ly))
+            pages.append((degree - 1, ly, lx - ly))
+        for _ in range(rng.randint(0, 4)):
+            degree, level = rng.randint(-1, 3), rng.randint(1, 4)
+            new(degree, level)
+            pages.append((degree, level, None))
+        if not gens:
+            new(0, 1)
+            pages.append((0, 1, None))
+        degrees = {g: d for g, d, _ in gens}
+        levels = {g: lev for g, _, lev in gens}
+        for _ in range(rng.randint(0, 12)):
+            a, b = rng.sample(sorted(degrees, key=str), 2) if len(gens) > 1 else (None, None)
+            if a is None or degrees[a] != degrees[b] or levels[b] > levels[a]:
+                continue
+            c = rng.randint(1, p - 1)
+            # New basis a' = a + c b: d(a') = d(a) + c d(b), and the b coordinate of every vector drops by c times
+            # its a coordinate.
+            column = dict(diff[a])
+            for t, v in diff[b].items():
+                column[t] = (column.get(t, 0) + c * v) % p
+            diff[a] = {t: v for t, v in column.items() if v}
+            for g in diff:
+                if a in diff[g]:
+                    diff[g][b] = (diff[g].get(b, 0) - c * diff[g][a]) % p
+                    if not diff[g][b]:
+                        del diff[g][b]
+        top = max(levels.values())
+        expected = sympy.Add(*[q ** degree * f ** level * r ** k
+                               for degree, level, s in pages for k in range(top) if s is None or k < s])
+        return degrees, levels, diff, expected
+
+    def test_random_complexes(self):
+        import random
+        from legendrian_links.algebra.complexes import sparse_spectral_poincare_poly
+        for p in (2, 3, 5):
+            rng = random.Random(p)
+            for _ in range(150):
+                degrees, levels, diff, expected = self.random_complex(rng, p)
+                result = sparse_spectral_poincare_poly(degrees, levels, diff, coeff_mod=p)
+                self.assertEqual(sympy.expand(result - expected), 0, (p, diff))
+
+    def test_last_page_is_homology(self):
+        """On m(5_2) the RSFT DGA's last page, summed over the filtration, is the linearized homology. The old dense
+        spectral sequence code stopped with an error on this link."""
+        import legendrian_links as ll
+        from legendrian_links.algebra import FILTRATION_VAR as f, PAGE_VAR as r
+        from legendrian_links.data import LINKS
+        data = LINKS['m5_2_1']
+        pd = ll.PlatDiagram(n_strands=data['n_strands'], front_crossings=data['front_crossings'], spec_poly=True)
+        pd.set_rsft(lazy_bilin=True)
+        dga = pd.rsft_dga
+        top = max(dga.filtration_levels.values())
+        self.assertGreater(dga.n_augs, 0)
+        for aug in dga.augmentations:
+            spectral = sympy.expand(dga.bilin_spectral_poly(aug, aug))
+            last = sympy.expand(spectral.coeff(r, top - 1).subs(f, 1))
+            self.assertEqual(sympy.expand(last - dga.bilin_poincare_poly(aug, aug)), 0)

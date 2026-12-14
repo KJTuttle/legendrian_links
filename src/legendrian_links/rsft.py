@@ -144,27 +144,36 @@ class RSFTMixin(object):
 
     def word_is_admissible(self, word, cyclic=True):
         """Returns True / False for if the word of chords is `admissible`. This means that each pair of chords is
-        composable and that the endpoints of chords hit each knot at most once.
+        composable and that the endpoints of chords hit each block of the partition (each knot, for the finest
+        partition) at most once.
 
         :param word: list of chords
         :param cyclic: Are we requiring that word[-1] is composable with word[0]?
         :return: Boolean
         """
-        pairs = self._composable_pair_set()
         if len(word) == 1:
-            if cyclic:
-                return (word[0], word[0]) in pairs
-            else:
-                return True
-        else:
-            output = True
-            output &= all([(word[i], word[i+1]) in pairs for i in range(len(word) - 1)])
-            endpoint_labels = [c.top_line_segment.knot_label for c in word]
-            output &= is_nonrepeating(endpoint_labels)
-            if not cyclic:
-                return output
-            output &= (word[-1], word[0]) in pairs
+            return self.rsft_composable(word[0], word[0]) if cyclic else True
+        output = all(self.rsft_composable(word[i], word[i + 1]) for i in range(len(word) - 1))
+        output &= is_nonrepeating([pda.top(c, self.rsft_blocks()) for c in word])
+        if not cyclic:
             return output
+        return output and self.rsft_composable(word[-1], word[0])
+
+    def rsft_blocks(self):
+        """The block of each component in the partition of the link used by RSFT, as a dict, or None for the
+        finest partition (each component its own block)."""
+        partition = getattr(self, 'rsft_partition', None)
+        if partition is None:
+            return None
+        return {component: b for b, block in enumerate(partition) for component in block}
+
+    def rsft_composable(self, chord_1, chord_2):
+        """chord_1 then chord_2 is composable: chord_1 ends on the block where chord_2 starts. For the finest
+        partition these are the composable_pairs."""
+        blocks = self.rsft_blocks()
+        if blocks is None:
+            return (chord_1, chord_2) in self._composable_pair_set()
+        return pda.top(chord_1, blocks) == pda.bottom(chord_2, blocks)
 
     def _composable_pair_set(self):
         """composable_pairs as a set, for fast membership tests. Rebuilt if composable_pairs changes."""
@@ -173,6 +182,23 @@ class RSFTMixin(object):
             cached = (self.composable_pairs, set(self.composable_pairs))
             self._composable_pairs_cache = cached
         return cached[1]
+
+    def set_rsft_partition(self, partition):
+        """Check and store a partition of the components (a list of lists of component indices covering each
+        component once), or None for the finest partition. The words of set_rsft are recomputed."""
+        if partition is not None:
+            partition = [sorted(int(c) for c in block) for block in partition]
+            flat = sorted(c for block in partition for c in block)
+            if flat != list(range(len(self.knots))) or any(not block for block in partition):
+                raise ValueError(f"rsft_partition must split the components 0 to {len(self.knots) - 1} into nonempty "
+                                 f"blocks, each component once, not {partition}")
+            if len(partition) == len(self.knots):
+                partition = None
+            else:
+                partition = sorted(partition)
+        if partition != getattr(self, 'rsft_partition', None):
+            self.composable_admissible_words = None
+        self.rsft_partition = partition
 
     def _set_rsft_grading_mod(self, h1_coefficients=False):
         """Gradings of words come from Maslov potentials (see rsft_word_grading), which jump by -2 rot_j at the
@@ -201,11 +227,12 @@ class RSFTMixin(object):
         # length 1 composable words
         composable_admissible_words = [[[chord] for chord in self.chords]]
         # dynamic algo to find words of length n from words of length n-1
-        for _ in range(2, len(self.knots)+1):
+        n_blocks = len(self.knots) if self.rsft_blocks() is None else len(self.rsft_partition)
+        for _ in range(2, n_blocks + 1):
             largest_length_words = composable_admissible_words[-1]
             new_words = [
                 word + [chord] for word in largest_length_words for chord in self.chords
-                if word[-1].is_composable_with(chord)]
+                if self.rsft_composable(word[-1], chord)]
             # filter on admissibility
             new_words = [word for word in new_words if self.word_is_admissible(word, cyclic=False)]
             composable_admissible_words.append(new_words)
@@ -221,7 +248,7 @@ class RSFTMixin(object):
         generators = []
         for words in self.composable_admissible_words:
             for w in words:
-                if w[-1].is_composable_with(w[0]):
+                if self.rsft_composable(w[-1], w[0]):
                     grading = self.rsft_word_grading(w) if use_potentials else None
                     generators.append(RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, grading=grading))
         self.rsft_generators = generators
@@ -256,7 +283,8 @@ class RSFTMixin(object):
         """Differential in T(V) mod 2 by inscription: dict word -> set of terms (weight, monomial), the monomial a
         tuple of words and the weight the exponents of the T variables (or ())."""
         words = [tuple(g.word) for g in self.rsft_generators]
-        return pda.differential(words, self._rsft_disk_corners(), weights=self._rsft_disk_weights(h1_coefficients))
+        return pda.differential(words, self._rsft_disk_corners(), weights=self._rsft_disk_weights(h1_coefficients),
+                                blocks=self.rsft_blocks())
 
     @utils.log_start_stop
     def _rsft_terms_legacy(self):
@@ -290,6 +318,8 @@ class RSFTMixin(object):
             raise ValueError(f"method must be one of {RSFT_METHODS}, not {method!r}")
         if h1_coefficients and method != 'pda':
             raise ValueError("F[H1] coefficients are only computed by method='pda'")
+        if self.rsft_blocks() is not None and method != 'pda':
+            raise ValueError("Partitions other than the finest are only computed by method='pda'")
         self.rsft_method = method
         self.rsft_algebra = rsft_algebra
         self.rsft_h1_coefficients = h1_coefficients

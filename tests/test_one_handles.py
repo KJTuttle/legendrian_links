@@ -16,7 +16,7 @@ class TestOneHandles(unittest.TestCase):
             n_strands=n_strands, front_crossings=front_crossings, num_one_handle=len(num_strands_per_handle),
             num_strands_per_handle=num_strands_per_handle, orientation_flips=orientation_flips, lazy_lch=True,
             handle_max_degree=handle_max_degree)
-        pd.set_lch(coeff_mod=coeff_mod)
+        pd.set_lch(coeff_mod=coeff_mod, lazy_augs=True, lazy_bilin=True)
         return pd
 
     @staticmethod
