@@ -6,6 +6,7 @@ import pytest
 import legendrian_links as ll
 from legendrian_links.surgery import (HandleLetter, HochschildComplex, LaurentDGA, LaurentHochschildComplex, QuiverDGA,
                                       cancel_units, compute_symplectic_homology)
+from legendrian_links.surgery.laurent import HANDLE_NAME
 from legendrian_links.surgery.quiver_dga import Generator, InvalidDGA
 from legendrian_links.surgery.sparse_rank import FilteredRanks
 from surgery_examples import HOPF, TREFOIL, UNKNOT
@@ -108,6 +109,100 @@ class TestTStarT2(unittest.TestCase):
                                                  loop_class=cls, certify_below=0)
             self.assertEqual(result.h, {0: 1, 1: 2, 2: 1, 3: 0}, cls)
             self.assertEqual(result.handle_model, 'laurent')
+
+
+def graded_plat(front_crossings, n_strands=4):
+    """A plat through one 2-strand handle whose c^0_12 has degree -1."""
+    return ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, num_strands_per_handle=[2],
+                          lazy_lch=True)
+
+
+def handle_map(dga, ldga):
+    """The DGA map of Etgu-Lekili (arXiv:1703.04515, Section 3.2) from the Ekholm-Ng DGA with levels p <= 1 to the
+    Laurent DGA, as {generator index: ((coefficient, Laurent word), ...)}: chords to themselves, c^0_12 -> u,
+    c^1_21 -> (-1)^|c^0_12| u^-1, every other c^1 -> 0."""
+    image, chord = {}, 0
+    by_source = {u.source: ldga.n_chords + 2 * k for k, u in enumerate(ldga.handles)}
+    for i, g in enumerate(dga.generators):
+        m = HANDLE_NAME.match(g.name)
+        if not m:
+            image[i] = ((1, (chord,)),)
+            chord += 1
+            continue
+        p, a, b, h = m.groups()
+        source = f'C0_{min(a, b)}_{max(a, b)}_{h}'
+        if p == '0':
+            image[i] = ((1, (by_source[source],)),)
+        elif p == '1' and a > b:
+            image[i] = ((-1 if ldga.degree(by_source[source]) % 2 else 1, (by_source[source] + 1,)),)
+        else:
+            image[i] = ()
+    return image
+
+
+def apply_map(ldga, image, terms):
+    out = {}
+    for coeff, word in terms:
+        partial = [(coeff, ())]
+        for x in word:
+            partial = [(c1 * c2, w1 + w2) for c1, w1 in partial for c2, w2 in image[x]]
+        for c, w in partial:
+            w = ldga.reduce(w)
+            out[w] = out.get(w, 0) + c
+    return {w: c for w, c in out.items() if c}
+
+
+class TestGradedHandles(unittest.TestCase):
+    """2-strand handles whose c^0_12 has nonzero degree (Etgu-Lekili's K_2 allows any Maslov potentials)."""
+
+    def test_letters_keep_the_degree(self):
+        L = LaurentDGA.from_plat_diagram(graded_plat([1, 1, 1, 0]), split_classes=False)
+        self.assertEqual(L.handles[0].degree, -1)
+        u = L.n_chords
+        self.assertEqual((L.degree(u), L.degree(u + 1)), (-1, 1))
+
+    def test_chain_map(self):
+        """c^0_12 -> u, c^1_21 -> (-1)^|u| u^-1, other c^1 -> 0 commutes with d, for degrees 0 and -1, one or two
+        components through the handle."""
+        for pd in (t_star_t2(), graded_plat([1, 1, 1, 0]), graded_plat([]), graded_plat([0, 1, 2, 2])):
+            dga = QuiverDGA.from_plat_diagram(pd, handle_levels=1)
+            L = LaurentDGA.from_quiver_dga(dga)
+            image = handle_map(dga, L)
+            for i, g in enumerate(dga.generators):
+                left = apply_map(L, image, dga.differential[i])
+                right = {}
+                for coeff, word in image[i]:
+                    for w, v in L.apply_differential(word).items():
+                        right[w] = right.get(w, 0) + coeff * v
+                self.assertEqual(left, {w: v for w, v in right.items() if v}, g.name)
+
+    def test_d_squared(self):
+        for front in ([1, 1, 1, 0], [], [0, 1, 2, 2], [1]):
+            L = LaurentDGA.from_plat_diagram(graded_plat(front), split_classes=False)
+            for D in (L, cancel_units(L)[0]):
+                cx = LaurentHochschildComplex(D)
+                for j in range(-2, 5):
+                    self.assertEqual(cx.check_d_squared(j, 7), [], (front, j))
+
+    def test_odd_letter(self):
+        """front_crossings [1]: after cancelling, one chord a of degree 0 is left beside u of degree -1, and lightening
+        replaces it by x = u^-1 a of degree 1, a loop. B is Morita equivalent to the free algebra on the odd letter
+        x, whose HH (the empty loop, then x^n and x^(n-1) dx for odd n) has rank 1 in every degree >= 0. The
+        etgu-lekili model only reaches degree 3 at cap 12."""
+        L = LaurentDGA.from_plat_diagram(graded_plat([1]), split_classes=False)
+        R, _ = cancel_units(L)
+        self.assertEqual([g.degree for g in R.generators], [1])
+        self.assertEqual(R.generators[0].top, R.generators[0].bottom)
+        result = compute_symplectic_homology(graded_plat([1]), range(-1, 7), 14, window=6, handle_model='laurent',
+                                             certify_below=0)
+        self.assertEqual(result.h, {-1: 0, 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1})
+
+    def test_matches_etgu_lekili(self):
+        """Two unknots joined through the handle: both models give 2 in degrees 0, 1, 2."""
+        for model in ('laurent', 'etgu-lekili'):
+            result = compute_symplectic_homology(graded_plat([]), range(-1, 3), 8, window=3, handle_model=model,
+                                                 certify_below=0)
+            self.assertEqual(result.h, {-1: 0, 0: 2, 1: 2, 2: 2}, model)
 
 
 class TestRefusals(unittest.TestCase):

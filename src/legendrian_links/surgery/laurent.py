@@ -1,14 +1,33 @@
 """Symplectic homology with each 2-strand 1-handle replaced by an invertible letter (the 'laurent' handle model).
 
-The Ekholm-Ng internal generators of a 2-strand 1-handle whose c^0_{12} has degree 0 form a resolution of the Laurent
-ring k[u, u^-1]: d(c^1_{11}) = 1 - c^0_{12} c^1_{21} and d(c^1_{22}) = 1 - c^1_{21} c^0_{12} make c^1_{21} an inverse of
-c^0_{12} up to homotopy, and the higher levels fill in the higher homotopies. The DGA map
+This is the simplification of Etgu and Lekili, "Fukaya categories of plumbings and multiplicative preprojective
+algebras" (arXiv:1703.04515, Quantum Topology 10 (2019)):
 
-    c^0_{12} -> u,   c^1_{21} -> -/+ u^-1,   every other c^p_{ij} -> 0
+- Section 2.1, Definition 8 and Lemma 10: the Ekholm-Ng internal DG-algebra I_n of an n-strand 1-handle is
+  quasi-isomorphic to the A-infinity category K_n, and for n = 2 (their display after Definition 9)
 
-is a quasi-isomorphism on one handle, and stays one after the knot chords are attached, so the free product
+      K_2 = k_2<x_1, x_2> / (x_2 x_1 = e_1, x_1 x_2 = e_2),   |x_2| = -|x_1|,
+
+  for any Maslov potentials m_1, m_2, that is for any degree of c^0_{12}. So c^0_{12} and c^1_{21} are inverse to
+  each other up to homotopy, and the higher levels only fill in the higher homotopies.
+- Section 3.2: when the two strands belong to the same component (base ring K), I_2 is quasi-isomorphic to
+  K[z, z^-1], so "the internal generators c^0_{12}, c^1_{21} can be replaced by the generators of K[z, z^-1] ... and
+  the rest of the internal generators ... can be dropped". When they belong to two components (base ring k_2), the
+  letter is an invertible arrow between the two idempotents, as in K_2 itself.
+
+Here the letter is called u_h (z_a in their Section 3.2) and the DGA map is
+
+    c^0_{12} -> u,   c^1_{21} -> (-1)^{|u|} u^-1,   every other c^p_{ij} -> 0
+
+(the sign, in this repo's conventions, is the one that kills d c^1_{11} = 1 +- c^0_{12} c^1_{21}; the tests check that
+the map commutes with d).
+
+It is a quasi-isomorphism on one handle and stays one after the knot chords are attached, so the free product
 B = k[F] * T(V) of the free group on one letter per handle and the free algebra on the chords has the same Hochschild
-homology as the full surgery DGA. Chords only use c^0, so their differentials carry over unchanged with c^0 -> u.
+homology as the full surgery DGA. Chords only use c^0, so their differentials carry over unchanged with c^0 -> u, and
+u has the degree of c^0_{12} (u^-1 the opposite degree). Etgu and Lekili's conventions are cohomological with
+products read right to left; this module keeps the repo's (homological, left to right), in which
+|c^0_{12}| = m(1) - m(2) - 1.
 
 Two things make B much cheaper than the truncated handle tower:
 
@@ -22,10 +41,12 @@ The weights of B are recomputed: handle letters weigh 1, and each chord the leas
 weights that make d decrease give the same colimit, so HH is unchanged. On the T*T^2 plat this leaves one chord and
 gives 1, 2, 1 in every loop class, where the handle tower gives no trivial-class SH^0 class below weight 13.
 
-Only 2-strand handles with |c^0_{12}| = 0 are converted; other handles are refused (use handle_model='truncation').
+Handles with 3 or more strands are refused: K_n is not formal for n >= 3 (Etgu-Lekili, after Definition 9), so there
+is no model of this kind. Use handle_model='etgu-lekili' or 'truncation' for them.
 
-Letters of a word: chords are 0..n-1; handle h is the letter n + 2h (u_h) and its inverse n + 2h + 1 (u_h^-1). Handle
-letters have degree 0. A word is a tuple of letters, always kept reduced (no u u^-1 or u^-1 u next to each other).
+Letters of a word: chords are 0..n-1; handle h is the letter n + 2h (u_h) and its inverse n + 2h + 1 (u_h^-1), of
+degrees |c^0_{12}| and -|c^0_{12}|. A word is a tuple of letters, always kept reduced (no u u^-1 or u^-1 u next to
+each other).
 """
 import re
 from collections import defaultdict
@@ -43,11 +64,13 @@ def _sign(exponent):
 
 @dataclass(frozen=True)
 class HandleLetter:
-    """The invertible letter u_h standing for c^0_{ij} of a 2-strand handle (top and bottom as for that generator)."""
+    """The invertible letter u_h standing for c^0_{ij} of a 2-strand handle (top, bottom and degree as for that
+    generator; u_h^-1 has the opposite degree). It is z_a in Etgu-Lekili (arXiv:1703.04515), Section 3.2."""
     name: str          # 'u0'
     top: int
     bottom: int
     source: str        # the generator it replaces, e.g. 'C0_2_3_1'
+    degree: int = 0
 
 
 @dataclass(frozen=True)
@@ -89,7 +112,10 @@ class LaurentDGA:
         return (letter - len(self.generators)) // 2
 
     def degree(self, letter):
-        return self.generators[letter].degree if letter < len(self.generators) else 0
+        if letter < len(self.generators):
+            return self.generators[letter].degree
+        d = self.handles[self.handle_of(letter)].degree
+        return -d if self.is_inverse_letter(letter) else d
 
     def ends(self, letter):
         """(top, bottom) of a letter; an inverse handle letter has the ends of u_h swapped."""
@@ -202,11 +228,11 @@ class LaurentDGA:
     @classmethod
     def from_quiver_dga(cls, dga, classes=None):
         """Replace the handle generators of a QuiverDGA (named 'C{p}_{i}_{j}_{h}', as from_plat_diagram names them) by
-        handle letters: c^0_{ij} -> u_h, every other c^p dropped.
+        handle letters: c^0_{ij} -> u_h, every other c^p dropped (Etgu-Lekili, arXiv:1703.04515, Section 3.2). The
+        letter keeps the degree of c^0_{ij}.
 
         :param classes: optional {generator name: loop class} for the chords and every c^0_{ij}
-        :raises InvalidDGA: if a handle is not a 2-strand handle with |c^0_{12}| = 0, or a chord uses a dropped
-            generator
+        :raises InvalidDGA: if a handle is not a 2-strand handle, or a chord uses a dropped generator
         """
         handle_gens = defaultdict(list)
         chords = []
@@ -223,13 +249,12 @@ class LaurentDGA:
             strands = {k for p, i, g in handle_gens[h] for k in HANDLE_NAME.match(g.name).group(2, 3)}
             if len(strands) != 2 or len(level0) != 1:
                 raise InvalidDGA(f"handle {h} has {len(strands)} strands; handle_model='laurent' needs 2-strand "
-                                 "handles (use handle_model='truncation')")
+                                 "handles, since K_n is not formal for n >= 3 (use handle_model='etgu-lekili' or "
+                                 "'truncation')")
             i, g = level0[0]
-            if g.degree != 0:
-                raise InvalidDGA(f"handle {h} has |c^0_12| = {g.degree}; handle_model='laurent' needs degree 0 (use "
-                                 "handle_model='truncation')")
             letter_of[i] = n + 2 * len(handles)
-            handles.append(HandleLetter(name=f'u{len(handles)}', top=g.top, bottom=g.bottom, source=g.name))
+            handles.append(HandleLetter(name=f'u{len(handles)}', top=g.top, bottom=g.bottom, source=g.name,
+                                        degree=g.degree))
         index = {c: k for k, c in enumerate(chords)}
         index.update(letter_of)
         diff = []
@@ -391,7 +416,8 @@ def _conjugated(ldga, c, p, q):
             replaced[ldga.reduce(word)] += v
         diff[x] = [(v, w) for w, v in replaced.items() if v]
     gens = list(ldga.generators)
-    gens[c] = Generator(name=g.name, degree=g.degree, top=top, bottom=bottom)
+    gens[c] = Generator(name=g.name, degree=ldga.word_degree(p) + g.degree + ldga.word_degree(q), top=top,
+                        bottom=bottom)
     classes = ldga.classes
     if classes is not None:
         classes = list(classes)
@@ -426,7 +452,7 @@ def _find_unit_pair(ldga, alive, diff):
                 continue
             pos = chords_in[0]
             b = word[pos]
-            if b == a or ldga.degree(b) != ldga.degree(a) - 1:
+            if b == a or ldga.word_degree(word) != ldga.degree(a) - 1:
                 continue
             rest = [(c, w) for c, w in terms if w != word]
             if any(a in w or b in w for _, w in rest):
@@ -640,13 +666,15 @@ class LaurentHochschildComplex(FilteredComplex):
                 for lam, b in L.differential[m]:
                     for i, letter in enumerate(b):
                         before, after = b[:i], b[i + 1:]
-                        sign = lam * _sign(L.word_degree(before) * (L.degree(letter) + L.word_degree(after) +
-                                                                    L.word_degree(u)))
+                        rest = L.word_degree(after) + L.word_degree(u)
                         if L.is_inverse_letter(letter):
-                            # mark(u^-1) = -u^-1 du u^-1
+                            # mark(u^-1) = -u^-1 du u^-1: rotate (before u^-1) to the back, past du u^-1 (after) u,
+                            # whose degree is that of (after) u since |du| counts as |u| = -|u^-1|
                             v = L.inverse(letter)
+                            sign = lam * _sign((L.word_degree(before) + L.degree(letter)) * rest)
                             out[('h', (v,) + L.reduce((letter,) + after + u + before + (letter,)))] += sign
                         else:
+                            sign = lam * _sign(L.word_degree(before) * (L.degree(letter) + rest))
                             out[('h', (letter,) + L.reduce(after + u + before))] -= sign
             # m stays marked in front of d(u)
             if u:
