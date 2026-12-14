@@ -205,6 +205,45 @@ class TestGradedHandles(unittest.TestCase):
             self.assertEqual(result.h, {-1: 0, 0: 2, 1: 2, 2: 2}, model)
 
 
+def handle_plat(n_strands, front_crossings, strands_per_handle):
+    return ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings,
+                          num_one_handle=len(strands_per_handle), num_strands_per_handle=strands_per_handle,
+                          lazy_lch=True)
+
+
+class TestHandlesWithMoreStrands(unittest.TestCase):
+    """Handles with 3 or more strands keep their Etgu-Lekili generators c^0, c^1 (no letter model: K_n is not formal)."""
+
+    def test_mixed_handles(self):
+        """A 3-strand and a 2-strand handle: one letter, and the 3-strand handle's 12 generators kept."""
+        pd = handle_plat(7, [], [3, 2])
+        ldga = LaurentDGA.from_plat_diagram(pd, split_classes=False)
+        self.assertEqual(len(ldga.handles), 1)
+        kept = [g.name for g in ldga.generators if HANDLE_NAME.match(g.name)]
+        self.assertEqual(len(kept), 12)
+        self.assertTrue(all(HANDLE_NAME.match(name).group(4) == '0' for name in kept))
+
+    def test_matches_etgu_lekili(self):
+        result = {model: compute_symplectic_homology(handle_plat(7, [], [3, 2]), range(-1, 2), 6, window=2,
+                                                     handle_model=model, certify_below=0).h
+                  for model in ('laurent', 'etgu-lekili')}
+        self.assertEqual(result['laurent'], {-1: 0, 0: 4, 1: 4})
+        self.assertEqual(result['laurent'], result['etgu-lekili'])
+
+    def test_settles_earlier(self):
+        """One 3-strand handle: the recomputed weights give 1, 1 in degrees 0, 1 at cap 7, where 'etgu-lekili' still
+        shows 2 in degree 0 (stable over a window of 3) and needs cap 12, window 6, to get there."""
+        pd = handle_plat(5, [0], [3])
+        laurent = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='laurent', certify_below=0)
+        self.assertEqual(laurent.h, {-1: 0, 0: 1, 1: 1})
+        short = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='etgu-lekili',
+                                            simplify=True, certify_below=0)
+        self.assertEqual(short.h[0], 2)
+        long = compute_symplectic_homology(pd, range(-1, 2), 12, window=6, handle_model='etgu-lekili',
+                                           simplify=True, certify_below=0)
+        self.assertEqual(long.h, laurent.h)
+
+
 class TestRefusals(unittest.TestCase):
 
     def test_one_strand_handle(self):

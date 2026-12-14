@@ -390,8 +390,9 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         (of any degree |c^0_12|) by an invertible letter u, as Etgu and Lekili do in arXiv:1703.04515, Section 3.2
         (justified by their Lemma 10: the internal algebra of a 2-strand handle is quasi-isomorphic to K_2, two
         mutually inverse arrows), and cancels chords against unit monomials (laurent.py): the same HH, and classes
-        that the tower model only sees at very large weights appear early. Handles with 3 or more strands are
-        refused, since K_n is not formal for n >= 3
+        that the tower model only sees at very large weights appear early. A handle with 3 or more strands has no
+        letter model (K_n is not formal for n >= 3), so it keeps its 'etgu-lekili' generators c^0, c^1, and a
+        diagram can mix both kinds
     :param loop_class: with handle_model='laurent', compute only this loop class in Z^{handles} (the H_1 class of
         the loop in #(S^1 x S^2), coordinates counting handle crossings); None computes all classes together
     :return: SymplecticResult
@@ -484,7 +485,8 @@ def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, ce
         'grading': 'LH^Ho_j = SH^{2-j}(X) (cohomological, Seidel and Etgu-Lekili); = H_j(LQ) for X = T*Q',
         'complex': 'small Hochschild complex of k[free group] * T(chords) (laurent.py), with the empty loops t_i',
         'handles': 'each 2-strand handle is an invertible letter u_h (c^0_12 -> u_h, Etgu-Lekili arXiv:1703.04515 '
-                   'Sec. 3.2), weight 1, degree |c^0_12| (u_h^-1 the opposite)',
+                   'Sec. 3.2), weight 1, degree |c^0_12| (u_h^-1 the opposite); a 3+ strand handle keeps its c^0, '
+                   'c^1 (Etgu-Lekili Theorem 12)',
         'word rule': WORD_RULE + '; words reduced in the free group',
         'weights': 'least weights after cancelling chords against unit monomials, handle letters weighing 1',
         'coefficients': _coefficients_convention(primes, certify_below),

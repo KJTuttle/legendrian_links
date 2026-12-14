@@ -41,8 +41,11 @@ The weights of B are recomputed: handle letters weigh 1, and each chord the leas
 weights that make d decrease give the same colimit, so HH is unchanged. On the T*T^2 plat this leaves one chord and
 gives 1, 2, 1 in every loop class, where the handle tower gives no trivial-class SH^0 class below weight 13.
 
-Handles with 3 or more strands are refused: K_n is not formal for n >= 3 (Etgu-Lekili, after Definition 9), so there
-is no model of this kind. Use handle_model='etgu-lekili' or 'truncation' for them.
+Handles with 3 or more strands have no letter model: K_n is not formal for n >= 3 (Etgu-Lekili, after Definition 9;
+Baecke, arXiv:2303.12178, Theorem 1.2, gives its minimal model, with one higher product mu_n). For them the model keeps
+Etgu and Lekili's finite subalgebra A_n (the c^0 and c^1 of that handle, their Theorem 12) as ordinary generators, so a
+diagram can mix 2-strand letters with 3+ strand handles; the cancellation and the recomputed weights then act on both.
+1-strand handles are refused (use handle_model='etgu-lekili' or 'truncation').
 
 Letters of a word: chords are 0..n-1; handle h is the letter n + 2h (u_h) and its inverse n + 2h + 1 (u_h^-1), of
 degrees |c^0_{12}| and -|c^0_{12}|. A word is a tuple of letters, always kept reduced (no u u^-1 or u^-1 u next to
@@ -227,12 +230,14 @@ class LaurentDGA:
 
     @classmethod
     def from_quiver_dga(cls, dga, classes=None):
-        """Replace the handle generators of a QuiverDGA (named 'C{p}_{i}_{j}_{h}', as from_plat_diagram names them) by
-        handle letters: c^0_{ij} -> u_h, every other c^p dropped (Etgu-Lekili, arXiv:1703.04515, Section 3.2). The
-        letter keeps the degree of c^0_{ij}.
+        """Replace the handle generators of each 2-strand handle of a QuiverDGA (named 'C{p}_{i}_{j}_{h}', as
+        from_plat_diagram names them) by a handle letter: c^0_{ij} -> u_h, every other c^p dropped (Etgu-Lekili,
+        arXiv:1703.04515, Section 3.2). The letter keeps the degree of c^0_{ij}. A handle with 3 or more strands keeps
+        its generators c^0, c^1 as ordinary generators (Etgu-Lekili, Theorem 12).
 
-        :param classes: optional {generator name: loop class} for the chords and every c^0_{ij}
-        :raises InvalidDGA: if a handle is not a 2-strand handle, or a chord uses a dropped generator
+        :param classes: optional {generator name: loop class} for the chords and every kept handle generator
+        :raises InvalidDGA: for a 1-strand handle, a 3+ strand handle with levels other than 0 and 1, or a chord that
+            uses a dropped generator
         """
         handle_gens = defaultdict(list)
         chords = []
@@ -243,14 +248,26 @@ class LaurentDGA:
             else:
                 chords.append(i)
         handles, letter_of = [], {}
-        n = len(chords)
+        two_strand = {}
         for h in sorted(handle_gens):
-            level0 = [(i, g) for p, i, g in handle_gens[h] if p == 0]
+            levels = {p for p, i, g in handle_gens[h]}
             strands = {k for p, i, g in handle_gens[h] for k in HANDLE_NAME.match(g.name).group(2, 3)}
-            if len(strands) != 2 or len(level0) != 1:
-                raise InvalidDGA(f"handle {h} has {len(strands)} strands; handle_model='laurent' needs 2-strand "
-                                 "handles, since K_n is not formal for n >= 3 (use handle_model='etgu-lekili' or "
-                                 "'truncation')")
+            if len(strands) < 2:
+                raise InvalidDGA(f"handle {h} has {len(strands)} strand; handle_model='laurent' needs 2 or more "
+                                 "(use handle_model='etgu-lekili' or 'truncation')")
+            if len(strands) == 2:
+                two_strand[h] = [(i, g) for p, i, g in handle_gens[h] if p == 0]
+            elif levels != {0, 1}:
+                raise InvalidDGA(f"handle {h} has {len(strands)} strands, so handle_model='laurent' keeps its "
+                                 "Etgu-Lekili generators c^0, c^1 (Theorem 12), and needs handle_levels=1")
+            else:
+                # K_n is not formal for n >= 3, so there is no letter model: keep the finite Etgu-Lekili algebra A_n
+                # (c^0 and c^1 only) as ordinary generators.
+                chords += sorted(i for p, i, g in handle_gens[h])
+        n = len(chords)
+        for h, level0 in two_strand.items():
+            if len(level0) != 1:
+                raise InvalidDGA(f"handle {h} has {len(level0)} generators c^0")
             i, g = level0[0]
             letter_of[i] = n + 2 * len(handles)
             handles.append(HandleLetter(name=f'u{len(handles)}', top=g.top, bottom=g.bottom, source=g.name,
@@ -262,7 +279,8 @@ class LaurentDGA:
             terms = defaultdict(int)
             for coeff, word in dga.differential[c]:
                 if any(x not in index for x in word):
-                    raise InvalidDGA(f"d({dga.generators[c].name}) uses a handle generator other than c^0")
+                    raise InvalidDGA(f"d({dga.generators[c].name}) uses a 2-strand handle generator other than "
+                                     "c^0")
                 terms[tuple(index[x] for x in word)] += coeff
             diff.append(tuple((v, w) for w, v in sorted(terms.items(), key=lambda t: (len(t[0]), t[0])) if v))
         letter_classes = None
@@ -285,7 +303,8 @@ class LaurentDGA:
 
 
 def loop_classes(pd, dga):
-    """{generator name: class in Z^{handles}} for the chords and the c^0_{ij} of a plat with 1-handles.
+    """{generator name: class in Z^{handles}} for the chords and the handle generators c^p_{ij} of a plat with 1-handles
+    (c^p_{ij} gets the class of c^0_{ij}, as d c^p_{ij} is homogeneous).
 
     Walk each component from its first line segment, adding +-e_h each time it crosses handle h from right to left
     (that is, in the direction the plat leaves the right edge and re-enters at the left), and give a chord the class
@@ -318,7 +337,7 @@ def loop_classes(pd, dga):
         out[g.name] = tuple(a - b for a, b in zip(phi[id(chord.top_line_segment)], phi[id(chord.bottom_line_segment)]))
     for g in dga.generators:
         m = HANDLE_NAME.match(g.name)
-        if m and m.group(1) == '0':
+        if m:
             i, j = int(m.group(2)), int(m.group(3))
             top, bottom = (pd.get_line_segment_by_left_xy(x=0, y=y) for y in (i, j))
             out[g.name] = tuple(a - b for a, b in zip(phi[id(top)], phi[id(bottom)]))
