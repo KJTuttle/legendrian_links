@@ -1627,8 +1627,9 @@ the rank differs from its value one window lower (weight 4 to 8) in degrees 5; t
 Degree 5 is not marked stable: its class is $`c^5`$, of weight 5, which is not yet in $`F_4`$, so the rank one window
 lower is 0. The
 twice stabilized unknot gives 0 in every degree, as its certificate in section 11.5 predicts. The Hopf link, whose
-surgery is the $`A_2`$ Milnor fiber, gives ranks 2, 2, 2 in degrees $`j = 0, 1, 2`$; that has been computed but not yet
-compared with a published table.
+surgery is the $`A_2`$ Milnor fiber, gives ranks 2, 2, 2 in degrees $`j = 0, 1, 2`$, as Etgü and Lekili
+(arXiv:1502.07922, Corollary 42) predict: over a field of characteristic 0, $`SH^*`$ of the $`A_n`$ Milnor fiber has rank
+$`n`$ in each degree $`* \leq 2`$. Degrees $`j \geq 3`$ need larger caps.
 
 **1-handles.** For a link in $`\#^k (S^1 \times S^2)`$, attaching the 2-handles to $`\natural^k (S^1 \times B^3)`$ gives
 $`X`$, and since the subcritical part has $`SH = 0`$, still $`SH(X) = HH(\mathcal{A})`$, with $`\mathcal{A}`$ the full DGA
@@ -1636,7 +1637,8 @@ of Ekholm and Ng, including the internal generators $`c^p_{ij;l}`$ of section 8.
 rotation number 0 (`rotation_number_with_handles`), so that the grading is in $`\mathbb{Z}`$.
 
 That DGA is infinite, so `QuiverDGA.from_plat_diagram(pd, handle_levels=P)` keeps the levels $`p \leq P`$. There are two
-ways to choose $`P`$ (the `handle_model` argument).
+ways to choose $`P`$ (the `handle_model` argument), and a third model, `'laurent'`, replaces 2-strand handles by
+invertible letters (section 11.7).
 
 - `'truncation'` (the default). The weight of $`c^p`$ is at least $`2p - 1`$: every weight is at least 1, and for
   $`p \geq 2`$ Ekholm and Ng's formula for $`\partial c^p_{ij}`$ has the term $`c^1_{ii} c^{p-1}_{ij}`$ (with coefficient 1,
@@ -1662,6 +1664,87 @@ A single strand through one handle and closed up is a 1-handle cancelled by a 2-
 Adding a standard unknot beside it gives $`T^*S^2`$ again, in both models. From the command line, the surgery script
 computes symplectic homology with `--sh`, and takes the strands through each 1-handle with `--handles`.
 
+### 11.7 The laurent handle model
+
+The handle tower of section 11.6 is exact but slow: classes that need the higher levels $`c^p`$ only appear at large
+weights (on the $`T^*T^2`$ plat, no contractible-loop class in $`SH^0`$ shows up below weight 13). `handle_model='laurent'`
+(`surgery/laurent.py`) replaces each 2-strand handle by one invertible letter.
+
+**The mathematics.** Etgü and Lekili (arXiv:1703.04515, Lemma 10) show that the internal DGA of an $`n`$-strand handle
+is quasi-isomorphic to an $`A_\infty`$ category $`K_n`$. For $`n = 2`$ this is formal: two arrows $`x_1, x_2`$ with
+$`x_2 x_1 = e_1`$ and $`x_1 x_2 = e_2`$, for any Maslov potentials. So, as in their section 3.2, $`c^0_{12}`$ and
+$`c^1_{21}`$ can be replaced by a letter $`u_h`$ and its inverse, and the other internal generators dropped. The DGA
+map is
+
+```math
+c^0_{12} \mapsto u_h, \qquad c^1_{21} \mapsto (-1)^{\vert u_h \vert} u_h^{-1}, \qquad c^p_{ij} \mapsto 0 \text{ otherwise},
+```
+
+where $`u_h`$ keeps the degree of $`c^0_{12}`$ (in any degree, not only 0). The tests check that it commutes with
+$`\partial`$. The result is the free product $`B = k[F] * T(V)`$ of the group algebra of the free group on the letters
+and the free algebra on the chords, with $`\partial u_h = 0`$. A letter is a loop when its two strands belong to one
+component, and an arrow between two components otherwise.
+
+**The Hochschild complex.** `LaurentHochschildComplex` has the same three kinds of basis elements as `HochschildComplex`
+(section 11.6), with words kept reduced (no $`u u^{-1}`$). A free group algebra also has a two-term bimodule
+resolution, so the only change is that a marked handle letter stands for $`du_h`$, and marking an inverse letter
+expands as $`\mathrm{mark}(u^{-1}) = -u^{-1}\, du\, u^{-1}`$.
+
+**Weights.** Handle letters weigh 1, and `LaurentDGA.least_weights` gives each chord the least weight with
+$`w(c) \geq 1 + w(\text{word})`$ for every word of $`\partial c`$, plus $`2 w(u)`$ for each inverse letter $`u^{-1}`$ in the
+word. The extra $`2 w(u)`$ is needed because marking $`u^{-1}`$ adds two letters; without it the weight truncations
+$`F_W`$ are not subcomplexes. Any weights that make $`\partial`$ decrease give the same colimit, so $`HH`$ does not
+depend on them.
+
+**Cancelling against units.** `cancel_units` extends the cancellation of section 11.4: a chord $`a`$ with
+$`\partial a = \lambda\, p\, b\, q + v`$, where $`\lambda = \pm 1`$, $`b`$ is a chord and $`p, q`$ are words in the handle letters,
+is cancelled with $`b`$ after the invertible change of variables $`b' = \lambda p b q + v`$. On the $`T^*T^2`$ plat of
+Etgü–Lekili's Fig. 9 this takes 35 chords down to one chord whose differential is the commutator of the two letters,
+and gives ranks 1, 2, 1 in every loop class at weight 10 to 14, as $`H_*(\mathcal{L}T^2)`$ predicts.
+
+**3 or more strands.** $`K_n`$ is not formal for $`n \geq 3`$ (Etgü–Lekili, after their Definition 9; Bäcke,
+arXiv:2303.12178, Theorem 1.2, gives its minimal model). For those handles the model keeps Etgü–Lekili's finite
+generators $`c^0, c^1`$ as ordinary generators (their Theorem 12), so one diagram can mix letters with 3+ strand
+handles, and the cancellation and weights act on both. 1-strand handles are refused; use `'truncation'` or
+`'etgu-lekili'` for them.
+
+**Loop classes.** $`HH`$ splits by free homotopy class of loops in $`X`$, and the differential preserves the class.
+`loop_classes` gives the class in $`\mathbb{Z}^{\text{handles}}`$ of every letter (its $`H_1`$ class, counting handle
+crossings), and `compute_symplectic_homology(..., handle_model='laurent', loop_class=(m, n))` keeps one class.
+
+### 11.8 Splitting by conjugacy class
+
+For $`T^*\Sigma_g`$ with $`g \geq 2`$, each $`H_1`$ class contains infinitely many free homotopy classes of loops, so the
+ranks in one $`H_1`$ class never settle. `conjugacy_class` refines `loop_class` to one conjugacy class of
+$`\pi_1(X)`$.
+
+**Labels.** $`\pi_1`$ of the 1-handlebody is free on one generator per handle. `loop_words` walks each component,
+recording the word of handles crossed so far, and labels a chord or handle generator by
+$`\varphi(\text{upper strand})\, \varphi(\text{lower strand})^{-1}`$. A closed word of generators then traces a loop whose
+class is the product of its labels, up to conjugacy, and the word of each whole component is a relator killed by its
+2-handle, so labels live in $`\pi_1(X) = F / \langle\langle R_1, \ldots, R_m \rangle\rangle`$.
+
+**Deciding conjugacy.** `surgery/groups.py` handles three kinds of presentation and refuses the rest:
+
+- `FreeGroup` (no relators): conjugacy classes are cyclic words, keyed by the least rotation of the cyclic reduction.
+- `FreeAbelianGroup` (the relators are all the commutators $`[g_i, g_j]`$): the key is the exponent-sum vector. This is
+  $`T^*T^2`$.
+- `SmallCancellationGroup` (the symmetrized relators satisfy $`C'(1/6)`$, as surface groups of genus $`\geq 2`$ do):
+  Dehn's algorithm solves the word problem, and two words with no more than half a relator, even cyclically, are
+  conjugate exactly when a piece conjugates cyclic permutations of them (Lyndon–Schupp, Theorems V.4.4 and V.5.4).
+  `is_conjugate` tries every piece. The tests compare it with a brute-force search over short conjugators.
+
+**Pruning.** A homomorphism onto a group of permutations (`FiniteQuotient`, found by a random search) prunes the word
+search: a partial word whose image cannot reach the target conjugacy class within the remaining weight is dropped.
+Any quotient gives the same answer; a larger nonabelian one prunes more.
+
+**Results.** `surface_plat(g)` in `tests/test_surgery_laurent.py` builds $`T^*\Sigma_g`$ as $`g`$ stacked copies of the
+$`T^*T^2`$ knot joined by Legendrian connected sum, through $`2g`$ handles, as in Etgü–Lekili §4.1. After `cancel_units`
+it has one chord, whose differential is a genus-$`g`$ surface relator (their Lemma 18). For $`g = 2`$ the contractible
+class gives 1 and $`2g = 4`$ in degrees 0 and 1, and the classes of `u0` and `u0 u1` give 1, 1, all stable by cap 6.
+This matches $`H_*(\mathcal{L}\Sigma_2)`$ in those degrees: the contractible component is homotopy equivalent to
+$`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops was not seen by cap 9.
+
 ## 12. Code architecture
 
 ### 12.1 The modules
@@ -1682,7 +1765,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `ChainComplex`, `MatrixChainComplex` (ranks, homology, the QRS decomposition), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
-| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
+| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
 | `web/app.py` | The Flask web app: reads the URL arguments, builds a `PlatDiagram`, and renders the diagram and the tables. |
