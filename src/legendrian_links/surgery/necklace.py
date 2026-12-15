@@ -12,11 +12,18 @@ independently.
 Power series here are graded by a weight (the action weight, or the degree when every degree is >= 1) and have
 coefficients that are Laurent polynomials in t, stored as {degree: Fraction}.
 """
+from __future__ import annotations
+
 from collections import defaultdict
+from collections.abc import Sequence
 from fractions import Fraction
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from legendrian_links.surgery.quiver_dga import QuiverDGA
 
 
-def _totient(n):
+def _totient(n: int) -> int:
     result, m, p = n, n, 2
     while p * p <= m:
         if m % p == 0:
@@ -31,7 +38,7 @@ def _totient(n):
 
 # ---- series graded by weight 0..W, each coefficient a dict {degree: Fraction} ----
 
-def _poly_mul(a, b):
+def _poly_mul(a: dict[int, Fraction], b: dict[int, Fraction]) -> dict[int, Fraction]:
     out = defaultdict(Fraction)
     for i, x in a.items():
         for j, y in b.items():
@@ -39,7 +46,7 @@ def _poly_mul(a, b):
     return {k: v for k, v in out.items() if v}
 
 
-def _poly_add(a, b, scale=1):
+def _poly_add(a: dict[int, Fraction], b: dict[int, Fraction], scale: int | Fraction = 1) -> dict[int, Fraction]:
     out = dict(a)
     for k, v in b.items():
         out[k] = out.get(k, Fraction(0)) + scale * v
@@ -48,7 +55,7 @@ def _poly_add(a, b, scale=1):
     return out
 
 
-def _series_mul(a, b, top):
+def _series_mul(a: list[dict[int, Fraction]], b: list[dict[int, Fraction]], top: int) -> list[dict[int, Fraction]]:
     out = [{} for _ in range(top + 1)]
     for i in range(top + 1):
         if not a[i]:
@@ -59,19 +66,19 @@ def _series_mul(a, b, top):
     return out
 
 
-def _series_sub(a, b, top):
+def _series_sub(a: list[dict[int, Fraction]], b: list[dict[int, Fraction]], top: int) -> list[dict[int, Fraction]]:
     return [_poly_add(a[i], b[i], -1) for i in range(top + 1)]
 
 
-def _one(top):
+def _one(top: int) -> list[dict[int, Fraction]]:
     return [{0: Fraction(1)}] + [{} for _ in range(top)]
 
 
-def _zero(top):
+def _zero(top: int) -> list[dict[Any, Any]]:
     return [{} for _ in range(top + 1)]
 
 
-def _series_inverse(a, top):
+def _series_inverse(a: list[dict[int, Fraction]], top: int) -> list[dict[int, Fraction]]:
     """1 / a for a series whose weight-0 part is the constant 1."""
     if a[0] != {0: Fraction(1)}:
         raise ValueError("can only invert a series with constant term 1 in weight 0")
@@ -85,7 +92,7 @@ def _series_inverse(a, top):
     return inv
 
 
-def _series_log(a, top):
+def _series_log(a: list[dict[int, Fraction]], top: int) -> list[dict[int, Fraction]]:
     """log a = sum_{k >= 1} (-1)^{k+1} (a - 1)^k / k for a series with constant term 1 in weight 0."""
     u = _series_sub(a, _one(top), top)
     result = _zero(top)
@@ -99,7 +106,7 @@ def _series_log(a, top):
     return result
 
 
-def _det(matrix, top):
+def _det(matrix: list[list[list[dict[int, Fraction]]]], top: int) -> list[dict[int, Fraction]]:
     """The determinant of a square matrix of series, by elimination; the diagonal must have weight-0 part 1 and the
     off-diagonal entries weight-0 part 0, which elimination preserves."""
     m = [row[:] for row in matrix]
@@ -117,7 +124,7 @@ def _det(matrix, top):
     return det
 
 
-def _counts(dga, weights, max_weight):
+def _counts(dga: QuiverDGA, weights: Sequence[int], max_weight: int) -> dict[tuple[int, int], int]:
     """{(degree, weight): number of good cyclic words} for weight <= max_weight."""
     top = max_weight
     if any(w < 1 for w in weights):
@@ -146,7 +153,7 @@ def _counts(dga, weights, max_weight):
     return out
 
 
-def necklace_series(dga, max_degree):
+def necklace_series(dga: QuiverDGA, max_degree: int) -> list[int]:
     """[number of good cyclic words of degree k for k = 0, ..., max_degree]. Needs every chord degree >= 1, so that
     each degree has finitely many words; otherwise use necklace_series_weighted."""
     if any(g.degree < 1 for g in dga.generators):
@@ -155,7 +162,7 @@ def necklace_series(dga, max_degree):
     return [counts.get((k, k), 0) for k in range(max_degree + 1)]
 
 
-def necklace_series_weighted(dga, weights, max_weight):
+def necklace_series_weighted(dga: QuiverDGA, weights: tuple[int, ...], max_weight: int) -> dict[int, int]:
     """{degree: number of good cyclic words of that degree and weight <= max_weight}, for any chord degrees."""
     out = defaultdict(int)
     for (k, _), v in _counts(dga, weights, max_weight).items():

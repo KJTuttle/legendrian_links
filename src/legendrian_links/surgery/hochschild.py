@@ -31,13 +31,20 @@ F_W, finite in each degree, and HH_k is the colimit of H_k(F_W). FilteredRanks w
 Gradings: LH^Ho_j = SH^{2 - j}(X) in the cohomological convention of Seidel and Etgu-Lekili. The unit of SH is in
 LH^Ho_2, and for X = T*Q Viterbo's isomorphism makes LH^Ho_j = H_j(LQ; Q).
 """
+from __future__ import annotations
+
 from collections import defaultdict
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 from .sparse_rank import FilteredComplex
 from .weights import action_weights, word_weight
 
+if TYPE_CHECKING:
+    from legendrian_links.surgery.quiver_dga import QuiverDGA
 
-def _sign(exponent):
+
+def _sign(exponent: int) -> int:
     return -1 if exponent % 2 else 1
 
 
@@ -49,7 +56,7 @@ class HochschildComplex(FilteredComplex):
         chains of R), which differs only in degree 0 and, through d(check w) hitting t_i, in degree 1.
     """
 
-    def __init__(self, dga, weights=None, include_tau=True):
+    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None, include_tau: bool = True):
         self.dga = dga
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
         if any(w < 1 for w in self.weights):
@@ -61,15 +68,15 @@ class HochschildComplex(FilteredComplex):
 
     # ---- elements ----
 
-    def weight(self, element):
+    def weight(self, element: Any) -> int:
         return 0 if element[0] == 't' else word_weight(self.weights, element[1])
 
-    def degree(self, element):
+    def degree(self, element: Any) -> int:
         if element[0] == 't':
             return 0
         return self.dga.word_degree(element[1]) + (1 if element[0] == 'h' else 0)
 
-    def _degree_reach(self, max_weight):
+    def _degree_reach(self, max_weight: int) -> tuple[list[int], list[int]]:
         """(rise, fall): rise[r] and fall[r] are the most a word's degree can go up or down when letters of total weight
         at most r are added to it, ignoring which letters can follow which."""
         letters = [(w, g.degree) for w, g in zip(self.weights, self.dga.generators, strict=True) if w <= max_weight]
@@ -79,7 +86,7 @@ class HochschildComplex(FilteredComplex):
             fall[r] = max([fall[r - 1]] + [-d + fall[r - w] for w, d in letters if w <= r])
         return rise, fall
 
-    def closed_words(self, max_weight, low=None, high=None):
+    def closed_words(self, max_weight: int, low: int | None = None, high: int | None = None) -> Any:
         """Nonempty words of weight <= max_weight closing up into a composable cycle, with degree between low and high
         (None for no bound), as {word: (degree, weight)}.
 
@@ -115,7 +122,7 @@ class HochschildComplex(FilteredComplex):
         self._words[(max_weight, low, high)] = out
         return out
 
-    def basis(self, degree, max_weight):
+    def basis(self, degree: int, max_weight: int) -> Any:
         """The basis elements of the given degree and weight <= max_weight, sorted by (weight, element)."""
         key = (degree, max_weight)
         if key not in self._basis:
@@ -129,12 +136,12 @@ class HochschildComplex(FilteredComplex):
 
     # ---- the differential ----
 
-    def rot(self, word, i):
+    def rot(self, word: tuple[int, ...], i: int) -> Any:
         """The graded rotation moving letter i (counted from 1) to the front, as (sign, word)."""
         before, after = word[:i - 1], word[i - 1:]
         return _sign(self.dga.word_degree(before) * self.dga.word_degree(after)), after + before
 
-    def boundary(self, element):
+    def boundary(self, element: Any) -> Any:
         """d(element) as {element: nonzero integer coefficient}."""
         if element in self._boundary:
             return self._boundary[element]

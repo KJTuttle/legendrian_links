@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 import logging
+from collections.abc import Sequence
+from typing import Any
 
 from . import utils
 from .disks import DiskSegmentGraph
@@ -17,7 +21,15 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     and, unless lazy, the LCH and RSFT DGAs."""
 
     @classmethod
-    def from_grid(cls, grid=None, X=None, O=None, one_based=True, rows_from_bottom=True, **kwargs):
+    def from_grid(
+        cls,
+        grid: Sequence[Sequence[Sequence[int]]] | None = None,
+        X: list[int] | None = None,
+        O: list[int] | None = None,
+        one_based: bool = True,
+        rows_from_bottom: bool = True,
+        **kwargs,
+    ) -> PlatDiagram:
         """The PlatDiagram of a Legendrian link given by a grid diagram, converted to plat position by
         GridDiagram.to_plat (which checks the plat's tb and linking numbers against the grid's).
 
@@ -47,10 +59,25 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return pd
 
     def __init__(
-            self, n_strands, front_crossings=None, n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
-            lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0,
-            num_strands_per_handle=None, handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative',
-            rsft_h1_coefficients=False, lin_only=False, rsft_partition=None
+        self,
+        n_strands: int,
+        front_crossings: list[Any] | None = None,
+        n_copy: int = 1,
+        orientation_flips: list[bool] | None = None,
+        mirror: bool = False,
+        lazy_disks: bool = False,
+        lazy_lch: bool = True,
+        lazy_rsft: bool = True,
+        aug_fill_na: int | None = None,
+        spec_poly: bool = False,
+        num_one_handle: int = 0,
+        num_strands_per_handle: list[int] | None = None,
+        handle_max_degree: int = 1,
+        rsft_method: str = 'pda',
+        rsft_algebra: str = 'commutative',
+        rsft_h1_coefficients: bool = False,
+        lin_only: bool = False,
+        rsft_partition: list[list[int]] | None = None,
     ):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.
@@ -123,7 +150,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         if not lazy_rsft:
             self.set_rsft()
 
-    def copy_front_crossings(self, n):
+    def copy_front_crossings(self, n: int) -> list[int]:
         """Front crossings of the n-copy of the diagram, which has n * n_strands strands: each cusp and each crossing
         is replaced by the crossings of n parallel copies."""
         new_front_crossings = []
@@ -156,7 +183,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         LOG.info(f"Front crossings after applying {n}-copy: {new_front_crossings}")
         return new_front_crossings
 
-    def get_line_segment_array(self):
+    def get_line_segment_array(self) -> list[dict[str, list[list[int | float]] | int | str | bool]]:
         """Line segments as dicts (endpoints, component, orientation, base point), for drawing in the web app."""
         return [
             {
@@ -167,7 +194,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             }
             for ls in self.line_segments]
 
-    def _line_segments_at(self, side, x, y):
+    def _line_segments_at(self, side: str, x: int, y: int) -> list[LineSegment]:
         """Line segments whose left (side='left') or right end is at (x, y), from an index built once per list of
         line segments. The coordinates of a line segment never change after it is made."""
         cache = getattr(self, '_line_segment_index', None)
@@ -180,7 +207,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             self._line_segment_index = cache
         return cache[2][side].get((x, y), [])
 
-    def get_line_segment_by_right_xy(self, x, y):
+    def get_line_segment_by_right_xy(self, x: int, y: float) -> LineSegment:
         """The unique line segment whose right end is at (x, y); RuntimeError if there is not exactly one."""
         search_results = self._line_segments_at('right', x, y)
         n_results = len(search_results)
@@ -190,7 +217,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                 f'Line segments available: {[ls.to_array() for ls in self.line_segments]}')
         return search_results[0]
 
-    def get_line_segment_by_left_xy(self, x, y):
+    def get_line_segment_by_left_xy(self, x: int, y: float) -> LineSegment:
         """The unique line segment whose left end is at (x, y); RuntimeError if there is not exactly one."""
         search_results = self._line_segments_at('left', x, y)
         n_results = len(search_results)
@@ -201,7 +228,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return search_results[0]
 
     # --- One-handle helper: boundary y-orders and reversed partner mapping ---
-    def _get_handle_boundary_ys(self, handle_idx):
+    def _get_handle_boundary_ys(self, handle_idx: int) -> tuple[list[int], list[int]]:
         """y values of the strands of 1-handle handle_idx at the left end (x = 0) and at the right end, each sorted."""
         if not hasattr(self, "_handle_boundary_ys"):
             self._handle_boundary_ys = {}
@@ -218,7 +245,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._handle_boundary_ys[handle_idx] = (left_ys, right_ys)
         return left_ys, right_ys
 
-    def _one_handle_partner_y(self, handle_idx, y, from_side):
+    def _one_handle_partner_y(self, handle_idx: int, y: int, from_side: str) -> int:
         """Where the strand at height y on one side of a 1-handle comes out on the other side. The order is reversed:
         the i-th strand from the top on one side is the i-th from the bottom on the other."""
         # from_side: "left" means mapping from x=0 -> x=max; "right" means from x=max -> x=0
@@ -229,14 +256,14 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         idx = left_ys.index(y)
         return right_ys[-1 - idx]
 
-    def get_next_line_segment(self, ls, reverse=False):
+    def get_next_line_segment(self, ls: LineSegment, reverse: bool = False) -> LineSegment:
         """The line segment after ls along its component, following its orientation (or against it if reverse)."""
         orientation = ls.orientation
         if reverse:
             orientation = 'l' if orientation == 'r' else 'r'
         return self._next_line_segment_and_orientation(ls, orientation)[0]
 
-    def _next_line_segment_and_orientation(self, ls, orientation):
+    def _next_line_segment_and_orientation(self, ls: LineSegment, orientation: str) -> tuple[LineSegment, str]:
         """The line segment after ls when traveling in direction orientation, and the direction of travel there,
         which reverses at a cusp."""
         # One handle teleports (reversed strand pairing)
@@ -266,7 +293,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right - 1), 'r'
         return self.get_line_segment_by_right_xy(x=ls.x_left, y=ls.y_left), 'l'
 
-    def _cusp_direction(self, line_segment):
+    def _cusp_direction(self, line_segment: LineSegment) -> str | None:
         """If line_segment runs into a cusp (a closing column strand, not on a 1-handle, traveling toward the edge of
         the diagram), return 'up' or 'down' according to whether the strand continues above or below it after the
         cusp. Otherwise return None."""
@@ -280,19 +307,19 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             return None
         return 'up' if next_y < y else 'down' if next_y > y else None
 
-    def line_segment_is_incoming_to_left_up_cusp(self, line_segment):
+    def line_segment_is_incoming_to_left_up_cusp(self, line_segment: LineSegment) -> bool:
         return line_segment.x_left == 0 and self._cusp_direction(line_segment) == 'up'
 
-    def line_segment_is_incoming_to_left_down_cusp(self, line_segment):
+    def line_segment_is_incoming_to_left_down_cusp(self, line_segment: LineSegment) -> bool:
         return line_segment.x_left == 0 and self._cusp_direction(line_segment) == 'down'
 
-    def line_segment_is_incoming_to_right_up_cusp(self, line_segment):
+    def line_segment_is_incoming_to_right_up_cusp(self, line_segment: LineSegment) -> bool:
         return line_segment.x_left == self.max_x_left and self._cusp_direction(line_segment) == 'up'
 
-    def line_segment_is_incoming_to_right_down_cusp(self, line_segment):
+    def line_segment_is_incoming_to_right_down_cusp(self, line_segment: LineSegment) -> bool:
         return line_segment.x_left == self.max_x_left and self._cusp_direction(line_segment) == 'down'
 
-    def get_capping_path(self, start_chord, end_chord):
+    def get_capping_path(self, start_chord: Chord, end_chord: Chord) -> CappingPath:
         """The capping path from start_chord to end_chord; RuntimeError if there is not exactly one."""
         search_results = [p for p in self.capping_paths if p.start_chord == start_chord and p.end_chord == end_chord]
         n_results = len(search_results)
@@ -302,7 +329,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                                f"end_chord={end_chord}")
         return search_results[0]
 
-    def get_chord_from_x(self, x):
+    def get_chord_from_x(self, x: int) -> Chord:
         """The chord in column x; ValueError if there is not exactly one."""
         search_results = [c for c in self.chords if c.x == x]
         if len(search_results) != 1:
@@ -317,7 +344,13 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_disk_graph()
         self._set_disks()
 
-    def set_lch(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2, t_values=None):
+    def set_lch(
+        self,
+        lazy_augs: bool = False,
+        lazy_bilin: bool = False,
+        coeff_mod: int = 2,
+        t_values: tuple[int, ...] | str | None = None,
+    ):
         """Build self.lch_dga. The steps are in lch.py.
 
         :param t_values: Values of the t_j in augmentations: None for every t_j = -1, a tuple with one value per
@@ -335,8 +368,15 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_handle_generators()
         self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod, t_values=t_values)
 
-    def set_rsft(self, lazy_augs=False, lazy_bilin=False, method=None, rsft_algebra=None, h1_coefficients=None,
-                 partition='default'):
+    def set_rsft(
+        self,
+        lazy_augs: bool = False,
+        lazy_bilin: bool = False,
+        method: str | None = None,
+        rsft_algebra: str | None = None,
+        h1_coefficients: bool | None = None,
+        partition: list[list[int]] | str | None = 'default',
+    ):
         """Build self.rsft_dga. The steps are in rsft.py. Arguments left as None take the values given to __init__.
 
         :param method: 'pda' (inscription into planar diagrams, pda.py) or 'legacy' (the original disk extensions).
@@ -460,7 +500,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             knot = [ls for ls in self.line_segments if ls.knot_label == knot_label]
             knot[0].toggle_t_label()
 
-    def _label_next_line_segment(self, ls):
+    def _label_next_line_segment(self, ls: LineSegment) -> LineSegment:
         if ls not in self.line_segments:
             LOG.error('line_segment does not belong to PlatDiagram instance')
             raise ValueError('line_segment does not belong to PlatDiagram instance')
@@ -492,7 +532,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                     chords.append(Chord(top_line_segment=top_left_ls, bottom_line_segment=bottom_left_ls))
         self.chords = chords
 
-    def has_one_handles(self):
+    def has_one_handles(self) -> bool:
         """Does any strand pass through a 1-handle?"""
         return sum(self.num_strands_per_handle) > 0
 
@@ -526,7 +566,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.knots = knots
         self.link_is_connected = len(self.knots) == 1
 
-    def _cusp_rotation_number(self, knot_line_segments):
+    def _cusp_rotation_number(self, knot_line_segments: list[LineSegment]) -> int:
         """Half the signed count of the cusps a component meets: (down cusps - up cusps) / 2, read along its
         orientation (Gompf, Ann. of Math. 148 (1998), standard form). Strands through 1-handles add no cusps."""
         rot = 0
@@ -541,7 +581,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                 rot -= 1
         return rot // 2
 
-    def rotation_number_with_handles(self, knot_label):
+    def rotation_number_with_handles(self, knot_label: int) -> int:
         """Gompf's rotation number of a component, also when it passes through 1-handles, where knots[k]['rot'] is
         None. For a diagram with 1-handles, rot = 0 on every component means the Maslov potentials are single-valued,
         so the DGA is Z-graded and c_1 of the surgered 4-manifold vanishes (Gompf, Prop. 2.3)."""

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import itertools
 import os
 import random
@@ -6,12 +8,17 @@ import string
 import threading
 from collections import Counter
 from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any
 
 import sympy
 import sympy.polys.rings
 from sympy.polys.groebnertools import groebner
 
 from . import utils
+
+if TYPE_CHECKING:
+    from sympy.core.expr import Expr
+    from sympy.core.symbol import Symbol
 
 LOG = utils.get_logger(__name__)
 # How long (in seconds) before we abandon computing a Groebner basis and go on splitting into cases instead. A tuning
@@ -23,7 +30,7 @@ OS_IS_POSIX = os.name == 'posix'
 
 # Helpers
 
-def unique_elements(array):
+def unique_elements(array: list[Any]) -> list[Any]:
     """Return the distinct elements of array, in order of first appearance.
 
     Unhashable elements (such as dicts) fall back to a slower comparison by ==.
@@ -42,7 +49,7 @@ def unique_elements(array):
         return output
 
 
-def symbol_frequencies(poly_to_symbols, symbols):
+def symbol_frequencies(poly_to_symbols: Any, symbols: list[Symbol]) -> dict[Symbol, int]:
     """For each symbol, the number of polynomials it appears in. Symbols in no polynomial get 0.
 
     :param poly_to_symbols: dict mapping each polynomial to its set of symbols
@@ -59,7 +66,7 @@ def symbol_frequencies(poly_to_symbols, symbols):
     return symbol_freq
 
 
-def tiny_id(k=4):
+def tiny_id(k: int = 4) -> str:
     """Generate an id string. Functional, but less safe than UUID. See https://stackoverflow.com/a/56398787.
 
     :param k: length of the id
@@ -71,13 +78,13 @@ def tiny_id(k=4):
 # Timeout context from https://www.jujens.eu/posts/en/2018/Jun/02/python-timeout-function/#:~:text=You%20can%20use%20signals%20and,alarm%20signal%20for%20the%20timeout.
 # It only works in main thread as `signal.signal` can only make calls from the main thread.
 
-def in_main_thread():
+def in_main_thread() -> bool:
     """Is this the main thread? timeout_ctx (SIGALRM) only works there."""
     return threading.current_thread() == threading.main_thread()
 
 
 @contextmanager
-def timeout_ctx(time):
+def timeout_ctx(time: float):
     """Stop the body of the with block, without an error, after time seconds.
 
     The alarm can arrive just as the body finishes, before the cleanup below runs; the TimeoutError then comes out of
@@ -116,7 +123,7 @@ def raise_timeout_error(signum, frame):
     raise TimeoutError
 
 
-def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
+def expand_zero_set_from_unset(zeros: list[Any], modulus: int = 2, fill_na: int | None = None) -> list[Any]:
     """Turn zeros that may hold UNSET_VAR (free variables) or affine expressions into fully numeric zeros.
 
     With fill_na=None each free variable is expanded over every element of Z/modulus, so one zero with k free
@@ -154,7 +161,7 @@ def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
     return output
 
 
-def _solve_in_free_variables(zero, free):
+def _solve_in_free_variables(zero: Any, free: list[Any]) -> Any:
     """The values of a zero that are not UNSET_VAR, each written in terms of the free variables alone by substituting
     the values that are already solved into the rest.
 
@@ -172,7 +179,7 @@ def _solve_in_free_variables(zero, free):
     return solved
 
 
-def _integer_terms(expr, free, modulus):
+def _integer_terms(expr: Expr, free: list[Any], modulus: int) -> list[Any]:
     """expr, a polynomial in the variables free with integer coefficients, as a list of (coefficient mod modulus,
     exponents), with the exponents listed in the order of free.
 
@@ -192,7 +199,7 @@ def _integer_terms(expr, free, modulus):
     return terms
 
 
-def _evaluate_terms(terms, point):
+def _evaluate_terms(terms: list[Any], point: tuple[int, ...]) -> int:
     """The integer value of a polynomial from _integer_terms at point, a list of ints in the order of free."""
     total = 0
     for coeff, exponents in terms:
@@ -204,12 +211,12 @@ def _evaluate_terms(terms, point):
     return total
 
 
-def reduce_mod(expr, modulus):
+def reduce_mod(expr: Expr, modulus: int) -> Expr:
     """Expand expr and replace each coefficient c by c % modulus."""
     return sympy.Add(*[(c % modulus) * m for m, c in sympy.expand(expr).as_coefficients_dict().items()])
 
 
-def polys_have_nonzero_const(polys, modulus=2):
+def polys_have_nonzero_const(polys: list[Any], modulus: int = 2) -> bool:
     """Is a nonzero constant (an int in 1, ..., modulus - 1) one of polys? Then the system has no zeros."""
     ff_elements = finite_field_elements(modulus)
     ff_elements.remove(0)
@@ -218,10 +225,14 @@ def polys_have_nonzero_const(polys, modulus=2):
 
 @utils.log_start_stop
 def zero_set(
-        polys, symbols, modulus=2,
-        subs_dicts=None, existence_only=False,
-        groebner_timeout=GROEBNER_TIMEOUT_DEFAULT,
-        allow_unset=True):
+    polys: list[Any],
+    symbols: list[Any],
+    modulus: int = 2,
+    subs_dicts: Any = None,
+    existence_only: bool = False,
+    groebner_timeout: float = GROEBNER_TIMEOUT_DEFAULT,
+    allow_unset: bool = True,
+) -> list[Any] | bool:
     """
     Enumerate points in affine space generated by `symbols` in the intersection of the varieties
     determined by the polys. Like most of our code, this is a knock-off of Sivek's lch.sage code.
@@ -307,7 +318,13 @@ def zero_set(
     return output
 
 
-def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_DEFAULT):
+def filtered_zero_set(
+    polys: list[Expr],
+    symbols: list[Symbol],
+    filtration_levels: dict[Symbol, int],
+    modulus: int = 2,
+    groebner_timeout: float = GROEBNER_TIMEOUT_DEFAULT,
+) -> list[Any]:
     """Zero set of polys over Z/modulus, solved one filtration level at a time: at level f, solve the polys whose
     symbols all have level <= f, starting from the solutions of the levels below. Symbols that no poly constrains are
     left as UNSET_VAR.
@@ -367,7 +384,13 @@ def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_tim
 
 
 @utils.log_start_stop
-def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_DEFAULT, batch_size=10):
+def batch_zero_set(
+    polys: list[Expr],
+    symbols: list[Symbol],
+    modulus: int = 2,
+    groebner_timeout: float = GROEBNER_TIMEOUT_DEFAULT,
+    batch_size: int = 10,
+) -> list[Any]:
     """
     Enumerate points in affine space generated by `symbols` in the intersection of the varieties determined by
     the polys. The batch implementation proceeds by iteratively adding new variables and new polynomials in batches.
@@ -443,7 +466,7 @@ def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_
     return subs_dicts
 
 
-def _resolve_subs(subs, modulus):
+def _resolve_subs(subs: dict[Symbol, Expr | int | None], modulus: int) -> dict[Symbol, Expr]:
     """Drop the UNSET_VAR entries of a zero_set solution and substitute its values into each other, so that each value
     is a number or a polynomial in symbols that subs does not set. (zero_set's values can refer to symbols that it set
     later.)"""
@@ -455,14 +478,14 @@ def _resolve_subs(subs, modulus):
         resolved = new
 
 
-def polynomial_ring(symbols, modulus):
+def polynomial_ring(symbols: list[Symbol], modulus: int) -> sympy.polys.rings.PolyRing:
     """The sparse polynomial ring GF(modulus)[symbols] with grlex order (see ring_ideal_basis), showing coefficients as
     0, ..., modulus - 1."""
     poly_ring, *_ = sympy.polys.rings.ring(symbols, sympy.GF(modulus, symmetric=False), order='grlex')
     return poly_ring
 
 
-def to_ring(poly_ring, value):
+def to_ring(poly_ring: sympy.polys.rings.PolyRing, value: Any) -> sympy.polys.rings.PolyElement:
     """value (an int, a sympy expression or Poly, or already an element of poly_ring) as an element of poly_ring."""
     if isinstance(value, sympy.polys.rings.PolyElement) and value.ring == poly_ring:
         return value
@@ -471,7 +494,7 @@ def to_ring(poly_ring, value):
     return poly_ring(sympy.sympify(value))
 
 
-def from_ring(value):
+def from_ring(value: sympy.polys.rings.PolyElement | None) -> Expr | int | None:
     """Undo to_ring for an output: an int if value is constant, otherwise a sympy expression. UNSET_VAR stays."""
     if value is UNSET_VAR:
         return UNSET_VAR
@@ -480,7 +503,7 @@ def from_ring(value):
     return value.as_expr()
 
 
-def ring_ideal_basis(polys, poly_ring):
+def ring_ideal_basis(polys: list[Any], poly_ring: sympy.polys.rings.PolyRing) -> list[Any]:
     """The reduced Groebner basis of the ideal generated by polys (elements of poly_ring), which has the same zeros.
 
     The order is grlex, which is much faster than lex here. sympy offers the 'buchberger' and 'f5b' algorithms; both
@@ -488,12 +511,12 @@ def ring_ideal_basis(polys, poly_ring):
     return groebner(polys, poly_ring, method='buchberger')
 
 
-def finite_field_elements(modulus):
+def finite_field_elements(modulus: int) -> list[int]:
     """The elements 0, ..., modulus - 1 of Z/modulus as ints."""
     return list(range(modulus))
 
 
-def is_linear(poly):
+def is_linear(poly: Expr | int) -> bool:
     """Is the polynomial linear? This is not the same as being affine :)
 
     :param poly: polynomial
@@ -506,7 +529,7 @@ def is_linear(poly):
     return all(k.is_symbol for k in list(coeff_dict.keys()))
 
 
-def is_affine(poly):
+def is_affine(poly: Expr | int) -> bool:
     """Is the polynomial affine?
 
     :param poly: polynomial
@@ -519,7 +542,7 @@ def is_affine(poly):
     return all(k.is_symbol or k.is_number for k in list(coeff_dict.keys()))
 
 
-def poly_symbols(poly):
+def poly_symbols(poly: Expr) -> set[Symbol]:
     """Return the set of symbols which appear in a polynomial (a sympy expression or Poly).
 
     :param poly:
@@ -536,11 +559,11 @@ class SubsNode:
     we can construct the entire subs dict.
     """
 
-    def __init__(self, subs, parent=None):
+    def __init__(self, subs: dict[Symbol, Expr | sympy.polys.rings.PolyElement], parent: SubsNode | None = None):
         self.subs = subs
         self.parent = parent
 
-    def full_subs(self):
+    def full_subs(self) -> dict[Symbol, sympy.polys.rings.PolyElement | None]:
         """The substitutions of this node merged with those of all its ancestors. RuntimeError if two nodes give
         different values for the same symbol. Note that this adds the ancestors' entries to self.subs in place."""
         output = self.subs
@@ -583,8 +606,18 @@ class SolutionSearchNode:
     EVENT_AFFINE_SUB = 'affine_sub'
     EVENT_QUAD_SUB = 'quad_sub'
 
-    def __init__(self, initial_subs_node, polys, counter, symbols=None, modulus=None, parent=None,
-                 groebner_timeout=GROEBNER_TIMEOUT_DEFAULT, allow_unset=False, poly_ring=None):
+    def __init__(
+        self,
+        initial_subs_node: SubsNode,
+        polys: list[Any],
+        counter: Counter,
+        symbols: list[Symbol] | None = None,
+        modulus: int | None = None,
+        parent: SolutionSearchNode | None = None,
+        groebner_timeout: float = GROEBNER_TIMEOUT_DEFAULT,
+        allow_unset: bool = False,
+        poly_ring: sympy.polys.rings.PolyRing | None = None,
+    ):
         """For the root (parent=None), polys may be sympy expressions and initial_subs_node's values may be numbers or
         sympy expressions; they are converted into poly_ring (built from symbols and modulus when not given). Child
         nodes take their parent's ring elements as they are."""
@@ -634,19 +667,19 @@ class SolutionSearchNode:
         self._teardown()
         self.state = self.STATE_TEARDOWN_COMPLETE
 
-    def get_unset_vars(self):
+    def get_unset_vars(self) -> list[Any]:
         """
         :return: list of symbols not already set by self.subs_dict
         """
         return [g for g in self.symbols if g not in self.subs_dict]
 
-    def has_solution(self):
+    def has_solution(self) -> bool:
         """
         :return: Bool for if the node has an already set solution
         """
         return self.TERMINAL and (not self.UNSOLVEABLE)
 
-    def get_symbols_in_polys(self):
+    def get_symbols_in_polys(self) -> set[Symbol]:
         """Get a set of symbols which appear in self.polys
 
         :return: set
@@ -654,7 +687,7 @@ class SolutionSearchNode:
         ring_symbols = self.poly_ring.symbols
         return {ring_symbols[i] for i in self._generator_term_counts()}
 
-    def _generator_term_counts(self):
+    def _generator_term_counts(self) -> Counter:
         """dict generator index -> number of terms of self.polys that contain it (indices of absent generators are
         left out). Powers are not weighted: a term counts once for each generator dividing it."""
         counts = Counter()
@@ -776,7 +809,7 @@ class SolutionSearchNode:
         if modified:
             self._update_subs_and_polys()
 
-    def _apply_subs(self, specific_subs=None):
+    def _apply_subs(self, specific_subs: dict[Symbol, sympy.polys.rings.PolyElement] | None = None):
         """Update self.polys by applying substitutions in self.subs_dict or specific_subs.
 
         Contract is that we do not remove items from or add items to self.polys.
@@ -832,7 +865,7 @@ class SolutionSearchNode:
         self.polys = grob_polys
         return True
 
-    def _manually_reduce_polys(self):
+    def _manually_reduce_polys(self) -> bool:
         """Make a single pass over self.polys. Each affine polynomial a*g + r with a invertible mod self.modulus is
         solved as g = -a^-1 * r, for the first such g in the order of the ring's generators.
 

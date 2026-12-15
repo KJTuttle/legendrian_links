@@ -1,12 +1,19 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
+from __future__ import annotations
+
 import pickle
 from types import MappingProxyType
+from typing import TYPE_CHECKING, Any
 
 import sympy
 
 from .. import polynomials, utils
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod
+
+if TYPE_CHECKING:
+    from sympy.core.expr import Expr
+    from sympy.core.symbol import Symbol
 
 LOG = utils.get_logger(__name__)
 
@@ -19,12 +26,12 @@ class _Unpickler(pickle.Unpickler):
         'polynomials': 'legendrian_links.polynomials',
     })
 
-    def find_class(self, module, name):
+    def find_class(self, module: str, name: str) -> Any:
         """Map the old module names to their current homes before looking up the class."""
         return super().find_class(self.OLD_MODULES.get(module, module), name)
 
 
-def _word_factors(monom):
+def _word_factors(monom: Expr) -> list[Any]:
     """Return the generators of a non-commutative monomial in order, with powers written out:
     x**2*y -> [x, x, y]. The constant monomial 1 gives []."""
     if monom == 1:
@@ -38,7 +45,7 @@ def _word_factors(monom):
     return factors
 
 
-def _word_value(values, word):
+def _word_value(values: list[int], word: tuple[int, ...]) -> int:
     """The product of values[x] over the letters x of word (1 for the empty word), stopping at the first zero."""
     value = 1
     for x in word:
@@ -55,9 +62,23 @@ class DGA(DGBase):
 
     Augmentations are computed on construction unless lazy_augs, and bilinearized homologies unless lazy_bilin."""
 
-    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0, spec_poly=False,
-                 lazy_augs=False, lazy_bilin=False, aug_fill_na=None, coefficient_subs=None, coefficient_gradings=None,
-                 commutative=False, lin_only=False, homology_max_degree=None):
+    def __init__(
+        self,
+        gradings: dict[Symbol, int],
+        differentials: dict[Symbol, Differential],
+        filtration_levels: dict[Symbol, int] | None = None,
+        coeff_mod: int = 0,
+        grading_mod: int = 0,
+        spec_poly: bool = False,
+        lazy_augs: bool = False,
+        lazy_bilin: bool = False,
+        aug_fill_na: int | None = None,
+        coefficient_subs: dict[Symbol, int] | None = None,
+        coefficient_gradings: dict[Symbol, int] | None = None,
+        commutative: bool = False,
+        lin_only: bool = False,
+        homology_max_degree: int | None = None,
+    ):
         """
         :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
             check_d_squared then compares terms up to the order of their factors (signs are not tracked, so this is
@@ -123,7 +144,7 @@ class DGA(DGBase):
             if not lazy_bilin:
                 self.set_all_bilin()
 
-    def degree(self, term):
+    def degree(self, term: Expr) -> int:
         """Degree of a monomial, from the gradings of its generators and coefficient variables, mod grading_mod.
 
         :param term: sympy monomial
@@ -138,7 +159,7 @@ class DGA(DGBase):
             degree += grading * int(exp)
         return degree % self.grading_mod if self.grading_mod else degree
 
-    def apply_differential(self, expr):
+    def apply_differential(self, expr: Expr) -> Expr:
         """d(expr) by the Leibniz rule d(xy) = d(x)y + (-1)^{|x|} x d(y), with coefficients reduced mod coeff_mod.
         Uses the differentials before coefficient_subs. Factors that are not generators, such as integers and the t_j
         of LCH, are coefficients with d = 0.
@@ -148,7 +169,7 @@ class DGA(DGBase):
         """
         return self._apply_differential(expr, self._differential_expressions())
 
-    def check_d_squared(self):
+    def check_d_squared(self) -> list[Any]:
         """Generators g with d(d(g)) != 0. An empty list means d^2 = 0.
 
         :return: list of generators
@@ -164,11 +185,11 @@ class DGA(DGBase):
                 output.append(g)
         return output
 
-    def _differential_expressions(self):
+    def _differential_expressions(self) -> dict[Symbol, Expr]:
         """The differentials as sympy expressions, keyed by generator."""
         return {g: sympy.sympify(d.expression) for g, d in self.differentials.items()}
 
-    def _apply_differential(self, expr, diff):
+    def _apply_differential(self, expr: Expr, diff: dict[Symbol, Expr]) -> Expr:
         output = 0
         for term in sympy.Add.make_args(sympy.expand(expr)):
             commuting, non_commuting = term.args_cnc()
@@ -187,7 +208,9 @@ class DGA(DGBase):
                 degree_so_far += self.gradings[factor]
         return Differential(sympy.expand(output), coeff_mod=self.coeff_mod).expression
 
-    def get_cylinder(self, spec_poly=False, lazy_augs=False, lazy_bilin=False, aug_fill_na=None):
+    def get_cylinder(
+        self, spec_poly: bool = False, lazy_augs: bool = False, lazy_bilin: bool = False, aug_fill_na: int | None = None
+    ) -> DGA:
         """Return the Baues-Lemaire cylinder of this DGA.
 
         Each generator x gets three copies: xL and xR in the same degree as x, and xH one degree higher. The
@@ -234,7 +257,7 @@ class DGA(DGBase):
             aug_fill_na=aug_fill_na
         )
 
-    def pickle(self, file_name, compress=True):
+    def pickle(self, file_name: str, compress: bool = True):
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
         (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
         storage = {}
@@ -267,7 +290,7 @@ class DGA(DGBase):
             pickle.dump(storage, f)
 
     @classmethod
-    def from_pickle(cls, file_name, decompress=False):
+    def from_pickle(cls, file_name: str, decompress: bool = False) -> DGA:
         """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is
         recomputed; with decompress, the augmentations are expanded from the compressed ones when they were not
         stored."""
@@ -301,7 +324,7 @@ class DGA(DGBase):
             dga.decompress_augmentations()
         return dga
 
-    def get_verbose_subs_from_aug(self, aug):
+    def get_verbose_subs_from_aug(self, aug: dict[Symbol, Expr]) -> dict[Symbol, Expr | int]:
         """Return a copy of aug extended to all generators, with value 0 on generators aug leaves out (those of nonzero
         degree). aug itself is not changed.
 
@@ -313,7 +336,9 @@ class DGA(DGBase):
             verbose.setdefault(s, 0)
         return verbose
 
-    def get_bilin_differential(self, aug_1, aug_2):
+    def get_bilin_differential(
+        self, aug_1: dict[Symbol, Expr], aug_2: dict[Symbol, Expr]
+    ) -> dict[Symbol, Differential]:
         """The bilinearized differential for the augmentations aug_1 (left factors) and aug_2 (right factors), from
         the differentials after coefficient_subs, keyed by generator."""
         subs_1 = self.get_verbose_subs_from_aug(aug_1)
@@ -324,7 +349,7 @@ class DGA(DGBase):
             output[g] = bi_diff
         return output
 
-    def differential_words(self):
+    def differential_words(self) -> dict[Symbol, Any]:
         """The differentials after coefficient_subs as lists of terms {generator: [(coefficient, word), ...]}, with
         each word the tuple of its generators in order and powers written out (x**2*y -> (x, x, y)). Computed once.
         Every factor of a word must be a generator, so the coefficients must already be numbers."""
@@ -344,7 +369,7 @@ class DGA(DGBase):
             self._differential_words = words
         return self._differential_words
 
-    def indexed_differential_words(self):
+    def indexed_differential_words(self) -> Any:
         """differential_words with every generator replaced by its position in self.gradings, together with the
         gradings by position: ({position: grading}, {position of g: [(coefficient, word of positions), ...]}).
         Computed once."""
@@ -358,7 +383,7 @@ class DGA(DGBase):
             self._indexed_differential_words = (gradings, words)
         return self._indexed_differential_words
 
-    def augmentation_values(self, aug):
+    def augmentation_values(self, aug: dict[Symbol, Expr | int]) -> list[int]:
         """The values of an augmentation as a list of ints in the order of self.gradings. Generators missing from
         aug count as 0. An augmentation vanishes outside degree 0, which bilinearized_slots relies on, so a nonzero
         value on a generator of nonzero degree raises ValueError."""
@@ -368,7 +393,7 @@ class DGA(DGBase):
                 raise ValueError(f"The augmentation is {value} on {g}, which has degree {grading}, not 0")
         return values
 
-    def bilinearized_slots(self):
+    def bilinearized_slots(self) -> list[Any]:
         """The places where a term of a differential can contribute to a bilinearized differential, with generators
         numbered by their position in self.gradings. Computed once.
 
@@ -390,7 +415,7 @@ class DGA(DGBase):
             self._bilinearized_slots = slots
         return self._bilinearized_slots
 
-    def bilinearized_factors(self, values):
+    def bilinearized_factors(self, values: list[int]) -> tuple[list[Any], ...]:
         """For an augmentation given by augmentation_values, the factors it brings to each slot of
         bilinearized_slots as the left and as the right augmentation: (left, right) with left[s] = c * aug(w_1 ...
         w_{i-1}) and right[s] = aug(w_{i+1} ... w_k) for slot s. The bilinearized differential for (aug_1, aug_2) has
@@ -402,7 +427,7 @@ class DGA(DGBase):
             right.append(_word_value(values, after))
         return left, right
 
-    def bilin_poincare_poly(self, aug_1, aug_2):
+    def bilin_poincare_poly(self, aug_1: dict[Symbol, Expr | int], aug_2: dict[Symbol, Expr | int]) -> Expr:
         """The Poincare polynomial of the bilinearized homology for aug_1 (left factors) and aug_2 (right factors).
 
         It equals ChainComplex(self.gradings, self.get_bilin_differential(aug_1, aug_2)).poincare_poly() but works on
@@ -413,7 +438,7 @@ class DGA(DGBase):
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         return self._bilin_poincare_poly_from_factors(left_1, right_2)
 
-    def _bilin_columns(self, left_1, right_2):
+    def _bilin_columns(self, left_1: list[Any], right_2: list[Any]) -> dict[int, dict[int, int]]:
         """The bilinearized differential from the left factors of aug_1 and the right factors of aug_2, as sparse
         integer columns {position of g: {position of x: coefficient}}."""
         columns = {}
@@ -424,7 +449,7 @@ class DGA(DGBase):
                 column[x] = column.get(x, 0) + c
         return columns
 
-    def _bilin_poincare_poly_from_factors(self, left_1, right_2):
+    def _bilin_poincare_poly_from_factors(self, left_1: list[Any], right_2: list[Any]) -> Expr:
         """bilin_poincare_poly from the left factors of aug_1 and the right factors of aug_2, as bilinearized_factors
         gives them."""
         columns = self._bilin_columns(left_1, right_2)
@@ -436,7 +461,7 @@ class DGA(DGBase):
                                                            max_degree=self.homology_max_degree)
         return self._bilinearized_layout.poincare_poly(columns)
 
-    def bilin_spectral_poly(self, aug_1, aug_2):
+    def bilin_spectral_poly(self, aug_1: dict[Symbol, Expr], aug_2: dict[Symbol, Expr]) -> Expr:
         """The spectral sequence Poincare polynomial of the bilinearized complex for aug_1 (left factors) and aug_2
         (right factors), filtered by self.filtration_levels. It equals SpectralSequence(self.gradings,
         self.get_bilin_differential(aug_1, aug_2), self.filtration_levels, ...).poincare_poly() but works on sparse
@@ -445,7 +470,7 @@ class DGA(DGBase):
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         return self._bilin_spectral_poly_from_factors(left_1, right_2)
 
-    def _bilin_spectral_poly_from_factors(self, left_1, right_2):
+    def _bilin_spectral_poly_from_factors(self, left_1: list[int], right_2: list[int]) -> Expr:
         """bilin_spectral_poly from the factors of the two augmentations, as bilinearized_factors gives them."""
         if self._filtered_layout is None:
             gradings, _ = self.indexed_differential_words()
@@ -564,7 +589,7 @@ class DGA(DGBase):
         self._aug_vars_set = True
 
     @utils.log_start_stop
-    def set_augmentations(self, batch_size=None, filtered=False, decompress=True):
+    def set_augmentations(self, batch_size: int | None = None, filtered: bool = False, decompress: bool = True):
         """Find the augmentations by solving the polynomial equations in self.aug_polys over Z/coeff_mod.
 
         :param batch_size: solve in batches of this many polys (batch_zero_set)
@@ -602,7 +627,9 @@ class DGA(DGBase):
             self._set_n_augs_from_compressed()
             LOG.info(f"Found {self.n_augs} (uncompressed) augmentations of DGA")
 
-    def get_decompressed_augmentations(self, start_i=None, end_i=None, fill_na=None):
+    def get_decompressed_augmentations(
+        self, start_i: int | None = None, end_i: int | None = None, fill_na: int | None = None
+    ) -> list[Any]:
         """Expand the compressed augmentations start_i to end_i into augmentations keyed by generator. Free
         generators (UNSET_VAR) take every value, or only fill_na (default self.aug_fill_na) when it is set."""
         if fill_na is None:
@@ -623,7 +650,7 @@ class DGA(DGBase):
         return augmentations
 
     @utils.log_start_stop
-    def decompress_augmentations(self, fill_na=None):
+    def decompress_augmentations(self, fill_na: int | None = None):
         """Set self.augmentations and self.n_augs from all the compressed augmentations."""
         # comm_augs will be a list of dicts whose keys are the commutative symbols.
         # We need to switch them back!

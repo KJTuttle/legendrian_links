@@ -13,9 +13,13 @@ counts holomorphic cylinders and is not computed here, so the result gives the b
 
 which agree exactly when delta is forced to vanish.
 """
+from __future__ import annotations
+
 import math
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 from .cancel import cancel
 from .cyclic_complex import CyclicComplex
@@ -26,15 +30,18 @@ from .quiver_dga import QuiverDGA
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, FilteredRanks
 from .weights import action_weights
 
+if TYPE_CHECKING:
+    from legendrian_links.plat_diagram import PlatDiagram
+
 WORD_RULE = 'c1 c2 is composable when bottom(c1) == top(c2)'
 
 
-def ch_b4_rank(k):
+def ch_b4_rank(k: int) -> int:
     """dim CH_k(B^4): 1 for odd k >= 3, else 0."""
     return 1 if k >= 3 and k % 2 == 1 else 0
 
 
-def ch_bounds(k, h, c):
+def ch_bounds(k: int, h: dict[int, int], c: dict[int, int]) -> tuple[int, int]:
     """(lower, upper) bounds on dim CH_k(X) from h = {k: h_k} (needs k and k - 1) and c = {k: c_k}."""
     upper = h[k] + c[k]
     lower = upper - min(c[k + 1], h[k]) - min(c[k], h[k - 1])
@@ -57,7 +64,7 @@ class SurgeryResult:
     word_counts: dict         # {(k, cap): number of cyclic words}
     weights: dict             # {generator name: action weight}
     conventions: dict
-    necklace: dict = field(default=None)    # {k: number of good cyclic words of degree k, weight <= max_weight}
+    necklace: dict | None = field(default=None)    # {k: number of good cyclic words of degree k, weight <= max_weight}
     warnings: tuple = ()
     cancelled: tuple = ()     # with simplify=True, the cancelled pairs (a, b) by name, in order
 
@@ -65,7 +72,7 @@ class SurgeryResult:
         lower, upper = self.ch_bounds[k]
         return lower == upper
 
-    def table(self):
+    def table(self) -> str:
         """One row per requested degree: h_k, whether it looks stable, c_k and the bounds on dim CH_k(X)."""
         header = f"{'k':>3}  {'h_k':>5}  {'stable':>6}  {'c_k':>3}  {'dim CH_k(X)':>11}"
         lines = [f"Cyclic words of action weight <= {self.max_weight}"
@@ -80,7 +87,7 @@ class SurgeryResult:
         lines += self.warnings
         return '\n'.join(lines)
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return {
             'degrees': list(self.degrees),
             'max_weight': self.max_weight,
@@ -100,7 +107,7 @@ class SurgeryResult:
         }
 
 
-def parse_degrees(text):
+def parse_degrees(text: str) -> list[int]:
     """Parse degrees as the script and the web app take them.
 
     '0-4' -> [0, 1, 2, 3, 4]; '1,3,5' -> [1, 3, 5]; '-1-2' -> [-1, 0, 1, 2].
@@ -116,7 +123,9 @@ def parse_degrees(text):
     return sorted(set(degrees))
 
 
-def _simplified(dga, simplify):
+def _simplified(
+    dga: QuiverDGA, simplify: bool
+) -> tuple[QuiverDGA, None, tuple[()]] | tuple[QuiverDGA, tuple[int, ...], tuple[tuple[str, str], ...]]:
     """(dga, weights, cancelled pairs by name): with simplify, the DGA after cancel() with its carried-over weights;
     otherwise dga itself, weights None (the least action weights) and no pairs."""
     if not simplify:
@@ -125,7 +134,7 @@ def _simplified(dga, simplify):
     return cancellation.dga, cancellation.weights, tuple((pair.a, pair.b) for pair in cancellation.pairs)
 
 
-def _checked_degrees(degrees, max_weight, window):
+def _checked_degrees(degrees: Iterable[int], max_weight: int, window: int) -> tuple[int, ...]:
     """The requested degrees, sorted without repeats, after checking the degrees, cap and window."""
     degrees = tuple(sorted({int(k) for k in degrees}))
     if not degrees:
@@ -135,7 +144,14 @@ def _checked_degrees(degrees, max_weight, window):
     return degrees
 
 
-def _persistence_ranks(cx, ranks, needed, reported, max_weight, window):
+def _persistence_ranks(
+    cx: HochschildComplex | CyclicComplex | LaurentHochschildComplex,
+    ranks: FilteredRanks,
+    needed: Sequence[int],
+    reported: tuple[int, ...],
+    max_weight: int,
+    window: int,
+) -> tuple[dict, ...]:
     """The ranks behind a result, for each degree k in `needed`, as the dicts (h, h_stable, h_ranks, certified,
     word_counts) described in SurgeryResult. Basis sizes are counted at max_weight, and also at max_weight + window
     for the degrees in `reported`.
@@ -168,7 +184,7 @@ def _persistence_ranks(cx, ranks, needed, reported, max_weight, window):
     return h, h_stable, h_ranks, certified, word_counts
 
 
-def _uncertified_warning(degrees, certified, primes):
+def _uncertified_warning(degrees: Sequence[int], certified: dict[int, bool], primes: tuple[int, int]) -> list[Any]:
     """A one-item list warning about the degrees whose ranks were not checked over Q, or an empty list."""
     uncertified = [k for k in degrees if not certified[k]]
     if not uncertified:
@@ -177,18 +193,26 @@ def _uncertified_warning(degrees, certified, primes):
             "over Q."]
 
 
-def _weights_convention(simplify):
+def _weights_convention(simplify: bool) -> str:
     return ('least positive integer action weights; combinatorial, not chord lengths'
             + ('; after cancelling, the least weights at or above the original ones' if simplify else ''))
 
 
-def _coefficients_convention(primes, certify_below):
+def _coefficients_convention(primes: tuple[int, int], certify_below: int) -> str:
     return (f'Q (ranks modulo the primes {tuple(primes)}, recomputed exactly over Q for matrices with at most '
             f'{certify_below} columns)')
 
 
-def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES,
-                       certify_below=DEFAULT_CERTIFY_BELOW, t_value=-1, simplify=False):
+def compute_surgery_ch(
+    source: QuiverDGA | PlatDiagram,
+    degrees: Iterable[int],
+    max_weight: int,
+    window: int = 0,
+    primes: tuple[int, int] = DEFAULT_PRIMES,
+    certify_below: int = DEFAULT_CERTIFY_BELOW,
+    t_value: int = -1,
+    simplify: bool = False,
+) -> SurgeryResult:
     """Bounds on dim CH_k(X) for the 4-manifold X obtained by Legendrian surgery on a link, in the given degrees.
 
     :param source: a PlatDiagram (converted at t_j = t_value) or a QuiverDGA
@@ -263,13 +287,21 @@ class GrowthFit:
     exp_rate: float
     exp_residual: float       # root mean square residual of the log-linear fit
 
-    def likely(self):
+    def likely(self) -> str:
         """'polynomial' or 'exponential', whichever fit has the smaller residual."""
         return 'polynomial' if self.poly_residual <= self.exp_residual else 'exponential'
 
 
-def growth_profile(source, caps, degrees, factor=2, simplify=False, t_value=-1, primes=DEFAULT_PRIMES,
-                   certify_below=DEFAULT_CERTIFY_BELOW):
+def growth_profile(
+    source: QuiverDGA,
+    caps: list[int],
+    degrees: Iterable[int],
+    factor: int = 2,
+    simplify: bool = False,
+    t_value: int = -1,
+    primes: tuple[int, int] = DEFAULT_PRIMES,
+    certify_below: int = DEFAULT_CERTIFY_BELOW,
+) -> dict[int, int]:
     """r(W) = sum over the given degrees k of rank(H_k(F_W) -> H_k(F_{factor * W})) for the cyclic complex LH^cyc,
     for each cap W. This is the quantity whose growth in W McLean's growth rate measures (arXiv:1011.2542, for SH);
     the weights are within constant factors of the true action, so the polynomial degree or exponential type of r is
@@ -287,7 +319,7 @@ def growth_profile(source, caps, degrees, factor=2, simplify=False, t_value=-1, 
     return {cap: sum(ranks.persistence(k, cap, int(factor * cap)).value for k in degrees) for cap in sorted(caps)}
 
 
-def _least_squares(xs, ys):
+def _least_squares(xs: list[int | float], ys: list[float]) -> tuple[float, float]:
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
@@ -297,7 +329,7 @@ def _least_squares(xs, ys):
     return slope, residual
 
 
-def fit_growth(profile):
+def fit_growth(profile: dict[int, int]) -> GrowthFit:
     """Fit a growth_profile {W: r(W)}. Needs at least two caps with r(W) > 0."""
     points = [(cap, r) for cap, r in sorted(profile.items()) if r > 0]
     if len(points) < 2:
@@ -326,12 +358,12 @@ class SymplecticResult:
     conventions: dict
     warnings: tuple = ()
     cancelled: tuple = ()     # with simplify=True, the cancelled pairs (a, b) by name, in order
-    handle_levels: int = None  # for diagrams with 1-handles, the levels p <= handle_levels of c^p_ij used
-    handle_model: str = None  # for diagrams with 1-handles: 'truncation', 'etgu-lekili' or 'laurent'
-    loop_class: tuple = None  # with handle_model='laurent', the loop class in Z^{handles} computed (None: all)
-    conjugacy_class: str = None  # with handle_model='laurent', the conjugacy class of pi_1(X) computed, as a word
+    handle_levels: int | None = None  # for diagrams with 1-handles, the levels p <= handle_levels of c^p_ij used
+    handle_model: str | None = None  # for diagrams with 1-handles: 'truncation', 'etgu-lekili' or 'laurent'
+    loop_class: tuple | None = None  # with handle_model='laurent', the loop class in Z^{handles} computed (None: all)
+    conjugacy_class: str | None = None  # with handle_model='laurent', the class of pi_1(X) computed, as a word
 
-    def table(self):
+    def table(self) -> str:
         """One row per requested degree: j, the SH degree 2 - j, the rank and whether it looks stable."""
         header = f"{'j':>3}  {'SH^':>4}  {'rank':>5}  {'stable':>6}"
         lines = [f"Hochschild complex, action weight <= {self.max_weight}"
@@ -344,7 +376,7 @@ class SymplecticResult:
         lines += self.warnings
         return '\n'.join(lines)
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         return {
             'degrees': list(self.degrees),
             'max_weight': self.max_weight,
@@ -366,9 +398,19 @@ class SymplecticResult:
         }
 
 
-def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES,
-                                certify_below=DEFAULT_CERTIFY_BELOW, t_value=-1, simplify=False,
-                                handle_model='truncation', loop_class=None, conjugacy_class=None):
+def compute_symplectic_homology(
+    source: QuiverDGA | PlatDiagram,
+    degrees: Iterable[int],
+    max_weight: int,
+    window: int = 0,
+    primes: tuple[int, int] = DEFAULT_PRIMES,
+    certify_below: int = DEFAULT_CERTIFY_BELOW,
+    t_value: int = -1,
+    simplify: bool = False,
+    handle_model: str = 'truncation',
+    loop_class: tuple[int, ...] | None = None,
+    conjugacy_class: str | None = None,
+) -> SymplecticResult:
     """The symplectic homology of the 4-manifold X obtained by Legendrian surgery on a link, as LH^Ho = HH(A)
     (Bourgeois, Ekholm and Eliashberg, arXiv:0911.0026, Corollary 5.7), in the given degrees j. LH^Ho_j is
     SH^{2 - j}(X) in the cohomological convention, and H_j(LQ; Q) when X = T*Q.
@@ -461,8 +503,17 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
         handle_model=handle_model if handle_levels is not None else None)
 
 
-def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value, loop_class,
-                                 conjugacy_class=None):
+def _laurent_symplectic_homology(
+    source: PlatDiagram,
+    degrees: Iterable[int],
+    max_weight: int,
+    window: int,
+    primes: tuple[int, int],
+    certify_below: int,
+    t_value: int,
+    loop_class: tuple[int, ...] | None,
+    conjugacy_class: str | None = None,
+):
     """compute_symplectic_homology with handle_model='laurent': the handle letters always get cancelled against
     (cancel_units), since that is what makes the model small."""
     if isinstance(source, LaurentDGA):
@@ -514,7 +565,7 @@ def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, ce
 _HANDLE_NAME = re.compile(r'C(\d+)_\d+_\d+_\d+')
 
 
-def _check_handle_weights(dga, levels, cap):
+def _check_handle_weights(dga: QuiverDGA, levels: int, cap: int):
     """The truncation at `levels` is exact up to `cap` when every top-level handle generator has weight >= 2 levels - 1:
     then the next level, left out, weighs >= 2 levels + 1 > cap (each c^{p+1}_ij has c^1_ii c^p_ij in its differential).
     """

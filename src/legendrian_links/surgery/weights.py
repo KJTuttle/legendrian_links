@@ -3,17 +3,23 @@
 Plats carry no true chord lengths, so these weights are combinatorial: enough for the truncation of the cyclic complex
 and for the proof, but barcodes built from them are not Legendrian invariants.
 """
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from legendrian_links.surgery.quiver_dga import QuiverDGA
 
 
 class NotActionDecreasing(ValueError):
     """The differential has a cycle of generators, each appearing in the differential of the previous one."""
 
 
-def word_weight(weights, word):
+def word_weight(weights: Any, word: tuple[int, ...]) -> int:
     return sum(weights[c] for c in word)
 
 
-def action_weights(dga):
+def action_weights(dga: QuiverDGA) -> tuple[int, ...]:
     """The pointwise smallest positive integers w with w(c) >= 1 + w(word) for every word of d(c), where w(word) is
     the sum over its letters and the constant word has weight 0.
 
@@ -22,7 +28,7 @@ def action_weights(dga):
     return least_weights_above(dga, [1] * len(dga.generators))[0]
 
 
-def least_weights_above(dga, initial):
+def least_weights_above(dga: QuiverDGA, initial: list[Any]) -> Any:
     """The pointwise smallest integers w >= `initial` with w(c) >= 1 + w(word) for every word of d(c). Returns
     (weights, kept), kept being True when `initial` already has this property.
 
@@ -48,7 +54,7 @@ def least_weights_above(dga, initial):
     raise NotActionDecreasing(f"the differential is not action-decreasing: {_find_cycle(dga)}")
 
 
-def _find_cycle(dga):
+def _find_cycle(dga: QuiverDGA) -> str:
     """A cycle c_1 -> c_2 -> ... -> c_1, where c_{i+1} appears in d(c_i), as a string of names."""
     n = len(dga.generators)
     edges = [sorted({letter for _, word in dga.differential[c] for letter in word}) for c in range(n)]

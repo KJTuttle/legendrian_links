@@ -21,11 +21,15 @@ picks one of three cases and refuses the rest:
 
   The tests compare is_conjugate with a brute-force search over short conjugators on short words.
 """
+from __future__ import annotations
+
+from collections.abc import Sequence
 from functools import lru_cache
 from itertools import combinations
+from typing import Any
 
 
-def free_reduce(word):
+def free_reduce(word: Any) -> tuple[int, ...]:
     """The word with every adjacent pair x, -x cancelled."""
     out = []
     for x in word:
@@ -36,12 +40,12 @@ def free_reduce(word):
     return tuple(out)
 
 
-def invert(word):
+def invert(word: tuple[int, ...]) -> tuple[int, ...]:
     """The inverse word: the letters reversed and negated."""
     return tuple(-x for x in reversed(word))
 
 
-def cyclic_reduce(word):
+def cyclic_reduce(word: tuple[int, ...]) -> tuple[int, ...]:
     """The freely reduced word with matching inverse letters at the two ends removed (a conjugate of `word`)."""
     word = free_reduce(word)
     i, j = 0, len(word)
@@ -50,17 +54,17 @@ def cyclic_reduce(word):
     return word[i:j]
 
 
-def rotations(word):
+def rotations(word: tuple[int, ...]) -> list[tuple[int, ...]]:
     """Every cyclic rotation of `word` (just the empty word when it is empty)."""
     return [word[k:] + word[:k] for k in range(len(word))] or [()]
 
 
-def least_rotation(word):
+def least_rotation(word: tuple[int, ...]) -> tuple[int, ...]:
     """The lexicographically least rotation, a key for a cyclic word."""
     return min(rotations(word))
 
 
-def exponent_sums(word, n):
+def exponent_sums(word: tuple[int, ...], n: int) -> tuple[int, ...]:
     """The exponent sum of each of the n generators in `word`: its image in Z^n."""
     v = [0] * n
     for x in word:
@@ -68,7 +72,7 @@ def exponent_sums(word, n):
     return tuple(v)
 
 
-def parse_word(text, names):
+def parse_word(text: str, names: Sequence[str]) -> tuple[int, ...]:
     """A word from letter names separated by spaces, each optionally followed by ^-1 (or '1' / '' for the identity).
 
     :param names: {name: generator index}
@@ -86,7 +90,7 @@ def parse_word(text, names):
     return free_reduce(out)
 
 
-def show_word(word, names=None):
+def show_word(word: tuple[int, ...], names: Sequence[str] | None = None) -> str:
     """A readable form of `word`, such as 'u0 u1^-1' ('1' when empty).
 
     :param names: {generator index: name}, default g0, g1, ..."""
@@ -99,26 +103,26 @@ def show_word(word, names=None):
 class FreeGroup:
     """The free group on n generators."""
 
-    def __init__(self, n_generators):
+    def __init__(self, n_generators: int):
         self.n_generators = n_generators
         self.relators = ()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"FreeGroup({self.n_generators})"
 
-    def is_trivial(self, word):
+    def is_trivial(self, word: tuple[int, ...]) -> bool:
         """Whether `word` is the identity (it freely reduces to the empty word)."""
         return not free_reduce(word)
 
-    def equal(self, a, b):
+    def equal(self, a: tuple[int, ...], b: tuple[int, ...]) -> bool:
         """Whether words `a` and `b` are the same element."""
         return self.is_trivial(tuple(a) + invert(b))
 
-    def conjugacy_key(self, word):
+    def conjugacy_key(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """The least rotation of the cyclic reduction: equal exactly for conjugate words."""
         return least_rotation(cyclic_reduce(word))
 
-    def is_conjugate(self, u, v):
+    def is_conjugate(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
         """Whether `u` and `v` are conjugate."""
         return self.conjugacy_key(u) == self.conjugacy_key(v)
 
@@ -126,26 +130,26 @@ class FreeGroup:
 class FreeAbelianGroup:
     """Z^n, presented by the commutators of all pairs of generators."""
 
-    def __init__(self, n_generators, relators=()):
+    def __init__(self, n_generators: int, relators: Sequence[tuple[int, ...]] = ()):
         self.n_generators = n_generators
         self.relators = tuple(relators)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"FreeAbelianGroup({self.n_generators})"
 
-    def is_trivial(self, word):
+    def is_trivial(self, word: tuple[int, ...]) -> bool:
         """Whether every exponent sum of `word` is 0."""
         return not any(exponent_sums(word, self.n_generators))
 
-    def equal(self, a, b):
+    def equal(self, a: tuple[int, ...], b: tuple[int, ...]) -> bool:
         """Whether `a` and `b` have the same exponent sums."""
         return exponent_sums(a, self.n_generators) == exponent_sums(b, self.n_generators)
 
-    def conjugacy_key(self, word):
+    def conjugacy_key(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """The exponent-sum vector (Z^n is abelian, so conjugacy is equality)."""
         return exponent_sums(word, self.n_generators)
 
-    def is_conjugate(self, u, v):
+    def is_conjugate(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
         """Whether `u` and `v` are conjugate, that is equal."""
         return self.equal(u, v)
 
@@ -153,7 +157,7 @@ class FreeAbelianGroup:
 class SmallCancellationGroup:
     """F / <<relators>> for relators whose symmetrization satisfies C'(1/6); see the module docstring."""
 
-    def __init__(self, n_generators, relators):
+    def __init__(self, n_generators: int, relators: Sequence[tuple[int, ...]]):
         self.n_generators = n_generators
         self.relators = tuple(cyclic_reduce(r) for r in relators if cyclic_reduce(r))
         symmetrized = set()
@@ -173,10 +177,10 @@ class SmallCancellationGroup:
         self._conjugators = sorted({r[:k] for r in self.symmetrized for k in range(1, self.max_piece() + 1)})
         self._conjugate = lru_cache(maxsize=200000)(self._conjugate_uncached)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"SmallCancellationGroup({self.n_generators}, {self.relators})"
 
-    def max_piece(self):
+    def max_piece(self) -> int:
         """The longest piece: a common prefix of two different symmetrized relators."""
         best = 0
         for a, b in combinations(self.symmetrized, 2):
@@ -186,12 +190,12 @@ class SmallCancellationGroup:
             best = max(best, k)
         return best
 
-    def satisfies_c_prime(self, lam):
+    def satisfies_c_prime(self, lam: float) -> bool:
         """Whether every piece is shorter than `lam` times each symmetrized relator (condition C'(lam))."""
         piece = self.max_piece()
         return all(piece < lam * len(r) for r in self.symmetrized)
 
-    def dehn_reduce(self, word):
+    def dehn_reduce(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """Dehn's algorithm: a word equal to `word`, shortened while it contains more than half of a relator."""
         word = list(free_reduce(word))
         changed = True
@@ -208,7 +212,7 @@ class SmallCancellationGroup:
                     break
         return tuple(word)
 
-    def cyclic_dehn_reduce(self, word):
+    def cyclic_dehn_reduce(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """A cyclically reduced conjugate of `word` with no cyclic subword more than half of a relator."""
         word = cyclic_reduce(self.dehn_reduce(word))
         changed = True
@@ -230,24 +234,24 @@ class SmallCancellationGroup:
                     break
         return word
 
-    def is_trivial(self, word):
+    def is_trivial(self, word: tuple[int, ...]) -> bool:
         """Whether `word` is the identity, by Dehn's algorithm."""
         return not self.dehn_reduce(word)
 
-    def equal(self, a, b):
+    def equal(self, a: tuple[int, ...], b: tuple[int, ...]) -> bool:
         """Whether words `a` and `b` are the same element."""
         return self.is_trivial(tuple(a) + invert(b))
 
-    def conjugacy_key(self, word):
+    def conjugacy_key(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """A representative of the conjugacy class, for caching only: conjugate words can get different keys, so compare
         classes with is_conjugate."""
         return least_rotation(self.cyclic_dehn_reduce(word))
 
-    def is_conjugate(self, u, v):
+    def is_conjugate(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
         """Whether `u` and `v` are conjugate, by trying every piece as a conjugator (see the module docstring)."""
         return self._conjugate(self.conjugacy_key(u), self.conjugacy_key(v))
 
-    def _conjugate_uncached(self, u, v):
+    def _conjugate_uncached(self, u: tuple[int, ...], v: tuple[int, ...]):
         if not u or not v:
             return u == v
         if least_rotation(u) == least_rotation(v):
@@ -261,7 +265,7 @@ class SmallCancellationGroup:
         return False
 
 
-def _is_commutator(r):
+def _is_commutator(r: tuple[int, ...]) -> tuple[int, ...] | None:
     """(i, j) when the cyclic word r is [g_i^e, g_j^f] for e, f = +-1, i != j, up to rotation; else None."""
     if len(r) != 4:
         return None
@@ -272,7 +276,9 @@ def _is_commutator(r):
     return None
 
 
-def presented_group(n_generators, relators):
+def presented_group(
+    n_generators: int, relators: Sequence[tuple[int, ...]]
+) -> FreeAbelianGroup | SmallCancellationGroup | FreeGroup:
     """The group F_n / <<relators>> as FreeGroup, FreeAbelianGroup or SmallCancellationGroup.
 
     :raises NotImplementedError: when none of the three applies
@@ -292,12 +298,12 @@ def presented_group(n_generators, relators):
 
 # ---- finite quotients, for pruning searches ----
 
-def _compose(p, q):
+def _compose(p: tuple[int, ...], q: tuple[int, ...]) -> tuple[int, ...]:
     """The permutation 'p then q' (words act left to right, so the image of a word is the product in order)."""
     return tuple(q[i] for i in p)
 
 
-def _perm_inverse(p):
+def _perm_inverse(p: tuple[int, ...]) -> tuple[int, ...]:
     out = [0] * len(p)
     for i, x in enumerate(p):
         out[x] = i
@@ -310,7 +316,7 @@ class FiniteQuotient:
     Used only to prune searches (a word whose image cannot reach the target conjugacy class within the remaining
     weight is dropped), so any quotient is valid; a larger nonabelian one prunes more."""
 
-    def __init__(self, images):
+    def __init__(self, images: Sequence[Sequence[int]]):
         self.images = tuple(tuple(p) for p in images)
         self.identity = tuple(range(len(self.images[0]))) if self.images else ()
         self.inverses = tuple(_perm_inverse(p) for p in self.images)
@@ -326,23 +332,25 @@ class FiniteQuotient:
             frontier = nxt
         self.elements = frozenset(elements)
 
-    def image(self, word):
+    def image(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """The permutation that `word` maps to."""
         out = self.identity
         for x in word:
             out = _compose(out, self.images[x - 1] if x > 0 else self.inverses[-x - 1])
         return out
 
-    def conjugacy_class(self, element):
+    def conjugacy_class(self, element: tuple[int, ...]) -> frozenset[tuple[int, ...]]:
         """The conjugacy class of a permutation `element` in the image group."""
         return frozenset(_compose(_compose(_perm_inverse(h), element), h) for h in self.elements)
 
-    def multiply(self, p, q):
+    def multiply(self, p: tuple[int, ...], q: tuple[int, ...]) -> tuple[int, ...]:
         """The product `p` then `q` in the image group."""
         return _compose(p, q)
 
 
-def finite_quotient(n_generators, relators, degree=5, tries=20000, seed=0):
+def finite_quotient(
+    n_generators: int, relators: Sequence[tuple[int, ...]], degree: int = 5, tries: int = 20000, seed: int = 0
+) -> FiniteQuotient | None:
     """A FiniteQuotient onto a nonabelian subgroup of S_degree killing every relator, found by random search (the
     largest image found within `tries`), or None."""
     import random
@@ -370,7 +378,7 @@ def finite_quotient(n_generators, relators, degree=5, tries=20000, seed=0):
     return best
 
 
-def _factorial(n):
+def _factorial(n: int) -> int:
     out = 1
     for k in range(2, n + 1):
         out *= k

@@ -1,13 +1,20 @@
 """Chain complexes and spectral sequences, with their Poincare polynomials."""
+from __future__ import annotations
+
 import functools
 from bisect import bisect_left, bisect_right
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import sympy
+from sympy import Expr
 
 from .. import polynomials, utils
 from ..surgery.sparse_rank import SparseMatrix, pivot_rows_by_prefix, rank_exact, rank_mod_p
 from .linear import Differential, LinearMap, Matrix, one_hot_array
+
+if TYPE_CHECKING:
+    from sympy.core.symbol import Symbol
 
 LOG = utils.get_logger(__name__)
 PAGE_VAR = sympy.Symbol('r', commutative=True)
@@ -19,7 +26,14 @@ DEGREE_VAR = sympy.Symbol('q', commutative=True)
 class DGBase:
     """Base class for differential graded objects which are instantiated using sympy expressions for differentials"""
 
-    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0):
+    def __init__(
+        self,
+        gradings: dict[Symbol, int],
+        differentials: dict[Symbol, Differential],
+        filtration_levels: dict[Symbol, int] | None = None,
+        coeff_mod: int = 0,
+        grading_mod: int = 0,
+    ):
         """
         :param gradings: Dictionary mapping generator -> grading.
         :param differentials: Dictionary mapping generator -> polynomial.
@@ -86,7 +100,14 @@ class ChainComplex(DGBase):
     Use this class to access chain complex homotopy invariants.
     """
 
-    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0):
+    def __init__(
+        self,
+        gradings: dict[Symbol, int],
+        differentials: dict[Symbol, Differential],
+        filtration_levels: dict[Symbol, int] | None = None,
+        coeff_mod: int = 0,
+        grading_mod: int = 0,
+    ):
         super().__init__(
             gradings=gradings,
             differentials=differentials,
@@ -102,7 +123,7 @@ class ChainComplex(DGBase):
         """:return: int rank of homology at specified grading degree"""
         return self.matrix_cx.rank_homology(grading)
 
-    def poincare_poly(self):
+    def poincare_poly(self) -> Expr:
         """:return: sympy expression for poincare polynomial"""
         if self._poincare_poly is None:
             self._poincare_poly = self.matrix_cx.poincare_poly()
@@ -162,7 +183,9 @@ class SparseGradedLayout:
     differentials on the same generators without sorting them again each time. by_grading[k] lists the generators of
     degree k, the columns of the matrix of d_k, and row_of[k][x] is the row of a generator x of degree k - 1 in it."""
 
-    def __init__(self, gradings, coeff_mod=0, grading_mod=0, max_degree=None):
+    def __init__(
+        self, gradings: dict[int, int], coeff_mod: int = 0, grading_mod: int = 0, max_degree: int | None = None
+    ):
         """
         :param gradings: dict generator -> int, already reduced mod grading_mod
         :param coeff_mod: 0 or a prime
@@ -187,11 +210,11 @@ class SparseGradedLayout:
         self.row_of = {k: {x: i for i, x in enumerate(self.by_grading.get(self.shift(k, -1), []))}
                        for k in self.all_gradings}
 
-    def shift(self, k, by):
+    def shift(self, k: int, by: int) -> int:
         """The degree k + by, mod grading_mod."""
         return (k + by) % self.grading_mod if self.grading_mod != 0 else k + by
 
-    def poincare_poly(self, columns):
+    def poincare_poly(self, columns: dict[int, dict[int, int]]) -> Expr:
         """sparse_poincare_poly for the differential sending g to columns[g] ({generator: int}); generators missing
         from columns are sent to 0."""
         ranks = {}
@@ -232,7 +255,12 @@ class SparseFilteredLayout:
     rows by level, one elimination of the columns in order gives R(a, b) for every a and b (see
     pivot_rows_by_prefix)."""
 
-    def __init__(self, gradings, filtration_levels, coeff_mod=2):
+    def __init__(
+        self,
+        gradings: dict[int, int] | dict[Symbol, int],
+        filtration_levels: dict[int, int] | dict[Symbol, int],
+        coeff_mod: int = 2,
+    ):
         """
         :param gradings: dict generator -> int (Z gradings)
         :param filtration_levels: dict generator -> int, at least 1
@@ -254,7 +282,9 @@ class SparseFilteredLayout:
             levels = [self.levels[g] for g in self.by_grading.get(k, [])]
             self.level_ends[k] = [bisect_right(levels, f) for f in range(self.max_filtration + 1)]
 
-    def poincare_poly(self, columns):
+    def poincare_poly(
+        self, columns: dict[Symbol, dict[Symbol, int]] | dict[int, dict[int, int]] | dict[Symbol, dict[Any, Any]]
+    ) -> Expr:
         """The spectral sequence Poincare polynomial of the differential sending g to columns[g] ({generator: int});
         generators missing from columns are sent to 0, and entries outside degree |g| - 1 or of a higher level than g
         are ignored."""
@@ -301,7 +331,12 @@ class SparseFilteredLayout:
         return sympy.Add(*terms)
 
 
-def sparse_spectral_poincare_poly(gradings, filtration_levels, columns, coeff_mod=2):
+def sparse_spectral_poincare_poly(
+    gradings: dict[Symbol, int],
+    filtration_levels: dict[Symbol, int],
+    columns: dict[Symbol, dict[Symbol, int]],
+    coeff_mod: int = 2,
+) -> Expr:
     """SparseFilteredLayout(gradings, filtration_levels, coeff_mod).poincare_poly(columns): the
     SpectralSequence.poincare_poly of the filtered complex whose differential sends g to columns[g]
     ({generator: int})."""
@@ -309,7 +344,7 @@ def sparse_spectral_poincare_poly(gradings, filtration_levels, columns, coeff_mo
 
 
 @functools.cache
-def _poincare_poly_from_dims(dims):
+def _poincare_poly_from_dims(dims: tuple[tuple[int, int], ...]) -> Expr:
     """The sum of dim * DEGREE_VAR**k over the pairs (k, dim) in dims. Cached, because the many complexes of one DGA
     share a few Poincare polynomials, and building a sympy expression for each one takes a large share of the time
     for small complexes."""
@@ -323,7 +358,9 @@ class MatrixChainComplex:
     differentials[deg] -> if ranks[deg] & ranks[deg - 1] are both non-zero, then gives differential as a Matrix
     """
 
-    def __init__(self, ranks, differentials, coeff_mod=2, grading_mod=0):
+    def __init__(
+        self, ranks: dict[int, int], differentials: dict[int, Matrix], coeff_mod: int = 2, grading_mod: int = 0
+    ):
         self.ranks = ranks
         self._set_chi()
         self.grading_mod = grading_mod
@@ -339,7 +376,7 @@ class MatrixChainComplex:
         self._dim_ims = {}
         self.qrs_decomposition = None
 
-    def poincare_poly(self):
+    def poincare_poly(self) -> Expr:
         """:return: sympy expression for poincare polynomial"""
         if self._poincare_poly is not None:
             return self._poincare_poly
@@ -364,7 +401,7 @@ class MatrixChainComplex:
         self._poincare_poly = output
         return self._poincare_poly
 
-    def rank_im(self, grading):
+    def rank_im(self, grading: int) -> int:
         """:return: int rank of image of differential at specified grading degree"""
         if self.grading_mod != 0:
             grading %= self.grading_mod
@@ -376,7 +413,7 @@ class MatrixChainComplex:
             self._dim_ims[grading] = self.differentials[grading].rank_im()
         return self._dim_ims[grading]
 
-    def rank_ker(self, grading):
+    def rank_ker(self, grading: int) -> int:
         """:return: int rank of kernel of differential at specified grading degree"""
         if self.grading_mod != 0:
             grading %= self.grading_mod
@@ -388,7 +425,7 @@ class MatrixChainComplex:
             self._dim_kers[grading] = self.differentials[grading].rank_ker()
         return self._dim_kers[grading]
 
-    def rank_homology(self, grading):
+    def rank_homology(self, grading: int) -> int:
         """:return: int rank of homology at specified grading degree"""
         gr_plus_1 = grading + 1
         if self.grading_mod != 0:
@@ -511,7 +548,14 @@ class MatrixChainComplex:
 class SpectralSequence(DGBase):
     """Spectral sequence associated to a filtered chain complex. Only available for Z-gradings (grading_mod=0)"""
 
-    def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=2, grading_mod=0):
+    def __init__(
+        self,
+        gradings: dict[Symbol, int],
+        differentials: dict[Symbol, Differential],
+        filtration_levels: dict[Symbol, int] | None = None,
+        coeff_mod: int = 2,
+        grading_mod: int = 0,
+    ):
         super().__init__(
             gradings=gradings,
             differentials=differentials,
@@ -525,7 +569,7 @@ class SpectralSequence(DGBase):
         self._matrices = None
 
     @utils.log_start_stop
-    def poincare_poly(self):
+    def poincare_poly(self) -> Expr:
         """The polynomial sum over pages k >= 0 of dim E_{k+1}^{f, d} r^k p^f q^d, computed by
         SparseFilteredLayout. dense_poincare_poly is the older page-by-page computation, kept for comparison: it
         gives wrong pages on some complexes and fails on others (TypeError mod odd primes)."""

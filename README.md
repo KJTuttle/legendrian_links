@@ -345,6 +345,7 @@ Tests marked `slow` are left out by default. Run them with `python -m pytest -m 
 $ ruff check .
 ```
 `ruff check --fix .` sorts the imports, updates old syntax and makes most of the small simplifications ruff asks for (pyproject.toml lists the rules); long lines have to be wrapped by hand. Every `zip` names `strict=`: `True` when the two sides must have the same length, `False` when one is meant to be shorter.
+Most functions carry type hints, recorded from the types the tests pass and tidied by hand. `mypy` checks them (`pip install -e .[dev]`, then `mypy`); it still reports about 270 spots in older code, mostly attributes set to `None` in `__init__` and filled in later, so it is not part of the GitHub checks yet.
 The fast tests and the ruff check run on GitHub on every push and pull request. The slow tests run on every pull request, every Monday, and from the repository's Actions tab (Run workflow).
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 

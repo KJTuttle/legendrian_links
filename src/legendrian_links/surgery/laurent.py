@@ -57,13 +57,19 @@ Letters of a word: chords are 0..n-1; handle h is the letter n + 2h (u_h) and it
 degrees |c^0_{12}| and -|c^0_{12}|. A word is a tuple of letters, always kept reduced (no u u^-1 or u^-1 u next to
 each other).
 """
+from __future__ import annotations
+
 import contextlib
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
+from typing import TYPE_CHECKING
 
 from .groups import (
+    FreeAbelianGroup,
+    FreeGroup,
     SmallCancellationGroup,
     _perm_inverse,
     cyclic_reduce,
@@ -77,15 +83,20 @@ from .quiver_dga import Generator, InvalidDGA, QuiverDGA
 from .sparse_rank import FilteredComplex
 from .weights import NotActionDecreasing
 
+if TYPE_CHECKING:
+    from legendrian_links.plat_diagram import PlatDiagram
+
 HANDLE_NAME = re.compile(r'C(\d+)_(\d+)_(\d+)_(\d+)$')
 
 
 @lru_cache(maxsize=64)
-def _presented_group(n_generators, relators):
+def _presented_group(
+    n_generators: int, relators: Sequence[tuple[int, ...]]
+) -> FreeGroup | FreeAbelianGroup | SmallCancellationGroup:
     return presented_group(n_generators, relators)
 
 
-def _sign(exponent):
+def _sign(exponent: int) -> int:
     return -1 if exponent % 2 else 1
 
 
@@ -113,49 +124,49 @@ class LaurentDGA:
     differential: tuple[tuple[tuple[int, tuple[int, ...]], ...], ...]
     handles: tuple[HandleLetter, ...]
     n_components: int
-    classes: tuple = None
-    labels: tuple = None
+    classes: Sequence | None = None
+    labels: Sequence | None = None
     relators: tuple = ()
     n_handle_generators: int = 0
 
     # ---- letters ----
 
     @property
-    def n_chords(self):
+    def n_chords(self) -> int:
         """The number of chords (the letters 0 .. n_chords - 1)."""
         return len(self.generators)
 
     @property
-    def n_letters(self):
+    def n_letters(self) -> int:
         """The number of letters: the chords, then u_h and u_h^-1 for each handle."""
         return len(self.generators) + 2 * len(self.handles)
 
-    def is_chord(self, letter):
+    def is_chord(self, letter: int) -> bool:
         """Whether `letter` is a chord rather than a handle letter."""
         return letter < len(self.generators)
 
-    def inverse(self, letter):
+    def inverse(self, letter: int) -> int | None:
         """The inverse of a handle letter (None for a chord)."""
         if letter < len(self.generators):
             return None
         return letter + 1 if (letter - len(self.generators)) % 2 == 0 else letter - 1
 
-    def is_inverse_letter(self, letter):
+    def is_inverse_letter(self, letter: int) -> bool:
         """Whether `letter` is some u_h^-1."""
         return letter >= len(self.generators) and (letter - len(self.generators)) % 2 == 1
 
-    def handle_of(self, letter):
+    def handle_of(self, letter: int) -> int:
         """The handle h of a handle letter u_h or u_h^-1."""
         return (letter - len(self.generators)) // 2
 
-    def degree(self, letter):
+    def degree(self, letter: int) -> int:
         """The degree of a letter (u_h^-1 has minus the degree of u_h)."""
         if letter < len(self.generators):
             return self.generators[letter].degree
         d = self.handles[self.handle_of(letter)].degree
         return -d if self.is_inverse_letter(letter) else d
 
-    def ends(self, letter):
+    def ends(self, letter: int) -> tuple[int, int]:
         """(top, bottom) of a letter; an inverse handle letter has the ends of u_h swapped."""
         if letter < len(self.generators):
             g = self.generators[letter]
@@ -163,26 +174,26 @@ class LaurentDGA:
         u = self.handles[self.handle_of(letter)]
         return (u.bottom, u.top) if self.is_inverse_letter(letter) else (u.top, u.bottom)
 
-    def name(self, letter):
+    def name(self, letter: int) -> str:
         """The name of a letter: a chord's generator name, or 'u0', 'u0^-1' and so on for handle letters."""
         if letter < len(self.generators):
             return self.generators[letter].name
         u = self.handles[self.handle_of(letter)]
         return u.name + ('^-1' if self.is_inverse_letter(letter) else '')
 
-    def show(self, word):
+    def show(self, word: Sequence[int]) -> str:
         """A readable form of a word ('1' when empty)."""
         return ' '.join(self.name(c) for c in word) or '1'
 
-    def word_degree(self, word):
+    def word_degree(self, word: Sequence[int]) -> int:
         """The degree of a word: the sum of its letters' degrees."""
         return sum(self.degree(c) for c in word)
 
-    def composable(self, a, b):
+    def composable(self, a: int, b: int) -> bool:
         """Whether letter `b` can follow letter `a` (the bottom of a is the top of b)."""
         return self.ends(a)[1] == self.ends(b)[0]
 
-    def reduce(self, word):
+    def reduce(self, word: Sequence[int]) -> tuple[int, ...]:
         """The word with every u u^-1 and u^-1 u removed."""
         out = []
         for letter in word:
@@ -192,15 +203,15 @@ class LaurentDGA:
                 out.append(letter)
         return tuple(out)
 
-    def invert_word(self, word):
+    def invert_word(self, word: Sequence[int]) -> tuple[int, ...]:
         """The inverse of a word in handle letters only."""
         return tuple(self.inverse(c) for c in reversed(word))
 
-    def letter_class(self, letter):
+    def letter_class(self, letter: int) -> tuple[int, ...]:
         """The loop class of a letter in Z^{handles} (() when classes were not computed)."""
         return self.classes[letter] if self.classes is not None else ()
 
-    def word_class(self, word):
+    def word_class(self, word: Sequence[int]) -> tuple[int, ...]:
         """The loop class of a word in Z^{handles}: the sum of its letters' classes (() without classes)."""
         if self.classes is None:
             return ()
@@ -210,12 +221,12 @@ class LaurentDGA:
                 total[i] += x
         return tuple(total)
 
-    def word_label(self, word):
+    def word_label(self, word: Sequence[int]) -> tuple[int, ...]:
         """The label of a word in the free group on the handle generators (freely reduced)."""
         return free_reduce([x for c in word for x in self.labels[c]])
 
     @cached_property
-    def group(self):
+    def group(self) -> FreeGroup | FreeAbelianGroup | SmallCancellationGroup:
         """pi_1(X) as a presented group (groups.presented_group), from the labels' relators.
 
         :raises NotImplementedError: when no conjugacy algorithm applies to the presentation
@@ -226,7 +237,7 @@ class LaurentDGA:
 
     # ---- the differential ----
 
-    def apply_differential(self, word):
+    def apply_differential(self, word: Sequence[int]) -> dict[tuple[int, ...], int]:
         """d(word) by the Leibniz rule (handle letters have d = 0), as {reduced word: coefficient}."""
         out = defaultdict(int)
         degree_before = 0
@@ -238,7 +249,7 @@ class LaurentDGA:
             degree_before += self.degree(c)
         return {w: v for w, v in out.items() if v}
 
-    def validate(self):
+    def validate(self) -> None:
         """Raise InvalidDGA unless every term of every d(c) is reduced, composable, of degree |c| - 1 with the ends of
         c, homogeneous for the loop classes and labels (when given; labels only when the group has a conjugacy
         algorithm), and d^2 = 0."""
@@ -271,7 +282,7 @@ class LaurentDGA:
             if any(total.values()):
                 raise InvalidDGA(f"d^2 != 0 on {g.name}")
 
-    def least_weights(self, initial=None):
+    def least_weights(self, initial: Sequence[int] | None = None) -> tuple[int, ...]:
         """The least chord weights w >= initial (default 1) with w(c) >= 1 + w(word) + 2 w(u) for every word of d(c)
         and every inverse letter u^-1 in it (w(c) >= 1 + w(word) when it has none), handle letters weighing 1.
 
@@ -299,7 +310,9 @@ class LaurentDGA:
     # ---- construction ----
 
     @classmethod
-    def from_quiver_dga(cls, dga, classes=None, labels=None):
+    def from_quiver_dga(
+        cls, dga: QuiverDGA, classes: dict[str, tuple[int, ...]] | None = None, labels: tuple | None = None
+    ) -> LaurentDGA:
         """Replace the handle generators of each 2-strand handle of a QuiverDGA (named 'C{p}_{i}_{j}_{h}', as
         from_plat_diagram names them) by a handle letter: c^0_{ij} -> u_h, every other c^p dropped (Etgu-Lekili,
         arXiv:1703.04515, Section 3.2). The letter keeps the degree of c^0_{ij}. A handle with 3 or more strands keeps
@@ -374,7 +387,7 @@ class LaurentDGA:
         return out
 
     @classmethod
-    def from_plat_diagram(cls, pd, t_value=-1, split_classes=True):
+    def from_plat_diagram(cls, pd: PlatDiagram, t_value: int = -1, split_classes: bool = True):
         """The Laurent DGA of a plat with 1-handles, with loop classes and pi_1 labels when split_classes (see
         loop_classes and loop_words)."""
         dga = QuiverDGA.from_plat_diagram(pd, t_value=t_value, handle_levels=1)
@@ -385,7 +398,7 @@ class LaurentDGA:
                                    (labels, relators, len(pd.num_strands_per_handle)))
 
 
-def loop_words(pd, dga):
+def loop_words(pd: PlatDiagram, dga: QuiverDGA) -> tuple[dict[str, tuple[int, ...]], tuple[tuple[int, ...], ...]]:
     """Labels in pi_1(X) for the chords and handle generators of a plat with 1-handles, and the relators of pi_1(X).
 
     pi_1 of the 1-handlebody is free on one generator g_h per handle, the class of a loop through handle h once from
@@ -429,7 +442,7 @@ def loop_words(pd, dga):
     return out, tuple(relators)
 
 
-def loop_classes(pd, dga):
+def loop_classes(pd: PlatDiagram, dga: QuiverDGA) -> dict[str, tuple[int, ...]]:
     """{generator name: class in Z^{handles}} for the chords and the handle generators c^p_{ij} of a plat with 1-handles
     (c^p_{ij} gets the class of c^0_{ij}, as d c^p_{ij} is homogeneous).
 
@@ -486,7 +499,7 @@ class UnitPair:
     substitution: tuple       # ((coefficient, word of letter names), ...)
 
 
-def cancel_units(ldga):
+def cancel_units(ldga: LaurentDGA) -> tuple[LaurentDGA, tuple[UnitPair, ...]]:
     """Cancel pairs (a, b) with d a = lam * p b q + v, lam = +-1, p and q words in handle letters, until none is left.
 
     The conditions are those of cancel.py: v contains neither a nor b, and d b does not contain a. Since p and q are
@@ -516,7 +529,7 @@ def cancel_units(ldga):
     return _lighten(_rebuild(ldga, alive, diff)), tuple(pairs)
 
 
-def _lighten(ldga):
+def _lighten(ldga: LaurentDGA) -> LaurentDGA:
     """Replace chords c by c' = p c q, p and q handle letters or empty, while that lowers the total least weight.
 
     c -> p^-1 c' q^-1 is an invertible change of variables, so HH is unchanged; it only moves unit letters out of the
@@ -542,7 +555,7 @@ def _lighten(ldga):
     return current
 
 
-def _conjugated(ldga, c, p, q):
+def _conjugated(ldga: LaurentDGA, c: int, p: tuple[int, ...], q: tuple[int, ...]) -> LaurentDGA | None:
     """The DGA with chord c replaced by c' = p c q, or None when p c q is not composable."""
     g = ldga.generators[c]
     if (p and ldga.ends(p[-1])[1] != g.top) or (q and ldga.ends(q[0])[0] != g.bottom):
@@ -582,7 +595,7 @@ def _conjugated(ldga, c, p, q):
     return out
 
 
-def _has_constant_problem(ldga, c):
+def _has_constant_problem(ldga: LaurentDGA, c: int) -> bool:
     """A constant term on a chord that is no longer a loop (cannot happen for a valid change, checked anyway)."""
     g = ldga.generators[c]
     return any(not w and g.top != g.bottom for _, w in ldga.differential[c])
@@ -614,7 +627,13 @@ def _find_unit_pair(ldga, alive, diff):
     return None
 
 
-def _substitute(ldga, terms, a, b, replacement):
+def _substitute(
+    ldga: LaurentDGA,
+    terms: list[tuple[int, tuple[int, ...]]],
+    a: int,
+    b: int,
+    replacement: list[tuple[int, tuple[int, ...]]],
+) -> list[tuple[int, tuple[int, ...]]]:
     """Apply a -> 0 and b -> replacement to a list of (coefficient, word), reducing the words."""
     out = defaultdict(int)
     for coeff, word in terms:
@@ -681,7 +700,14 @@ class LaurentHochschildComplex(FilteredComplex):
         Needs labels; the loop class in Z^{handles} is then that word's class, used for pruning only
     """
 
-    def __init__(self, ldga, loop_class=None, weights=None, include_tau=True, conjugacy_class=None):
+    def __init__(
+        self,
+        ldga: LaurentDGA,
+        loop_class: tuple[int, ...] | None = None,
+        weights: Sequence[int] | None = None,
+        include_tau: bool = True,
+        conjugacy_class: str | None = None,
+    ):
         self.target = None
         if conjugacy_class is not None:
             if ldga.labels is None:
@@ -729,17 +755,17 @@ class LaurentHochschildComplex(FilteredComplex):
         self._basis = {}
         self._boundary = {}
 
-    def weight(self, element):
+    def weight(self, element: tuple) -> int:
         """The action weight of a basis element: the sum of its letters' weights (0 for an empty loop)."""
         return 0 if element[0] == 't' else sum(self.weights[c] for c in element[1])
 
-    def degree(self, element):
+    def degree(self, element: tuple) -> int:
         """The degree of a basis element: its word's degree, plus 1 when it is hatted."""
         if element[0] == 't':
             return 0
         return self.ldga.word_degree(element[1]) + (1 if element[0] == 'h' else 0)
 
-    def _in_class(self, word):
+    def _in_class(self, word: Sequence[int]) -> bool:
         if self.loop_class is not None and self.ldga.word_class(word) != self.loop_class:
             return False
         if self.target is None:
@@ -754,7 +780,7 @@ class LaurentHochschildComplex(FilteredComplex):
             self._conjugate[key] = found
         return found
 
-    def _search(self, max_weight, low, high):
+    def _search(self, max_weight: int, low: int | None, high: int | None) -> list[tuple[tuple[int, ...], int, int]]:
         """Reduced composable words (the empty one excluded) of weight <= max_weight and degree in [low, high], as a
         list of (word, degree, weight), extending one letter at a time with degree-reach pruning."""
         key = (max_weight, low, high)
@@ -849,7 +875,7 @@ class LaurentHochschildComplex(FilteredComplex):
         self._table = (max_weight, table)
         return table
 
-    def basis(self, degree, max_weight):
+    def basis(self, degree: int, max_weight: int) -> list[tuple]:
         """The basis elements in `degree` of weight at most `max_weight`, sorted by weight (cached)."""
         key = (degree, max_weight)
         if key in self._basis:
@@ -882,11 +908,11 @@ class LaurentHochschildComplex(FilteredComplex):
         self._basis[key] = tuple(e for _, e in sorted(out))
         return self._basis[key]
 
-    def _check(self, word, top):
+    def _check(self, word: tuple[int, ...], top: int) -> tuple | None:
         """The basis element of a closed product word (already reduced): the empty word is the empty loop."""
         return ('c', word) if word else (('t', top) if self.include_tau else None)
 
-    def boundary(self, element):
+    def boundary(self, element: tuple) -> dict[tuple, int]:
         """The differential of a basis element as {basis element: integer coefficient} (cached); see the class
         docstring."""
         if element in self._boundary:
@@ -934,7 +960,7 @@ class LaurentHochschildComplex(FilteredComplex):
         self._boundary[element] = {e: v for e, v in out.items() if v}
         return self._boundary[element]
 
-    def show(self, element):
+    def show(self, element: tuple) -> str:
         """A readable form of a basis element: 't0' for an empty loop, and a word with '^' before a marked
         chord or 'd' before a marked handle letter (as 'du0')."""
         if element[0] == 't':

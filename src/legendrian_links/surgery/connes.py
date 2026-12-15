@@ -20,21 +20,29 @@ b and B keep the weight and the internal differential lowers it, so the chains o
 HC^red_k at cap W means the homology of that subcomplex. The proof in the LCH plan doc says it equals H_k(F_W) of the
 cyclic complex at every W.
 """
+from __future__ import annotations
+
 from collections import defaultdict
+from collections.abc import Sequence
 from itertools import combinations
+from typing import TYPE_CHECKING, Any
 
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, SparseMatrix, rank_q
 from .weights import action_weights
 
+if TYPE_CHECKING:
+    from legendrian_links.surgery.quiver_dga import QuiverDGA
+    from legendrian_links.surgery.sparse_rank import RankResult
 
-def _sign(exponent):
+
+def _sign(exponent: int) -> int:
     """(-1)^exponent as an integer, for any integer exponent."""
     return -1 if exponent % 2 else 1
 
 
 class ConnesComplex:
 
-    def __init__(self, dga, weights=None):
+    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None):
         self.dga = dga
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
         if any(w < 1 for w in self.weights):
@@ -45,13 +53,13 @@ class ConnesComplex:
 
     # ---- chains ----
 
-    def chain_degree(self, chain):
+    def chain_degree(self, chain: Any) -> int:
         return self.dga.word_degree(chain[0]) + sum(self.dga.word_degree(a) + 1 for a in chain[1:])
 
-    def chain_weight(self, chain):
+    def chain_weight(self, chain: Any) -> int:
         return sum(self.weights[c] for a in chain for c in a)
 
-    def closed_words(self, max_weight):
+    def closed_words(self, max_weight: int) -> Any:
         """Nonempty words of weight <= max_weight that close up into a composable cycle, read from a starting point
         (so rotations count separately), as {word: (degree, weight)}."""
         if max_weight not in self._closed_words:
@@ -71,7 +79,7 @@ class ConnesComplex:
             self._closed_words[max_weight] = out
         return self._closed_words[max_weight]
 
-    def basis(self, degree, max_weight):
+    def basis(self, degree: int, max_weight: int) -> list[Any]:
         """The basis of the reduced total complex in the given degree: pairs (p, chain), where chain has degree
         degree - 2p and weight <= max_weight."""
         key = (degree, max_weight)
@@ -96,13 +104,13 @@ class ConnesComplex:
 
     # ---- differentials ----
 
-    def _suspended_degrees(self, chain):
+    def _suspended_degrees(self, chain: Any) -> list[int]:
         """|a0|, |a1| + 1, ..., |an| + 1."""
         degrees = [self.dga.word_degree(chain[0])]
         degrees += [self.dga.word_degree(a) + 1 for a in chain[1:]]
         return degrees
 
-    def hochschild(self, chain):
+    def hochschild(self, chain: Any) -> Any:
         """(b + d_int)(chain), as {chain: coefficient}, leaving out chains with an empty a_i for i >= 1 and the chains
         of R alone."""
         out = defaultdict(int)
@@ -123,7 +131,7 @@ class ConnesComplex:
             out[(chain[n] + chain[0],) + chain[1:n]] -= _sign(s[n] * eps[n - 1])
         return {c: v for c, v in out.items() if v and (len(c) > 1 or c[0])}
 
-    def connes_b(self, chain):
+    def connes_b(self, chain: Any) -> Any:
         """Connes' B(chain): the sum over rotations of [a0|a1|...|an] placed behind an empty a0, with the Koszul sign
         of moving the suspended entries. Rotations that put the empty a0 in a slot vanish."""
         if not chain[0]:
@@ -136,7 +144,7 @@ class ConnesComplex:
             out[((),) + chain[i:] + chain[:i]] += sign
         return {c: v for c, v in out.items() if v}
 
-    def boundary(self, p, chain):
+    def boundary(self, p: int, chain: Any) -> Any:
         """The total differential of (p, chain), as {(p', chain'): coefficient}."""
         out = {(p, c): v for c, v in self.hochschild(chain).items()}
         if p >= 1:
@@ -144,7 +152,7 @@ class ConnesComplex:
                 out[(p - 1, c)] = out.get((p - 1, c), 0) + v
         return {key: v for key, v in out.items() if v}
 
-    def matrix(self, degree, max_weight):
+    def matrix(self, degree: int, max_weight: int) -> SparseMatrix:
         """The matrix of the total differential on basis(degree, max_weight), rows numbered as they first appear."""
         row_index, columns = {}, []
         for p, chain in self.basis(degree, max_weight):
@@ -154,7 +162,7 @@ class ConnesComplex:
             columns.append(col)
         return SparseMatrix(columns, len(row_index))
 
-    def check_d_squared(self, degree, max_weight):
+    def check_d_squared(self, degree: int, max_weight: int) -> list[Any]:
         """The basis elements of the given degree and cap whose total differential squares to a nonzero chain."""
         bad = []
         for p, chain in self.basis(degree, max_weight):
@@ -168,14 +176,26 @@ class ConnesComplex:
 
     # ---- homology ----
 
-    def rank(self, degree, max_weight, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
+    def rank(
+        self,
+        degree: int,
+        max_weight: int,
+        primes: tuple[int, int] = DEFAULT_PRIMES,
+        certify_below: int = DEFAULT_CERTIFY_BELOW,
+    ) -> RankResult:
         """The rank of the total differential out of degree `degree`, as a RankResult."""
         key = (degree, max_weight)
         if key not in self._ranks:
             self._ranks[key] = rank_q(self.matrix(degree, max_weight), primes, certify_below)
         return self._ranks[key]
 
-    def reduced_cyclic_homology(self, degree, max_weight, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):
+    def reduced_cyclic_homology(
+        self,
+        degree: int,
+        max_weight: int,
+        primes: tuple[int, int] = DEFAULT_PRIMES,
+        certify_below: int = DEFAULT_CERTIFY_BELOW,
+    ) -> tuple[int, bool]:
         """dim HC^red_degree of the chains of weight <= max_weight, and whether both ranks were certified over Q."""
         out_rank = self.rank(degree, max_weight, primes, certify_below)
         in_rank = self.rank(degree + 1, max_weight, primes, certify_below)
