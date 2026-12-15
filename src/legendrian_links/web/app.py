@@ -263,7 +263,7 @@ def home():
         if not 1 <= surgery_max_weight <= SURGERY_LARGEST_MAX_WEIGHT:
             return make_response(
                 f"surgery_max_weight={surgery_max_weight} is outside 1 to {SURGERY_LARGEST_MAX_WEIGHT}, the range the "
-                f"web app computes. Use scripts/surgery_ch_script.py for larger caps.", 400)
+                f"web app computes. Use the legendrian-surgery command for larger caps.", 400)
     n_strands = request.args.get('n_strands')
     crossings = request.args.get('crossings')
     # A grid diagram (grid, or grid_x and grid_o) is converted to a plat and replaces n_strands and crossings

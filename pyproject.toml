@@ -10,6 +10,10 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["flask", "jinja2", "numpy", "sympy"]
 
+[project.scripts]
+legendrian-surgery = "legendrian_links.cli:surgery"
+legendrian-atlas-scan = "legendrian_links.cli:atlas_scan"
+
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 

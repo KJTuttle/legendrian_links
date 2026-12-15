@@ -1,5 +1,4 @@
-"""The surgery CH script and the web app flag (milestone M8)."""
-import importlib.util
+"""The legendrian-surgery command and the web app flag (milestone M8)."""
 import json
 import os
 import re
@@ -9,24 +8,16 @@ import unittest
 
 import pytest
 
+from legendrian_links.cli import run_surgery
 from legendrian_links.surgery import parse_degrees
 from legendrian_links.web.app import APP
 
-SCRIPT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts', 'surgery_ch_script.py')
-
-
-def load_script():
-    spec = importlib.util.spec_from_file_location('surgery_ch_script', SCRIPT_PATH)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
 
 def run_script(*argv):
-    """Run the script's main with these arguments; return the result and the JSON it wrote."""
+    """Run legendrian-surgery with these arguments; return the result and the JSON it wrote."""
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, 'out.json')
-        result = load_script().main(list(argv) + ['--json', path])
+        result = run_surgery(list(argv) + ['--json', path])
         with open(path) as f:
             return result, json.load(f)
 
@@ -48,7 +39,7 @@ class TestParseDegrees(unittest.TestCase):
             parse_degrees('1..3')
 
 
-class TestScript(unittest.TestCase):
+class TestSurgeryCommand(unittest.TestCase):
 
     def test_symplectic_homology_with_handle(self):
         """--sh with a cancelling handle pair beside the standard unknot gives SH(T*S^2): rank 1 in degrees 0-4."""
@@ -113,7 +104,7 @@ class TestWebApp(unittest.TestCase):
     def test_cap_refused_above_10(self):
         response = self.client.get('/?n_strands=2&surgery_ch=True&surgery_max_weight=11')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('surgery_ch_script.py', response.get_data(as_text=True))
+        self.assertIn('legendrian-surgery', response.get_data(as_text=True))
 
     def test_bad_flags_refused(self):
         """A cap below 1, or a cap or degrees that do not parse, get a 400 response rather than a server error."""
