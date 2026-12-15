@@ -3,7 +3,7 @@ methods; set_rsft is the entry point."""
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import sympy
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 LOG = utils.get_logger(__name__)
 
 
-def is_nonrepeating(array: list[int]) -> bool:
+def is_nonrepeating(array: Sequence[Hashable]) -> bool:
     """Are the elements of a list or tuple (of hashable items) all different?
 
     :param array: list
@@ -45,7 +45,7 @@ def rotate[T](array: list[T], n: int) -> list[T]:
 class DiskExtension:
     """Extension of a holomorphic disk obtained by attaching RSFT generators to negative punctures"""
 
-    def __init__(self, disk: Disk, output_gens: list[Any] | None = None):
+    def __init__(self, disk: Disk, output_gens: list[Any] | None = None) -> None:
         """
         :param disk: Disk instance
         :param output_gens: list of RSFT generators
@@ -82,9 +82,9 @@ class DiskExtension:
         """The chords at the punctures of the extended disk, in order."""
         return [a['chord'] for a in self.asymptotics]
 
-    def _set_disk_asymptotics(self):
+    def _set_disk_asymptotics(self) -> None:
         """The punctures of the original disk, with sign and the components at the top and bottom of each chord."""
-        self.disk_asymptotics = [
+        self.disk_asymptotics: list[dict[str, Any]] = [
             {
                 'chord': dc.chord,
                 'pos_neg': dc.pos_neg,
@@ -95,10 +95,10 @@ class DiskExtension:
         ]
         self.disk_n_neg_punctures = len([a for a in self.disk_asymptotics if a['pos_neg'] == '-'])
 
-    def _set_asymptotics(self):
+    def _set_asymptotics(self) -> None:
         """Replace each negative puncture that starts an output generator's word by positive punctures at the rest
         of that word, using the output generators in order."""
-        asymptotics = []
+        asymptotics: list[dict[str, Any]] = []
         temp_output_words = [g.word for g in self.output_gens]
         for a in self.disk_asymptotics:
             if a['pos_neg'] == '+':
@@ -118,7 +118,7 @@ class DiskExtension:
         self.asymptotics = asymptotics
         self.n_neg_punctures = len([a for a in self.asymptotics if a['pos_neg']=='-'])
 
-    def _set_first_neg_chord(self):
+    def _set_first_neg_chord(self) -> None:
         """Index and chord of the first negative puncture left, or None if there is none."""
         if self.positive():
             self.first_neg_index = None
@@ -147,7 +147,10 @@ class RSFTMixin:
     if TYPE_CHECKING:
         # Set or defined by PlatDiagram and LCHMixin.
         knots: list[dict[str, Any]]
+        chords: list[Chord]
         disks: list[Disk]
+        rsft_partition: list[list[int]] | None
+        composable_admissible_words: list[list[list[Chord]]] | None
         rsft_dga: algebra.DGA | None
         composable_pairs: list[tuple[Chord, Chord]]
         aug_fill_na: int | None
@@ -216,7 +219,7 @@ class RSFTMixin:
             self._composable_pairs_cache = cached
         return cached[1]
 
-    def set_rsft_partition(self, partition: list[list[int]] | None):
+    def set_rsft_partition(self, partition: list[list[int]] | None) -> None:
         """Check and store a partition of the components (a list of lists of component indices covering each
         component once), or None for the finest partition. The words of set_rsft are recomputed."""
         if partition is not None:
@@ -230,7 +233,7 @@ class RSFTMixin:
             self.composable_admissible_words = None
         self.rsft_partition = partition
 
-    def _set_rsft_grading_mod(self, h1_coefficients: bool = False):
+    def _set_rsft_grading_mod(self, h1_coefficients: bool = False) -> None:
         """Gradings of words come from Maslov potentials (see rsft_word_grading), which jump by -2 rot_j at the
         base point of component j. So they are well defined in Z/(2 gcd of the rotation numbers), which is Z when
         every rot is 0, and in Z when the T_j variables of F[H1] coefficients carry the jumps (|T_j| = -2 rot_j).
@@ -256,12 +259,13 @@ class RSFTMixin:
         return total
 
     @utils.log_start_stop
-    def _set_composable_admissible_words(self):
+    def _set_composable_admissible_words(self) -> None:
         """Store all composable admissible (not necessarily cyclic) words in memory for lookup access"""
         # length 1 composable words
         composable_admissible_words = [[[chord] for chord in self.chords]]
         # dynamic algo to find words of length n from words of length n-1
-        n_blocks = len(self.knots) if self.rsft_blocks() is None else len(self.rsft_partition)
+        partition = self.rsft_partition if self.rsft_blocks() is not None else None
+        n_blocks = len(self.knots) if partition is None else len(partition)
         for _ in range(2, n_blocks + 1):
             largest_length_words = composable_admissible_words[-1]
             new_words = [
@@ -273,12 +277,13 @@ class RSFTMixin:
         self.composable_admissible_words = composable_admissible_words
 
     @utils.log_start_stop
-    def _set_rsft_generators(self):
+    def _set_rsft_generators(self) -> None:
         """Cyclic words among the composable admissible words, graded by rsft_word_grading mod rsft_grading_mod, or
         by chord signs mod 2 when there are 1-handles."""
         if getattr(self, "rsft_grading_mod", None) is None:
             self._set_rsft_grading_mod()
         use_potentials = all(k['rot'] is not None for k in self.knots)
+        assert self.composable_admissible_words is not None  # set by set_rsft before the generators
         generators = []
         for words in self.composable_admissible_words:
             for w in words:
@@ -348,7 +353,7 @@ class RSFTMixin:
         method: str = 'pda',
         rsft_algebra: str = 'commutative',
         h1_coefficients: bool = False,
-    ):
+    ) -> None:
         """Build self.rsft_dga, with self.rsft_terms the differential in T(V) and self.rsft_algebra_terms its image in
         the chosen algebra, both as dicts word -> set of terms (see _rsft_terms_pda).
 
@@ -369,7 +374,7 @@ class RSFTMixin:
         generators = [self.get_rsft_generator_from_word(w) for w in self.rsft_algebra_terms]
         symbols = {tuple(g.word): g.symbol for g in generators}
 
-        def coefficient(weight):
+        def coefficient(weight: Sequence[int]) -> Expr:
             """The monomial in the T symbols with exponents given by an H1 weight."""
             return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight, strict=False) if e != 0])
 

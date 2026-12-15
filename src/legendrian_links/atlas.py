@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterable
+from typing import Any
 
 import sympy
 
@@ -25,11 +26,11 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'atla
     ATLAS_LINKS = {e['name']: e for e in json.load(f)}
 
 
-def grid(name):
+def grid(name: str) -> GridDiagram:
     return GridDiagram(ATLAS_LINKS[name]['grid'])
 
 
-def plat(name: str, **kwargs) -> PlatDiagram:
+def plat(name: str, **kwargs: Any) -> PlatDiagram:
     """The PlatDiagram of an atlas link, with lazy_lch and lazy_rsft unless kwargs say otherwise."""
     e = ATLAS_LINKS[name]
     kwargs = {'lazy_disks': False, 'lazy_lch': True, 'lazy_rsft': True, **kwargs}

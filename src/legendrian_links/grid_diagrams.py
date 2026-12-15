@@ -36,7 +36,7 @@ class GridDiagram:
     """A grid diagram, with its segments and crossings, the classical invariants read off it (tb, rot, linking
     numbers) and its conversion to a plat (to_plat)."""
 
-    def __init__(self, components: Sequence[Sequence[Sequence[int]]]):
+    def __init__(self, components: Sequence[Sequence[Sequence[int]]]) -> None:
         """:param components: list of components, each a list of vertices (column, row) in cyclic order."""
         self.components = [[tuple(v) for v in comp] for comp in components]
         self._check()
@@ -66,7 +66,7 @@ class GridDiagram:
         if any(x == o for x, o in zip(X, O, strict=True)):
             raise ValueError("a column has its X and O in the same row")
 
-        def row(v):
+        def row(v: int) -> int:
             v -= base
             return n - 1 - v if rows_from_bottom else v
 
@@ -99,15 +99,15 @@ class GridDiagram:
                 if c == c2:
                     X[c], O[c] = r, r2
 
-        def label(r):
+        def label(r: int) -> int:
             return (n - 1 - r if rows_from_bottom else r) + base
         return [label(r) for r in X], [label(r) for r in O]
 
     # ---- construction and checks ----
 
-    def _check(self):
-        cols = Counter()
-        rows = Counter()
+    def _check(self) -> None:
+        cols: Counter[int] = Counter()
+        rows: Counter[int] = Counter()
         for k, comp in enumerate(self.components):
             if len(comp) < 4 or len(comp) % 2:
                 raise ValueError(f"component {k} needs an even number (>= 4) of vertices")
@@ -128,16 +128,16 @@ class GridDiagram:
         if bad:
             raise ValueError(f"every row and column needs exactly two vertices: {bad}")
 
-    def _set_segments(self):
+    def _set_segments(self) -> None:
         """self.segments: list of dicts with keys comp, kind ('h' or 'v'), start, end (vertices in traversal order)."""
-        self.segments = []
+        self.segments: list[dict[str, Any]] = []
         for k, comp in enumerate(self.components):
             for i, v in enumerate(comp):
                 w = comp[(i + 1) % len(comp)]
                 kind = 'h' if v[1] == w[1] else 'v'
                 self.segments.append({'comp': k, 'kind': kind, 'start': v, 'end': w, 'index': i})
 
-    def _set_crossings(self):
+    def _set_crossings(self) -> None:
         """self._crossings: the list that crossings() returns, computed once."""
         self._crossings = []
         verticals = [s for s in self.segments if s['kind'] == 'v']
@@ -165,7 +165,7 @@ class GridDiagram:
         # The corner is named for where it sits on the L: edges going E and S make a NW corner.
         return {('E', 'S'): 'NW', ('W', 'S'): 'NE', ('E', 'N'): 'SW', ('W', 'N'): 'SE'}[(ew, ns)]
 
-    def crossings(self):
+    def crossings(self) -> list[tuple[dict[str, Any], dict[str, Any], int, int]]:
         """List of (vertical segment, horizontal segment, column, row), one entry per crossing."""
         return list(self._crossings)
 
@@ -222,7 +222,7 @@ class GridDiagram:
         assert total % 2 == 0
         return total // 2
 
-    def n_left_cusps(self):
+    def n_left_cusps(self) -> int:
         """Number of left cusps (northwest corners) of the front, over all components."""
         return sum(1 for k, verts in enumerate(self.components) for i in range(len(verts))
                    if self.corner_type(k, i) == 'NW')
@@ -233,10 +233,10 @@ class GridDiagram:
         """Sweep the front. Returns the list of events ('left_cusp', position, comp), ('right_cusp', position, comp)
         or ('crossing', position) in left to right order, positions counted from the top strand at that moment."""
         # front coordinates of a grid point (column, row): x = c + r, z = c - r
-        def fx(p):
+        def fx(p: Sequence[int]) -> int:
             return p[0] + p[1]
 
-        def fz_at(seg, x):
+        def fz_at(seg: dict[str, Any], x: float) -> float:
             c1, r1 = seg['start']
             # a point of the segment with front x = x
             if seg['kind'] == 'h':
@@ -247,7 +247,7 @@ class GridDiagram:
                 r = x - c
             return c - r
 
-        def x_range(seg):
+        def x_range(seg: dict[str, Any]) -> tuple[int, ...]:
             return tuple(sorted([fx(seg['start']), fx(seg['end'])]))
 
         xs = sorted({fx(v) for comp in self.components for v in comp}
@@ -267,14 +267,14 @@ class GridDiagram:
     def _events_between(self, before: list[Any], after: list[Any], x: int) -> list[Any]:
         """Events at front x between the strand orders just left and just right of x. Events at the same x involve
         disjoint strands, so they are applied one at a time while tracking positions."""
-        def key(seg):
+        def key(seg: dict[str, Any]) -> tuple[int, int]:
             return (seg['comp'], seg['index'])
 
         comps = self.components
 
         # Identify each strand of `before` with a strand of `after` when they are the same curve (same segment, or
         # consecutive segments meeting at a smoothed corner at this x).
-        def same_curve(s, t):
+        def same_curve(s: dict[str, Any], t: dict[str, Any]) -> bool:
             if key(s) == key(t):
                 return True
             if s['comp'] != t['comp']:
@@ -355,7 +355,7 @@ class GridDiagram:
         at p has its strands at p, p + 1, and a crossing i swaps the strands at i, i + 1."""
         events = list(events)
 
-        def swap(a, b):
+        def swap(a: tuple[Any, ...], b: tuple[Any, ...]) -> tuple[tuple[Any, ...], tuple[Any, ...]] | None:
             """(b', a') equal to the pair (a, b) with b moved before a, or None if they do not commute."""
             if a[0] == 'crossing' and b[0] == 'left_cusp':
                 i, p = a[1], b[1]
@@ -428,7 +428,7 @@ class GridDiagram:
         self._check_plat(n_strands, crossings, pair_components)
         return n_strands, crossings, pair_components
 
-    def _check_plat(self, n_strands: int, crossings: list[int], pair_components: list[int]):
+    def _check_plat(self, n_strands: int, crossings: list[int], pair_components: list[int]) -> None:
         """Compare the plat's classical invariants with the grid's: the Thurston-Bennequin number of each component
         and the absolute value of each linking number (the plat's orientations need not match the grid's)."""
         comp_of_pair, info = trace_plat(n_strands, crossings)

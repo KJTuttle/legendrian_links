@@ -6,6 +6,7 @@ index order. A word u^k with |u| odd and k even is bad: P^{|u|} acts on it by -1
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -51,12 +52,12 @@ def canonical(dga: QuiverDGA, word: tuple[int, ...]) -> Any:
     return best_sign, best
 
 
-def is_cyclically_composable(dga, word):
+def is_cyclically_composable(dga: QuiverDGA, word: Sequence[int]) -> bool:
     m = len(word)
     return m > 0 and all(dga.composable(word[i], word[(i + 1) % m]) for i in range(m))
 
 
-def cyclic_words(dga: QuiverDGA, weights: tuple[int, ...], degree: int, max_weight: int) -> Any:
+def cyclic_words(dga: QuiverDGA, weights: Sequence[int], degree: int, max_weight: int) -> Any:
     """The canonical representatives of good cyclic words of the given degree and weight <= max_weight, sorted by
     (weight, rep).
 
@@ -78,14 +79,14 @@ def cyclic_words(dga: QuiverDGA, weights: tuple[int, ...], degree: int, max_weig
     degrees = [g.degree for g in gens]
     found = []
 
-    def reachable(deg, weight):
+    def reachable(deg: int, weight: int) -> bool:
         """deg + remaining * lo_ratio <= degree <= deg + remaining * hi_ratio, multiplied through by the
         denominators."""
         remaining = max_weight - weight
         gap = degree - deg
         return remaining * lo_num <= gap * lo_den and gap * hi_den <= remaining * hi_num
 
-    def extend(prefix, first, weight, deg):
+    def extend(prefix: tuple[int, ...], first: int, weight: int, deg: int) -> None:
         last = prefix[-1]
         if deg == degree and dga.composable(last, first):
             sign, rep = canonical(dga, prefix)
@@ -110,6 +111,7 @@ def cyclic_words(dga: QuiverDGA, weights: tuple[int, ...], degree: int, max_weig
     return tuple(rep for _, rep in found)
 
 
-def word_counts_by_degree(dga, weights, degrees, max_weight):
+def word_counts_by_degree(dga: QuiverDGA, weights: Sequence[int], degrees: Iterable[int],
+                          max_weight: int) -> dict[int, int]:
     """{degree: number of good cyclic words of that degree and weight <= max_weight}."""
     return {k: len(cyclic_words(dga, weights, k, max_weight)) for k in degrees}

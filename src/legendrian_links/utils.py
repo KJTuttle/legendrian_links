@@ -5,7 +5,7 @@ import functools
 import logging
 import os
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     pass
@@ -33,7 +33,7 @@ def log_start_stop(func: Callable) -> Callable:
     :return: wrapped func
     """
     @functools.wraps(func)
-    def timed(*args, **kwargs):
+    def timed(*args: Any, **kwargs: Any) -> Any:
         LOG.info(f"Starting execution {func.__name__}")
         result = func(*args, **kwargs)
         LOG.info(f"Ending execution {func.__name__}")

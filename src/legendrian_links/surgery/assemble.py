@@ -68,7 +68,7 @@ class SurgeryResult:
     warnings: tuple = ()
     cancelled: tuple = ()     # with simplify=True, the cancelled pairs (a, b) by name, in order
 
-    def exact(self, k):
+    def exact(self, k: int) -> bool:
         lower, upper = self.ch_bounds[k]
         return lower == upper
 
@@ -517,7 +517,7 @@ def _laurent_symplectic_homology(
     t_value: int,
     loop_class: tuple[int, ...] | None,
     conjugacy_class: str | None = None,
-):
+) -> SymplecticResult:
     """compute_symplectic_homology with handle_model='laurent': the handle letters always get cancelled against
     (cancel_units), since that is what makes the model small."""
     if isinstance(source, LaurentDGA):
@@ -569,7 +569,7 @@ def _laurent_symplectic_homology(
 _HANDLE_NAME = re.compile(r'C(\d+)_\d+_\d+_\d+')
 
 
-def _check_handle_weights(dga: QuiverDGA, levels: int, cap: int):
+def _check_handle_weights(dga: QuiverDGA, levels: int, cap: int) -> None:
     """The truncation at `levels` is exact up to `cap` when every top-level handle generator has weight >= 2 levels - 1:
     then the next level, left out, weighs >= 2 levels + 1 > cap (each c^{p+1}_ij has c^1_ii c^p_ij in its differential).
     """

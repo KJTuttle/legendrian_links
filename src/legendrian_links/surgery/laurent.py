@@ -84,6 +84,7 @@ from .sparse_rank import FilteredComplex
 from .weights import NotActionDecreasing
 
 if TYPE_CHECKING:
+    from legendrian_links.front import LineSegment
     from legendrian_links.plat_diagram import PlatDiagram
 
 HANDLE_NAME = re.compile(r'C(\d+)_(\d+)_(\d+)_(\d+)$')
@@ -303,7 +304,7 @@ class LaurentDGA:
         w = list(initial) if initial is not None else [1] * n
         w += [1] * (2 * len(self.handles))
 
-        def bound(word):
+        def bound(word: tuple[int, ...]) -> int:
             extra = max([2 * w[x] for x in word if self.is_inverse_letter(x)] + [0])
             return sum(w[x] for x in word) + extra
         for _ in range(n + 1):
@@ -404,7 +405,7 @@ class LaurentDGA:
         return out
 
     @classmethod
-    def from_plat_diagram(cls, pd: PlatDiagram, t_value: int = -1, split_classes: bool = True):
+    def from_plat_diagram(cls, pd: PlatDiagram, t_value: int = -1, split_classes: bool = True) -> LaurentDGA:
         """The Laurent DGA of a plat with 1-handles, with loop classes and pi_1 labels when split_classes (see
         loop_classes and loop_words)."""
         dga = QuiverDGA.from_plat_diagram(pd, t_value=t_value, handle_levels=1)
@@ -447,7 +448,7 @@ def loop_words(pd: PlatDiagram, dga: QuiverDGA) -> tuple[dict[str, tuple[int, ..
         relators.append(tuple(v))
     out = {}
 
-    def label(top, bottom):
+    def label(top: LineSegment, bottom: LineSegment) -> tuple[int, ...]:
         return free_reduce(phi[id(top)] + invert(phi[id(bottom)]))
     chords = sorted(pd.chords, key=lambda c: c.x)
     for g, chord in zip(dga.generators, chords, strict=False):
@@ -619,7 +620,8 @@ def _has_constant_problem(ldga: LaurentDGA, c: int) -> bool:
     return any(not w and g.top != g.bottom for _, w in ldga.differential[c])
 
 
-def _find_unit_pair(ldga, alive, diff):
+def _find_unit_pair(ldga: LaurentDGA, alive: list[int],
+                    diff: dict[int, list[tuple[int, tuple[int, ...]]]]) -> Any:
     sub = _rebuild(ldga, alive, diff, validate=False)
     weights = sub.least_weights()
     order = sorted(range(len(alive)), key=lambda k: (-weights[k], sub.generators[k].name))
@@ -668,22 +670,23 @@ def _substitute(
     return [(c, w) for w, c in out.items() if c]
 
 
-def _rebuild(ldga, alive, diff, validate=True):
+def _rebuild(ldga: LaurentDGA, alive: list[int], diff: dict[int, list[tuple[int, tuple[int, ...]]]],
+             validate: bool = True) -> LaurentDGA:
     """The LaurentDGA on the chords in `alive` (original indices), with handle letters renumbered after them."""
     n_old, n_new = ldga.n_chords, len(alive)
     index = {c: k for k, c in enumerate(alive)}
     index.update({n_old + k: n_new + k for k in range(2 * len(ldga.handles))})
     terms = []
     for c in alive:
-        collected = defaultdict(int)
+        collected: defaultdict[tuple[int, ...], int] = defaultdict(int)
         for coeff, w in diff[c]:
             collected[tuple(index[x] for x in w)] += coeff
         terms.append(tuple((v, w) for w, v in sorted(collected.items(), key=lambda t: (len(t[0]), t[0])) if v))
     classes = labels = None
     if ldga.classes is not None:
-        classes = tuple(ldga.classes[c] for c in alive) + ldga.classes[n_old:]
+        classes = tuple(ldga.classes[c] for c in alive) + tuple(ldga.classes[n_old:])
     if ldga.labels is not None:
-        labels = tuple(ldga.labels[c] for c in alive) + ldga.labels[n_old:]
+        labels = tuple(ldga.labels[c] for c in alive) + tuple(ldga.labels[n_old:])
     out = replace(ldga, generators=tuple(ldga.generators[c] for c in alive), differential=tuple(terms),
                   classes=classes, labels=labels)
     if validate:
@@ -725,7 +728,7 @@ class LaurentHochschildComplex(FilteredComplex):
         weights: Sequence[int] | None = None,
         include_tau: bool = True,
         conjugacy_class: str | Sequence[int] | None = None,
-    ):
+    ) -> None:
         self.target = None
         if conjugacy_class is not None:
             if ldga.labels is None:
@@ -756,7 +759,7 @@ class LaurentHochschildComplex(FilteredComplex):
                              if isinstance(group, SmallCancellationGroup) else None)
             if self.quotient is not None:
                 self._target_in_quotient = self.quotient.conjugacy_class(self.quotient.image(self.target))
-        self._table = None
+        self._table: tuple[int, tuple[Any, Any, Any, list[frozenset[Any]]]] | None = None
         if loop_class is not None:
             if ldga.classes is None:
                 raise ValueError("loop_class needs a LaurentDGA with loop classes")
@@ -824,7 +827,7 @@ class LaurentHochschildComplex(FilteredComplex):
             slope_num, slope_den = max(((sum(map(abs, classes[c])), weights[c]) for c in range(n)),
                                        key=lambda t: t[0] / t[1], default=(0, 1))
 
-        def reachable(weight, degree, cls):
+        def reachable(weight: int, degree: int, cls: Any) -> bool:
             r = max_weight - weight
             if not (degree + rise[r] >= low and degree - fall[r] <= high):
                 return False
@@ -839,16 +842,16 @@ class LaurentHochschildComplex(FilteredComplex):
         # Conjugacy pruning: a word whose image in a finite quotient Q of pi_1 cannot be completed to the target's
         # conjugacy class by letters of total weight <= the weight left is dropped. Composability is ignored, and the
         # class of a closed word is rotation invariant, so the same holds for the words after a marked letter.
-        good = self._quotient_table(max_weight)
-        if good is not None:
-            images, identity, multiply = good[0], good[1], good[2]
-            good = good[3]
+        table = self._quotient_table(max_weight)
+        good: list[frozenset[Any]] | None = None
+        if table is not None:
+            images, identity, multiply, good = table
             step = lambda q, c: multiply(q, images[c])
         else:
             identity = None
             step = lambda q, c: None
 
-        def allowed(weight, q):
+        def allowed(weight: int, q: Any) -> bool:
             return good is None or q in good[max_weight - weight]
         out: list[tuple[tuple[int, ...], int, int]] = []
         stack: list[tuple[tuple[int, ...], int, int, Any, Any]] = []
@@ -869,7 +872,7 @@ class LaurentHochschildComplex(FilteredComplex):
         self._words[key] = out
         return out
 
-    def _quotient_table(self, max_weight):
+    def _quotient_table(self, max_weight: int) -> tuple[Any, Any, Any, list[frozenset[Any]]] | None:
         """For a conjugacy class target in a group with a finite quotient Q: (letter images, identity, multiply,
         good) with good[r] the elements q of Q such that q s lies in the target's class in Q for the image s of some
         word of weight <= r; None otherwise."""
@@ -878,6 +881,7 @@ class LaurentHochschildComplex(FilteredComplex):
         if self._table is not None and self._table[0] >= max_weight:
             return self._table[1]
         Q, L = self.quotient, self.ldga
+        assert L.labels is not None  # a conjugacy target needs letter labels
         images = [Q.image(L.labels[c]) for c in range(L.n_letters)]
         target = Q.conjugacy_class(Q.image(self.target))
         reach = [{Q.identity}]

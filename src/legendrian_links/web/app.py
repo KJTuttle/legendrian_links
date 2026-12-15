@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 import json
 import os
+from typing import Any
 
 from flask import Flask, make_response, request
 from jinja2 import Environment, FileSystemLoader
@@ -47,13 +50,13 @@ KNOT_ORIENTATIONS_TO_ARROW = {
 }
 
 
-def flag(name, default=False):
+def flag(name: str, default: bool = False) -> bool:
     """Read a true/false URL argument: 'true' (any case) is True, anything else False, and a missing one default."""
     value = request.args.get(name)
     return default if value is None else value.lower() == 'true'
 
 
-def parse_grid_vertices(text):
+def parse_grid_vertices(text: str) -> list[list[list[int]]]:
     """Components of a grid diagram from a URL argument: components separated by '|', vertices 'column,row'
     separated by ';', e.g. '0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3' (or the same list as JSON)."""
     text = text.strip()
@@ -63,7 +66,7 @@ def parse_grid_vertices(text):
             for comp in text.split('|') if comp.strip()]
 
 
-def grid_from_args():
+def grid_from_args() -> tuple[GridDiagram, str] | None:
     """(GridDiagram, description) from the URL arguments grid, or grid_x and grid_o; None if none is given.
     Raises ValueError on a bad grid."""
     grid_text = request.args.get('grid')
@@ -82,7 +85,7 @@ def grid_from_args():
     return GridDiagram.from_xo(X, O), f"the grid diagram with X = {X} and O = {O}"
 
 
-def get_template_context(pd, skip_augs=False):
+def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[str, Any]:
     """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords and the
     context of each DGA it has (LCH, RSFT)."""
     chords = [
@@ -105,7 +108,7 @@ def get_template_context(pd, skip_augs=False):
     }
 
 
-def get_diagram_context(pd, increment=50, pad=10):
+def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) -> dict[str, Any]:
     """Coordinates for drawing the diagram as SVG, increment pixels per unit with pad pixels of margin. It also
     gives each of pd.knots a label and a color, in place."""
     knots = pd.knots
@@ -180,9 +183,9 @@ def get_diagram_context(pd, increment=50, pad=10):
     }
 
 
-def get_dga_context(dga, name, skip_augs=False):
+def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> dict[str, Any]:
     """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
-    output = {}
+    output: dict[str, Any] = {}
     output["name"] = name
     output["grading_mod"] = dga.grading_mod
     output["coeff_mod"] = dga.coeff_mod
@@ -222,9 +225,9 @@ def get_dga_context(dga, name, skip_augs=False):
     return output
 
 
-def get_surgery_context(pd, max_weight, degrees):
+def get_surgery_context(pd: ll.PlatDiagram, max_weight: int, degrees: list[int]) -> dict[str, Any]:
     """The surgery_ch block of the page: the table from compute_surgery_ch, or the reason it could not run."""
-    output = {"max_weight": max_weight, "window": SURGERY_WINDOW}
+    output: dict[str, Any] = {"max_weight": max_weight, "window": SURGERY_WINDOW}
     try:
         result = compute_surgery_ch(pd, degrees=degrees, max_weight=max_weight, window=SURGERY_WINDOW)
     except (ValueError, NotImplementedError, ArithmeticError) as e:
@@ -246,7 +249,7 @@ def get_surgery_context(pd, max_weight, degrees):
 
 
 @APP.route('/')
-def home():
+def home() -> Any:
     """The main page. Without n_strands it shows the default link; otherwise it builds the plat diagram from the URL
     arguments (400 on bad ones) and, if surgery_ch is set, the contact homology after surgery."""
     # Contact homology after surgery: parse and check the flags before any computation
@@ -261,8 +264,8 @@ def home():
             return make_response(
                 f"surgery_max_weight={surgery_max_weight} is outside 1 to {SURGERY_LARGEST_MAX_WEIGHT}, the range the "
                 f"web app computes. Use the legendrian-surgery command for larger caps.", 400)
-    n_strands = request.args.get('n_strands')
-    crossings = request.args.get('crossings')
+    n_strands_arg = request.args.get('n_strands')
+    crossings_arg = request.args.get('crossings')
     # A grid diagram (grid, or grid_x and grid_o) is converted to a plat and replaces n_strands and crossings
     grid_note = None
     try:
@@ -272,23 +275,22 @@ def home():
     except (ValueError, KeyError, TypeError, RuntimeError) as e:
         return make_response(f"Bad grid diagram: {e}", 400)
     if grid is not None:
-        if n_strands is not None or crossings is not None:
+        if n_strands_arg is not None or crossings_arg is not None:
             return make_response("Give a grid diagram or n_strands and crossings, not both", 400)
         grid_note = grid[1]
         n_grid, crossings_grid, _ = grid_plat
-        n_strands = str(n_grid)
-        crossings = ','.join(str(c) for c in crossings_grid)
-    if n_strands is not None:
+        n_strands_arg = str(n_grid)
+        crossings_arg = ','.join(str(c) for c in crossings_grid)
+    if n_strands_arg is not None:
         try:
-            n_strands = int(n_strands)
-            crossings = [int(x) for x in crossings.split(",")] if crossings else []
+            n_strands = int(n_strands_arg)
+            crossings = [int(x) for x in crossings_arg.split(",")] if crossings_arg else []
             num_one_handle = int(request.args.get('num_one_handle', 0))
-            num_strands_per_handle = request.args.get('num_strands_per_handle')
-            num_strands_per_handle = (
-                [int(x) for x in num_strands_per_handle.split(',')] if num_strands_per_handle else [])
+            handles_arg = request.args.get('num_strands_per_handle')
+            num_strands_per_handle = [int(x) for x in handles_arg.split(',')] if handles_arg else []
             n_copy = int(request.args.get('n_copy', 1))
-            aug_fill_na = request.args.get('aug_fill_na')
-            aug_fill_na = int(aug_fill_na) if aug_fill_na is not None else None
+            aug_fill_na_arg = request.args.get('aug_fill_na')
+            aug_fill_na = int(aug_fill_na_arg) if aug_fill_na_arg is not None else None
         except ValueError as e:
             return make_response(f"Bad link arguments: {e}", 400)
 
@@ -348,10 +350,10 @@ def home():
             if rsft_algebra not in RSFT_ALGEBRAS:
                 return make_response(f"rsft_algebra must be one of {', '.join(RSFT_ALGEBRAS)}, not {rsft_algebra}", 400)
             rsft_h1_coefficients = flag('rsft_h1_coefficients')
-            rsft_partition = request.args.get('rsft_partition')
+            partition_arg = request.args.get('rsft_partition')
             try:
-                rsft_partition = ([[int(c) for c in block.split(',')] for block in rsft_partition.split('|')]
-                                  if rsft_partition else None)
+                rsft_partition = ([[int(c) for c in block.split(',')] for block in partition_arg.split('|')]
+                                  if partition_arg else None)
             except ValueError as e:
                 return make_response(f"Bad rsft_partition: {e}", 400)
             try:

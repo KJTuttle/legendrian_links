@@ -103,7 +103,7 @@ def show_word(word: tuple[int, ...], names: Mapping[int, str] | None = None) -> 
 class FreeGroup:
     """The free group on n generators."""
 
-    def __init__(self, n_generators: int):
+    def __init__(self, n_generators: int) -> None:
         self.n_generators = n_generators
         self.relators = ()
 
@@ -130,7 +130,7 @@ class FreeGroup:
 class FreeAbelianGroup:
     """Z^n, presented by the commutators of all pairs of generators."""
 
-    def __init__(self, n_generators: int, relators: Sequence[tuple[int, ...]] = ()):
+    def __init__(self, n_generators: int, relators: Sequence[tuple[int, ...]] = ()) -> None:
         self.n_generators = n_generators
         self.relators = tuple(relators)
 
@@ -157,7 +157,7 @@ class FreeAbelianGroup:
 class SmallCancellationGroup:
     """F / <<relators>> for relators whose symmetrization satisfies C'(1/6); see the module docstring."""
 
-    def __init__(self, n_generators: int, relators: Sequence[tuple[int, ...]]):
+    def __init__(self, n_generators: int, relators: Sequence[tuple[int, ...]]) -> None:
         self.n_generators = n_generators
         self.relators = tuple(cyclic_reduce(r) for r in relators if cyclic_reduce(r))
         symmetrized = set()
@@ -251,7 +251,7 @@ class SmallCancellationGroup:
         """Whether `u` and `v` are conjugate, by trying every piece as a conjugator (see the module docstring)."""
         return self._conjugate(self.conjugacy_key(u), self.conjugacy_key(v))
 
-    def _conjugate_uncached(self, u: tuple[int, ...], v: tuple[int, ...]):
+    def _conjugate_uncached(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
         if not u or not v:
             return u == v
         if least_rotation(u) == least_rotation(v):
@@ -316,7 +316,7 @@ class FiniteQuotient:
     Used only to prune searches (a word whose image cannot reach the target conjugacy class within the remaining
     weight is dropped), so any quotient is valid; a larger nonabelian one prunes more."""
 
-    def __init__(self, images: Sequence[Sequence[int]]):
+    def __init__(self, images: Sequence[Sequence[int]]) -> None:
         self.images = tuple(tuple(p) for p in images)
         self.identity = tuple(range(len(self.images[0]))) if self.images else ()
         self.inverses = tuple(_perm_inverse(p) for p in self.images)

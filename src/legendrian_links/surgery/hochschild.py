@@ -56,7 +56,7 @@ class HochschildComplex(FilteredComplex):
         chains of R), which differs only in degree 0 and, through d(check w) hitting t_i, in degree 1.
     """
 
-    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None, include_tau: bool = True):
+    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None, include_tau: bool = True) -> None:
         self.dga = dga
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
         if any(w < 1 for w in self.weights):
@@ -103,7 +103,7 @@ class HochschildComplex(FilteredComplex):
         followers = dga.followers
         rise, fall = self._degree_reach(max_weight)
 
-        def reachable(weight, degree):
+        def reachable(weight: int, degree: int) -> bool:
             r = max_weight - weight
             return (low is None or degree + rise[r] >= low) and (high is None or degree - fall[r] <= high)
 
@@ -180,7 +180,7 @@ class HochschildComplex(FilteredComplex):
         self._boundary[element] = {e: v for e, v in out.items() if v}
         return self._boundary[element]
 
-    def show(self, element):
+    def show(self, element: tuple[Any, ...]) -> str:
         """A readable name: 't0', or the word's generator names with the marked letter hatted."""
         if element[0] == 't':
             return f"t{element[1]}"

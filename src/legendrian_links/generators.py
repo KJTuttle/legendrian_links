@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from legendrian_links.front import CappingPath
 
 
-def graded_by_valid_or_except(graded_by: int):
+def graded_by_valid_or_except(graded_by: int) -> None:
     """Raise a ValueError unless graded_by is 0 (Z grading) or 2 (Z/2 grading)."""
     if graded_by not in [0, 2]:
         raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{graded_by!s}Z")
@@ -21,7 +21,7 @@ class LCHGenerator:
     """A Reeb chord as a generator of the LCH DGA, with its grading (from Maslov potentials) and a non-commutative
     sympy symbol named after the chord's column."""
 
-    def __init__(self, chord: Chord, grading_mod: int, capping_path: CappingPath | None = None):
+    def __init__(self, chord: Chord, grading_mod: int, capping_path: CappingPath | None = None) -> None:
         self.chord = chord
         self.capping_path = capping_path
         graded_by_valid_or_except(grading_mod)
@@ -33,19 +33,21 @@ class LCHGenerator:
     def __repr__(self) -> str:
         return "{" + str(self.chord.x) + "}"
 
-    def _set_grading(self):
+    def _set_grading(self) -> None:
         """The grading is the Maslov potential of the top strand minus that of the bottom strand, reduced mod 2 when
         grading_mod is nonzero."""
         top = self.chord.top_line_segment
         bottom = self.chord.bottom_line_segment
+        if top.maslov_potential is None or bottom.maslov_potential is None:
+            raise ValueError("LCH generators need Maslov potentials on both strands of the chord")
         self.grading = top.maslov_potential - bottom.maslov_potential
         if self.grading_mod != 0:
             self.grading %= 2
 
-    def _set_x(self):
+    def _set_x(self) -> None:
         self.x = self.chord.x
 
-    def _set_symbol(self):
+    def _set_symbol(self) -> None:
         self.symbol = sympy.Symbol(str(self), commutative=False)
 
 
@@ -63,7 +65,7 @@ class HandleGenerator:
     The differential is set in PlatDiagram._handle_differential.
     """
 
-    def __init__(self, p: int, i: int, j: int, handle_index: int, maslov_i: int, maslov_j: int):
+    def __init__(self, p: int, i: int, j: int, handle_index: int, maslov_i: int, maslov_j: int) -> None:
         if p < 0 or (p == 0 and not i < j):
             raise ValueError(f"Handle generator c^{p}_{{{i}{j}}} does not exist: need p >= 0, and i < j when p = 0")
         self.p = p
@@ -88,7 +90,7 @@ class RSFTGenerator:
         grading_mod: int,
         capping_paths: list[CappingPath] | None = None,
         grading: int | None = None,
-    ):
+    ) -> None:
         for chord in word:
             if not isinstance(chord, Chord):
                 raise ValueError("Trying to create WordOfChord object not from a list of chords")
@@ -111,20 +113,21 @@ class RSFTGenerator:
     def __repr__(self) -> str:
         return "{" + ",".join([str(chord.x) for chord in self.word]) + "}"
 
-    def _validate_capping_paths(self):
+    def _validate_capping_paths(self) -> None:
         if self.grading_mod == 0:
             if self.capping_paths is None:
                 raise ValueError("Z graded RSFT generators need capping paths.")
             if len(self.capping_paths) != len(self.word):
                 raise ValueError(f"len(capping_paths) = {len(self.capping_paths)} != len(word) = {len(self.word)}")
 
-    def _set_grading(self):
+    def _set_grading(self) -> None:
         if self.grading_mod == 0:
+            assert self.capping_paths is not None  # checked by _validate_capping_paths
             self.grading = -1 + HALF*len(self.word) + sum([path.rotation_number for path in self.capping_paths])
         else:
             self.grading = (-1 + len(self.word) + len([chord for chord in self.word if chord.sign == -1])) % 2
 
-    def _set_knot_labels(self):
+    def _set_knot_labels(self) -> None:
         knot_labels = []
         for chord in self.word:
             kl = chord.top_line_segment.knot_label
@@ -133,8 +136,8 @@ class RSFTGenerator:
             knot_labels.append(kl)
         self.knot_labels = knot_labels
 
-    def _set_x(self):
+    def _set_x(self) -> None:
         self.x = [chord.x for chord in self.word]
 
-    def _set_symbol(self):
+    def _set_symbol(self) -> None:
         self.symbol = sympy.Symbol(str(self), commutative=False)

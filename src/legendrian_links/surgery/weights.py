@@ -61,7 +61,7 @@ def _find_cycle(dga: QuiverDGA) -> str:
     state = [0] * n          # 0 unvisited, 1 on the stack, 2 done
     stack = []
 
-    def visit(c):
+    def visit(c: int) -> list[int] | None:
         state[c] = 1
         stack.append(c)
         for e in edges[c]:

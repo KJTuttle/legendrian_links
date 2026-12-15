@@ -185,10 +185,10 @@ def to_algebra(terms: Any, algebra: str, letter_key: Callable) -> Any:
     if algebra == 'tensor':
         return {w: set(t) for w, t in terms.items()}
 
-    def word_key(word):
+    def word_key(word: tuple[Chord, ...]) -> tuple[int, tuple[Any, ...]]:
         return len(word), tuple(letter_key(c) for c in word)
 
-    def canon(word):
+    def canon(word: tuple[Chord, ...]) -> tuple[Chord, ...]:
         return canonical_rotation(word, letter_key) if algebra == 'cyclic' else word
 
     output: dict[Any, set[Any]] = {}

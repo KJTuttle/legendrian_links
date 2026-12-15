@@ -42,7 +42,7 @@ def _sign(exponent: int) -> int:
 
 class ConnesComplex:
 
-    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None):
+    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None) -> None:
         self.dga = dga
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
         if any(w < 1 for w in self.weights):
@@ -66,7 +66,7 @@ class ConnesComplex:
             dga, weights = self.dga, self.weights
             out = {}
 
-            def extend(word, weight, degree):
+            def extend(word: tuple[int, ...], weight: int, degree: int) -> None:
                 if dga.composable(word[-1], word[0]):
                     out[word] = (degree, weight)
                 for c in dga.followers[word[-1]]:

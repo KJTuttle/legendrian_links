@@ -21,11 +21,15 @@ same weights, see `carry_weights`.
 Do not use the cancelled DGA for augmentations or bilinearized homology: an augmentation of A' pulls back to A, but
 counting them needs the change of variables, which is not tracked here.
 """
+from __future__ import annotations
+
 from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Any
 
-from .quiver_dga import QuiverDGA, _sorted_terms
+from .quiver_dga import Generator, QuiverDGA, _sorted_terms
 from .weights import action_weights, least_weights_above
 
 
@@ -47,11 +51,11 @@ class CancellationResult:
     original_weights: tuple   # the weights of the original DGA that the search started from
 
     @property
-    def weights_by_name(self):
+    def weights_by_name(self) -> dict[str, int]:
         return {g.name: w for g, w in zip(self.dga.generators, self.weights, strict=True)}
 
 
-def carry_weights(dga, initial):
+def carry_weights(dga: QuiverDGA, initial: Sequence[int]) -> tuple[tuple[int, ...], bool]:
     """Action weights for dga that are pointwise >= `initial`: the least such w with w(c) >= 1 + w(word) for every word
     of d(c). Returns (weights, kept), kept being True when `initial` already works.
 
@@ -66,7 +70,9 @@ def carry_weights(dga, initial):
     return least_weights_above(dga, w)
 
 
-def _find_pair(names, degrees, weights, diff):
+def _find_pair(names: Iterable[str], degrees: dict[str, int], weights: dict[str, int],
+               diff: dict[str, list[tuple[int, tuple[str, ...]]]]
+               ) -> tuple[str, str, int, list[tuple[int, tuple[str, ...]]]] | None:
     """The first cancellable pair (a, b, lam, rest), scanning a by weight (heaviest first) and then by name, and the
     terms of d a in their stored order. diff maps a name to a list of (coefficient, word of names)."""
     for a in sorted(names, key=lambda x: (-weights[x], x)):
@@ -89,12 +95,13 @@ def _find_pair(names, degrees, weights, diff):
     return None
 
 
-def _substitute(terms, b, replacement):
+def _substitute(terms: list[tuple[int, tuple[str, ...]]], b: str,
+                replacement: list[tuple[int, tuple[str, ...]]]) -> list[tuple[int, tuple[str, ...]]]:
     """Apply the algebra map b -> replacement (a list of (coefficient, word)) to a list of (coefficient, word). No sign
     is needed, since the replacement is homogeneous of the degree of b."""
-    out = defaultdict(int)
+    out: defaultdict[tuple[str, ...], int] = defaultdict(int)
     for coeff, word in terms:
-        partial = [(coeff, ())]
+        partial: list[tuple[int, tuple[str, ...]]] = [(coeff, ())]
         for letter in word:
             if letter == b:
                 partial = [(c1 * c2, w1 + w2) for c1, w1 in partial for c2, w2 in replacement]
@@ -105,7 +112,7 @@ def _substitute(terms, b, replacement):
     return [(c, w) for w, c in out.items() if c]
 
 
-def cancel(dga, weights=None, max_pairs=None):
+def cancel(dga: QuiverDGA, weights: Sequence[int] | None = None, max_pairs: int | None = None) -> CancellationResult:
     """Cancel pairs as in the module docstring until none is left (or max_pairs have been cancelled).
 
     Pairs are chosen deterministically: candidates a are scanned heaviest first (by the weights carried along), then
@@ -126,7 +133,7 @@ def cancel(dga, weights=None, max_pairs=None):
     diff = {g.name: [(coeff, tuple(names[i] for i in word)) for coeff, word in dga.differential[c]]
             for c, g in enumerate(dga.generators)}
     alive = list(names)
-    pairs = []
+    pairs: list[CancelledPair] = []
     while max_pairs is None or len(pairs) < max_pairs:
         found = _find_pair(alive, degrees, weight, diff)
         if found is None:
@@ -153,12 +160,13 @@ def cancel(dga, weights=None, max_pairs=None):
                               original_weights=original)
 
 
-def _build(dga, by_name, alive, diff):
+def _build(dga: QuiverDGA, by_name: dict[str, Generator], alive: list[str],
+           diff: dict[str, list[tuple[int, tuple[str, ...]]]]) -> QuiverDGA:
     gens = tuple(by_name[x] for x in alive)
     index = {x: i for i, x in enumerate(alive)}
     terms = []
     for x in alive:
-        collected = defaultdict(int)
+        collected: defaultdict[tuple[int, ...], int] = defaultdict(int)
         for coeff, word in diff[x]:
             collected[tuple(index[letter] for letter in word)] += coeff
         terms.append(_sorted_terms(collected))
@@ -176,14 +184,15 @@ class AcyclicityCertificate:
     max_weight: int           # the weight cap within which x was found
 
 
-def _loop_words(dga, weights, component, degree, max_weight):
+def _loop_words(dga: QuiverDGA, weights: Sequence[int], component: int, degree: int,
+                max_weight: int) -> list[tuple[int, ...]]:
     """Composable words of the given degree and weight <= max_weight that start and end at `component`."""
     gens = dga.generators
     n = len(gens)
     followers = dga.followers
     found = []
 
-    def extend(word, weight, deg):
+    def extend(word: tuple[int, ...], weight: int, deg: int) -> None:
         last = word[-1]
         if deg == degree and gens[last].bottom == component:
             found.append(word)
@@ -198,9 +207,10 @@ def _loop_words(dga, weights, component, degree, max_weight):
     return found
 
 
-def _solve(columns, target):
+def _solve(columns: list[dict[Any, int]], target: dict[Any, int]) -> dict[int, Fraction] | None:
     """A rational solution y of sum_j y_j * columns[j] = target, or None. Columns and target are {row: int}."""
-    pivots = []               # (lead row, column as {row: Fraction}, combination as {j: Fraction})
+    # (lead row, column as {row: Fraction}, combination as {j: Fraction})
+    pivots: list[tuple[Any, dict[Any, Fraction], dict[int, Fraction]]] = []
     for j, column in enumerate(columns + [target]):
         col = {i: Fraction(v) for i, v in column.items() if v}
         combo = {j: Fraction(1)}
@@ -225,7 +235,8 @@ def _solve(columns, target):
     return None
 
 
-def acyclicity_certificate(dga, max_weight, weights=None, component=None):
+def acyclicity_certificate(dga: QuiverDGA, max_weight: int, weights: Sequence[int] | None = None,
+                           component: int | None = None) -> dict[int, AcyclicityCertificate | None]:
     """Look for x with d x = e_i, for each component i (or only `component`), using composable degree 1 loop words at
     i of weight <= max_weight.
 
@@ -238,7 +249,7 @@ def acyclicity_certificate(dga, max_weight, weights=None, component=None):
     weights = tuple(weights) if weights is not None else action_weights(dga)
     names = [g.name for g in dga.generators]
     components = range(dga.n_components) if component is None else [component]
-    out = {}
+    out: dict[int, AcyclicityCertificate | None] = {}
     for i in components:
         quick = None
         for c, g in enumerate(dga.generators):
@@ -250,7 +261,7 @@ def acyclicity_certificate(dga, max_weight, weights=None, component=None):
             out[i] = quick
             continue
         words = _loop_words(dga, weights, i, 1, max_weight)
-        rows = {(): 0}
+        rows: dict[tuple[int, ...], int] = {(): 0}
         columns = []
         for word in words:
             col = {}
@@ -268,12 +279,11 @@ def acyclicity_certificate(dga, max_weight, weights=None, component=None):
     return out
 
 
-def check_certificate(dga, certificate):
+def check_certificate(dga: QuiverDGA, certificate: AcyclicityCertificate) -> bool:
     """Whether d x = e_i holds exactly for the certificate, recomputed from the DGA."""
     index = {g.name: c for c, g in enumerate(dga.generators)}
-    total = defaultdict(Fraction)
+    total: defaultdict[tuple[int, ...], Fraction] = defaultdict(Fraction)
     for coeff, word in certificate.x:
         for w, v in dga.apply_differential(tuple(index[x] for x in word)).items():
             total[w] += coeff * v
-    total = {w: v for w, v in total.items() if v}
-    return total == {(): Fraction(1)}
+    return {w: v for w, v in total.items() if v} == {(): Fraction(1)}
