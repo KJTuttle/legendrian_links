@@ -73,65 +73,26 @@ class TestMatrix(unittest.TestCase):
         lin = linear.LinearMap(coeff_dict={x: 2 * a - b, y: b}, range_symbols=[a, b], coeff_mod=0)
         self.assertTrue(np.array_equal(lin.matrix.values, [[2, 0], [-1, 1]]))
 
-class TestMatrixChainComplex(unittest.TestCase):
+class TestChainComplex(unittest.TestCase):
+    """ChainComplex homology from the ranks of the matrices of d (Matrix.rank_im)."""
 
-    def test_trivial(self):
-        ranks = {0: 1}
-        differentials = {}
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=2)
-        self.assertEqual(cx.poincare_poly(), 1)
+    def poly(self, gradings, differentials, coeff_mod):
+        return algebra.ChainComplex(
+            gradings=gradings,
+            differentials={g: algebra.Differential(d, coeff_mod=coeff_mod) for g, d in differentials.items()},
+            coeff_mod=coeff_mod).poincare_poly()
 
-    def test_stabilization(self):
-        ranks = {0: 1, 1: 1}
-        differentials = {1: algebra.Matrix([[1]], coeff_mod=0)}
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
-        self.assertEqual(cx.poincare_poly(), 0)
-
-    def test_circle(self):
-        ranks = {0: 1, 1: 1}
-        differentials = {1: algebra.Matrix([[0]], coeff_mod=0)}
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
-        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR)
-
-    def test_rp2(self):
-        ranks = {0: 1, 1: 1, 2: 1}
-        differentials = {
-            2: algebra.Matrix([[2]], coeff_mod=0),
-            1: algebra.Matrix([[0]], coeff_mod=0)
-        }
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
-        self.assertEqual(cx.poincare_poly(), 1)
-
-        ranks = {0: 1, 1: 1, 2: 1}
-        differentials = {
-            2: algebra.Matrix([[2]], coeff_mod=2),
-            1: algebra.Matrix([[0]], coeff_mod=2)
-        }
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=2)
-        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR + algebra.DEGREE_VAR ** 2)
-
-    def test_non_diag(self):
-        ranks = {0: 1, 1: 2}
-        differentials = {
-            1: algebra.Matrix([[1, 0]], coeff_mod=0)
-        }
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
-        self.assertEqual(cx.poincare_poly(), algebra.DEGREE_VAR)
-
-        ranks = {0: 2, 1: 2}
-        differentials = {
-            1: algebra.Matrix([[1, 0], [0, 0]], coeff_mod=0)
-        }
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
-        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR)
-
-        ranks = {0: 2, 1: 2}
-        differentials = {
-            1: algebra.Matrix([[0, 1], [0, 0]], coeff_mod=0)
-        }
-        cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=0)
-        cx.set_qrs_decomposition()
-        self.assertEqual(cx.poincare_poly(), 1 + algebra.DEGREE_VAR)
+    def test_small(self):
+        a, b, c = sympy.symbols('a b c')
+        q = algebra.DEGREE_VAR
+        self.assertEqual(self.poly({a: 0}, {a: 0}, 2), 1)
+        self.assertEqual(self.poly({a: 1, b: 0}, {a: b, b: 0}, 0), 0)
+        self.assertEqual(self.poly({a: 1, b: 0}, {a: 0, b: 0}, 0), 1 + q)
+        # RP^2: d c = 2 b, d b = 0
+        self.assertEqual(self.poly({c: 2, b: 1, a: 0}, {c: 2 * b, b: 0, a: 0}, 0), 1)
+        self.assertTrue(poly_equal(self.poly({c: 2, b: 1, a: 0}, {c: 2 * b, b: 0, a: 0}, 2), 1 + q + q ** 2))
+        # d a = b with an extra generator c of degree 1 and a cycle in degree 0
+        self.assertEqual(self.poly({a: 1, c: 1, b: 0}, {a: b, c: 0, b: 0}, 0), q)
 
 
 class TestSpectralSequence(unittest.TestCase):
@@ -236,11 +197,18 @@ class TestSparseSpectralSequence(unittest.TestCase):
 
     @staticmethod
     def random_complex(rng, p):
-        """A filtered complex that splits into pairs x -> y and free generators, hidden by a random change of basis
-        that keeps degree and filtration. A pair whose filtration levels differ by s lives on the pages 1 to s (none
-        when s = 0), and a free generator on every page, which gives the expected polynomial."""
+        """A filtered complex over Z/p (or Q when p is 0) that splits into pairs x -> y and free generators, hidden by a
+        random change of basis that keeps degree and filtration. A pair whose filtration levels differ by s lives on
+        the pages 1 to s (none when s = 0), and a free generator on every page, which gives the expected polynomial."""
         from legendrian_links.algebra import DEGREE_VAR as q, FILTRATION_VAR as f, PAGE_VAR as r
         gens, diff, pages = [], {}, []
+
+        def coefficient():
+            """A nonzero coefficient: mod p, or an integer from -2 to 2 over Q (p = 0)."""
+            return rng.randint(1, p - 1) if p else rng.choice([-2, -1, 1, 2])
+
+        def reduce(v):
+            return v % p if p else v
 
         def new(degree, level):
             g = sympy.Symbol(f"g{len(gens)}")
@@ -252,7 +220,7 @@ class TestSparseSpectralSequence(unittest.TestCase):
             degree, lx = rng.randint(0, 3), rng.randint(1, 4)
             ly = rng.randint(1, lx)
             x, y = new(degree, lx), new(degree - 1, ly)
-            diff[x] = {y: rng.randint(1, p - 1)}
+            diff[x] = {y: coefficient()}
             pages.append((degree, lx, lx - ly))
             pages.append((degree - 1, ly, lx - ly))
         for _ in range(rng.randint(0, 4)):
@@ -268,16 +236,16 @@ class TestSparseSpectralSequence(unittest.TestCase):
             a, b = rng.sample(sorted(degrees, key=str), 2) if len(gens) > 1 else (None, None)
             if a is None or degrees[a] != degrees[b] or levels[b] > levels[a]:
                 continue
-            c = rng.randint(1, p - 1)
+            c = coefficient()
             # New basis a' = a + c b: d(a') = d(a) + c d(b), and the b coordinate of every vector drops by c times
             # its a coordinate.
             column = dict(diff[a])
             for t, v in diff[b].items():
-                column[t] = (column.get(t, 0) + c * v) % p
+                column[t] = reduce(column.get(t, 0) + c * v)
             diff[a] = {t: v for t, v in column.items() if v}
             for g in diff:
                 if a in diff[g]:
-                    diff[g][b] = (diff[g].get(b, 0) - c * diff[g][a]) % p
+                    diff[g][b] = reduce(diff[g].get(b, 0) - c * diff[g][a])
                     if not diff[g][b]:
                         del diff[g][b]
         top = max(levels.values())
@@ -339,38 +307,138 @@ class TestMatrixKernel(unittest.TestCase):
                     self.assertTrue(all((x % p if p else x) == 0 for x in image), (p, values, v))
 
 
-class TestQRSDecomposition(unittest.TestCase):
-    """MatrixChainComplex.set_qrs_decomposition on complexes C_2 -> C_1 -> C_0 where both differentials are nonzero,
-    so the image of d_2 has to be split off before d_1 is reduced."""
+def _reduce_rows(vectors, p):
+    """Row reduce a list of vectors (lists) over Z/p, or Q when p is 0; return the nonzero rows."""
+    from fractions import Fraction
+    rows = [[(x % p if p else Fraction(x)) for x in v] for v in vectors]
+    out = []
+    for v in rows:
+        for pivot_col, row in out:
+            if v[pivot_col]:
+                f = (v[pivot_col] * pow(row[pivot_col], p - 2, p)) % p if p else v[pivot_col] / row[pivot_col]
+                v = [(x - f * y) % p if p else x - f * y for x, y in zip(v, row, strict=True)]
+        nonzero = [i for i, x in enumerate(v) if x]
+        if nonzero:
+            out.append((nonzero[0], v))
+    return [row for _, row in out]
 
-    def check(self, ranks, differentials, p):
-        cx = algebra.MatrixChainComplex(
-            ranks=ranks, differentials={k: algebra.Matrix(v, coeff_mod=p) for k, v in differentials.items()},
-            coeff_mod=p)
-        cx.set_qrs_decomposition()
-        for n, dec in cx.qrs_decomposition.items():
-            m = cx.differentials[n].values.astype(object)
-            r = 0
-            if n + 1 in cx.qrs_decomposition:
-                m = m.dot(cx.qrs_decomposition[n + 1]['ref_q'].values.astype(object))
-                r = cx.rank_im(n + 1)
-            b = cx.rank_homology(n)
-            s = dec['s'].values
-            self.assertEqual(dec['ref'].values.shape, m.shape)
-            # The first b rows of S are cycles that, with the image of d_{n+1} (the first r basis vectors after
-            # Q_{n+1}), span a space of dimension b + r: they represent the homology.
-            for v in s[:b]:
-                self.assertTrue(all((x % p if p else x) == 0 for x in m.dot(v.astype(object))), (n, v))
-            span = [list(v) for v in s[:b]] + [list(np.eye(s.shape[1])[i]) for i in range(r)]
-            if span:
-                self.assertEqual(np.linalg.matrix_rank(np.array(span, dtype=float)), b + r, n)
-        return cx
 
-    def test_three_term(self):
-        ranks = {2: 1, 1: 3, 0: 1}
-        cx = self.check(ranks, {2: [[1], [0], [0]], 1: [[0, 0, 1]]}, 2)
-        self.assertEqual([cx.rank_homology(k) for k in (0, 1, 2)], [0, 1, 0])
-        self.check(ranks, {2: [[0], [1], [1]], 1: [[1, 1, 1]]}, 2)
-        cx = self.check(ranks, {2: [[0], [1], [-1]], 1: [[2, 1, 1]]}, 0)
-        self.assertEqual([cx.rank_homology(k) for k in (0, 1, 2)], [0, 1, 0])
-        self.check({2: 2, 1: 3, 0: 2}, {2: [[1, 0], [0, 1], [0, 0]], 1: [[0, 0, 1], [0, 0, 2]]}, 3)
+def _kernel(matrix, n_cols, p):
+    """A basis of the kernel of a matrix (list of rows) over Z/p or Q, as vectors of length n_cols."""
+    from fractions import Fraction
+    vectors = []
+    # Column j of the matrix together with the unit vector e_j; a column that reduces to zero gives a kernel vector.
+    n_rows = len(matrix)
+    aug = [[matrix[i][j] for i in range(n_rows)] + [1 if k == j else 0 for k in range(n_cols)] for j in range(n_cols)]
+    reduced = []
+    for v in aug:
+        v = [(x % p if p else Fraction(x)) for x in v]
+        for pivot_col, row in reduced:
+            if v[pivot_col]:
+                f = (v[pivot_col] * pow(row[pivot_col], p - 2, p)) % p if p else v[pivot_col] / row[pivot_col]
+                v = [(x - f * y) % p if p else x - f * y for x, y in zip(v, row, strict=True)]
+        lead = [i for i in range(n_rows) if v[i]]
+        if lead:
+            reduced.append((lead[0], v))
+        else:
+            vectors.append(v[n_rows:])
+    return vectors
+
+
+class TestSpectralRepresentatives(unittest.TestCase):
+    """SparseFilteredLayout.representatives: as many chains as poincare_poly counts, each in Z^k_f, and independent
+    modulo Z^{k-1}_{f-1} + B^{k-1}_f on its page, checked by dense linear algebra."""
+
+    def check(self, degrees, levels, diff, p):
+        from legendrian_links.algebra import DEGREE_VAR as q, FILTRATION_VAR as f, PAGE_VAR as r
+        from legendrian_links.algebra.complexes import SparseFilteredLayout
+        layout = SparseFilteredLayout(degrees, levels, coeff_mod=p)
+        reps = layout.representatives(diff)
+        counted = sympy.Add(*[len(v) * r ** k * f ** lev * q ** d for (k, lev, d), v in reps.items()])
+        self.assertEqual(sympy.expand(counted - layout.poincare_poly(diff)), 0)
+        by_degree = {}
+        for g in sorted(degrees, key=str):
+            by_degree.setdefault(degrees[g], []).append(g)
+
+        def matrix(d, cols, rows):
+            """Rows `rows` (degree d - 1) and columns `cols` (degree d) of the differential."""
+            return [[diff.get(g, {}).get(h, 0) for g in cols] for h in rows]
+
+        for (k, lev, d), chains in reps.items():
+            page = k + 1
+            gens, below, above = by_degree[d], by_degree.get(d - 1, []), by_degree.get(d + 1, [])
+            for x in chains:
+                self.assertTrue(all(levels[g] <= lev and degrees[g] == d for g in x), x)
+                image = {}
+                for g, c in x.items():
+                    for h, v in diff.get(g, {}).items():
+                        image[h] = image.get(h, 0) + c * v
+                self.assertTrue(all(levels[h] <= lev - page for h, v in image.items() if (v % p if p else v)),
+                                (x, image))
+            # Z^{page-1}_{f-1}: chains of level <= f - 1 whose boundary has level <= f - page
+            cols = [g for g in gens if levels[g] <= lev - 1]
+            rows = [h for h in below if levels[h] > lev - page]
+            z = [dict(zip(cols, v, strict=True)) for v in _kernel(matrix(d, cols, rows), len(cols), p)]
+            # B^{page-1}_f: boundaries of chains of level <= f + page - 1 that have level <= f
+            cols = [g for g in above if levels[g] <= lev + page - 1]
+            high = [h for h in gens if levels[h] > lev]
+            b = []
+            for v in _kernel(matrix(d + 1, cols, high), len(cols), p):
+                bd = {}
+                for g, c in zip(cols, v, strict=True):
+                    for h, w in diff.get(g, {}).items():
+                        bd[h] = bd.get(h, 0) + c * w
+                b.append(bd)
+            denominator = [[vec.get(g, 0) for g in gens] for vec in z + b]
+            vectors = [[x.get(g, 0) for g in gens] for x in chains]
+            base = len(_reduce_rows(denominator, p))
+            self.assertEqual(len(_reduce_rows(denominator + vectors, p)), base + len(chains), (k, lev, d))
+
+    def test_random_complexes(self):
+        import random
+        for p in (0, 2, 3, 5):
+            rng = random.Random(10 + p)
+            for _ in range(150):
+                degrees, levels, diff, _ = TestSparseSpectralSequence.random_complex(rng, p)
+                self.check(degrees, levels, diff, p)
+
+    def test_heart_sphere(self):
+        w, x, y, z = sympy.symbols('w,x,y,z')
+        degrees = {w: 2, x: 2, y: 1, z: 0}
+        levels = {w: 4, x: 3, y: 2, z: 1}
+        diff = {w: {y: 1}, x: {y: 1}}
+        for p in (0, 2):
+            self.check(degrees, levels, diff, p)
+        specseq = algebra.SpectralSequence(
+            gradings=degrees, filtration_levels=levels, coeff_mod=2,
+            differentials={w: algebra.Differential(y, coeff_mod=2), x: algebra.Differential(y, coeff_mod=2),
+                           y: algebra.Differential(0, coeff_mod=2), z: algebra.Differential(0, coeff_mod=2)})
+        reps = specseq.representatives()
+        # x kills y on page 1 (levels 3 and 2); w + x survives to the end in degree 2 at level 4.
+        self.assertEqual(reps[(0, 2, 1)], [{y: 1}])
+        self.assertNotIn((1, 2, 1), reps)
+        self.assertEqual(reps[(3, 4, 2)], [{w: 1, x: 1}])
+
+    def test_rsft_m5_2(self):
+        """On m(5_2) the representatives of the RSFT DGA's spectral sequence match bilin_spectral_poly in number, and
+        those on the last page are cycles of the bilinearized differential."""
+        import legendrian_links as ll
+        from legendrian_links.algebra import DEGREE_VAR as q, FILTRATION_VAR as f, PAGE_VAR as r
+        from legendrian_links.data import LINKS
+        data = LINKS['m5_2_1']
+        pd = ll.PlatDiagram(n_strands=data['n_strands'], front_crossings=data['front_crossings'], spec_poly=True)
+        pd.set_rsft(lazy_bilin=True)
+        dga = pd.rsft_dga
+        top = max(dga.filtration_levels.values())
+        aug = dga.augmentations[0]
+        reps = dga.bilin_spectral_representatives(aug, aug)
+        counted = sympy.Add(*[len(v) * r ** k * f ** lev * q ** d for (k, lev, d), v in reps.items()])
+        self.assertEqual(sympy.expand(counted - dga.bilin_spectral_poly(aug, aug)), 0)
+        differential = dga.get_bilin_differential(aug, aug)
+        for (k, _, _), chains in reps.items():
+            if k != top - 1:
+                continue
+            for x in chains:
+                image = sympy.expand(sum(c * differential[g].expression for g, c in x.items()))
+                terms = sympy.sympify(image).as_coefficients_dict().items()
+                self.assertTrue(all(int(c) % dga.coeff_mod == 0 if dga.coeff_mod else c == 0 for _, c in terms), x)

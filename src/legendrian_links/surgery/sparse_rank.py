@@ -6,6 +6,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import KeysView
 from dataclasses import dataclass, field
+from fractions import Fraction
 from math import gcd
 from typing import TYPE_CHECKING, Any
 
@@ -194,6 +195,50 @@ def pivot_rows_by_prefix(matrix: SparseMatrix, ends: list[int], p: int = 0) -> l
             j += 1
         out.append(sorted(pivots))
     return out
+
+
+def reduce_with_chains(
+    matrix: SparseMatrix, p: int = 0
+) -> tuple[list[int | None], list[dict[int, Any]]]:
+    """The column elimination of pivot_rows_by_prefix, keeping track of the combination of columns behind each
+    reduced column: column j is reduced against the earlier columns whose pivots share its leading (largest) row, until
+    that row is new or the column is zero. Returns (leads, chains): leads[j] is the leading row of the reduced column j,
+    or None when it reduces to zero, and chains[j] ({column: coefficient}, with chains[j][j] = 1) is the combination of
+    columns <= j that the matrix sends to the reduced column j. Coefficients are integers modulo the prime p, or
+    Fractions when p is 0. This is the reduction R = D V of persistent homology."""
+    leads: list[int | None] = []
+    chains: list[dict[int, Any]] = []
+    reduced: list[dict[int, Any]] = []
+    by_lead: dict[int, int] = {}
+    for j, column in enumerate(matrix.columns):
+        if p:
+            col: dict[int, Any] = {i: v % p for i, v in column.items() if v % p}
+        else:
+            col = {i: Fraction(v) for i, v in column.items() if v}
+        chain: dict[int, Any] = {j: 1 if p else Fraction(1)}
+        while col:
+            lead = max(col)
+            other = by_lead.get(lead)
+            if other is None:
+                break
+            pivot = reduced[other]
+            f = (col[lead] * pow(pivot[lead], p - 2, p)) % p if p else col[lead] / pivot[lead]
+            for target, source in ((col, pivot), (chain, chains[other])):
+                for i, v in source.items():
+                    x = target.get(i, 0) - f * v
+                    if p:
+                        x %= p
+                    if x:
+                        target[i] = x
+                    else:
+                        target.pop(i, None)
+        lead_row = max(col) if col else None
+        if lead_row is not None:
+            by_lead[lead_row] = j
+        leads.append(lead_row)
+        chains.append(chain)
+        reduced.append(col)
+    return leads, chains
 
 
 def rank_exact(matrix: SparseMatrix) -> int:

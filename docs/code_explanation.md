@@ -878,12 +878,11 @@ is written to do as little as possible for each pair. The steps are in `algebra/
    sparse elimination (`rank_mod_p` over $`\mathbb{Z}/p`$, from `surgery/sparse_rank.py`). Then
    $`\dim H_k = \dim C_k - \mathrm{rank}\, \partial_k - \mathrm{rank}\, \partial_{k+1}`$.
 
-The older path through sympy is still there, and it is what the spectral sequences of section 10 use.
+The older path through sympy is still there, and the tests use it as a separate check.
 `Differential.bilinearize(ε_1, ε_2)` computes $`\partial^{\varepsilon_1, \varepsilon_2}`$ of one generator as a linear
 expression, by substituting $`\varepsilon_1`$ to the left and $`\varepsilon_2`$ to the right of each factor.
-`ChainComplex` collects these into matrices (`LinearMap`), one per degree, and `MatrixChainComplex` computes their ranks
-by row reduction mod $`p`$ (`Matrix.set_row_echelon`, with integer numpy arrays) and checks that the Euler
-characteristic of the homology equals that of the chain complex. The tests check that both paths give the same
+`ChainComplex` collects these into matrices (`LinearMap`), one per degree, and computes their ranks by row reduction
+mod $`p`$ (`Matrix.set_row_echelon`, with integer numpy arrays). The tests check that both paths give the same
 polynomials.
 
 The trefoil walkthrough (step 11) goes through the matrices for the trefoil, and shows a pair of
@@ -1346,16 +1345,24 @@ $`a`$, $`R(a, b)`$ is the number of pivots in rows of level at most $`b`$. (The 
 instead, which is $`R(a, \infty) - R(a, b)`$.) So the whole sequence costs one sparse row
 reduction per degree (`pivot_rows_by_prefix` in `surgery/sparse_rank.py`), against one per page and per block before.
 The (bi)linearized differentials of the PDA never raise the filtration (section 10.1); for a general
-`SpectralSequence` input, any part that does is left out, as the earlier code did.
+`SpectralSequence` input, any part that does is left out.
 
-The earlier page-by-page computation is kept as `SpectralSequence.dense_poincare_poly`. It turned out to give wrong
-later pages on some complexes (its last page was not the homology) and to stop with an error mod odd primes and on
-some links, such as m(5_2) in the commutative algebra. Fixing three bugs under it (the image of the previous
-differential was never split off in `set_qrs_decomposition`, `Matrix.kernel` missed free columns and truncated
-fractions over Q, and inverses mod p failed on numpy integers) removed most of those errors, but on random filtered
-complexes it still gives a wrong polynomial about one time in ten. The tests check the new one on random filtered complexes whose
-pages are known, and that its last page is the homology. On the sample links it is 4 to 300 times faster; for
-`poly_double_trefoil` in the tensor algebra, 7056 pairs of augmentations take 0.8 s instead of 242 s.
+The same row reduction gives chains that represent a basis of each page (`SparseFilteredLayout.representatives`,
+`SpectralSequence.representatives`, `DGA.bilin_spectral_representatives`). Reduce the columns of each degree in order
+of level, each against the earlier columns with the same leading row, and keep track of the combination $`V_g`$ of
+columns behind each reduced column (`reduce_with_chains` in `surgery/sparse_rank.py`); $`V_g`$ is $`g`$ plus generators
+of level at most that of $`g`$. If $`d V_g`$ is not zero, its leading row is a generator $`h`$ of the degree below, and
+$`V_g`$ and $`V_h`$ represent classes on the pages before page $`\mathrm{level}(g) - \mathrm{level}(h) + 1`$, where
+$`d`$ of that page takes one to the other. A cycle $`V_g`$ that is no column's leading row represents a class on every page.
+This is the $`R = D V`$ decomposition of persistent homology. The tests check, with dense linear algebra on random
+filtered complexes over $`\mathbb{Q}`$ and $`\mathbb{Z}/p`$, that the chains on each page lie in $`Z^k_f`$, that none
+of their combinations lies in $`Z^{k-1}_{f-1} + B^{k-1}_f`$, and that there are as many as the polynomial counts.
+
+The package first computed the pages one at a time, with a change of basis on each page (the QRS decomposition of
+`MatrixChainComplex`). That code gave wrong later pages on about one random filtered complex in ten and stopped with
+an error on some links, such as m(5_2) in the commutative algebra, so it was removed in December 2026. The sparse
+computation is 4 to 300 times faster on the sample links; for `poly_double_trefoil` in the tensor algebra, 7056 pairs of
+augmentations take 0.8 s instead of 242 s.
 
 For the PDA, `PlatDiagram(..., spec_poly=True)` computes these polynomials for each pair of augmentations. For the
 polyfillable link in the tensor algebra:
@@ -1867,7 +1874,7 @@ All paths are under `src/legendrian_links/`.
 | `rsft.py` | `RSFTMixin`: admissible words, their gradings, and `_set_rsft_dga`. Also the older `'legacy'` method (`DiskExtension`, chosen with `rsft_method='legacy'`), which extends each disk by words at its negative corners instead of inscribing it into $`PD(w)`$, kept for comparison. |
 | `pda.py` | The planar diagram algebra on plain tuples: `inscribe`, `order_output_words`, `differential`, `to_algebra`. It only needs each chord's `top` and `bottom` components, so it does not depend on the rest of the package. |
 | `algebra/linear.py` | `Differential` (one generator's differential, with `linearize` and `bilinearize`), `Matrix` (row reduction mod $`p`$), `LinearMap`. |
-| `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `ChainComplex`, `MatrixChainComplex` (ranks, homology, and the QRS decomposition: a change of basis $`Q_n`$ in each degree, chosen from the top degree down, after which each differential is in reduced row echelon form $`R_n`$, so ranks of images and kernels can be read off), `SpectralSequence`. |
+| `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |

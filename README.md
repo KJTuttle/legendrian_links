@@ -235,7 +235,7 @@ Grids from the Petkova–Schwartz atlas of arc index 10 (github.com/ipetkova/Leg
 
 # Poincare polynomials
 
-The classes `ChainComplex`, `MatrixChainComplex`, and `SpectralSequence` all have `poincare_polynomial()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. (For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly`, which finds the same ranks with sparse integer elimination instead of building sympy matrices.) Our convention for polynomials of a chain complex yield
+The classes `ChainComplex` and `SpectralSequence` both have `poincare_poly()` methods. The `DGA` class can use these to compute polynomials associated to (bi)linearized homologies. (For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly`, which finds the same ranks with sparse integer elimination instead of building sympy matrices.) Our convention for polynomials of a chain complex yield
 ```latex
 P(q) = \sum dim(H_{k})q^{k}.
 ```
@@ -273,6 +273,7 @@ The result we get can be verified by hand:
 ```python
 p_poly = p + (q * p**2) + (p**3 + p**4)*q**2 + (r + r**2 + r**3)*(p + (p**4)*(q**2))
 ```
+`specseq.representatives()` gives chains whose classes form a basis of each page: its value at `(k, filt, deg)` is a list of chains `{generator: coefficient}`, one for each unit of the coefficient of `r**k * p**filt * q**deg`. Here `(3, 4, 2)` gives `[{w: 1, x: 1}]`, the class of the sphere, and `(0, 2, 1)` gives `[{y: 1}]`, which `x` kills on the next page. `DGA.bilin_spectral_representatives(aug_1, aug_2)` does the same for a bilinearized complex.
 
 # Surgery contact homology
 
