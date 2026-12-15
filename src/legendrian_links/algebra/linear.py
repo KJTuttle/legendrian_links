@@ -34,7 +34,15 @@ def prod(array: list[Any]) -> Any:
 def num_inverse(n: Expr | int64 | int, coeff_mod: int) -> Expr | int:
     if coeff_mod == 0:
         return sympy.Rational(n)**(-1)
-    return pow(n, -1, coeff_mod)
+    return pow(int(n), -1, coeff_mod)
+
+
+def _rational_array(a: ndarray) -> ndarray:
+    """An object array of sympy Rationals with the values of a, for exact arithmetic over Q."""
+    out = np.empty(a.shape, dtype=object)
+    for index, value in np.ndenumerate(a):
+        out[index] = sympy.Rational(value)
+    return out
 
 
 def one_hot_array(i: int, shape: int) -> ndarray:
@@ -244,6 +252,9 @@ class Matrix:
         ref = self.values.copy()
         ref_q = np.identity(self.n_rows)
         ref_q_inv = np.identity(self.n_rows)
+        if ref.dtype == object:
+            # exact rationals (from a kernel over Q): keep the change of basis exact too
+            ref, ref_q, ref_q_inv = (_rational_array(a) for a in (ref, ref_q, ref_q_inv))
         row_num = 0
         col_num = 0
         while row_num < self.n_rows:
@@ -259,23 +270,11 @@ class Matrix:
         self.ref_q_inv = Matrix(ref_q_inv, coeff_mod=self.coeff_mod)
         self._rank_im = row_num
         self._rank_ker = self.n_cols - row_num
-        # need to set pivots and free indices
-        pivot_indices: list[list[int]] = []
-        free_indices: list[int] = []
-        loc_row = 0
-        loc_col = 0
-        while loc_col < self.n_cols:
-            pivot = False
-            if self.ref.values[loc_row, loc_col] == 0:
-                free_indices.append(loc_col)
-            elif loc_row not in [x[0] for x in pivot_indices]:
-                pivot_indices.append([loc_row, loc_col])
-                pivot = True
-            loc_col += 1
-            if pivot and loc_row < self.n_rows - 1:
-                loc_row += 1
+        # The pivot of each of the first rank rows is its first nonzero entry; every other column is free
+        pivot_indices = [[r, int(np.flatnonzero(ref[r])[0])] for r in range(row_num)]
+        pivot_columns = {c for _, c in pivot_indices}
         self.ref_pivot_indices = pivot_indices
-        self.ref_free_indices = free_indices
+        self.ref_free_indices = [c for c in range(self.n_cols) if c not in pivot_columns]
         self.ref_form = self.REF
         if self.n_rows == self.n_cols:
             det = prod([self.ref.values[k, k] for k in range(self.n_cols)])
@@ -296,6 +295,9 @@ class Matrix:
         assert self.ref is not None and self.ref_q is not None and self.ref_q_inv is not None
         assert self.ref_pivot_indices is not None
         ref, ref_q, ref_q_inv = self.ref.values, self.ref_q.values, self.ref_q_inv.values
+        if self.coeff_mod == 0:
+            # Over Q the pivots are divided out, so hold exact rationals rather than integers that would truncate
+            ref, ref_q, ref_q_inv = (_rational_array(a) for a in (ref, ref_q, ref_q_inv))
         for row_num, col_num in self.ref_pivot_indices:
             if self.coeff_mod != 2:
                 ref, ref_q, ref_q_inv = self._rref_normalize(ref, ref_q, ref_q_inv, row_num, col_num)
@@ -318,8 +320,8 @@ class Matrix:
         # sorted pivot indices with largest row coming first
         pivot_indices = sorted(self.ref_pivot_indices, key=lambda t: t[0], reverse=True)
         for i in self.ref_free_indices:
-            free_column = self.ref.values[:, i]
-            v = np.zeros(self.n_cols)
+            free_column = self.ref.values[:, i].copy()
+            v = np.zeros(self.n_cols, dtype=object if self.coeff_mod == 0 else float)
             v[i] = 1
             relevant_pivots = [[r, c] for r, c in pivot_indices if c < i]
             for r, c in relevant_pivots:

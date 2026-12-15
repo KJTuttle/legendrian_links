@@ -312,3 +312,65 @@ class TestSparseSpectralSequence(unittest.TestCase):
             spectral = sympy.expand(dga.bilin_spectral_poly(aug, aug))
             last = sympy.expand(spectral.coeff(r, top - 1).subs(f, 1))
             self.assertEqual(sympy.expand(last - dga.bilin_poincare_poly(aug, aug)), 0)
+
+
+class TestMatrixKernel(unittest.TestCase):
+    """Matrix.kernel over Q and mod p, including non-unit pivots over Q and rows with more than one nonzero entry."""
+
+    def test_small(self):
+        m = algebra.Matrix([[1, 1]], coeff_mod=2)
+        self.assertEqual([list(map(int, v)) for v in m.kernel()], [[1, 1]])
+        m = algebra.Matrix([[2, 1]], coeff_mod=0)
+        self.assertEqual([list(v) for v in m.kernel()], [[sympy.Rational(-1, 2), 1]])
+        self.assertEqual(linear.num_inverse(np.int64(2), 3), 2)
+
+    def test_random(self):
+        rng = np.random.default_rng(0)
+        for p in (0, 2, 3, 5):
+            for _ in range(200):
+                n_rows, n_cols = (int(x) for x in rng.integers(1, 6, 2))
+                low = -2 if p == 0 else 0
+                values = rng.integers(low, max(p, 3), (n_rows, n_cols)) * (rng.random((n_rows, n_cols)) < 0.6)
+                m = algebra.Matrix(values.tolist(), coeff_mod=p)
+                kernel = m.kernel()
+                self.assertEqual(len(kernel), m.rank_ker(), (p, values))
+                for v in kernel:
+                    image = [sum(int(values[i, j]) * v[j] for j in range(n_cols)) for i in range(n_rows)]
+                    self.assertTrue(all((x % p if p else x) == 0 for x in image), (p, values, v))
+
+
+class TestQRSDecomposition(unittest.TestCase):
+    """MatrixChainComplex.set_qrs_decomposition on complexes C_2 -> C_1 -> C_0 where both differentials are nonzero,
+    so the image of d_2 has to be split off before d_1 is reduced."""
+
+    def check(self, ranks, differentials, p):
+        cx = algebra.MatrixChainComplex(
+            ranks=ranks, differentials={k: algebra.Matrix(v, coeff_mod=p) for k, v in differentials.items()},
+            coeff_mod=p)
+        cx.set_qrs_decomposition()
+        for n, dec in cx.qrs_decomposition.items():
+            m = cx.differentials[n].values.astype(object)
+            r = 0
+            if n + 1 in cx.qrs_decomposition:
+                m = m.dot(cx.qrs_decomposition[n + 1]['ref_q'].values.astype(object))
+                r = cx.rank_im(n + 1)
+            b = cx.rank_homology(n)
+            s = dec['s'].values
+            self.assertEqual(dec['ref'].values.shape, m.shape)
+            # The first b rows of S are cycles that, with the image of d_{n+1} (the first r basis vectors after
+            # Q_{n+1}), span a space of dimension b + r: they represent the homology.
+            for v in s[:b]:
+                self.assertTrue(all((x % p if p else x) == 0 for x in m.dot(v.astype(object))), (n, v))
+            span = [list(v) for v in s[:b]] + [list(np.eye(s.shape[1])[i]) for i in range(r)]
+            if span:
+                self.assertEqual(np.linalg.matrix_rank(np.array(span, dtype=float)), b + r, n)
+        return cx
+
+    def test_three_term(self):
+        ranks = {2: 1, 1: 3, 0: 1}
+        cx = self.check(ranks, {2: [[1], [0], [0]], 1: [[0, 0, 1]]}, 2)
+        self.assertEqual([cx.rank_homology(k) for k in (0, 1, 2)], [0, 1, 0])
+        self.check(ranks, {2: [[0], [1], [1]], 1: [[1, 1, 1]]}, 2)
+        cx = self.check(ranks, {2: [[0], [1], [-1]], 1: [[2, 1, 1]]}, 0)
+        self.assertEqual([cx.rank_homology(k) for k in (0, 1, 2)], [0, 1, 0])
+        self.check({2: 2, 1: 3, 0: 2}, {2: [[1, 0], [0, 1], [0, 0]], 1: [[0, 0, 1], [0, 0, 2]]}, 3)

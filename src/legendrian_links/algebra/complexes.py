@@ -453,12 +453,18 @@ class MatrixChainComplex:
             if current_matrix is None or 0 in current_matrix.values.shape or current_matrix.n_cols == previous_im_rank:
                 dim_ims[current_grading] = 0
                 dim_kers[current_grading] = self.ranks.get(current_grading, 0)
+                # The next differential then starts from the standard basis
+                previous_ref_q = None
+                previous_im_rank = 0
                 current_grading -= 1
                 continue
 
             # Set current matrix to M_n Q_{n+1}
             if previous_ref_q is not None:
                 current_matrix = current_matrix * previous_ref_q
+            if np.any(current_matrix.values[:, :previous_im_rank]):
+                raise RuntimeError(f"M_n Q_(n+1) is not zero on the image of the previous differential at grading "
+                                   f"{current_grading}")
 
             # Compute Q_n, R_n so that Q_n R_n = M_n Q_{n+1}.
             # Then throw out the first columns of M_n Q_{n+1} which correspond to
@@ -475,7 +481,7 @@ class MatrixChainComplex:
             if previous_im_rank > 0:
                 expanded_ref = Matrix(
                     np.concatenate(
-                        (np.zeros((current_matrix.n_rows, previous_im_rank)), truncated_matrix.ref_q.values), axis=1),
+                        (np.zeros((current_matrix.n_rows, previous_im_rank)), truncated_matrix.ref.values), axis=1),
                     coeff_mod=self.coeff_mod
                 )
             else:
@@ -515,9 +521,14 @@ class MatrixChainComplex:
             qrs_decomposition[current_grading]["s"] = s_matrix
             qrs_decomposition[current_grading]["s_inv"] = s_matrix.get_inverse()
 
-            # set up for next iteration
+            # set up for next iteration: in the basis given by the columns of Q_n, the first dim_ims[n] vectors span
+            # the image of M_n, so M_{n-1} Q_n vanishes on them and they are left out of the next reduction
             if current_grading - 1 in self.differentials:
                 previous_ref_q = truncated_matrix.ref_q
+                previous_im_rank = dim_ims[current_grading]
+            else:
+                previous_ref_q = None
+                previous_im_rank = 0
             current_grading -= 1
         self.qrs_decomposition = qrs_decomposition
 
@@ -572,7 +583,7 @@ class SpectralSequence(DGBase):
     def poincare_poly(self) -> Expr:
         """The polynomial sum over pages k >= 0 of dim E_{k+1}^{f, d} r^k p^f q^d, computed by
         SparseFilteredLayout. dense_poincare_poly is the older page-by-page computation, kept for comparison: it
-        gives wrong pages on some complexes and fails on others (TypeError mod odd primes)."""
+        gives wrong pages on some complexes and stops with an error on a few others."""
         if self._poincare_poly is None:
             columns = {}
             for g, d in self.differentials.items():
