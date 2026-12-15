@@ -24,7 +24,7 @@ atlas, converted from grids to plats, and run through the LCH code at nine relat
 
 - Data: `src/legendrian_links/data/atlas_two_component_links.json`; LCH results:
   `src/legendrian_links/data/atlas_lch_profiles.json`.
-- Reproduce one diagram: `python scripts/atlas_lch_scan.py L6a1_1 L6a1_2 --shifts -4 4`.
+- Reproduce one diagram: `legendrian-atlas-scan L6a1_1 L6a1_2 --shifts -4 4`.
 - Tests: `python -m pytest -m slow tests/test_atlas_links.py`.
 
 ## Enhanced Legendrian knot atlas

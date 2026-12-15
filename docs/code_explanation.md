@@ -1774,8 +1774,9 @@ All paths are under `src/legendrian_links/`.
 | `data/links.json` | Named plats (such as `m3_1`, `4_1`, `polyfillable`, `m10_132_nv`), used by the web app, the scripts and the tests. |
 | `data/atlas_*.json` | The atlas links: their grids, the plats made from them, and their LCH profiles. |
 
-Outside the package, `scripts/` has scripts for long computations (for example `surgery_ch_script.py`, which also
-computes symplectic homology with `--sh`, and `atlas_lch_scan.py`, which computed the atlas profiles), and `tests/`
+`cli.py` holds the command-line tools installed with the package: `legendrian-surgery` (bounds on surgery contact
+homology, and symplectic homology with `--sh`) and `legendrian-atlas-scan` (which computed the atlas profiles).
+Outside the package, `scripts/pickled_run.py` runs long augmentation computations in resumable steps, and `tests/`
 has the test suite, described in section 12.5. The figures of this document are drawn by
 `docs/figures/make_figures.py`, which reads the diagrams and disks from `PlatDiagram`, so they match the code.
 

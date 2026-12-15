@@ -38,7 +38,8 @@ or `python -m legendrian_links.web.app`.
 - `src/legendrian_links/data/links.json`: the table of links shown in the web app.
 - `src/legendrian_links/web/`: the Flask app and its templates.
 - `tests/`: the tests, one file per area.
-- `scripts/`: longer computations.
+- `src/legendrian_links/cli.py`: the command-line tools `legendrian-surgery` and `legendrian-atlas-scan`, installed with the package (`--help` lists their options; reinstall with `pip install -e .` if the commands are missing).
+- `scripts/`: `pickled_run.py` runs a long augmentation computation in steps, pickling the DGA after each one so it can be resumed. The other two scripts are the commands above under their old names.
 - `docs/`: the code explanation, the trefoil walkthrough, the atlas write-up and the results page, with their figures.
 
 # Web interface
@@ -283,7 +284,7 @@ from legendrian_links.surgery import compute_surgery_ch
 result = compute_surgery_ch(PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), degrees=range(0, 5), max_weight=10, window=2)
 print(result.table())
 ```
-From the command line, `python scripts/surgery_ch_script.py --link m3_1 --degrees 0-4 --max-weight 10 --window 2` prints the table below and writes the full result to `surgery_ch_m3_1.json`. A plat can also be given as `--n-strands 4 --crossings 1,1,1`.
+From the command line, `legendrian-surgery --link m3_1 --degrees 0-4 --max-weight 10 --window 2` prints the table below and writes the full result to `surgery_ch_m3_1.json`. A plat can also be given as `--n-strands 4 --crossings 1,1,1`.
 ```
 Cyclic words of action weight <= 10 (h_k from weight 10 to 12, stability checked against 8 to 10)
   k    h_k  stable  c_k  dim CH_k(X)
@@ -328,7 +329,7 @@ from legendrian_links.surgery import compute_symplectic_homology
 result = compute_symplectic_homology(PlatDiagram(n_strands=2, front_crossings=[]), degrees=range(0, 5), max_weight=8, window=4)
 print(result.table())
 ```
-From the command line, add `--sh` to the surgery script, and `--handles 2,2` for the strands through each 1-handle: `python scripts/surgery_ch_script.py --sh --n-strands 3 --handles 1 --degrees 0-6 --max-weight 8 --window 4`.
+From the command line, add `--sh` to `legendrian-surgery`, and `--handles 2,2` for the strands through each 1-handle: `legendrian-surgery --sh --n-strands 3 --handles 1 --degrees 0-6 --max-weight 8 --window 4`.
 
 Limits: as for the cyclic complex, the number of words grows exponentially with the cap, and with handles each level adds n^2 generators per handle. The trefoil's degree 0 grows quickly with the cap. With handles, the tower model needs large caps: on the T*T^2 plat (Etgü–Lekili's Fig. 9, in `tests/test_surgery_laurent.py`) it finds no contractible-loop SH^0 class below weight 13, while `handle_model='laurent'` gives 1, 2, 1 in every loop class at weight 10 to 14.
 
@@ -388,7 +389,6 @@ I cannot guarantee that this is not a bad idea!
 - Compute the full augmentation tree?
 - Tools for decompressing augmentations. We want to control the order of augmentations so that we can track them by indices.
 - How do we more efficiently store augmentations? Maybe as `SubsNode`s? Currently it appears that compressed augs can expand enormously.
-- Command line interface would make it easy to run scripts.
 - Is there any way to speed up the computations of poincare polynomials? This should boil down to speeding up `rref` computations.
 - Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
@@ -404,6 +404,7 @@ I cannot guarantee that this is not a bad idea!
 
 - dga.py test cases needed for more polynomials.
 - `DGA.are_homotopy_equivalent` is not implemented yet.
+- Recheck with the fixed cylinder: runs made before December 2026 suggested that m4_1 and m6_1_2, which have linearized homology in negative degree, have no interesting higher augmentations on the cylinder.
 - `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
 - Turn on more ruff rules in `pyproject.toml`, such as line length (`E501`; 42 lines are over the 120 characters set there) and pyupgrade (`UP`).
 - Review relationships between data structures.

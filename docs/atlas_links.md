@@ -8,7 +8,7 @@ converted to plats and run through the code, with the checks made on each conver
 - Converter: `src/legendrian_links/grid_diagrams.py`.
 - Tests: `tests/test_atlas_links.py` (the LCH tests are marked `slow`; run them with
   `pytest -m slow tests/test_atlas_links.py`; the L10n54 one takes about 5 minutes).
-- LCH scans: `python scripts/atlas_lch_scan.py L6a1_1 L6a1_2 --shifts -4 4`.
+- LCH scans: `legendrian-atlas-scan L6a1_1 L6a1_2 --shifts -4 4`.
 
 ## Summary
 
