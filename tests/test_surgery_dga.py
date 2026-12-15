@@ -12,7 +12,7 @@ from surgery_examples import EXAMPLES, PLATS, TREFOIL
 FAST_KNOTS = ['m3_1', '4_1', '6_1', 'm5_2_1', 'm6_1_2', 'm8_21']   # as in test_lch_invariants.py
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def plat(n_strands, front_crossings, **kwargs):
     logging.disable(logging.CRITICAL)
     return ll.PlatDiagram(n_strands=n_strands, front_crossings=list(front_crossings), lazy_disks=False, lazy_lch=True,

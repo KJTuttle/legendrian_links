@@ -340,11 +340,12 @@ To run the tests from the root of the project:
 $ python -m pytest
 ```
 Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
-`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports and likely bugs (the pyflakes, isort and bugbear rules):
+`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports, likely bugs, lines over 120 characters, outdated syntax and code that has a simpler form (the pyflakes, isort, bugbear, line length, pyupgrade, comprehension, simplify, return and ruff rules):
 ```
 $ ruff check .
 ```
-`ruff check --fix .` sorts the imports. Every `zip` names `strict=`: `True` when the two sides must have the same length, `False` when one is meant to be shorter.
+`ruff check --fix .` sorts the imports, updates old syntax and makes most of the small simplifications ruff asks for (pyproject.toml lists the rules); long lines have to be wrapped by hand. Every `zip` names `strict=`: `True` when the two sides must have the same length, `False` when one is meant to be shorter.
+Most functions carry type hints, recorded from the types the tests pass and tidied by hand. `mypy` checks them (`pip install -e .[dev]`, then `mypy`); it still reports about 270 spots in older code, mostly attributes set to `None` in `__init__` and filled in later, so it is not part of the GitHub checks yet.
 The fast tests and the ruff check run on GitHub on every push and pull request. The slow tests run on every pull request, every Monday, and from the repository's Actions tab (Run workflow).
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
@@ -406,7 +407,6 @@ I cannot guarantee that this is not a bad idea!
 - `DGA.are_homotopy_equivalent` is not implemented yet.
 - Recheck with the fixed cylinder: runs made before December 2026 suggested that m4_1 and m6_1_2, which have linearized homology in negative degree, have no interesting higher augmentations on the cylinder.
 - `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
-- Turn on more ruff rules in `pyproject.toml`, such as line length (`E501`; 42 lines are over the 120 characters set there) and pyupgrade (`UP`).
 - Review relationships between data structures.
 
 ## Data sets

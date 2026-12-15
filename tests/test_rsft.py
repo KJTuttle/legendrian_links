@@ -31,7 +31,7 @@ TENSOR_D_SQUARED_FAILURES = {'poly_double_trefoil'}
 
 def link_args(name):
     data = LINKS[name]
-    return dict(n_strands=data['n_strands'], front_crossings=data['front_crossings'])
+    return {'n_strands': data['n_strands'], 'front_crossings': data['front_crossings']}
 
 
 def build_rsft(lazy_augs=True, rsft_algebra='tensor', **kwargs):
@@ -59,7 +59,7 @@ def parse_terms(text):
 
 def expression_terms(expr):
     """Monomials with odd coefficient of a sympy expression in non-commuting generators, as tuples of names."""
-    counts = dict()
+    counts = {}
     for term in sympy.Add.make_args(sympy.expand(sympy.sympify(expr))):
         if term == 0:
             continue
@@ -102,9 +102,9 @@ def d_squared_terms(pd, commutative):
     """Map generator name -> monomials of d(d(g)) mod 2, with factors sorted if commutative. Mod 2 the signs of the
     Leibniz rule do not matter, and in the commutative quotient a monomial is its multiset of factors."""
     diff = {str(g): expression_terms(d.expression) for g, d in pd.rsft_dga.differentials.items()}
-    output = dict()
+    output = {}
     for g, terms in diff.items():
-        counts = dict()
+        counts = {}
         for term in terms:
             for k, factor in enumerate(term):
                 for replacement in diff[factor]:
@@ -177,7 +177,7 @@ POLYFILLABLE = {
     '{5,2}': (1, '1 + {1}{4,2}'),
     '{5,3}': (2, '{1}{4,3} + {5,2}{1}'),
 }
-POLYFILLABLE_ARGS = dict(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3])
+POLYFILLABLE_ARGS = {'n_strands': 6, 'front_crossings': [3, 1, 2, 2, 1, 3, 3]}
 
 
 def test_polyfillable():
@@ -238,16 +238,16 @@ def test_unknot_3_copy():
 # --- Structural tests ----------------------------------------------------------------------------------------------
 
 EXTRA_LINKS = {
-    'hopf': dict(n_strands=4, front_crossings=[1, 1]),
-    'trefoil': dict(n_strands=4, front_crossings=[1, 1, 1]),
-    'unknot_2_copy': dict(n_strands=2, front_crossings=[], n_copy=2),
-    'unknot_3_copy': dict(n_strands=2, front_crossings=[], n_copy=3),
-    'hopf_2_copy': dict(n_strands=4, front_crossings=[1, 1], n_copy=2),
-    'trefoil_2_copy': dict(n_strands=4, front_crossings=[1, 1, 1], n_copy=2),
+    'hopf': {'n_strands': 4, 'front_crossings': [1, 1]},
+    'trefoil': {'n_strands': 4, 'front_crossings': [1, 1, 1]},
+    'unknot_2_copy': {'n_strands': 2, 'front_crossings': [], 'n_copy': 2},
+    'unknot_3_copy': {'n_strands': 2, 'front_crossings': [], 'n_copy': 3},
+    'hopf_2_copy': {'n_strands': 4, 'front_crossings': [1, 1], 'n_copy': 2},
+    'trefoil_2_copy': {'n_strands': 4, 'front_crossings': [1, 1, 1], 'n_copy': 2},
 }
 EXTRA_TENSOR_D_SQUARED_FAILURES = {'hopf_2_copy', 'trefoil_2_copy'}
 
-_CACHE = dict()
+_CACHE = {}
 
 
 def quick_link(name):
@@ -327,8 +327,9 @@ def test_knot_reduces_to_chekanov_eliashberg(name):
         pytest.skip("not a knot")
     lch = ll.PlatDiagram(**args)
     lch.set_lch(lazy_augs=True, lazy_bilin=True)
-    t_subs = {t: 1 for t in lch.t_symbols}
-    ce = {str(g): expression_terms(sympy.sympify(d.expression).subs(t_subs)) for g, d in lch.lch_dga.differentials.items()}
+    t_subs = dict.fromkeys(lch.t_symbols, 1)
+    ce = {str(g): expression_terms(sympy.sympify(d.expression).subs(t_subs))
+          for g, d in lch.lch_dga.differentials.items()}
     assert ce == differential_terms(pd)
 
 
@@ -457,9 +458,10 @@ def test_hopf_link_with_h1_coefficients():
     """Each T_j counts the passes of the disk boundary through component j's base point, as the t_j of LCH do.
 
     Avdek's Section 6.2 (arXiv:2205.13031v3, page 35, checked against the PDF) has d(kappa_3) = 1 + T2^-1,
-    d(kappa_4) = 1 + T1 and d(kappa_1 kappa_2) = d(kappa_2 kappa_1) = T2^-1. With T2 = T_0 and T1 = T_1 these agree with ours after replacing
-    {4} by T_1 {4} and {1,2}, {2,1} by T_0^-1 {1,2}, T_0^-1 {2,1}. No Hopf generator appears in a differential, so
-    these rescalings are an isomorphism of DGAs. The difference is the choice of base points or capping paths."""
+    d(kappa_4) = 1 + T1 and d(kappa_1 kappa_2) = d(kappa_2 kappa_1) = T2^-1. With T2 = T_0 and T1 = T_1 these agree
+    with ours after replacing {4} by T_1 {4} and {1,2}, {2,1} by T_0^-1 {1,2}, T_0^-1 {2,1}. No Hopf generator appears
+    in a differential, so these rescalings are an isomorphism of DGAs. The difference is the choice of base points or
+    capping paths."""
     pd = build_rsft(rsft_algebra='commutative', rsft_h1_coefficients=True, n_strands=4, front_crossings=[1, 1])
     T0, T1 = pd.rsft_t_symbols
     d = t_differentials(pd)
@@ -472,7 +474,7 @@ def test_hopf_link_with_h1_coefficients():
 def test_h1_coefficients_specialize_to_t_equals_one():
     pd = build_rsft(rsft_algebra='commutative', rsft_h1_coefficients=True, **POLYFILLABLE_ARGS)
     plain = build_rsft(rsft_algebra='commutative', **POLYFILLABLE_ARGS)
-    subs = {t: 1 for t in pd.rsft_t_symbols}
+    subs = dict.fromkeys(pd.rsft_t_symbols, 1)
     d = {g: Poly2(expr.subs(subs)) for g, expr in t_differentials(pd).items()}
     assert d == {g: Poly2(expr) for g, expr in t_differentials(plain).items()}
 
@@ -497,7 +499,7 @@ def test_knot_with_h1_coefficients_reduces_to_lch(name):
     assert len(pd.knots) == 1
     lch = ll.PlatDiagram(**args)
     lch.set_lch(lazy_augs=True, lazy_bilin=True)
-    subs = {t: T for t, T in zip(lch.t_symbols, pd.rsft_t_symbols, strict=True)}
+    subs = dict(zip(lch.t_symbols, pd.rsft_t_symbols, strict=True))
     to_commutative = {g: sympy.Symbol(str(g)) for g in lch.lch_dga.symbols}
     ce = {str(g): Poly2(sympy.sympify(d.expression).subs(to_commutative).subs(subs) * pd.rsft_t_symbols[0] ** 20)
           for g, d in lch.lch_dga.differentials.items()}
@@ -561,7 +563,8 @@ def test_h1_coefficients_give_integer_gradings(key):
     pd = rotating_link(key, rsft_h1_coefficients=True)
     plain = rotating_link(key)
     assert pd.rsft_grading_mod == 0
-    assert pd.rsft_dga.coefficient_gradings == {t: -2 * k['rot'] for t, k in zip(pd.rsft_t_symbols, pd.knots, strict=True)}
+    expected = {t: -2 * k['rot'] for t, k in zip(pd.rsft_t_symbols, pd.knots, strict=True)}
+    assert pd.rsft_dga.coefficient_gradings == expected
     m = plain.rsft_grading_mod
     assert {str(g): g.grading % m for g in pd.rsft_generators} == {str(g): g.grading for g in plain.rsft_generators}
     assert_homogeneous(pd)

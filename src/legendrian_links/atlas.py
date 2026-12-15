@@ -2,15 +2,18 @@
 
 The atlas of two-component Legendrian links of W. Chongchitmate and L. Ng (its link table is posted with their
 Legendrian knot atlas at https://sites.math.duke.edu/~ng/atlas/) draws each Legendrian link as a grid diagram, the
-red (thicker) component first. data/atlas_two_component_links.json keeps the grids transcribed from it, with what the atlas prints next to
-each (atlas_tb), the plat that grid_diagrams.GridDiagram.to_plat makes of each grid and the invariants read off the
-grid. tests/test_atlas_links.py checks them, and docs/atlas_links.md says what was found.
+red (thicker) component first. data/atlas_two_component_links.json keeps the grids transcribed from it, with what
+the atlas prints next to each (atlas_tb), the plat that grid_diagrams.GridDiagram.to_plat makes of each grid and the
+invariants read off the grid. tests/test_atlas_links.py checks them, and docs/atlas_links.md says what was found.
 
 Rotation numbers and linking numbers orient each component along the order of its grid vertices. The atlas links
 are unoriented, so their signs are a choice.
 """
+from __future__ import annotations
+
 import json
 import os
+from collections.abc import Iterable
 
 import sympy
 
@@ -26,14 +29,14 @@ def grid(name):
     return GridDiagram(ATLAS_LINKS[name]['grid'])
 
 
-def plat(name, **kwargs):
+def plat(name: str, **kwargs) -> PlatDiagram:
     """The PlatDiagram of an atlas link, with lazy_lch and lazy_rsft unless kwargs say otherwise."""
     e = ATLAS_LINKS[name]
     kwargs = {'lazy_disks': False, 'lazy_lch': True, 'lazy_rsft': True, **kwargs}
     return PlatDiagram(n_strands=e['n_strands'], front_crossings=e['front_crossings'], **kwargs)
 
 
-def grid_component_of_knot(name, pd=None):
+def grid_component_of_knot(name: str, pd: PlatDiagram | None = None) -> dict[int, int]:
     """{knot label of the PlatDiagram: index of the grid component}. The plat code numbers components in the order
     of their first left cusp pair, which need not be the atlas order (red first)."""
     e = ATLAS_LINKS[name]
@@ -50,7 +53,9 @@ def grid_component_of_knot(name, pd=None):
     return out
 
 
-def lin_polys_by_mixed_shift(pd, knot_label, shifts, coeff_mod=2):
+def lin_polys_by_mixed_shift(
+    pd: PlatDiagram, knot_label: int, shifts: Iterable[int], coeff_mod: int = 2
+) -> dict[int, tuple[int | None, list[str]]]:
     """Linearized polynomials of a link's LCH DGA (over Z/coeff_mod at t = -1) for several relative gradings.
 
     The degree of a chord between two components depends on how their Maslov potentials are offset, which is a
@@ -79,7 +84,9 @@ def lin_polys_by_mixed_shift(pd, knot_label, shifts, coeff_mod=2):
     return out
 
 
-def same_up_to_translation(profile_1, profile_2):
+def same_up_to_translation(
+    profile_1: dict[int, tuple[int, list[str]]], profile_2: dict[int, tuple[int, list[str]]]
+) -> list[int]:
     """The shifts d with profile_1[s] and profile_2[s + d] having the same linearized polynomials for every s where
     both are defined (and at least three such s). Augmentation counts are not compared: they are not invariant."""
     out = []

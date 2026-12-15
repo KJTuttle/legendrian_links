@@ -32,7 +32,7 @@ def link(name, **kwargs):
     return plat(data['n_strands'], data['front_crossings'], **kwargs)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def full_link(name, coeff_mod=2):
     """link(name) with augmentations and bilinearized homology, shared by the tests that only read it."""
     return link(name, coeff_mod=coeff_mod)
@@ -45,7 +45,8 @@ def comparable(augmentations, dga):
 
 
 def brute_force_augmentations(dga):
-    """Every map from the generators to Z/p that is 0 off degree 0 and kills each differential at the DGA's coefficient_subs."""
+    """Every map from the generators to Z/p that is 0 off degree 0 and kills each differential at the DGA's
+    coefficient_subs."""
     p = dga.coeff_mod
     degree_0 = [g for g in dga.symbols if dga.gradings[g] == 0]
     others = {g: 0 for g in dga.symbols if dga.gradings[g] != 0}
@@ -267,7 +268,8 @@ class TestLinearizedHomology(unittest.TestCase):
         augmentations, each with polynomial t + 2; their K2 = m(8_21) has 16, of which 4 have 2t + 4 + t^-1 and 12
         have t + 2, so two Legendrian knots can share a polynomial while one has another."""
         self.assertPolyCounts(self._linearized_polys(full_link('m3_1')), [q + 2] * 5, 'm3_1')
-        self.assertPolyCounts(self._linearized_polys(full_link('m8_21')), [2 * q + 4 + 1 / q] * 4 + [q + 2] * 12, 'm8_21')
+        self.assertPolyCounts(self._linearized_polys(full_link('m8_21')), [2 * q + 4 + 1 / q] * 4 + [q + 2] * 12,
+                              'm8_21')
 
     def test_chongchitmate_ng_atlas(self):
         """Chongchitmate-Ng, "An atlas of Legendrian knots", arXiv:1010.3997, lists the linearized polynomials of
@@ -304,7 +306,8 @@ class TestLinearizedHomology(unittest.TestCase):
         reflects the front in a vertical line, the map (x, y, z) -> (-x, -y, z): rotation by pi about the z-axis.
         The change of coordinates z -> z + xy/2 takes dz - y dx to dz + (x dy - y dx)/2, which every rotation about
         the z-axis preserves, and commutes with this one; so it is the end of a path of contactomorphisms from the
-        identity, and a Legendrian isotopy. (The raw count is not invariant: the mirror of m5_2_1 has 2 augmentations to its 1.)"""
+        identity, and a Legendrian isotopy. (The raw count is not invariant: the mirror of m5_2_1 has 2 augmentations
+        to its 1.)"""
 
         def invariants(pd):
             dga = pd.lch_dga

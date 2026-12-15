@@ -7,11 +7,17 @@
 or, without installing the commands, ``python -m legendrian_links.cli surgery ...`` and
 ``python -m legendrian_links.cli atlas-scan ...``. ``--help`` lists the options of each.
 """
+from __future__ import annotations
+
 import argparse
 import json
 import logging
 import sys
 import time
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from legendrian_links.surgery.assemble import SurgeryResult, SymplecticResult
 
 SURGERY_DESCRIPTION = """Bounds on the contact homology of the contact (-1)-surgery on a Legendrian link.
 
@@ -28,7 +34,7 @@ graded augmentations over Z/2 and the linearized polynomials. The offset s = 0 i
 depends on the diagram, so two diagrams are compared up to a translation of s."""
 
 
-def parse_surgery_args(argv=None):
+def parse_surgery_args(argv: list[str] | None = None) -> argparse.Namespace:
     """The options of legendrian-surgery."""
     from .data import LINKS
     from .surgery import parse_degrees
@@ -48,11 +54,12 @@ def parse_surgery_args(argv=None):
     parser.add_argument('--handles', default='',
                         help="strands through each 1-handle, comma separated, e.g. 2,2 (with --n-strands; needs --sh)")
     parser.add_argument('--json', dest='json_path',
-                        help="where to write the JSON result (default surgery_ch_<name>.json, or surgery_sh_<name>.json)")
+                        help="where to write the JSON result (default surgery_ch_<name>.json, or with --sh "
+                             "surgery_sh_<name>.json)")
     return parser.parse_args(argv)
 
 
-def run_surgery(argv=None):
+def run_surgery(argv: list[str] | None = None) -> SymplecticResult | SurgeryResult:
     """Run legendrian-surgery with these arguments (default sys.argv[1:]) and return the result."""
     from . import PlatDiagram
     from .data import LINKS
@@ -90,12 +97,12 @@ def run_surgery(argv=None):
     return result
 
 
-def surgery(argv=None):
+def surgery(argv: list[str] | None = None):
     """The legendrian-surgery command (returns nothing, since the console script exits with the return value)."""
     run_surgery(argv)
 
 
-def run_atlas_scan(argv=None):
+def run_atlas_scan(argv: list[str] | None = None) -> dict[str, dict[int, tuple[int, list[str]]]]:
     """Run legendrian-atlas-scan with these arguments; return {name: {shift: (augmentation count, polynomials)}}."""
     from . import atlas
     parser = argparse.ArgumentParser(prog='legendrian-atlas-scan', description=ATLAS_SCAN_DESCRIPTION,
@@ -113,9 +120,10 @@ def run_atlas_scan(argv=None):
         start = time.time()
         pd = atlas.plat(name)
         pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=2)
-        blue = [k for k, c in atlas.grid_component_of_knot(name, pd).items() if c == 1][0]
+        blue = next(k for k, c in atlas.grid_component_of_knot(name, pd).items() if c == 1)
         e = atlas.ATLAS_LINKS[name]
-        print(f"{name}: tb {e['tb']}, rot {e['rot']}, plat {e['n_strands']} strands, {len(e['front_crossings'])} crossings")
+        print(f"{name}: tb {e['tb']}, rot {e['rot']}, plat {e['n_strands']} strands, "
+              f"{len(e['front_crossings'])} crossings")
         profile = atlas.lin_polys_by_mixed_shift(pd, blue, range(args.shifts[0], args.shifts[1] + 1))
         for s, (n_augs, polys) in profile.items():
             print(f"  s = {s:+d}: {n_augs} augmentations, linearized polynomials {', '.join(polys) or '-'}")
@@ -132,7 +140,7 @@ def atlas_scan(argv=None):
 COMMANDS = {'surgery': surgery, 'atlas-scan': atlas_scan}
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None):
     """``python -m legendrian_links.cli COMMAND ...``, with COMMAND one of surgery or atlas-scan."""
     argv = sys.argv[1:] if argv is None else list(argv)
     if not argv or argv[0] not in COMMANDS:

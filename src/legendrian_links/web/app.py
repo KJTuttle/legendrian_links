@@ -1,4 +1,3 @@
-# coding=utf-8
 import json
 import os
 
@@ -98,13 +97,12 @@ def get_template_context(pd, skip_augs=False):
         dgas.append(get_dga_context(pd.lch_dga, name="LCH", skip_augs=skip_augs))
     if pd.rsft_dga is not None:
         dgas.append(get_dga_context(pd.rsft_dga, name="RSFT", skip_augs=skip_augs))
-    template_context = {
+    return {
         'front_crossings': ','.join([str(c) for c in pd.front_crossings]),
         'svg_context': get_diagram_context(pd),
         'chords': chords,
         'dgas': dgas
     }
-    return template_context
 
 
 def get_diagram_context(pd, increment=50, pad=10):
@@ -143,7 +141,7 @@ def get_diagram_context(pd, increment=50, pad=10):
             })
         y_cursor += n
 
-    output = {
+    return {
         "knots": knots,
         "knot_labels": list(range(len(knots))),
         "link_is_connected": pd.link_is_connected,
@@ -180,12 +178,11 @@ def get_diagram_context(pd, increment=50, pad=10):
             for ls in line_segments if ls['t_label']
         ],
     }
-    return output
 
 
 def get_dga_context(dga, name, skip_augs=False):
     """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
-    output = dict()
+    output = {}
     output["name"] = name
     output["grading_mod"] = dga.grading_mod
     output["coeff_mod"] = dga.coeff_mod
@@ -220,7 +217,7 @@ def get_dga_context(dga, name, skip_augs=False):
             output["has_augs"] = False
             output["deg_0_gens"] = []
             output["augs"] = []
-        output["bilin_polys"] = dga.bilin_polys or dict()
+        output["bilin_polys"] = dga.bilin_polys or {}
         output["bilin_polys_dual"] = dga.bilin_polys_dual
     return output
 

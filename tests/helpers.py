@@ -23,7 +23,7 @@ def at_t_equals_1(pd, expr):
 
 def at_t(pd, expr, value):
     """Set every t variable of pd to value."""
-    return sympy.expand(sympy.sympify(expr).subs({t: value for t in pd.t_symbols}))
+    return sympy.expand(sympy.sympify(expr).subs(dict.fromkeys(pd.t_symbols, value)))
 
 
 def generators_by_index(pd):

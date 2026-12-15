@@ -1,4 +1,8 @@
 """The front diagram: line segments, crossings (Reeb chords), capping paths, and columns (plat segments)."""
+from __future__ import annotations
+
+from typing import Any
+
 import sympy
 
 from . import utils
@@ -8,27 +12,27 @@ LOG = utils.get_logger(__name__)
 HALF = sympy.Rational(1, 2)
 
 
-class Chord(object):
+class Chord:
     """A crossing of the Lagrangian projection, which is a Reeb chord. It is made from the two line segments that
     cross in column x: top_line_segment enters the column at height y and goes down to y + 1, and
     bottom_line_segment enters at y + 1 and goes up to y. sign is +1 when the two strands are oriented the same way
     and -1 otherwise."""
 
-    def __init__(self, top_line_segment, bottom_line_segment):
+    def __init__(self, top_line_segment: LineSegment, bottom_line_segment: LineSegment):
         self.top_line_segment = top_line_segment
         self.bottom_line_segment = bottom_line_segment
         self._set_xy()
         self._set_sign()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str(self.x)
 
-    def is_composable_with(self, chord):
+    def is_composable_with(self, chord: Chord) -> bool:
         """Can chord follow this one in a word: does this chord end (top) on the component where chord starts
         (bottom)?"""
         return self.top_line_segment.knot_label == chord.bottom_line_segment.knot_label
 
-    def is_pure(self):
+    def is_pure(self) -> bool:
         """Do both ends of the chord lie on the same component?"""
         return self.is_composable_with(self)
 
@@ -44,13 +48,13 @@ class Chord(object):
         self.sign = 1 if self.top_line_segment.orientation == self.bottom_line_segment.orientation else -1
 
 
-class LineSegment(object):
+class LineSegment:
     """A piece of strand from (x_left, y_left) to (x_right, y_right), crossing one column of the diagram. y grows
     downwards. It carries its component (knot_label), its direction of travel (orientation, 'l' or 'r'), whether it
     holds its component's base point (t_label), its Maslov potential, and the 1-handle it enters, if any."""
-    ORIENTATIONS = ['l', 'r']
+    ORIENTATIONS = ('l', 'r')
 
-    def __init__(self, x_left, y_left, x_right, y_right):
+    def __init__(self, x_left: int, y_left: int | float, x_right: int, y_right: int | float):
         self.x_left = x_left
         self.y_left = y_left
         self.x_right = x_right
@@ -61,25 +65,25 @@ class LineSegment(object):
         self.maslov_potential = None
         self.one_handle_index = None
 
-    def to_array(self):
+    def to_array(self) -> list[list[int | float]]:
         return [[self.x_left, self.y_left], [self.x_right, self.y_right]]
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str(self.to_array())
 
-    def set_orientation(self, o):
+    def set_orientation(self, o: str):
         if o not in self.ORIENTATIONS:
-            raise ValueError(f'LineSegment orientation must be in {self.ORIENTATIONS}')
+            raise ValueError(f'LineSegment orientation must be in {list(self.ORIENTATIONS)}')
         self.orientation = o
 
     def toggle_t_label(self):
         self.t_label = not self.t_label
 
-    def set_knot_label(self, kl):
+    def set_knot_label(self, kl: int):
         self.knot_label = kl
 
 
-class CappingPath(object):
+class CappingPath:
     """Records capping path starting at the top endpoint of start_chord and ending at the initial point of end_chord.
     CappingPath's always follow orientation of the knot in which they're contained.
     The rotation number counts each change of direction (cusp) along the path as +1 or -1 and adds 1/2 for the turns
@@ -89,7 +93,7 @@ class CappingPath(object):
     instead (RSFTMixin).
     """
 
-    def __init__(self, start_chord, end_chord, line_segments, t_label):
+    def __init__(self, start_chord: Chord, end_chord: Chord, line_segments: list[LineSegment], t_label: bool):
         self.start_chord = start_chord
         self.end_chord = end_chord
         self.line_segments = line_segments
@@ -101,7 +105,7 @@ class CappingPath(object):
         return ", ".join([str(ls) for ls in self.line_segments])
 
     def _set_touches_basepoint(self):
-        self.touches_basepoint = any([segment.t_label for segment in self.line_segments])
+        self.touches_basepoint = any(segment.t_label for segment in self.line_segments)
 
     def _set_rotation_number(self):
         """Rotation numbers will be multiples of one half, given by rotation angles divided by pi.
@@ -115,8 +119,7 @@ class CappingPath(object):
         def sign_of_switch(switch):
             if switch[0].orientation == 'r':
                 return 1 if switch[0].y_left > switch[1].y_left else -1
-            else:
-                return -1 if switch[0].y_right > switch[1].y_right else 1
+            return -1 if switch[0].y_right > switch[1].y_right else 1
 
         rotation_number = sum([sign_of_switch(switch) for switch in switches])
         # we get a quarter at both the initial and terminal points
@@ -125,11 +128,17 @@ class CappingPath(object):
         self.rotation_number = rotation_number
 
 
-class PlatSegment(object):
+class PlatSegment:
     """One column of the diagram, from x to x + 1: its line segments and the chord in it, if any. The first and last
     columns (left_close, right_close) hold the cusps and the 1-handle ends."""
 
-    def __init__(self, line_segments, chord=None, left_close=False, right_close=False):
+    def __init__(
+        self,
+        line_segments: list[LineSegment],
+        chord: Chord | None = None,
+        left_close: bool = False,
+        right_close: bool = False,
+    ):
         self.line_segments = line_segments
         self.chord = chord
         self.n_strands = len(line_segments)
@@ -146,7 +155,7 @@ class PlatSegment(object):
             "crossing_y": self.crossing_y
         }
 
-    def _closure_disk_segments(self, line_segments, handle_side, plat_side):
+    def _closure_disk_segments(self, line_segments: list[LineSegment], handle_side: str, plat_side: str) -> list[Any]:
         """Disk segments of a closing column (x = 0 or x = max_x).
 
         Strands of each 1-handle are paired in all possible ways within that handle; these disk segments end on the
@@ -186,7 +195,7 @@ class PlatSegment(object):
             ))
         return disk_segments
 
-    def get_disk_segments(self):
+    def get_disk_segments(self) -> list[Any]:
         """Return the disk segments of this column: the possible pieces of a disk's boundary between two strands."""
         if self.left_close:
             return self._closure_disk_segments(self.line_segments, handle_side='left', plat_side='right')
@@ -261,7 +270,7 @@ class PlatSegment(object):
         return disk_segments
 
     def _set_xy(self):
-        x_left_values = list(set([ls.x_left for ls in self.line_segments]))
+        x_left_values = list({ls.x_left for ls in self.line_segments})
         n_x_left_values = len(x_left_values)
         if n_x_left_values > 1:
             raise ValueError(f"Found {n_x_left_values} different left x values for line segments in PlatSegment")

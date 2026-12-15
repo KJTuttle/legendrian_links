@@ -18,8 +18,9 @@ from legendrian_links.grid_diagrams import GridDiagram, jones_polynomial_plat
 logging.disable(logging.INFO)
 
 # The Jones polynomials of the Knot Atlas (katlas.org/wiki/<link type>; for L10n56, whose page does not print it,
-# katlas.org/wiki/Data:L10n56/Jones_Polynomial), {power of q: coefficient}, for one choice of orientation. The atlas links are unoriented, so a grid matches when one of its two relative orientations does. The
-# Jones polynomial of m(L) is that of L with q -> 1/q.
+# katlas.org/wiki/Data:L10n56/Jones_Polynomial), {power of q: coefficient}, for one choice of orientation. The atlas
+# links are unoriented, so a grid matches when one of its two relative orientations does. The Jones polynomial of m(L)
+# is that of L with q -> 1/q.
 KNOT_ATLAS_JONES = {
     'L2a1': {F(-5, 2): -1, F(-1, 2): -1},
     'L4a1': {F(-9, 2): -1, F(-5, 2): -1, F(-3, 2): 1, F(-1, 2): -1},

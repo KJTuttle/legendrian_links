@@ -115,8 +115,8 @@ class TestCancelHandExamples(unittest.TestCase):
 
     def test_simplify_option(self):
         dga = hopf_stabilized(extra=('r',))
-        plain = compute_surgery_ch(dga, range(0, 6), 12, window=4)
-        simple = compute_surgery_ch(dga, range(0, 6), 12, window=4, simplify=True)
+        plain = compute_surgery_ch(dga, range(6), 12, window=4)
+        simple = compute_surgery_ch(dga, range(6), 12, window=4, simplify=True)
         self.assertEqual(simple.cancelled, (('e', 'f'),))
         self.assertEqual(plain.h, simple.h)
         self.assertEqual(plain.ch_bounds, simple.ch_bounds)
@@ -163,7 +163,7 @@ class TestGrowth(unittest.TestCase):
     def test_unknot_is_linear(self):
         """The tb = -1 unknot: LH^cyc has Q in each odd degree, a^k of weight k, so r(W) = W / 2."""
         dga = QuiverDGA.from_terms(*UNKNOT)
-        profile = growth_profile(dga, [4, 8, 16, 32], range(0, 65))
+        profile = growth_profile(dga, [4, 8, 16, 32], range(65))
         self.assertEqual(profile, {4: 2, 8: 4, 16: 8, 32: 16})
         fit = fit_growth(profile)
         self.assertAlmostEqual(fit.poly_degree, 1.0)

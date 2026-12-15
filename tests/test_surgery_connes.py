@@ -59,7 +59,7 @@ class TestConnesComplex(unittest.TestCase):
 
     def test_chains_have_their_degree_and_weight(self):
         cx = ConnesComplex(converted('trefoil')[1])
-        for k in range(0, 4):
+        for k in range(4):
             for p, chain in cx.basis(k, 5):
                 self.assertEqual(cx.chain_degree(chain), k - 2 * p)
                 self.assertLessEqual(cx.chain_weight(chain), 5)
@@ -74,7 +74,7 @@ class TestFreeAlgebra(unittest.TestCase):
         span it: adding them to the boundaries raises the rank by exactly dim HC^red."""
         connes, cyclic = ConnesComplex(FREE), CyclicComplex(FREE)
         for cap in range(1, 7):
-            for k in range(0, 8):
+            for k in range(8):
                 hc, certified = connes.reduced_cyclic_homology(k, cap)
                 self.assertTrue(certified)
                 self.assertEqual(hc, len(cyclic.basis(k, cap)), (k, cap))

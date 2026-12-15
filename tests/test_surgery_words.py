@@ -55,6 +55,7 @@ def primitive_root(word):
     for r in range(1, m + 1):
         if m % r == 0 and word[:r] * (m // r) == word:
             return word[:r], m // r
+    return None
 
 
 class TestCanonical(unittest.TestCase):
@@ -116,7 +117,8 @@ class TestEnumeration(unittest.TestCase):
                 self.assertEqual(list(cyclic_words(dga, w, k, cap)), expected.get(k, []), (name, k, cap))
 
     def test_matches_brute_force(self):
-        """The pruned search equals brute force on every M1 example, up to weight 8 for the small ones and 6 for the rest."""
+        """The pruned search equals brute force on every M1 example, up to weight 8 for the small ones and 6 for the
+        rest."""
         self.compare_with_brute_force(list(PLATS) + FAST_KNOTS, lambda name: 8 if name in self.SMALL else 6)
 
     @pytest.mark.slow

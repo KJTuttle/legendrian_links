@@ -229,8 +229,9 @@ def acyclicity_certificate(dga, max_weight, weights=None, component=None):
     """Look for x with d x = e_i, for each component i (or only `component`), using composable degree 1 loop words at
     i of weight <= max_weight.
 
-    A generator c with d c = k (a nonzero integer, no other terms) gives x = c / k at once. Otherwise the linear system is solved exactly over Q.
-    Finding x proves that every class of H(A) at component i is zero; finding none says nothing beyond max_weight.
+    A generator c with d c = k (a nonzero integer, no other terms) gives x = c / k at once. Otherwise the linear system
+    is solved exactly over Q. Finding x proves that every class of H(A) at component i is zero; finding none says
+    nothing beyond max_weight.
 
     :return: {component: AcyclicityCertificate or None}
     """

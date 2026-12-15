@@ -1,20 +1,30 @@
 """Builds the LCH DGA of a plat diagram, including the internal generators of 1-handles and the t_j base point
 variables. PlatDiagram inherits these methods; set_lch is the entry point."""
+from __future__ import annotations
+
 import itertools
 import logging
 import math
+from typing import TYPE_CHECKING, Any
 
 import sympy
+from sympy import Expr
 
 from . import algebra, utils
 from .algebra.linear import prod
 from .generators import HandleGenerator, LCHGenerator
 
+if TYPE_CHECKING:
+    from sympy.core.symbol import Symbol
+
+    from legendrian_links.disks import Disk, DiskCorner, DiskSegment
+    from legendrian_links.front import Chord
+
 LOG = utils.get_logger(__name__)
 
 
 
-def t_unit_choices(n_components, coeff_mod):
+def t_unit_choices(n_components: int, coeff_mod: int) -> list[tuple[int, ...]]:
     """Every choice of a unit of Z/coeff_mod for each of n_components t_j, written as -coeff_mod/2 < value <=
     coeff_mod/2 so that -1 reads as -1 (over Z/2 the only unit is 1 = -1, written -1). Over Z (coeff_mod=0) the
     units are 1 and -1."""
@@ -27,10 +37,10 @@ def t_unit_choices(n_components, coeff_mod):
                        if math.gcd(u, coeff_mod) == 1)
     return list(itertools.product(units, repeat=n_components))
 
-class LCHMixin(object):
+class LCHMixin:
     """LCH methods of PlatDiagram. They use the diagram's chords, line segments, knots and disks."""
 
-    def get_lch_generator_from_chord(self, chord):
+    def get_lch_generator_from_chord(self, chord: Chord) -> LCHGenerator:
         """The LCH generator of a chord; RuntimeError if there is none."""
         if chord not in self._lch_generator_by_chord:
             raise RuntimeError(f"Found no LCH generator for chord {chord}")
@@ -64,7 +74,7 @@ class LCHMixin(object):
             for h in range(len(self.num_strands_per_handle))
         ]
 
-    def _handle_max_level(self, handle_index):
+    def _handle_max_level(self, handle_index: int) -> int:
         """Smallest cutoff P >= 1 such that every c^p_{ij} with degree <= self.handle_max_degree has p <= P.
         |c^p_{ij}| = 2p - 1 + m(i) - m(j) <= D  <=>  p <= (D + 1 - m(i) + m(j)) / 2."""
         potentials = self.handle_potentials[handle_index]
@@ -78,9 +88,9 @@ class LCHMixin(object):
         for all i, j and 1 <= p <= P, with P = _handle_max_level(l). We always keep p = 1, which carries the 1
         in d(c^1_{ii})."""
         self._set_handle_potentials()
-        self.handle_generators = dict()
+        self.handle_generators = {}
         for h, potentials in enumerate(self.handle_potentials):
-            for p in range(0, self._handle_max_level(h) + 1):
+            for p in range(self._handle_max_level(h) + 1):
                 for i in potentials:
                     for j in potentials:
                         if p == 0 and not i < j:
@@ -88,7 +98,7 @@ class LCHMixin(object):
                         self.handle_generators[(p, i, j, h)] = HandleGenerator(
                             p=p, i=i, j=j, handle_index=h, maslov_i=potentials[i], maslov_j=potentials[j])
 
-    def _handle_differential(self, generator):
+    def _handle_differential(self, generator: HandleGenerator) -> Expr | int:
         """Ekholm-Ng (arXiv:1307.8436, section 2.3), with sigma_i = (-1)^{m(i)} and c^0_{ij} = 0 for i >= j:
             d(c^0_{ij}) = sum_m sigma_i sigma_m c^0_{im} c^0_{mj}
             d(c^1_{ij}) = delta_{ij} + sum_m sigma_i sigma_m (c^0_{im} c^1_{mj} + c^1_{im} c^0_{mj})
@@ -99,7 +109,7 @@ class LCHMixin(object):
         output = 1 if (p == 1 and i == j) else 0
         for m in potentials:
             sign = (-1) ** ((potentials[i] + potentials[m]) % 2)
-            for l in range(0, p + 1):
+            for l in range(p + 1):
                 # c^0_{ab} = 0 for a >= b
                 if (l == 0 and not i < m) or (l == p and not m < j):
                     continue
@@ -108,14 +118,14 @@ class LCHMixin(object):
                 output += sign * left.symbol * right.symbol
         return output
 
-    def get_handle_generator(self, p, i, j, handle_index):
+    def get_handle_generator(self, p: int, i: int, j: int, handle_index: int) -> HandleGenerator:
         """The 1-handle generator c^p_{ij} of handle handle_index; RuntimeError if there is none."""
         generator = self.handle_generators.get((p, i, j, handle_index))
         if generator is None:
             raise RuntimeError(f"No generator c^{p}_{{{i}{j}}} for handle {handle_index}")
         return generator
 
-    def _c0_label_of_disk_end(self, disk_segment):
+    def _c0_label_of_disk_end(self, disk_segment: DiskSegment | DiskCorner) -> tuple[int, int, int]:
         """Return (i, j, l) naming the C0 generator where a disk ends in handle l.
 
         Strand labels are y values at x=0. A right end has y values at x=max, which are sent to the label
@@ -129,7 +139,7 @@ class LCHMixin(object):
         i, j = sorted(ys)
         return i, j, h
 
-    def _c0_corner_orientation(self, disk_segment):
+    def _c0_corner_orientation(self, disk_segment: DiskSegment) -> int:
         """Orientation sign of the C0 corner where a disk ends in a 1-handle (Ekholm-Ng, arXiv:1307.8436, 2.4.C):
         +1 at the left end (x=0), and (-1)^{m(i) - m(j)} = (-1)^{|c^0_{ij}| + 1} at the right end."""
         if disk_segment.x == 0:
@@ -138,7 +148,7 @@ class LCHMixin(object):
         potentials = self.handle_potentials[h]
         return (-1) ** ((potentials[i] - potentials[j]) % 2)
 
-    def get_lch_disk_orientation(self, disk):
+    def get_lch_disk_orientation(self, disk: Disk) -> int | None:
         """Sign of an LCH disk: the product of the orientation signs of its crossing corners and its C0 corners."""
         orientation = disk.lch_orientation
         for ds in disk.disk_segments:
@@ -156,7 +166,7 @@ class LCHMixin(object):
         self.t_symbols = [sympy.Symbol(f"t_{j}") for j in range(self.n_components)]
         self.t_gradings = {t: knot['maslov_mismatch'] for t, knot in zip(self.t_symbols, self.knots, strict=True)}
 
-    def get_lch_disk_t_monomial(self, disk):
+    def get_lch_disk_t_monomial(self, disk: Disk) -> Expr | int:
         """Product of t_j^{n_j} over components j, where n_j counts the times the counterclockwise boundary of the disk
         passes the base point of component j: +1 along the orientation of the component and -1 against it (Etnyre-Ng,
         arXiv:1811.10966, section 3.1 and Examples 3.5, 3.6). A base point lies at x = 1 on a segment in column 0, so
@@ -168,7 +178,7 @@ class LCHMixin(object):
                 output *= self.t_symbols[knot_label] ** exponent
         return output
 
-    def get_disk_base_point_exponents(self, disk):
+    def get_disk_base_point_exponents(self, disk: Disk) -> list[int]:
         """For each component j, the signed number of times the counterclockwise boundary of the disk passes the base
         point of component j (see get_lch_disk_t_monomial). Works for disks with any number of positive corners, and
         is also used for the T variables of RSFT."""
@@ -180,11 +190,11 @@ class LCHMixin(object):
                     output[ls.knot_label] += 1 if ls.orientation == direction else -1
         return output
 
-    def get_lch_word(self, disk):
+    def get_lch_word(self, disk: Disk) -> tuple[Chord, list[Symbol]] | tuple[Chord, list[Any]]:
         """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
         C0 symbols appear in the word where the disk meets a 1-handle."""
         boundary = disk.get_ccw_boundary()
-        pos_index = [k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+'][0]
+        pos_index = next(k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+')
         pos_chord = boundary[pos_index][1].chord
         neg_symbols = []
         for kind, item in boundary[pos_index + 1:] + boundary[:pos_index]:
@@ -195,7 +205,13 @@ class LCHMixin(object):
         return pos_chord, neg_symbols
 
     @utils.log_start_stop
-    def _set_lch_dga(self, lazy_augs=False, lazy_bilin=False, coeff_mod=2, t_values=None):
+    def _set_lch_dga(
+        self,
+        lazy_augs: bool = False,
+        lazy_bilin: bool = False,
+        coeff_mod: int = 2,
+        t_values: tuple[int, ...] | str | None = None,
+    ):
         """Build self.lch_dga. Each LCH disk adds (orientation sign) * (t monomial) * (word of negative chords) to the
         differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Augmentations take
         t_j = -1 (coefficient_subs) unless t_values says otherwise.
@@ -225,7 +241,7 @@ class LCHMixin(object):
             gradings = {g.symbol: (int(g.grading) % 2) for g in generators}
         else:
             gradings = {g.symbol: int(g.grading) for g in generators}
-        lch_del = {g.symbol: algebra.Differential(lch_del[g], coeff_mod=coeff_mod) for g in lch_del.keys()}
+        lch_del = {g.symbol: algebra.Differential(lch_del[g], coeff_mod=coeff_mod) for g in lch_del}
         for g in self.handle_generators.values():
             lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
 
@@ -250,7 +266,7 @@ class LCHMixin(object):
             self.lch_dga = build(t_values)
 
     @property
-    def lch_n_augs_by_t(self):
+    def lch_n_augs_by_t(self) -> dict[tuple[int, int], int] | None:
         """The number of augmentations at each choice of units t_j (set_lch with t_values='all'), or None."""
         if self.lch_dgas_by_t is None:
             return None

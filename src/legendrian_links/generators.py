@@ -1,20 +1,27 @@
 """Generators of the LCH and RSFT DGAs: Reeb chords, words of chords, and the internal generators of 1-handles."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import sympy
 
 from .front import HALF, Chord
 
+if TYPE_CHECKING:
+    from legendrian_links.front import CappingPath
 
-def graded_by_valid_or_except(graded_by):
+
+def graded_by_valid_or_except(graded_by: int):
     """Raise a ValueError unless graded_by is 0 (Z grading) or 2 (Z/2 grading)."""
     if graded_by not in [0, 2]:
-        raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{str(graded_by)}Z")
+        raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{graded_by!s}Z")
 
 
-class LCHGenerator(object):
+class LCHGenerator:
     """A Reeb chord as a generator of the LCH DGA, with its grading (from Maslov potentials) and a non-commutative
     sympy symbol named after the chord's column."""
 
-    def __init__(self, chord, grading_mod, capping_path=None):
+    def __init__(self, chord: Chord, grading_mod: int, capping_path: CappingPath | None = None):
         self.chord = chord
         self.capping_path = capping_path
         graded_by_valid_or_except(grading_mod)
@@ -23,7 +30,7 @@ class LCHGenerator(object):
         self._set_x()
         self._set_symbol()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "{" + str(self.chord.x) + "}"
 
     def _set_grading(self):
@@ -42,7 +49,7 @@ class LCHGenerator(object):
         self.symbol = sympy.Symbol(str(self), commutative=False)
 
 
-class HandleGenerator(object):
+class HandleGenerator:
     """Internal generator c^p_{ij;l} of 1-handle l (Ekholm-Ng, arXiv:1307.8436, sections 2.3 and 2.4).
 
     Generators are c^0_{ij} for i < j and c^p_{ij} for all i, j and p >= 1. There are infinitely many, so the
@@ -56,7 +63,7 @@ class HandleGenerator(object):
     The differential is set in PlatDiagram._handle_differential.
     """
 
-    def __init__(self, p, i, j, handle_index, maslov_i, maslov_j):
+    def __init__(self, p: int, i: int, j: int, handle_index: int, maslov_i: int, maslov_j: int):
         if p < 0 or (p == 0 and not i < j):
             raise ValueError(f"Handle generator c^{p}_{{{i}{j}}} does not exist: need p >= 0, and i < j when p = 0")
         self.p = p
@@ -67,15 +74,21 @@ class HandleGenerator(object):
         self.grading = 2 * p - 1 + maslov_i - maslov_j
         self.symbol = sympy.Symbol(str(self), commutative=False)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"C{self.p}_{self.i}_{self.j}_{self.handle_index}"
 
 
-class RSFTGenerator(object):
+class RSFTGenerator:
     """A word of chords. Its grading is either given (as computed from Maslov potentials by RSFTMixin, reduced mod
     grading_mod, which can be any even number or 0) or computed from capping paths (Z) or chord signs (Z/2)."""
 
-    def __init__(self, word, grading_mod, capping_paths=None, grading=None):
+    def __init__(
+        self,
+        word: list[Chord],
+        grading_mod: int,
+        capping_paths: list[CappingPath] | None = None,
+        grading: int | None = None,
+    ):
         for chord in word:
             if not isinstance(chord, Chord):
                 raise ValueError("Trying to create WordOfChord object not from a list of chords")
@@ -95,7 +108,7 @@ class RSFTGenerator(object):
         self._set_x()
         self._set_symbol()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "{" + ",".join([str(chord.x) for chord in self.word]) + "}"
 
     def _validate_capping_paths(self):
@@ -116,7 +129,7 @@ class RSFTGenerator(object):
         for chord in self.word:
             kl = chord.top_line_segment.knot_label
             if kl is None:
-                raise RuntimeError(f"Trying to set knot labels for {str(self)} with unlabeled chord {chord}")
+                raise RuntimeError(f"Trying to set knot labels for {self!s} with unlabeled chord {chord}")
             knot_labels.append(kl)
         self.knot_labels = knot_labels
 

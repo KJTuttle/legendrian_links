@@ -4,10 +4,16 @@ The cyclic complex is spanned by classes of cyclically composable words modulo t
 P(c_1 c_2 ... c_m) = (-1)^{|c_1| (|c_2| + ... + |c_m|)} c_2 ... c_m c_1. A class is represented by its least rotation in
 index order. A word u^k with |u| odd and k even is bad: P^{|u|} acts on it by -1, so its class is zero.
 """
+from __future__ import annotations
+
 from fractions import Fraction
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from legendrian_links.surgery.quiver_dga import QuiverDGA
 
 
-def rotation_sign(dga, word, word_degree=None):
+def rotation_sign(dga: QuiverDGA, word: tuple[int, ...], word_degree: int | None = None) -> int:
     """The sign of P on c_1 ... c_m: (-1)^{|c_1| (|c_2| + ... + |c_m|)}. The only place the sign is written.
 
     word_degree, the degree |c_1| + ... + |c_m| of the whole word, can be passed to save adding it up again; the
@@ -21,7 +27,7 @@ def rotation_sign(dga, word, word_degree=None):
     return -1 if (first * rest) % 2 else 1
 
 
-def canonical(dga, word):
+def canonical(dga: QuiverDGA, word: tuple[int, ...]) -> Any:
     """(sign, rep) with [word] = sign * [rep], where rep is the least rotation of word in index order. The sign is 0
     when the class is zero, which happens exactly for bad words."""
     word = tuple(word)
@@ -50,7 +56,7 @@ def is_cyclically_composable(dga, word):
     return m > 0 and all(dga.composable(word[i], word[(i + 1) % m]) for i in range(m))
 
 
-def cyclic_words(dga, weights, degree, max_weight):
+def cyclic_words(dga: QuiverDGA, weights: tuple[int, ...], degree: int, max_weight: int) -> Any:
     """The canonical representatives of good cyclic words of the given degree and weight <= max_weight, sorted by
     (weight, rep).
 

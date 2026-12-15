@@ -24,19 +24,26 @@ block of each component as a dict `blocks` (component -> block), and None for th
 Words here are plain tuples. The functions only use chord.top_line_segment.knot_label and
 chord.bottom_line_segment.knot_label, so they work for any objects with those attributes.
 """
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from legendrian_links.front import Chord
 
 
-def top(chord, blocks=None):
+def top(chord: Chord, blocks: dict[int, int] | None = None) -> int | None:
     label = chord.top_line_segment.knot_label
     return label if blocks is None else blocks[label]
 
 
-def bottom(chord, blocks=None):
+def bottom(chord: Chord, blocks: dict[int, int] | None = None) -> int | None:
     label = chord.bottom_line_segment.knot_label
     return label if blocks is None else blocks[label]
 
 
-def order_output_words(regions):
+def order_output_words(regions: list[Any]) -> Any:
     """Avdek's rule (Def. 3.4 and 3.2.2): traverse the boundary of PD(w) from k_0 in the boundary orientation; each
     output word starts at its least letter in this traversal, and the words are multiplied in the order of their
     starting letters. So a word starts with its negative chord unless it contains k_0.
@@ -54,7 +61,9 @@ def order_output_words(regions):
     return tuple(word for _, word in sorted(words, key=lambda pair: pair[0]))
 
 
-def inscribe(word, corners, blocks=None):
+def inscribe(
+    word: tuple[Chord, ...], corners: list[tuple[Chord, str]], blocks: dict[int, int] | None = None
+) -> list[Any] | None:
     """Inscribe a disk into PD(word).
 
     :param word: tuple of chords, an admissible cyclic word
@@ -100,7 +109,7 @@ def inscribe(word, corners, blocks=None):
     return regions
 
 
-def disk_term(word, corners, blocks=None):
+def disk_term(word: tuple[Chord, ...], corners: list[tuple[Chord, str]], blocks: dict[int, int] | None = None) -> Any:
     """The output words of a disk inscribed into PD(word), in order, or None if it does not inscribe.
     () means the disk has no negative corners and contributes 1."""
     regions = inscribe(word, corners, blocks)
@@ -109,7 +118,12 @@ def disk_term(word, corners, blocks=None):
     return order_output_words(regions)
 
 
-def differential(words, disks, weights=None, blocks=None):
+def differential(
+    words: list[tuple[Chord, ...]],
+    disks: list[list[tuple[Chord, str]]],
+    weights: list[tuple[int, ...]] | None = None,
+    blocks: dict[int, int] | None = None,
+) -> Any:
     """d(w) for each word, mod 2.
 
     :param words: iterable of tuples of chords, the generators
@@ -125,7 +139,7 @@ def differential(words, disks, weights=None, blocks=None):
     if weights is None:
         weights = [()] * len(disks)
     output = {w: set() for w in words}
-    words_with_chord = dict()
+    words_with_chord = {}
     for w in words:
         for chord in w:
             words_with_chord.setdefault(chord, []).append(w)
@@ -145,13 +159,13 @@ def differential(words, disks, weights=None, blocks=None):
 RSFT_ALGEBRAS = ('tensor', 'commutative', 'cyclic')
 
 
-def canonical_rotation(word, key):
+def canonical_rotation(word: tuple[Chord, ...], key: Callable) -> tuple[Chord, ...]:
     """The rotation of a cyclic word that is least under key applied letter by letter."""
     rotations = [word[k:] + word[:k] for k in range(len(word))]
     return min(rotations, key=lambda w: tuple(key(c) for c in w))
 
 
-def to_algebra(terms, algebra, letter_key):
+def to_algebra(terms: Any, algebra: str, letter_key: Callable) -> Any:
     """Project differentials onto a quotient of the tensor algebra T(V), mod 2.
 
     tensor: unchanged. commutative (PDA^com): forget the order of the words in each monomial; mod 2 this sorts
@@ -175,7 +189,7 @@ def to_algebra(terms, algebra, letter_key):
     def canon(word):
         return canonical_rotation(word, letter_key) if algebra == 'cyclic' else word
 
-    output = dict()
+    output = {}
     for w, monomials in terms.items():
         image = set()
         for weight, m in monomials:

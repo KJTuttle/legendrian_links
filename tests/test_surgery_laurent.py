@@ -57,15 +57,15 @@ class TestLaurentDGA(unittest.TestCase):
             dga = QuiverDGA.from_terms(*example)
             ordinary = FilteredRanks(HochschildComplex(dga), certify_below=0)
             laurent = FilteredRanks(LaurentHochschildComplex(LaurentDGA.from_quiver_dga(dga)), certify_below=0)
-            for j in range(0, 5):
+            for j in range(5):
                 self.assertEqual(laurent.homology(j, 6).value, ordinary.homology(j, 6).value, (example, j))
 
     def test_circle(self):
         for cls in ((0,), (1,), (-2,)):
             cx = LaurentHochschildComplex(circle(), loop_class=cls)
-            for j in range(0, 3):
+            for j in range(3):
                 self.assertEqual(cx.check_d_squared(j, 6), [])
-            self.assertEqual(ranks(cx, range(0, 3), 4, 6), {0: 1, 1: 1, 2: 0}, cls)
+            self.assertEqual(ranks(cx, range(3), 4, 6), {0: 1, 1: 1, 2: 0}, cls)
 
     def test_weights_make_a_filtration(self):
         """d c = u0 u1^-1 - u1^-1 u0: marking u1^-1 gives -u1^-1 du1 u1^-1, two letters longer, so c needs weight
@@ -75,7 +75,7 @@ class TestLaurentDGA(unittest.TestCase):
         L.validate()
         self.assertEqual(L.least_weights()[0], 5)
         cx = LaurentHochschildComplex(L)
-        for j in range(0, 4):
+        for j in range(4):
             for e in cx.basis(j, 10):
                 self.assertTrue(all(cx.weight(t) <= cx.weight(e) for t in cx.boundary(e)), cx.show(e))
 
@@ -120,14 +120,14 @@ class TestTStarT2(unittest.TestCase):
         for L, cap in ((self.ldga, 5), (self.reduced, 8)):
             for cls in ((0, 0), (1, 0), (0, -1)):
                 cx = LaurentHochschildComplex(L, loop_class=cls)
-                for j in range(0, 4):
+                for j in range(4):
                     self.assertEqual(cx.check_d_squared(j, cap), [], (cls, j))
 
     @pytest.mark.slow
     def test_symplectic_homology(self):
         """SH of T*T^2 is H_*(L T^2): 1, 2, 1 in degrees 0, 1, 2 in every loop class."""
         for cls in ((0, 0), (1, 0), (0, 1), (1, -1)):
-            result = compute_symplectic_homology(t_star_t2(), range(0, 4), 10, window=4, handle_model='laurent',
+            result = compute_symplectic_homology(t_star_t2(), range(4), 10, window=4, handle_model='laurent',
                                                  loop_class=cls, certify_below=0)
             self.assertEqual(result.h, {0: 1, 1: 2, 2: 1, 3: 0}, cls)
             self.assertEqual(result.handle_model, 'laurent')
@@ -234,7 +234,8 @@ def handle_plat(n_strands, front_crossings, strands_per_handle):
 
 
 class TestHandlesWithMoreStrands(unittest.TestCase):
-    """Handles with 3 or more strands keep their Etgu-Lekili generators c^0, c^1 (no letter model: K_n is not formal)."""
+    """Handles with 3 or more strands keep their Etgu-Lekili generators c^0, c^1 (no letter model: K_n is not
+    formal)."""
 
     def test_mixed_handles(self):
         """A 3-strand and a 2-strand handle: one letter, and the 3-strand handle's 12 generators kept."""
@@ -348,9 +349,9 @@ class TestConjugacyClasses(unittest.TestCase):
         ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(t_star_t2()))
         self.assertEqual(type(ldga.group).__name__, 'FreeAbelianGroup')
         for word, _cls in (('1', (0, 0)), ('u0', None), ('u0 u1', None)):
-            by_class = compute_symplectic_homology(t_star_t2(), range(0, 3), 7, window=2, handle_model='laurent',
+            by_class = compute_symplectic_homology(t_star_t2(), range(3), 7, window=2, handle_model='laurent',
                                                    conjugacy_class=word, certify_below=0)
-            by_h1 = compute_symplectic_homology(t_star_t2(), range(0, 3), 7, window=2, handle_model='laurent',
+            by_h1 = compute_symplectic_homology(t_star_t2(), range(3), 7, window=2, handle_model='laurent',
                                                 loop_class=by_class.loop_class, certify_below=0)
             self.assertEqual(by_class.h, by_h1.h, word)
             self.assertEqual(by_class.conjugacy_class, word)
@@ -371,7 +372,7 @@ class TestConjugacyClasses(unittest.TestCase):
         """H_*(L Sigma_2): the contractible loops give 1, 2g = 4 in degrees 0, 1, and the class of u0 gives 1, 1 (the
         degree-2 class of the contractible loops lies above these caps)."""
         for word, expected in (('1', {0: 1, 1: 4}), ('u0', {0: 1, 1: 1})):
-            result = compute_symplectic_homology(surface_plat(2), range(0, 2), 6, window=2, handle_model='laurent',
+            result = compute_symplectic_homology(surface_plat(2), range(2), 6, window=2, handle_model='laurent',
                                                  conjugacy_class=word, certify_below=0)
             self.assertEqual(result.h, expected, word)
             self.assertTrue(all(result.h_stable.values()), word)
@@ -388,11 +389,11 @@ class TestRefusals(unittest.TestCase):
         pd = ll.PlatDiagram(n_strands=3, front_crossings=[], num_one_handle=1, num_strands_per_handle=[1],
                             lazy_lch=True)
         with self.assertRaisesRegex(InvalidDGA, 'truncation'):
-            compute_symplectic_homology(pd, range(0, 3), 4, handle_model='laurent')
+            compute_symplectic_homology(pd, range(3), 4, handle_model='laurent')
 
     def test_loop_class_needs_laurent(self):
         with self.assertRaisesRegex(ValueError, 'laurent'):
-            compute_symplectic_homology(QuiverDGA.from_terms(*UNKNOT), range(0, 3), 4, loop_class=(0,))
+            compute_symplectic_homology(QuiverDGA.from_terms(*UNKNOT), range(3), 4, loop_class=(0,))
 
     def test_loop_class_needs_classes(self):
         with self.assertRaises(ValueError):

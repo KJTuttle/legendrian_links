@@ -6,4 +6,4 @@
 from .algebra import DGA
 from .plat_diagram import PlatDiagram
 
-__all__ = ['PlatDiagram', 'DGA']
+__all__ = ['DGA', 'PlatDiagram']

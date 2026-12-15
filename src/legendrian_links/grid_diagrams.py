@@ -24,15 +24,19 @@ by adding two crossings. In front_crossings, strand 0 is the top strand (largest
 and i + 1, as in PlatDiagram. to_plat checks the plat's tb and linking numbers against the grid's and raises if they
 differ.
 """
+from __future__ import annotations
+
 from collections import Counter
+from collections.abc import Sequence
 from fractions import Fraction
+from typing import Any
 
 
-class GridDiagram(object):
+class GridDiagram:
     """A grid diagram, with its segments and crossings, the classical invariants read off it (tb, rot, linking
     numbers) and its conversion to a plat (to_plat)."""
 
-    def __init__(self, components):
+    def __init__(self, components: Sequence[Sequence[Sequence[int]]]):
         """:param components: list of components, each a list of vertices (column, row) in cyclic order."""
         self.components = [[tuple(v) for v in comp] for comp in components]
         self._check()
@@ -41,7 +45,7 @@ class GridDiagram(object):
         self._set_crossings()
 
     @classmethod
-    def from_xo(cls, X, O, one_based=True, rows_from_bottom=True):
+    def from_xo(cls, X: list[int], O: list[int], one_based: bool = True, rows_from_bottom: bool = True) -> GridDiagram:
         """The grid diagram with X's at (i, X[i]) and O's at (i, O[i]): entry i of X (or O) is the row of the X (or
         O) in column i. The defaults read X and O the way the Chongchitmate-Ng atlas and gridlink write them: columns
         and rows numbered from 1, columns from the left and rows from the bottom. Each component is oriented from X
@@ -81,7 +85,7 @@ class GridDiagram(object):
             components.append(comp)
         return cls(components)
 
-    def to_xo(self, one_based=True, rows_from_bottom=True):
+    def to_xo(self, one_based: bool = True, rows_from_bottom: bool = True) -> tuple[list[int], list[int]]:
         """(X, O) in the form from_xo reads, using the orientation of each component along its list of vertices:
         along a column the component goes from its X to its O. Orienting a component the other way swaps its X's and
         O's."""
@@ -148,13 +152,13 @@ class GridDiagram(object):
 
     # ---- invariants read off the grid ----
 
-    def corner_type(self, comp, i):
+    def corner_type(self, comp: int, i: int) -> str:
         """'NW', 'NE', 'SW' or 'SE' for vertex i of a component: the corner of the L the two edges make."""
         verts = self.components[comp]
         c, r = verts[i]
         nbrs = [verts[i - 1], verts[(i + 1) % len(verts)]]
-        horizontal = [n for n in nbrs if n[1] == r][0]
-        vertical = [n for n in nbrs if n[0] == c][0]
+        horizontal = next(n for n in nbrs if n[1] == r)
+        vertical = next(n for n in nbrs if n[0] == c)
         ew = 'E' if horizontal[0] > c else 'W'      # direction of the horizontal edge from the corner
         ns = 'S' if vertical[1] > r else 'N'        # rows grow downward
         # The corner is named for where it sits on the L: edges going E and S make a NW corner.
@@ -165,7 +169,9 @@ class GridDiagram(object):
         return list(self._crossings)
 
     @staticmethod
-    def crossing_sign(vertical, horizontal):
+    def crossing_sign(
+        vertical: dict[str, int | str | tuple[int, int]], horizontal: dict[str, int | str | tuple[int, int]]
+    ) -> int:
         """Sign of an oriented crossing with the vertical strand over. Directions use x to the right and y up (rows
         grow downward)."""
         over = (0, 1 if vertical['end'][1] < vertical['start'][1] else -1)
@@ -174,7 +180,7 @@ class GridDiagram(object):
         cross = over[0] * under[1] - over[1] * under[0]
         return 1 if cross > 0 else -1
 
-    def tb(self):
+    def tb(self) -> list[int]:
         """Thurston-Bennequin number of each component: writhe of its self crossings minus its number of right cusps
         (southeast corners)."""
         out = []
@@ -185,7 +191,7 @@ class GridDiagram(object):
             out.append(writhe - se)
         return out
 
-    def rot(self):
+    def rot(self) -> list[int]:
         """Rotation number of each component, oriented along the order of its vertices: (down cusps - up cusps) / 2.
 
         At a NW corner (left cusp) the horizontal edge is the upper branch; traveling west along it into the corner
@@ -207,7 +213,7 @@ class GridDiagram(object):
             out.append(total // 2)
         return out
 
-    def linking_number(self, a=0, b=1):
+    def linking_number(self, a: int = 0, b: int = 1) -> int:
         """Linking number of components a and b, oriented along the order of their vertices: half the signed count of
         their crossings."""
         crossings = [(v, h) for v, h, _, _ in self._crossings if {v['comp'], h['comp']} == {a, b}]
@@ -222,7 +228,7 @@ class GridDiagram(object):
 
     # ---- front and plat ----
 
-    def front_events(self):
+    def front_events(self) -> list[tuple[str, int, int] | tuple[str, int]]:
         """Sweep the front. Returns the list of events ('left_cusp', position, comp), ('right_cusp', position, comp)
         or ('crossing', position) in left to right order, positions counted from the top strand at that moment."""
         # front coordinates of a grid point (column, row): x = c + r, z = c - r
@@ -257,7 +263,7 @@ class GridDiagram(object):
             raise RuntimeError("strands left over at the right end of the front")
         return events
 
-    def _events_between(self, before, after, x):
+    def _events_between(self, before: list[Any], after: list[Any], x: int) -> list[Any]:
         """Events at front x between the strand orders just left and just right of x. Events at the same x involve
         disjoint strands, so they are applied one at a time while tracking positions."""
         def key(seg):
@@ -340,7 +346,9 @@ class GridDiagram(object):
         return events
 
     @staticmethod
-    def simplify_events(events):
+    def simplify_events(
+        events: list[tuple[str, int, int] | tuple[str, int]],
+    ) -> list[tuple[str, int, int] | tuple[str, int]]:
         """Move left cusps left and right cusps right past events they do not touch (a planar isotopy of the front),
         so that fewer crossings are needed to turn the front into a plat. Positions count strands from the top, a cusp
         at p has its strands at p, p + 1, and a crossing i swaps the strands at i, i + 1."""
@@ -386,7 +394,7 @@ class GridDiagram(object):
                 return events
         raise RuntimeError('simplify_events did not settle')
 
-    def to_plat(self):
+    def to_plat(self) -> tuple[int, list[int], list[int]]:
         """(n_strands, front_crossings, pair_components): a plat front Legendrian isotopic to the grid's front, and
         the component (index into self.components) of each left cusp pair, top to bottom."""
         events = self.simplify_events(self.front_events())
@@ -419,7 +427,7 @@ class GridDiagram(object):
         self._check_plat(n_strands, crossings, pair_components)
         return n_strands, crossings, pair_components
 
-    def _check_plat(self, n_strands, crossings, pair_components):
+    def _check_plat(self, n_strands: int, crossings: list[int], pair_components: list[int]):
         """Compare the plat's classical invariants with the grid's: the Thurston-Bennequin number of each component
         and the absolute value of each linking number (the plat's orientations need not match the grid's)."""
         comp_of_pair, info = trace_plat(n_strands, crossings)
@@ -451,7 +459,7 @@ class GridDiagram(object):
 
 # ---- Jones polynomial of a plat, for checking topological types ----
 
-def _padd(p, q, shift=0, scale=1):
+def _padd(p: dict[int, int], q: dict[int, int], shift: int = 0, scale: int = 1) -> dict[int, int]:
     """p + scale * A^shift * q for Laurent polynomials {power of A: coefficient}, in place on p."""
     for k, v in q.items():
         p[k + shift] = p.get(k + shift, 0) + scale * v
@@ -460,7 +468,7 @@ def _padd(p, q, shift=0, scale=1):
     return p
 
 
-def _pmul(p, q):
+def _pmul(p: dict[int, int], q: dict[int, int]) -> dict[int, int]:
     """The product of two Laurent polynomials {power of A: coefficient}."""
     out = {}
     for k, v in q.items():
@@ -468,7 +476,7 @@ def _pmul(p, q):
     return out
 
 
-def kauffman_bracket_plat(n_strands, front_crossings):
+def kauffman_bracket_plat(n_strands: int, front_crossings: list[Any]) -> dict[int, int]:
     """Kauffman bracket <D> (normalized so the unknot is 1) of the front of a plat, read as a knot diagram: at each
     front crossing the strand going down to the right is over. Returns {power of A: coefficient}.
 
@@ -518,7 +526,7 @@ def kauffman_bracket_plat(n_strands, front_crossings):
     return total
 
 
-def trace_plat(n_strands, front_crossings):
+def trace_plat(n_strands: int, front_crossings: Sequence[int]) -> tuple[list[Any], list[Any]]:
     """Follow the strands of a plat front. Returns (component_of_pair, crossing_info), where component_of_pair[k]
     labels the left cusp pair k (strands 2k, 2k+1), components numbered in order of their first pair, and
     crossing_info[t] = (over_comp, under_comp, sign) for front crossing t. Each component is oriented so that it leaves
@@ -527,7 +535,7 @@ def trace_plat(n_strands, front_crossings):
     n_cols = len(front_crossings)
     comp_of_pair = [None] * (n_strands // 2)
     info = [None] * n_cols
-    dirs = [dict() for _ in range(n_cols)]   # dirs[t][role] = (comp, +1 rightward / -1 leftward), role 'down'/'up'
+    dirs = [{} for _ in range(n_cols)]   # dirs[t][role] = (comp, +1 rightward / -1 leftward), role 'down'/'up'
     n_comp = 0
     for k in range(n_strands // 2):
         if comp_of_pair[k] is not None:
@@ -578,7 +586,9 @@ def trace_plat(n_strands, front_crossings):
     return comp_of_pair, info
 
 
-def jones_polynomial_plat(n_strands, front_crossings, flip=None):
+def jones_polynomial_plat(
+    n_strands: int, front_crossings: list[Any], flip: list[int] | None = None
+) -> dict[Fraction, int]:
     """Jones polynomial of the plat front as a knot diagram, as {power of t (a Fraction, a multiple of 1/2):
     coefficient}, with the orientation of trace_plat; flip is a list of components whose orientation is reversed.
     V(t) = (-A^3)^(-writhe) <D> at A = t^(-1/4)."""

@@ -45,7 +45,7 @@ class TestSurgeryCommand(unittest.TestCase):
         """--sh with a cancelling handle pair beside the standard unknot gives SH(T*S^2): rank 1 in degrees 0-4."""
         result, output = run_script('--sh', '--n-strands', '3', '--handles', '1', '--degrees', '0-4', '--max-weight',
                                     '8', '--window', '4')
-        self.assertEqual(result.h, {j: 1 for j in range(5)})
+        self.assertEqual(result.h, dict.fromkeys(range(5), 1))
         self.assertEqual(output['plat']['num_strands_per_handle'], [1])
         self.assertEqual(output['sh_degree']['2'], 0)
 

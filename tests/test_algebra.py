@@ -77,7 +77,7 @@ class TestMatrixChainComplex(unittest.TestCase):
 
     def test_trivial(self):
         ranks = {0: 1}
-        differentials = dict()
+        differentials = {}
         cx = algebra.MatrixChainComplex(ranks=ranks, differentials=differentials, coeff_mod=2)
         self.assertEqual(cx.poincare_poly(), 1)
 
