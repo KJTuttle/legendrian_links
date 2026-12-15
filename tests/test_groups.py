@@ -11,7 +11,11 @@ from legendrian_links.surgery.groups import (
     exponent_sums,
     free_reduce,
     invert,
+    least_rotation,
+    parse_word,
     presented_group,
+    rotations,
+    show_word,
 )
 
 GENUS_2 = (1, 2, -1, -2, 3, 4, -3, -4)  # [a1, b1][a2, b2]
@@ -84,3 +88,55 @@ class TestSurfaceGroup(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestWordHelpers(unittest.TestCase):
+    """Reading, printing and rotating words, and the free and free abelian groups directly."""
+
+    NAMES = {'a': 0, 'b': 1}
+
+    def test_parse_and_show(self):
+        self.assertEqual(parse_word('a b^-1 a', self.NAMES), (1, -2, 1))
+        self.assertEqual(parse_word('a a^-1 b', self.NAMES), (2,))  # freely reduced
+        self.assertEqual(parse_word('1', self.NAMES), ())
+        self.assertEqual(parse_word('', self.NAMES), ())
+        with self.assertRaisesRegex(ValueError, "unknown letter 'c'"):
+            parse_word('a c', self.NAMES)
+        self.assertEqual(show_word(()), '1')
+        self.assertEqual(show_word((1, -2)), 'g0 g1^-1')
+        # Printing then reading gives back every reduced word, with names or the default g0, g1, ...
+        default = {f'g{i}': i for i in range(4)}
+        for w in reduced_words(3):
+            self.assertEqual(parse_word(show_word(w), default), w)
+        names = {i: n for n, i in self.NAMES.items()}
+        self.assertEqual(show_word((2, -1), names), 'b a^-1')
+
+    def test_rotations(self):
+        self.assertEqual(rotations(()), [()])
+        self.assertEqual(rotations((1, 2, 3)), [(1, 2, 3), (2, 3, 1), (3, 1, 2)])
+        self.assertEqual(least_rotation((3, -1, 2)), (-1, 2, 3))
+
+    def test_free_group(self):
+        g = FreeGroup(2)
+        self.assertEqual(repr(g), 'FreeGroup(2)')
+        self.assertTrue(g.is_trivial((1, 2, -2, -1)))
+        self.assertFalse(g.is_trivial((1, 2, -1, -2)))  # a commutator is not trivial in a free group
+        self.assertTrue(g.equal((1, 2, -2), (1,)))
+        self.assertTrue(g.is_conjugate((1, 2), (2, 1)))
+        self.assertTrue(g.is_conjugate((-2, 1, 2), (1,)))
+        self.assertFalse(g.is_conjugate((1, 2), (1, -2)))
+        self.assertFalse(g.is_conjugate((1,), (-1,)))
+
+    def test_free_abelian_group(self):
+        g = FreeAbelianGroup(2)
+        self.assertEqual(repr(g), 'FreeAbelianGroup(2)')
+        self.assertTrue(g.is_trivial((1, 2, -1, -2)))
+        self.assertFalse(g.is_trivial((1, 1, -2)))
+        self.assertTrue(g.equal((1, 2), (2, 1)))
+        self.assertFalse(g.equal((1,), (2,)))
+        self.assertTrue(g.is_conjugate((1, 2, 2), (2, 1, 2)))
+        self.assertEqual(g.conjugacy_key((1, -2, -2)), (1, -2))
+
+    def test_small_cancellation_repr(self):
+        g = SmallCancellationGroup(4, [GENUS_2])
+        self.assertEqual(repr(g), f"SmallCancellationGroup(4, {(GENUS_2,)})")
