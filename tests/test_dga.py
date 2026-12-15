@@ -77,7 +77,8 @@ class TestDGA(unittest.TestCase):
             self.assertGreater(dga.n_augs, 0)
             for aug_1 in dga.augmentations:
                 for aug_2 in dga.augmentations:
-                    cx = algebra.ChainComplex(gradings=dga.gradings, differentials=dga.get_bilin_differential(aug_1, aug_2),
+                    cx = algebra.ChainComplex(gradings=dga.gradings,
+                                              differentials=dga.get_bilin_differential(aug_1, aug_2),
                                               grading_mod=dga.grading_mod, coeff_mod=coeff_mod)
                     self.assertEqual(sympy.expand(dga.bilin_poincare_poly(aug_1, aug_2) - cx.poincare_poly()), 0)
 

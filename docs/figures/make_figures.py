@@ -68,7 +68,7 @@ def write(name, svg):
 # Geometry of the resolved diagram: each line segment is drawn as a cubic Bezier curve
 # ---------------------------------------------------------------------------------------------------------------
 
-class Frame(object):
+class Frame:
     """Maps diagram coordinates (x = column, y = strand height, growing downwards) to pixels."""
 
     def __init__(self, ox, oy, sx, sy):
@@ -175,7 +175,7 @@ def draw_resolved(pd, frame, chord_labels=True, arrows=True, base_points=True, c
             x, y = frame.p(crossing_point(c))
             side = chord_label_side(c) if chord_label_side else 'below'
             dy = 0.34 * frame.sy if side == 'below' else -0.34 * frame.sy
-            out += text(x, y + dy, '{%d}' % c.x, size=label_size, weight='bold', halo=True)
+            out += text(x, y + dy, f'{{{c.x}}}', size=label_size, weight='bold', halo=True)
     return out
 
 
@@ -463,8 +463,8 @@ def fig_trefoil_disks():
         disk = trefoil.disks[disk_index]
         ox = 30 + i * (panel_w + 10)
         f = Frame(ox, 70, sx, sy)
-        word = ''.join('{%d}' % dc.chord.x for dc in disk.disk_corners if dc.pos_neg == '-')
-        pos = ''.join('{%d}' % dc.chord.x for dc in disk.disk_corners if dc.pos_neg == '+')
+        word = ''.join(f'{{{dc.chord.x}}}' for dc in disk.disk_corners if dc.pos_neg == '-')
+        pos = ''.join(f'{{{dc.chord.x}}}' for dc in disk.disk_corners if dc.pos_neg == '+')
         body += text(ox + sx * trefoil.max_x_right / 2, 20, f'Disk {disk_index}: {pos} → {word}', size=14,
                      weight='bold')
         body += text(ox + sx * trefoil.max_x_right / 2, 40, 'path ' + ', '.join(map(str, path)), size=11,
@@ -530,8 +530,8 @@ def fig_disk_graph():
         body += f'<line x1="{lx}" y1="{ly}" x2="{lx + 26}" y2="{ly}" stroke="{color}" stroke-width="3"/>\n'
         body += text(lx + 32, ly, f'disk {k}', size=12, anchor='start')
         lx += 95
-    body += text(ox - 20, ly + 28, 'Small letters give the corner of a vertex. The colored paths are the three disks that '
-                 'start at vertex 0.', size=12, anchor='start', fill=MUTED)
+    body += text(ox - 20, ly + 28, 'Small letters give the corner of a vertex. The colored paths are the three disks '
+                 'that start at vertex 0.', size=12, anchor='start', fill=MUTED)
     write('trefoil_disk_graph.svg', svg_document(ox + col_w * max(cols) + 60, ly + 50, body))
 
 
@@ -666,7 +666,8 @@ def fig_spectral_sequence():
     body += text((x1 + x2) / 2 + 18, (y1 + y2) / 2 - 8, 'd₁', size=14, fill=COLORS[1], weight='bold')
     (x1, y1), (x2, y2) = at(4, 2), at(2, 1)
     body += (f'<path d="M {x1 - 10} {y1 + 14} Q {(x1 + x2) / 2 + 10} {y2 + 25} {x2 + 17} {y2 + 3}" fill="none" '
-             f'stroke="{COLORS[2]}" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#{marker_id(COLORS[2])})"/>\n')
+             f'stroke="{COLORS[2]}" stroke-width="2.2" stroke-dasharray="6 4" '
+             f'marker-end="url(#{marker_id(COLORS[2])})"/>\n')
     body += text((x1 + x2) / 2 + 35, y2 + 30, 'd₂ (zero on E₂)', size=13, fill=COLORS[2])
     body += text(ox + cw * 1.5, oy + rh * 3 + 18, 'generators by filtration p and degree q', size=12, fill=MUTED)
     notes = [

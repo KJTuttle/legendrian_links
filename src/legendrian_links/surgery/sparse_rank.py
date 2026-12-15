@@ -207,8 +207,8 @@ class FilteredRanks:
     rank_q.
 
     Each matrix is eliminated once per prime, with its rows numbered in order of weight, and only the leading rows of
-    its pivots are kept. The rank of the matrix with the rows of weight <= W set to zero is then the number of pivots led
-    by a row of weight > W (see _pivot_rows_mod_p), so one elimination gives that rank for every W.
+    its pivots are kept. The rank of the matrix with the rows of weight <= W set to zero is then the number of pivots
+    led by a row of weight > W (see _pivot_rows_mod_p), so one elimination gives that rank for every W.
     """
 
     def __init__(self, cx, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW):

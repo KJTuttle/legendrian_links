@@ -218,8 +218,10 @@ class TestZeroSetBruteForce(unittest.TestCase):
             levels = {x: rng.randrange(3) for x in syms}
             searches = {
                 'zero_set': lambda: polynomials.zero_set(polys, syms, modulus=p),
-                'batch_zero_set, batch_size=1': lambda: polynomials.batch_zero_set(polys, syms, modulus=p, batch_size=1),
-                'batch_zero_set, batch_size=2': lambda: polynomials.batch_zero_set(polys, syms, modulus=p, batch_size=2),
+                'batch_zero_set, batch_size=1':
+                    lambda: polynomials.batch_zero_set(polys, syms, modulus=p, batch_size=1),
+                'batch_zero_set, batch_size=2':
+                    lambda: polynomials.batch_zero_set(polys, syms, modulus=p, batch_size=2),
                 'filtered_zero_set': lambda: polynomials.filtered_zero_set(polys, syms, levels, modulus=p),
             }
             for name, search in searches.items():

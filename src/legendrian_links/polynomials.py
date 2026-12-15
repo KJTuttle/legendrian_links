@@ -237,7 +237,8 @@ def zero_set(
     :param modulus: Coefficient modulus.
     :param subs_dicts: List of dicts mapping symbols to values which we require to be satisfied.
     :param existence_only: Bool. Are we just checking existence?
-    :param groebner_timeout: compute Groebner bases until timeout is reached. If failed try larger number of simpler problems.
+    :param groebner_timeout: compute Groebner bases until timeout is reached. If failed try larger number of simpler
+        problems.
     :param allow_unset: Bool. If a variable is arbitrary, we make it UNSET_VAR.
     :return: List of points in the intersection of varieties if existence_only==False else Boolean
         indicating if the zeroset is non-empy.
@@ -537,7 +538,7 @@ def poly_symbols(poly):
     return sympy.sympify(poly).as_expr().free_symbols
 
 
-class SubsNode(object):
+class SubsNode:
     """
     To prevent replication of subs dicts (taking up tons of memory). These objects
     will patch together substitutions in a tree. Each node only stores the incremental
@@ -568,7 +569,7 @@ class SubsNode(object):
                     output[k] = v
 
 
-class SolutionSearchNode(object):
+class SolutionSearchNode:
     """
     Similar to SubsNode, instances of this class form a tree. Data is reconstructed by traversing to the root.
     This way we don't have to store the data of all polynomials and all of their substitutions.

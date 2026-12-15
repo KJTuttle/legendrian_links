@@ -48,7 +48,8 @@ def parse_surgery_args(argv=None):
     parser.add_argument('--handles', default='',
                         help="strands through each 1-handle, comma separated, e.g. 2,2 (with --n-strands; needs --sh)")
     parser.add_argument('--json', dest='json_path',
-                        help="where to write the JSON result (default surgery_ch_<name>.json, or surgery_sh_<name>.json)")
+                        help="where to write the JSON result (default surgery_ch_<name>.json, or with --sh "
+                             "surgery_sh_<name>.json)")
     return parser.parse_args(argv)
 
 
@@ -115,7 +116,8 @@ def run_atlas_scan(argv=None):
         pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=2)
         blue = [k for k, c in atlas.grid_component_of_knot(name, pd).items() if c == 1][0]
         e = atlas.ATLAS_LINKS[name]
-        print(f"{name}: tb {e['tb']}, rot {e['rot']}, plat {e['n_strands']} strands, {len(e['front_crossings'])} crossings")
+        print(f"{name}: tb {e['tb']}, rot {e['rot']}, plat {e['n_strands']} strands, "
+              f"{len(e['front_crossings'])} crossings")
         profile = atlas.lin_polys_by_mixed_shift(pd, blue, range(args.shifts[0], args.shifts[1] + 1))
         for s, (n_augs, polys) in profile.items():
             print(f"  s = {s:+d}: {n_augs} augmentations, linearized polynomials {', '.join(polys) or '-'}")

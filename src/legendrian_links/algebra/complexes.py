@@ -16,7 +16,7 @@ FILTRATION_VAR = sympy.Symbol('p', commutative=True)
 DEGREE_VAR = sympy.Symbol('q', commutative=True)
 
 
-class DGBase(object):
+class DGBase:
     """Base class for differential graded objects which are instantiated using sympy expressions for differentials"""
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0):
@@ -88,7 +88,7 @@ class ChainComplex(DGBase):
     """
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=0, grading_mod=0):
-        super(ChainComplex, self).__init__(
+        super().__init__(
             gradings=gradings,
             differentials=differentials,
             filtration_levels=filtration_levels,
@@ -309,7 +309,7 @@ def sparse_spectral_poincare_poly(gradings, filtration_levels, columns, coeff_mo
     return SparseFilteredLayout(gradings, filtration_levels, coeff_mod=coeff_mod).poincare_poly(columns)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _poincare_poly_from_dims(dims):
     """The sum of dim * DEGREE_VAR**k over the pairs (k, dim) in dims. Cached, because the many complexes of one DGA
     share a few Poincare polynomials, and building a sympy expression for each one takes a large share of the time
@@ -317,7 +317,7 @@ def _poincare_poly_from_dims(dims):
     return sympy.Add(*[dim * DEGREE_VAR ** k for k, dim in dims])
 
 
-class MatrixChainComplex(object):
+class MatrixChainComplex:
     """Chain complex determined by a pair of dictionaries
 
     ranks[deg] -> number of generators of degree deg space
@@ -514,7 +514,7 @@ class SpectralSequence(DGBase):
     """Spectral sequence associated to a filtered chain complex. Only available for Z-gradings (grading_mod=0)"""
 
     def __init__(self, gradings, differentials, filtration_levels=None, coeff_mod=2, grading_mod=0):
-        super(SpectralSequence, self).__init__(
+        super().__init__(
             gradings=gradings,
             differentials=differentials,
             filtration_levels=filtration_levels,

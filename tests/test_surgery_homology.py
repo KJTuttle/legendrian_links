@@ -171,14 +171,15 @@ def isotopic_plats(n_strands, front_crossings, kinks=True):
     reversed orientation and mirror=True."""
     base = dict(lazy_disks=False, lazy_lch=True, lazy_rsft=True)
     variants = {
-        'reversed': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, orientation_flips=[True], **base),
+        'reversed': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, orientation_flips=[True],
+                                   **base),
         'mirror': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, mirror=True, **base),
     }
     if kinks:
-        variants['kink at start'] = ll.PlatDiagram(n_strands=n_strands + 2, front_crossings=[n_strands - 1] + front_crossings,
-                                                   **base)
-        variants['kink at end'] = ll.PlatDiagram(n_strands=n_strands + 2, front_crossings=front_crossings + [n_strands - 1],
-                                                 **base)
+        variants['kink at start'] = ll.PlatDiagram(n_strands=n_strands + 2,
+                                                   front_crossings=[n_strands - 1] + front_crossings, **base)
+        variants['kink at end'] = ll.PlatDiagram(n_strands=n_strands + 2,
+                                                 front_crossings=front_crossings + [n_strands - 1], **base)
     return variants
 
 

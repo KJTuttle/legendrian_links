@@ -32,7 +32,7 @@ def rotate(array, n):
     return array[n:] + array[:n]
 
 
-class DiskExtension(object):
+class DiskExtension:
     """Extension of a holomorphic disk obtained by attaching RSFT generators to negative punctures"""
 
     def __init__(self, disk, output_gens=None):
@@ -127,7 +127,7 @@ class DiskExtension(object):
 RSFT_METHODS = ('pda', 'legacy')
 
 
-class RSFTMixin(object):
+class RSFTMixin:
     """RSFT methods of PlatDiagram. They use the diagram's chords, knots, capping paths and disks.
 
     The differential is computed by one of two methods. 'pda' (default) inscribes each disk into the planar
@@ -338,7 +338,8 @@ class RSFTMixin(object):
         # list), so coeff_mod is fixed at 2 here and below.
         rsft_del = {
             symbols[w]: algebra.Differential(
-                sympy.Add(*[coefficient(weight) * prod([symbols[f] for f in m]) for weight, m in sorted(terms, key=str)]),
+                sympy.Add(*[coefficient(weight) * prod([symbols[f] for f in m])
+                            for weight, m in sorted(terms, key=str)]),
                 coeff_mod=2)
             for w, terms in self.rsft_algebra_terms.items()
         }
@@ -355,7 +356,8 @@ class RSFTMixin(object):
             lin_only=self.lin_only,
             commutative=rsft_algebra != 'tensor',
             coefficient_subs={t: 1 for t in self.rsft_t_symbols},
-            coefficient_gradings={t: k['maslov_mismatch'] for t, k in zip(self.rsft_t_symbols, self.knots, strict=False)},
+            coefficient_gradings={t: k['maslov_mismatch']
+                                  for t, k in zip(self.rsft_t_symbols, self.knots, strict=False)},
         )
 
     def _legacy_rsft_differentials(self):

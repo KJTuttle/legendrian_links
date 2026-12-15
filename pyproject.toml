@@ -24,7 +24,7 @@ where = ["src"]
 legendrian_links = ["data/*.json", "web/static/*"]
 
 [tool.ruff]
-# Used by the import sorter to decide when to wrap; line length itself is not checked (E501 is off).
+# The longest line allowed (E501), also used by the import sorter to decide when to wrap.
 line-length = 120
 # Modules in tests/ (helpers.py, surgery_examples.py) count as first-party.
 src = ["src", "tests"]
@@ -37,8 +37,10 @@ combine-as-imports = true
 # F: pyflakes (unused imports and variables, undefined names, and the like).
 # I: sorted imports (`ruff check --fix` sorts them).
 # B: bugbear (likely bugs, such as zip() without strict= or unused loop variables).
-# Line length and style are not checked.
-select = ["F", "I", "B"]
+# E501: lines longer than line-length.
+# UP: pyupgrade (older syntax with a newer form for Python 3.12, such as super(Class, self) or class X(object)).
+# Other style rules are not checked.
+select = ["F", "I", "B", "E501", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests define small helpers inside loops and call them at once, which B023 flags.

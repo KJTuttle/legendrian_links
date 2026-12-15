@@ -234,7 +234,8 @@ def handle_plat(n_strands, front_crossings, strands_per_handle):
 
 
 class TestHandlesWithMoreStrands(unittest.TestCase):
-    """Handles with 3 or more strands keep their Etgu-Lekili generators c^0, c^1 (no letter model: K_n is not formal)."""
+    """Handles with 3 or more strands keep their Etgu-Lekili generators c^0, c^1 (no letter model: K_n is not
+    formal)."""
 
     def test_mixed_handles(self):
         """A 3-strand and a 2-strand handle: one letter, and the 3-strand handle's 12 generators kept."""

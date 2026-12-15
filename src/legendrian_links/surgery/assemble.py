@@ -187,8 +187,8 @@ def _coefficients_convention(primes, certify_below):
             f'{certify_below} columns)')
 
 
-def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES, certify_below=DEFAULT_CERTIFY_BELOW,
-                       t_value=-1, simplify=False):
+def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRIMES,
+                       certify_below=DEFAULT_CERTIFY_BELOW, t_value=-1, simplify=False):
     """Bounds on dim CH_k(X) for the 4-manifold X obtained by Legendrian surgery on a link, in the given degrees.
 
     :param source: a PlatDiagram (converted at t_j = t_value) or a QuiverDGA

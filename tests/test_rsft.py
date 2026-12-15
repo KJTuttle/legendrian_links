@@ -328,7 +328,8 @@ def test_knot_reduces_to_chekanov_eliashberg(name):
     lch = ll.PlatDiagram(**args)
     lch.set_lch(lazy_augs=True, lazy_bilin=True)
     t_subs = {t: 1 for t in lch.t_symbols}
-    ce = {str(g): expression_terms(sympy.sympify(d.expression).subs(t_subs)) for g, d in lch.lch_dga.differentials.items()}
+    ce = {str(g): expression_terms(sympy.sympify(d.expression).subs(t_subs))
+          for g, d in lch.lch_dga.differentials.items()}
     assert ce == differential_terms(pd)
 
 
@@ -457,9 +458,10 @@ def test_hopf_link_with_h1_coefficients():
     """Each T_j counts the passes of the disk boundary through component j's base point, as the t_j of LCH do.
 
     Avdek's Section 6.2 (arXiv:2205.13031v3, page 35, checked against the PDF) has d(kappa_3) = 1 + T2^-1,
-    d(kappa_4) = 1 + T1 and d(kappa_1 kappa_2) = d(kappa_2 kappa_1) = T2^-1. With T2 = T_0 and T1 = T_1 these agree with ours after replacing
-    {4} by T_1 {4} and {1,2}, {2,1} by T_0^-1 {1,2}, T_0^-1 {2,1}. No Hopf generator appears in a differential, so
-    these rescalings are an isomorphism of DGAs. The difference is the choice of base points or capping paths."""
+    d(kappa_4) = 1 + T1 and d(kappa_1 kappa_2) = d(kappa_2 kappa_1) = T2^-1. With T2 = T_0 and T1 = T_1 these agree
+    with ours after replacing {4} by T_1 {4} and {1,2}, {2,1} by T_0^-1 {1,2}, T_0^-1 {2,1}. No Hopf generator appears
+    in a differential, so these rescalings are an isomorphism of DGAs. The difference is the choice of base points or
+    capping paths."""
     pd = build_rsft(rsft_algebra='commutative', rsft_h1_coefficients=True, n_strands=4, front_crossings=[1, 1])
     T0, T1 = pd.rsft_t_symbols
     d = t_differentials(pd)
@@ -561,7 +563,8 @@ def test_h1_coefficients_give_integer_gradings(key):
     pd = rotating_link(key, rsft_h1_coefficients=True)
     plain = rotating_link(key)
     assert pd.rsft_grading_mod == 0
-    assert pd.rsft_dga.coefficient_gradings == {t: -2 * k['rot'] for t, k in zip(pd.rsft_t_symbols, pd.knots, strict=True)}
+    expected = {t: -2 * k['rot'] for t, k in zip(pd.rsft_t_symbols, pd.knots, strict=True)}
+    assert pd.rsft_dga.coefficient_gradings == expected
     m = plain.rsft_grading_mod
     assert {str(g): g.grading % m for g in pd.rsft_generators} == {str(g): g.grading for g in plain.rsft_generators}
     assert_homogeneous(pd)

@@ -70,7 +70,7 @@ class DGA(DGBase):
             handle_max_degree, homology is only right in the degrees d whose generators in degrees d - 1, d and d + 1
             are all there.
         """
-        super(DGA, self).__init__(
+        super().__init__(
             gradings=gradings,
             differentials=differentials,
             filtration_levels=filtration_levels,

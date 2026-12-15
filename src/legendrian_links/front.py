@@ -8,7 +8,7 @@ LOG = utils.get_logger(__name__)
 HALF = sympy.Rational(1, 2)
 
 
-class Chord(object):
+class Chord:
     """A crossing of the Lagrangian projection, which is a Reeb chord. It is made from the two line segments that
     cross in column x: top_line_segment enters the column at height y and goes down to y + 1, and
     bottom_line_segment enters at y + 1 and goes up to y. sign is +1 when the two strands are oriented the same way
@@ -44,7 +44,7 @@ class Chord(object):
         self.sign = 1 if self.top_line_segment.orientation == self.bottom_line_segment.orientation else -1
 
 
-class LineSegment(object):
+class LineSegment:
     """A piece of strand from (x_left, y_left) to (x_right, y_right), crossing one column of the diagram. y grows
     downwards. It carries its component (knot_label), its direction of travel (orientation, 'l' or 'r'), whether it
     holds its component's base point (t_label), its Maslov potential, and the 1-handle it enters, if any."""
@@ -79,7 +79,7 @@ class LineSegment(object):
         self.knot_label = kl
 
 
-class CappingPath(object):
+class CappingPath:
     """Records capping path starting at the top endpoint of start_chord and ending at the initial point of end_chord.
     CappingPath's always follow orientation of the knot in which they're contained.
     The rotation number counts each change of direction (cusp) along the path as +1 or -1 and adds 1/2 for the turns
@@ -125,7 +125,7 @@ class CappingPath(object):
         self.rotation_number = rotation_number
 
 
-class PlatSegment(object):
+class PlatSegment:
     """One column of the diagram, from x to x + 1: its line segments and the chord in it, if any. The first and last
     columns (left_close, right_close) hold the cusps and the 1-handle ends."""
 

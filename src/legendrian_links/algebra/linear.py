@@ -39,7 +39,7 @@ def one_hot_array(i, shape):
     return output
 
 
-class Differential(object):
+class Differential:
     """Differential of a sympy symbol."""
 
     def __init__(self, expression, coeff_mod=2):
@@ -111,7 +111,7 @@ class Differential(object):
         return sympy.Add(*terms)
 
 
-class Matrix(object):
+class Matrix:
     """Attributes:
 
     values: np.array
@@ -414,7 +414,7 @@ class Matrix(object):
         return ref, ref_q, ref_q_inv
 
 
-class LinearMap(object):
+class LinearMap:
     """Interface to matrices for linear polynomial expressions"""
 
     def __init__(self, coeff_dict, range_symbols, coeff_mod=2):

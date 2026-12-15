@@ -1,5 +1,5 @@
-"""Verification only: reduced cyclic homology of a quiver DGA through the normalized (b, B) bicomplex, to compare with the
-homology of the cyclic complex.
+"""Verification only: reduced cyclic homology of a quiver DGA through the normalized (b, B) bicomplex, to compare with
+the homology of the cyclic complex.
 
 A = T_R(V) is the quiver DGA over the idempotent ring R = Q^{components}. A normalized Hochschild chain relative to R is
 a0[a1|...|an] with a0 a word (possibly empty, standing for an idempotent) and a1, ..., an nonempty words, such that the

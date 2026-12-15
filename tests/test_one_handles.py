@@ -219,7 +219,8 @@ class TestOneHandles(unittest.TestCase):
         crossings = sorted(str(s) for s in pd.lch_dga.symbols if str(s).startswith('{'))
         self.assertEqual(sorted(hand), crossings)
         code = {name: at_t_equals_1(pd, pd.lch_dga.differentials[self._symbol(name)].expression) for name in crossings}
-        rescalings = (dict(zip(crossings, signs, strict=True)) for signs in itertools.product([1, -1], repeat=len(crossings)))
+        rescalings = (dict(zip(crossings, signs, strict=True))
+                      for signs in itertools.product([1, -1], repeat=len(crossings)))
         self.assertTrue(
             any(all(code[name] == sympy.expand(
                 sign[name] * hand[name].xreplace({self._symbol(k): s * self._symbol(k) for k, s in sign.items()}))
@@ -318,7 +319,8 @@ class TestOneHandles(unittest.TestCase):
 
     def test_handle_generators_match_ekholm_ng_example(self):
         """Ekholm-Ng section 2.5 (Fig. 7) lists, for a 2-strand handle with |c^0_12| = 0:
-            d(c^1_11) = 1 - c^0_12 c^1_21,   d(c^1_22) = 1 - c^1_21 c^0_12,   d(c^1_12) = -c^0_12 c^1_22 + c^1_11 c^0_12,
+            d(c^1_11) = 1 - c^0_12 c^1_21,   d(c^1_22) = 1 - c^1_21 c^0_12,
+            d(c^1_12) = -c^0_12 c^1_22 + c^1_11 c^0_12,
             |c^p_11| = |c^p_22| = 2p - 1,   |c^p_12| = 2p,   |c^p_21| = 2p - 2.
         Our labels are 0, 1 for their 1, 2. Reversing one of the two strands gives m = (1, 0), as in their example."""
         pd = self._pd(4, [], [2], orientation_flips=[True, False, False], handle_max_degree=6)
@@ -366,11 +368,11 @@ class TestOneHandles(unittest.TestCase):
                     self.assertTrue(top == 1 or any(g.grading <= max_degree for g in gens if g.p == top))
 
     def test_half_twist_gradings(self):
-        """Ekholm-Ng (arXiv:1307.8436, Remark 2.6): a crossing in the half-twist at a handle between the strands
-        labeled i < j has grading m(S_i) - m(S_j). This also holds when the Maslov potential does not close up
-        around a component, since the base point where it jumps is never in a handle. Orientations are flipped at random:
-        without that, the two strands at a half-twist crossing almost always have equal potential, so the grading
-        is 0 and the sign convention is not tested."""
+        """Ekholm-Ng (arXiv:1307.8436, Remark 2.6): a crossing in the half-twist at a handle between the strands labeled
+        i < j has grading m(S_i) - m(S_j). This also holds when the Maslov potential does not close up around a
+        component, since the base point where it jumps is never in a handle. Orientations are flipped at random: without
+        that, the two strands at a half-twist crossing almost always have equal potential, so the grading is 0 and the
+        sign convention is not tested."""
         rng = np.random.default_rng(2)
         n_checked = 0
         n_mismatched = 0

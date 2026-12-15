@@ -1,8 +1,8 @@
 """The Hochschild complex of a quiver DGA, truncated by action weight: a model for symplectic homology after surgery.
 
 For X = B^4 with 2-handles attached along a Legendrian link, Bourgeois, Ekholm and Eliashberg (arXiv:0911.0026,
-Theorem 5.6 and Corollary 5.7) give SH(X) = LH^Ho(L), and LH^Ho is the Hochschild homology HH(A) of the Chekanov-Eliashberg
-DGA A over R = Q^{components}. This module uses the small model from the bimodule resolution
+Theorem 5.6 and Corollary 5.7) give SH(X) = LH^Ho(L), and LH^Ho is the Hochschild homology HH(A) of the
+Chekanov-Eliashberg DGA A over R = Q^{components}. This module uses the small model from the bimodule resolution
 
     0 -> A (x)_R V (x)_R A -> A (x)_R A -> A -> 0,
 
@@ -105,7 +105,8 @@ class HochschildComplex(FilteredComplex):
                  if weights[c] <= max_weight and reachable(weights[c], degrees[c])]
         while stack:
             word, weight, degree = stack.pop()
-            if dga.composable(word[-1], word[0]) and (low is None or degree >= low) and (high is None or degree <= high):
+            in_range = (low is None or degree >= low) and (high is None or degree <= high)
+            if dga.composable(word[-1], word[0]) and in_range:
                 out[word] = (degree, weight)
             for c in followers[word[-1]]:
                 w, d = weight + weights[c], degree + degrees[c]

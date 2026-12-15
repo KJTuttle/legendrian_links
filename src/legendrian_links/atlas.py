@@ -2,9 +2,9 @@
 
 The atlas of two-component Legendrian links of W. Chongchitmate and L. Ng (its link table is posted with their
 Legendrian knot atlas at https://sites.math.duke.edu/~ng/atlas/) draws each Legendrian link as a grid diagram, the
-red (thicker) component first. data/atlas_two_component_links.json keeps the grids transcribed from it, with what the atlas prints next to
-each (atlas_tb), the plat that grid_diagrams.GridDiagram.to_plat makes of each grid and the invariants read off the
-grid. tests/test_atlas_links.py checks them, and docs/atlas_links.md says what was found.
+red (thicker) component first. data/atlas_two_component_links.json keeps the grids transcribed from it, with what
+the atlas prints next to each (atlas_tb), the plat that grid_diagrams.GridDiagram.to_plat makes of each grid and the
+invariants read off the grid. tests/test_atlas_links.py checks them, and docs/atlas_links.md says what was found.
 
 Rotation numbers and linking numbers orient each component along the order of its grid vertices. The atlas links
 are unoriented, so their signs are a choice.

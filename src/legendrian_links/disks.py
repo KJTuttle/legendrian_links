@@ -1,7 +1,7 @@
 """Disks in the front: their corners, their segments in each column, and the graph whose paths are the disks."""
 
 
-class DiskCorner(object):
+class DiskCorner:
     """Convex corner of a disk in the Lagrangian projection. Corner type tells the direction it points."""
     CORNER_TYPES = {
         'l': '+',
@@ -47,7 +47,7 @@ class DiskCorner(object):
         }
 
 
-class DiskSegment(object):
+class DiskSegment:
     """The part of a disk in one column of the plat (between x and x + 1): its top and bottom boundary strands on
     the left and on the right, and the convex corner it has in this column, if any (disk_corner, or None)."""
 
@@ -100,7 +100,7 @@ class DiskSegment(object):
         return self.short_str()
 
 
-class DiskSegmentGraph(object):
+class DiskSegmentGraph:
     """A directed graph which encodes how DiskSegments with x coordinates are linked together"""
 
     def __init__(self, n_segments):
@@ -175,7 +175,7 @@ class DiskSegmentGraph(object):
         return [self.path_to_disk(p) for p in paths]
 
 
-class Disk(object):
+class Disk:
     """A disk is a list of disk segments such that the right endpoints of one segment
     agree with the left endpoints of the next. This is supposed to model an index 1
     J-disk in the Lagrangian projection determined by a Lagrangian resolution."""

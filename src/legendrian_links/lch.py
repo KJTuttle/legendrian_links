@@ -27,7 +27,7 @@ def t_unit_choices(n_components, coeff_mod):
                        if math.gcd(u, coeff_mod) == 1)
     return list(itertools.product(units, repeat=n_components))
 
-class LCHMixin(object):
+class LCHMixin:
     """LCH methods of PlatDiagram. They use the diagram's chords, line segments, knots and disks."""
 
     def get_lch_generator_from_chord(self, chord):

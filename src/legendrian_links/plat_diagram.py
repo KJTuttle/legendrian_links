@@ -48,8 +48,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
 
     def __init__(
             self, n_strands, front_crossings=None, n_copy=1, orientation_flips=None, mirror=False, lazy_disks=False,
-            lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0, num_strands_per_handle=None,
-            handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative',
+            lazy_lch=True, lazy_rsft=True, aug_fill_na=None, spec_poly=False, num_one_handle=0,
+            num_strands_per_handle=None, handle_max_degree=1, rsft_method='pda', rsft_algebra='commutative',
             rsft_h1_coefficients=False, lin_only=False, rsft_partition=None
     ):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
@@ -93,7 +93,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         LOG.info(
             f"PlatDiagram(n_strands={n_strands}, front_crossings={front_crossings}, mirror={mirror}, "
             f"n_copy={n_copy}, lazy_disks={lazy_disks}, lazy_lch={lazy_lch}, lazy_rsft={lazy_rsft}), "
-            f"aug_fill_na={aug_fill_na}, num_one_handle={num_one_handle}, num_strands_per_handle={num_strands_per_handle}")
+            f"aug_fill_na={aug_fill_na}, num_one_handle={num_one_handle}, "
+            f"num_strands_per_handle={num_strands_per_handle}")
 
         if lazy_disks and ((not lazy_lch) or (not lazy_rsft)):
             raise ValueError("Cannot autocompute DGAs with lazy_disks=True")
@@ -250,7 +251,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             elif orientation == 'l' and ls.x_left == 0:
                 partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="left")
                 next_ls = [seg for seg in self.line_segments
-                           if seg.one_handle_index == h and seg.x_left == self.max_x_left and seg.y_left == partner_y][0]
+                           if seg.one_handle_index == h and seg.x_left == self.max_x_left
+                           and seg.y_left == partner_y][0]
                 return next_ls, 'l'
 
         if orientation == 'r':
@@ -593,7 +595,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             start = [ls for ls in knot if ls.t_label][0]
             current = start
             current.maslov_potential = 0
-            LOG.debug(f"[Maslov] Start knot {knot_label} at segment {current.to_array()} (t_label={current.t_label}), set potential = 0")
+            LOG.debug(f"[Maslov] Start knot {knot_label} at segment {current.to_array()} "
+                      f"(t_label={current.t_label}), set potential = 0")
             visited = set()
             while True:
                 visited.add(current)

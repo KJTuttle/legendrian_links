@@ -28,7 +28,7 @@ from collections import Counter
 from fractions import Fraction
 
 
-class GridDiagram(object):
+class GridDiagram:
     """A grid diagram, with its segments and crossings, the classical invariants read off it (tb, rot, linking
     numbers) and its conversion to a plat (to_plat)."""
 

@@ -10,7 +10,7 @@ def graded_by_valid_or_except(graded_by):
         raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{str(graded_by)}Z")
 
 
-class LCHGenerator(object):
+class LCHGenerator:
     """A Reeb chord as a generator of the LCH DGA, with its grading (from Maslov potentials) and a non-commutative
     sympy symbol named after the chord's column."""
 
@@ -42,7 +42,7 @@ class LCHGenerator(object):
         self.symbol = sympy.Symbol(str(self), commutative=False)
 
 
-class HandleGenerator(object):
+class HandleGenerator:
     """Internal generator c^p_{ij;l} of 1-handle l (Ekholm-Ng, arXiv:1307.8436, sections 2.3 and 2.4).
 
     Generators are c^0_{ij} for i < j and c^p_{ij} for all i, j and p >= 1. There are infinitely many, so the
@@ -71,7 +71,7 @@ class HandleGenerator(object):
         return f"C{self.p}_{self.i}_{self.j}_{self.handle_index}"
 
 
-class RSFTGenerator(object):
+class RSFTGenerator:
     """A word of chords. Its grading is either given (as computed from Maslov potentials by RSFTMixin, reduced mod
     grading_mod, which can be any even number or 0) or computed from capping paths (Z) or chord signs (Z/2)."""
 

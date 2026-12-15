@@ -462,7 +462,8 @@ def loop_classes(pd, dga):
     out = {}
     chords = sorted(pd.chords, key=lambda c: c.x)
     for g, chord in zip(dga.generators, chords, strict=False):
-        out[g.name] = tuple(a - b for a, b in zip(phi[id(chord.top_line_segment)], phi[id(chord.bottom_line_segment)], strict=True))
+        top, bottom = phi[id(chord.top_line_segment)], phi[id(chord.bottom_line_segment)]
+        out[g.name] = tuple(a - b for a, b in zip(top, bottom, strict=True))
     for g in dga.generators:
         m = HANDLE_NAME.match(g.name)
         if m:
@@ -723,7 +724,8 @@ class LaurentHochschildComplex(FilteredComplex):
         self.weights = tuple(weights) if weights is not None else ldga.least_weights()
         if any(w < 1 for w in self.weights):
             raise ValueError("every letter needs weight >= 1")
-        self.include_tau = include_tau and (loop_class is None or not any(loop_class)) and (self.target is None or self.target_trivial)
+        self.include_tau = (include_tau and (loop_class is None or not any(loop_class))
+                            and (self.target is None or self.target_trivial))
         self._words = {}
         self._basis = {}
         self._boundary = {}
@@ -782,7 +784,9 @@ class LaurentHochschildComplex(FilteredComplex):
             r = max_weight - weight
             if not (degree + rise[r] >= low and degree - fall[r] <= high):
                 return False
-            return target is None or sum(abs(a - b) for a, b in zip(target, cls, strict=True)) * slope_den <= slope_num * r
+            if target is None:
+                return True
+            return sum(abs(a - b) for a, b in zip(target, cls, strict=True)) * slope_den <= slope_num * r
 
         zero = tuple(0 for _ in L.handles)
         add = (lambda cls, c: tuple(a + b for a, b in zip(cls, classes[c], strict=True))) if target is not None else \
