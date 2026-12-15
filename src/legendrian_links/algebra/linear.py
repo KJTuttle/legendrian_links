@@ -148,16 +148,16 @@ class Matrix:
 
         if coeff_mod != 0:
             self.values %= self.coeff_mod
-        self.ref_form = None
-        self.ref = None
-        self.ref_q = None
-        self.ref_q_inv = None
-        self.ref_free_indices = None
-        self.ref_pivot_indices = None
-        self._kernel = None
-        self._rank_im = None
-        self._rank_ker = None
-        self._det = None
+        self.ref_form: str | None = None
+        self.ref: Matrix | None = None
+        self.ref_q: Matrix | None = None
+        self.ref_q_inv: Matrix | None = None
+        self.ref_free_indices: list[int] | None = None
+        self.ref_pivot_indices: list[list[int]] | None = None
+        self._kernel: list[ndarray] | None = None
+        self._rank_im: int | None = None
+        self._rank_ker: int | None = None
+        self._det: Any = None
 
     def __repr__(self):
         return str(self.values)
@@ -214,6 +214,7 @@ class Matrix:
             return 0
         if self._rank_im is None:
             self.set_row_echelon()
+        assert self._rank_im is not None
         return self._rank_im
 
     def rank_ker(self) -> int:
@@ -223,6 +224,7 @@ class Matrix:
             return self.n_cols
         if self._rank_ker is None:
             self.set_row_echelon()
+        assert self._rank_ker is not None
         return self._rank_ker
 
     def set_row_echelon(self):
@@ -284,6 +286,8 @@ class Matrix:
             return
         if self.ref is None:
             self.set_row_echelon()
+        assert self.ref is not None and self.ref_q is not None and self.ref_q_inv is not None
+        assert self.ref_pivot_indices is not None
         ref, ref_q, ref_q_inv = self.ref.values, self.ref_q.values, self.ref_q_inv.values
         for row_num, col_num in self.ref_pivot_indices:
             if self.coeff_mod != 2:
@@ -301,6 +305,7 @@ class Matrix:
             return self._kernel
         if self.ref_form != self.RREF:
             self.set_red_row_echelon()
+        assert self.ref is not None and self.ref_pivot_indices is not None and self.ref_free_indices is not None
         # we can compute the span of the kernel using the free variable columns
         kernel = []
         # sorted pivot indices with largest row coming first
@@ -330,6 +335,7 @@ class Matrix:
             raise ValueError("Trying to compute det of non-square matrix")
         if self._det is None:
             self.set_row_echelon()
+        assert self._det is not None
         return self._det
 
     def get_inverse(self) -> Matrix:
@@ -338,6 +344,7 @@ class Matrix:
             raise ValueError("Trying to invert non-square matrix")
         if self.det() == 0:
             raise ValueError(f"Trying to invert non-invertible matrix,\n{self}")
+        assert self.ref_q_inv is not None
         return self.ref_q_inv
 
     def _row_reduce(self, ref: ndarray, ref_q: ndarray, ref_q_inv: ndarray, k: int, l: int) -> tuple[ndarray, ...]:

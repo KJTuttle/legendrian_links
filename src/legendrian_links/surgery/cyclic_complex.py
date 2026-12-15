@@ -25,8 +25,8 @@ class CyclicComplex(FilteredComplex):
     def __init__(self, dga: QuiverDGA, weights: tuple[int, ...] | None = None):
         self.dga = dga
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
-        self._basis = {}
-        self._boundary = {}
+        self._basis: dict[tuple[int, int], tuple[tuple[int, ...], ...]] = {}
+        self._boundary: dict[tuple[int, ...], dict[tuple[int, ...], int]] = {}
 
     def weight(self, rep: tuple[int, ...]) -> int:
         return word_weight(self.weights, rep)
@@ -49,7 +49,7 @@ class CyclicComplex(FilteredComplex):
     def boundary(self, rep: tuple[int, ...]) -> Any:
         """d_cyc of the class of rep, as {rep: nonzero integer coefficient}."""
         if rep not in self._boundary:
-            out = defaultdict(int)
+            out: defaultdict[tuple[int, ...], int] = defaultdict(int)
             for word, coeff in self.dga.apply_differential(rep).items():
                 if not word:
                     continue

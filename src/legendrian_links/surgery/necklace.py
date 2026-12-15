@@ -39,7 +39,7 @@ def _totient(n: int) -> int:
 # ---- series graded by weight 0..W, each coefficient a dict {degree: Fraction} ----
 
 def _poly_mul(a: dict[int, Fraction], b: dict[int, Fraction]) -> dict[int, Fraction]:
-    out = defaultdict(Fraction)
+    out: defaultdict[int, Fraction] = defaultdict(Fraction)
     for i, x in a.items():
         for j, y in b.items():
             out[i + j] += x * y
@@ -56,7 +56,7 @@ def _poly_add(a: dict[int, Fraction], b: dict[int, Fraction], scale: int | Fract
 
 
 def _series_mul(a: list[dict[int, Fraction]], b: list[dict[int, Fraction]], top: int) -> list[dict[int, Fraction]]:
-    out = [{} for _ in range(top + 1)]
+    out: list[dict[int, Fraction]] = [{} for _ in range(top + 1)]
     for i in range(top + 1):
         if not a[i]:
             continue
@@ -84,7 +84,7 @@ def _series_inverse(a: list[dict[int, Fraction]], top: int) -> list[dict[int, Fr
         raise ValueError("can only invert a series with constant term 1 in weight 0")
     inv = _one(top)
     for w in range(1, top + 1):
-        acc = {}
+        acc: dict[int, Fraction] = {}
         for i in range(1, w + 1):
             if a[i] and inv[w - i]:
                 acc = _poly_add(acc, _poly_mul(a[i], inv[w - i]))
@@ -164,7 +164,7 @@ def necklace_series(dga: QuiverDGA, max_degree: int) -> list[int]:
 
 def necklace_series_weighted(dga: QuiverDGA, weights: tuple[int, ...], max_weight: int) -> dict[int, int]:
     """{degree: number of good cyclic words of that degree and weight <= max_weight}, for any chord degrees."""
-    out = defaultdict(int)
+    out: defaultdict[int, int] = defaultdict(int)
     for (k, _), v in _counts(dga, weights, max_weight).items():
         out[k] += v
     return dict(out)

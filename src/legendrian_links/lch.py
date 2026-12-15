@@ -17,7 +17,7 @@ from .generators import HandleGenerator, LCHGenerator
 if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
 
-    from legendrian_links.disks import Disk, DiskCorner, DiskSegment
+    from legendrian_links.disks import Disk, DiskSegment
     from legendrian_links.front import Chord
 
 LOG = utils.get_logger(__name__)
@@ -39,6 +39,14 @@ def t_unit_choices(n_components: int, coeff_mod: int) -> list[tuple[int, ...]]:
 
 class LCHMixin:
     """LCH methods of PlatDiagram. They use the diagram's chords, line segments, knots and disks."""
+
+    if TYPE_CHECKING:
+        # Set or defined by PlatDiagram.
+        disks: list[Disk]
+        n_components: int
+        handle_max_degree: int
+
+        def _one_handle_partner_y(self, handle_idx: int, y: float, from_side: str) -> float: ...
 
     def get_lch_generator_from_chord(self, chord: Chord) -> LCHGenerator:
         """The LCH generator of a chord; RuntimeError if there is none."""
@@ -125,7 +133,7 @@ class LCHMixin:
             raise RuntimeError(f"No generator c^{p}_{{{i}{j}}} for handle {handle_index}")
         return generator
 
-    def _c0_label_of_disk_end(self, disk_segment: DiskSegment | DiskCorner) -> tuple[int, int, int]:
+    def _c0_label_of_disk_end(self, disk_segment: DiskSegment) -> tuple[int, int, int]:
         """Return (i, j, l) naming the C0 generator where a disk ends in handle l.
 
         Strand labels are y values at x=0. A right end has y values at x=max, which are sent to the label
@@ -134,10 +142,12 @@ class LCHMixin:
             raise RuntimeError(f"Disk segment {disk_segment} does not end in a 1-handle")
         h = disk_segment.one_handle_index
         ys = disk_segment.one_handle_indices
+        assert h is not None and ys is not None
+        ends: tuple[float, ...] = ys
         if disk_segment.x != 0:
-            ys = [self._one_handle_partner_y(h, y, from_side="right") for y in ys]
-        i, j = sorted(ys)
-        return i, j, h
+            ends = tuple(self._one_handle_partner_y(h, y, from_side="right") for y in ys)
+        i, j = sorted(ends)
+        return int(i), int(j), h  # strand heights at a 1-handle are whole numbers
 
     def _c0_corner_orientation(self, disk_segment: DiskSegment) -> int:
         """Orientation sign of the C0 corner where a disk ends in a 1-handle (Ekholm-Ng, arXiv:1307.8436, 2.4.C):
@@ -148,9 +158,11 @@ class LCHMixin:
         potentials = self.handle_potentials[h]
         return (-1) ** ((potentials[i] - potentials[j]) % 2)
 
-    def get_lch_disk_orientation(self, disk: Disk) -> int | None:
+    def get_lch_disk_orientation(self, disk: Disk) -> int:
         """Sign of an LCH disk: the product of the orientation signs of its crossing corners and its C0 corners."""
         orientation = disk.lch_orientation
+        if orientation is None:
+            raise RuntimeError(f"The LCH orientation of disk {disk} is not set (set_lch_orientation)")
         for ds in disk.disk_segments:
             if ds.ends_on_one_handle:
                 orientation *= self._c0_corner_orientation(ds)
@@ -186,7 +198,8 @@ class LCHMixin:
         first = disk.disk_segments[0]
         if first.x == 0:
             for ls, direction in ((first.top_left_ls, 'l'), (first.bottom_left_ls, 'r')):
-                if ls.t_label:
+                if ls is not None and ls.t_label:
+                    assert ls.knot_label is not None
                     output[ls.knot_label] += 1 if ls.orientation == direction else -1
         return output
 
@@ -224,7 +237,7 @@ class LCHMixin:
             t_j to any units (Henry-Rutherford, arXiv:1308.4662). self.lch_dga is then the one at t_j = -1.
         """
         lch_disks = [d for d in self.disks if d.is_lch()]
-        lch_terms = {g: [] for g in self.lch_generators}
+        lch_terms: dict[LCHGenerator, list[Expr]] = {g: [] for g in self.lch_generators}
         for d in lch_disks:
             pos_chord, neg_symbols = self.get_lch_word(d)
             pos_generator = self.get_lch_generator_from_chord(pos_chord)
@@ -259,6 +272,8 @@ class LCHMixin:
         if t_values == 'all':
             self.lch_dgas_by_t = {values: build(values) for values in t_unit_choices(self.n_components, coeff_mod)}
             self.lch_dga = self.lch_dgas_by_t[minus_ones]
+        elif isinstance(t_values, str):
+            raise ValueError(f"t_values must be None, a tuple of units or 'all', not {t_values!r}")
         else:
             t_values = minus_ones if t_values is None else tuple(t_values)
             if len(t_values) != self.n_components:
@@ -266,7 +281,7 @@ class LCHMixin:
             self.lch_dga = build(t_values)
 
     @property
-    def lch_n_augs_by_t(self) -> dict[tuple[int, int], int] | None:
+    def lch_n_augs_by_t(self) -> dict[tuple[int, ...], int | None] | None:
         """The number of augmentations at each choice of units t_j (set_lch with t_values='all'), or None."""
         if self.lch_dgas_by_t is None:
             return None

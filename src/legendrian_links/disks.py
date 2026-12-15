@@ -24,7 +24,7 @@ class DiskCorner:
             raise ValueError(f"Incoming type {corner} not in {list(self.CORNER_TYPES)}")
         self.corner = corner
         self.pos_neg = self.CORNER_TYPES[self.corner]
-        self.lch_orientation = None
+        self.lch_orientation: int | None = None
 
     def set_lch_orientation(self):
         c = self.corner  # direction towards which the corner points
@@ -79,8 +79,8 @@ class DiskSegment:
         # Only disk segments in a closing column can end on a 1-handle. PlatSegment._closure_disk_segments sets
         # these after construction.
         self.ends_on_one_handle = False
-        self.one_handle_indices = None
-        self.one_handle_index = None
+        self.one_handle_indices: tuple[int, ...] | None = None
+        self.one_handle_index: int | None = None
 
     def _set_y_values(self):
         self.left_y_values = [
@@ -120,8 +120,8 @@ class DiskSegmentGraph:
     """A directed graph which encodes how DiskSegments with x coordinates are linked together"""
 
     def __init__(self, n_segments: int):
-        self.vertices = []
-        self.edges = []
+        self.vertices: list[DiskSegment] = []
+        self.edges: list[Any] = []
         self.n_segments = n_segments
 
     def add_vertex(self, disk_segment: DiskSegment):
@@ -195,7 +195,7 @@ class Disk:
     def __init__(self, disk_segments: list[DiskSegment]):
         self.disk_segments = disk_segments
         self._set_disk_corners()
-        self.lch_orientation = None
+        self.lch_orientation: int | None = None
         if self.is_lch():
             self.set_lch_orientation()
 
@@ -229,7 +229,7 @@ class Disk:
             orientation = orientation * c.lch_orientation
         self.lch_orientation = orientation
 
-    def get_ccw_boundary(self) -> list[tuple[str, DiskSegment] | tuple[str, DiskCorner]]:
+    def get_ccw_boundary(self) -> list[tuple[str, Any]]:
         """Corners and 1-handle ends of the disk in counterclockwise order around its boundary.
 
         Each entry is ('corner', DiskCorner) or ('handle', DiskSegment). In Ekholm-Ng (arXiv:1307.8436, 2.4.C)

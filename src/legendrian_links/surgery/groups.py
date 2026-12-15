@@ -23,7 +23,7 @@ picks one of three cases and refuses the rest:
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from itertools import combinations
 from typing import Any
@@ -31,7 +31,7 @@ from typing import Any
 
 def free_reduce(word: Any) -> tuple[int, ...]:
     """The word with every adjacent pair x, -x cancelled."""
-    out = []
+    out: list[int] = []
     for x in word:
         if out and out[-1] == -x:
             out.pop()
@@ -72,7 +72,7 @@ def exponent_sums(word: tuple[int, ...], n: int) -> tuple[int, ...]:
     return tuple(v)
 
 
-def parse_word(text: str, names: Sequence[str]) -> tuple[int, ...]:
+def parse_word(text: str, names: Mapping[str, int]) -> tuple[int, ...]:
     """A word from letter names separated by spaces, each optionally followed by ^-1 (or '1' / '' for the identity).
 
     :param names: {name: generator index}
@@ -90,14 +90,14 @@ def parse_word(text: str, names: Sequence[str]) -> tuple[int, ...]:
     return free_reduce(out)
 
 
-def show_word(word: tuple[int, ...], names: Sequence[str] | None = None) -> str:
+def show_word(word: tuple[int, ...], names: Mapping[int, str] | None = None) -> str:
     """A readable form of `word`, such as 'u0 u1^-1' ('1' when empty).
 
     :param names: {generator index: name}, default g0, g1, ..."""
     if not word:
         return '1'
-    names = names or {}
-    return ' '.join((names.get(abs(x) - 1, f'g{abs(x) - 1}')) + ('^-1' if x < 0 else '') for x in word)
+    labels = names or {}
+    return ' '.join((labels.get(abs(x) - 1, f'g{abs(x) - 1}')) + ('^-1' if x < 0 else '') for x in word)
 
 
 class FreeGroup:
@@ -168,7 +168,7 @@ class SmallCancellationGroup:
         if not self.satisfies_c_prime(1 / 6):
             raise ValueError(f"the relators {self.relators} do not satisfy C'(1/6)")
         # more than half of a symmetrized relator r = s t, s -> t^-1
-        self._half = {}
+        self._half: dict[tuple[int, ...], tuple[int, ...]] = {}
         for r in self.symmetrized:
             for k in range(len(r) // 2 + 1, len(r) + 1):
                 self._half.setdefault(r[:k], invert(r[k:]))
@@ -197,20 +197,20 @@ class SmallCancellationGroup:
 
     def dehn_reduce(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """Dehn's algorithm: a word equal to `word`, shortened while it contains more than half of a relator."""
-        word = list(free_reduce(word))
+        letters = list(free_reduce(word))
         changed = True
         while changed:
             changed = False
             for length in self._half_lengths:
-                for i in range(len(word) - length + 1):
-                    replacement = self._half.get(tuple(word[i:i + length]))
+                for i in range(len(letters) - length + 1):
+                    replacement = self._half.get(tuple(letters[i:i + length]))
                     if replacement is not None:
-                        word = list(free_reduce(word[:i] + list(replacement) + word[i + length:]))
+                        letters = list(free_reduce(letters[:i] + list(replacement) + letters[i + length:]))
                         changed = True
                         break
                 if changed:
                     break
-        return tuple(word)
+        return tuple(letters)
 
     def cyclic_dehn_reduce(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """A cyclically reduced conjugate of `word` with no cyclic subword more than half of a relator."""
