@@ -168,6 +168,7 @@ class Matrix:
         self._rank_im: int | None = None
         self._rank_ker: int | None = None
         self._det: Any = None
+        self._n_swaps = 0
 
     def __repr__(self) -> str:
         return str(self.values)
@@ -258,6 +259,7 @@ class Matrix:
         if ref.dtype == object:
             # exact rationals (from a kernel over Q): keep the change of basis exact too
             ref, ref_q, ref_q_inv = (_rational_array(a) for a in (ref, ref_q, ref_q_inv))
+        self._n_swaps = 0
         row_num = 0
         col_num = 0
         while row_num < self.n_rows:
@@ -280,7 +282,8 @@ class Matrix:
         self.ref_free_indices = [c for c in range(self.n_cols) if c not in pivot_columns]
         self.ref_form = self.REF
         if self.n_rows == self.n_cols:
-            det = prod([self.ref.values[k, k] for k in range(self.n_cols)])
+            # Each row swap flips the sign; the other row operations add multiples of rows and keep it.
+            det = (-1) ** self._n_swaps * prod([self.ref.values[k, k] for k in range(self.n_cols)])
             if self.coeff_mod != 0:
                 det %= self.coeff_mod
             self._det = det
@@ -343,7 +346,7 @@ class Matrix:
 
     def det(self) -> float64:
         """Return determinant of matrix as element of Z/coeff_mod"""
-        if self.n_rows != self.n_cols:
+        if not self.is_square():
             raise ValueError("Trying to compute det of non-square matrix")
         if self._det is None:
             self.set_row_echelon()
@@ -352,10 +355,13 @@ class Matrix:
 
     def get_inverse(self) -> Matrix:
         """Return inverse if it exists, otherwise raise ValueError"""
-        if self.n_rows != self.n_cols:
+        if not self.is_square():
             raise ValueError("Trying to invert non-square matrix")
         if self.det() == 0:
             raise ValueError(f"Trying to invert non-invertible matrix,\n{self}")
+        # ref_q_inv * self = ref, and ref is the identity only once it is in reduced row echelon form.
+        if self.ref_form != self.RREF:
+            self.set_red_row_echelon()
         assert self.ref_q_inv is not None
         return self.ref_q_inv
 
@@ -373,6 +379,8 @@ class Matrix:
         self, ref: ndarray, ref_q: ndarray, ref_q_inv: ndarray, row_num: int, col_num: int
     ) -> tuple[ndarray, ...]:
         (_a, i) = self._smallest_nonzero_index(ref[:, col_num], row_num)
+        if i != row_num:
+            self._n_swaps += 1
         ref[[i, row_num], :] = ref[[row_num, i], :]
         ref_q_inv[[i, row_num], :] = ref_q_inv[[row_num, i], :]  # row swap
         ref_q[:, [i, row_num]] = ref_q[:, [row_num, i]]  # column swap
