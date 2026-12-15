@@ -25,6 +25,8 @@ check all of them at once:
 $ python -m doctest -o NORMALIZE_WHITESPACE docs/code_explanation.md
 ```
 
+`tests/test_docs.py` runs the same check with the other tests, so it also runs on GitHub.
+
 The examples share one Python session, so later blocks use names defined in earlier ones. We start by turning off
 the log messages, which the code prints for every step:
 
@@ -1859,7 +1861,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
   complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`);
 - the fast bilinearized homology against the older `ChainComplex` path (`test_dga.py`).
 
-This document is also checked: run it with `doctest` as described at the top.
+This document is also checked, by `tests/test_docs.py` (see the top).
 
 ### 12.6 Logging
 

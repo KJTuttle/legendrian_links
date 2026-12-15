@@ -8,7 +8,7 @@ Augmentations and (bi)linearized homology are computed over Z/p for a prime p (`
 
 Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations. We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink). The most developed parts of this software are performance optimized algorithms for enumerating points in varieties over finite fields (see `src/legendrian_links/polynomials.py`) and algorithmic computations of spectral sequence Betti numbers (see `src/legendrian_links/algebra/`). For an explanation of the latter, see [this note](https://drive.google.com/file/d/1BmXbRcE-ZUWhSj6n8E_wcMgKTp2UKWvf/view?usp=sharing).
 
-For how the code works, with the mathematics behind it, the algorithms and the architecture, see [docs/code_explanation.md](docs/code_explanation.md). Its examples run as tests (`python -m doctest -o NORMALIZE_WHITESPACE docs/code_explanation.md`). [docs/trefoil_walkthrough.md](docs/trefoil_walkthrough.md) follows the trefoil through the LCH computation function by function, and [docs/atlas_links.md](docs/atlas_links.md) reports on the two-component links of Chongchitmate and Ng's atlas. [docs/results.md](docs/results.md) lists what the code has been checked against (knot atlases, published DGAs, symplectic homology) and how to rerun each check.
+For how the code works, with the mathematics behind it, the algorithms and the architecture, see [docs/code_explanation.md](docs/code_explanation.md). Its examples, and those of the trefoil walkthrough, run as tests (`tests/test_docs.py`). [docs/trefoil_walkthrough.md](docs/trefoil_walkthrough.md) follows the trefoil through the LCH computation function by function, and [docs/atlas_links.md](docs/atlas_links.md) reports on the two-component links of Chongchitmate and Ng's atlas. [docs/results.md](docs/results.md) lists what the code has been checked against (knot atlases, published DGAs, symplectic homology) and how to rerun each check.
 
 # Installation
 
@@ -344,7 +344,7 @@ Tests marked `slow` are left out by default. Run them with `python -m pytest -m 
 $ ruff check .
 ```
 `ruff check --fix .` sorts the imports. Every `zip` names `strict=`: `True` when the two sides must have the same length, `False` when one is meant to be shorter.
-The tests and the ruff check run on GitHub on every push and pull request.
+The fast tests and the ruff check run on GitHub on every push and pull request. The slow tests run on every pull request, every Monday, and from the repository's Actions tab (Run workflow).
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
 # Technical notes
