@@ -475,13 +475,29 @@ class DGA(DGBase):
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         return self._bilin_spectral_poly_from_factors(left_1, right_2)
 
-    def _bilin_spectral_poly_from_factors(self, left_1: list[int], right_2: list[int]) -> Expr:
-        """bilin_spectral_poly from the factors of the two augmentations, as bilinearized_factors gives them."""
+    def bilin_spectral_representatives(
+        self, aug_1: dict[Symbol, Expr], aug_2: dict[Symbol, Expr]
+    ) -> dict[tuple[int, int, int], list[dict[Symbol, Any]]]:
+        """Chains of generators whose classes form a basis of each page of the spectral sequence that
+        bilin_spectral_poly counts: the value at (k, f, d) is a basis of E_{k+1}^{f, d}, one chain ({generator:
+        coefficient}) for each unit of the coefficient of r^k p^f q^d. See SparseFilteredLayout.representatives."""
+        left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
+        _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
+        generators = list(self.gradings)
+        reps = self._spectral_layout().representatives(self._bilin_columns(left_1, right_2))
+        return {key: [{generators[i]: c for i, c in chain.items()} for chain in chains] for key, chains in reps.items()}
+
+    def _spectral_layout(self) -> SparseFilteredLayout:
+        """The SparseFilteredLayout of the generators by position, built once."""
         if self._filtered_layout is None:
             gradings, _ = self.indexed_differential_words()
             levels = {i: self.filtration_levels[g] for i, g in enumerate(self.gradings)}
             self._filtered_layout = SparseFilteredLayout(gradings, levels, coeff_mod=self.coeff_mod)
-        return self._filtered_layout.poincare_poly(self._bilin_columns(left_1, right_2))
+        return self._filtered_layout
+
+    def _bilin_spectral_poly_from_factors(self, left_1: list[int], right_2: list[int]) -> Expr:
+        """bilin_spectral_poly from the factors of the two augmentations, as bilinearized_factors gives them."""
+        return self._spectral_layout().poincare_poly(self._bilin_columns(left_1, right_2))
 
     @utils.log_start_stop
     def set_all_bilin(self) -> None:

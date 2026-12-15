@@ -503,22 +503,22 @@ constant 1 goes. `{1}` and `{3}` stay. The cubic term gives `{1}·ε({2})ε({3})
 ```
 
 A `ChainComplex` (`algebra/complexes.py`) built from this linear differential shows the homology. For each degree
-`i`, `ChainComplex._set_matrix_cx` uses `LinearMap` to write `d` from degree `i` to degree `i - 1` as a matrix over
+`i`, `ChainComplex._set_matrices` uses `LinearMap` to write `d` from degree `i` to degree `i - 1` as a matrix over
 Z/p: its columns are the degree-`i` generators, sorted by name, and its rows the degree-`(i - 1)` generators. Here
 `d` from degree 1 to degree 0 has columns `{4}, {5}` and rows `{1}, {2}, {3}`:
 
 ```pycon
 >>> from legendrian_links.algebra.complexes import ChainComplex
 >>> cx = ChainComplex(gradings=dga.gradings, differentials=dga.get_bilin_differential(aug, aug), coeff_mod=2)
->>> cx.matrix_cx.ranks
+>>> cx.ranks
 {0: 3, 1: 2}
->>> cx.matrix_cx.differentials[1].values.tolist()
+>>> cx.matrices[1].values.tolist()
 [[0, 0], [0, 0], [1, 1]]
 
 ```
 
 The matrix has rank 1. So in degree 1 the kernel has dimension 2 - 1 = 1, and in degree 0 the homology has
-dimension 3 - 1 = 2. `MatrixChainComplex.poincare_poly` puts this together as `Σ_i dim H_i · q^i`:
+dimension 3 - 1 = 2. `ChainComplex.poincare_poly` puts this together as `Σ_i dim H_i · q^i`:
 
 ```pycon
 >>> cx.poincare_poly()
