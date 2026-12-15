@@ -18,7 +18,7 @@ class DiskCorner:
         'd': '-'
     })
 
-    def __init__(self, chord: Chord, corner: str):
+    def __init__(self, chord: Chord, corner: str) -> None:
         self.chord = chord
         if corner not in self.CORNER_TYPES:
             raise ValueError(f"Incoming type {corner} not in {list(self.CORNER_TYPES)}")
@@ -26,7 +26,9 @@ class DiskCorner:
         self.pos_neg = self.CORNER_TYPES[self.corner]
         self.lch_orientation: int | None = None
 
-    def set_lch_orientation(self):
+    def set_lch_orientation(self) -> None:
+        """Set lch_orientation, the sign (+1 or -1) of this corner in the LCH differential, from the orientations of the
+        chord's two strands and the direction the corner points."""
         c = self.corner  # direction towards which the corner points
         if self.chord.top_line_segment.orientation != self.chord.bottom_line_segment.orientation:
             self.lch_orientation = 1
@@ -41,10 +43,11 @@ class DiskCorner:
             else:
                 self.lch_orientation = 1
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str(self.to_dict())
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
+        """The corner as a dict (column, components, corner type, sign), for the web app and debugging."""
         return {
             'x': self.chord.top_line_segment.x_left,
             'from_knot': self.chord.bottom_line_segment.knot_label,
@@ -67,7 +70,7 @@ class DiskSegment:
         bottom_left_ls: LineSegment | None,
         top_right_ls: LineSegment | None,
         bottom_right_ls: LineSegment | None,
-    ):
+    ) -> None:
         self.x = x
         self.disk_corner = disk_corner
         self.top_left_ls = top_left_ls
@@ -82,7 +85,7 @@ class DiskSegment:
         self.one_handle_indices: tuple[int, ...] | None = None
         self.one_handle_index: int | None = None
 
-    def _set_y_values(self):
+    def _set_y_values(self) -> None:
         self.left_y_values = [
             getattr(self.top_left_ls, 'y_left', None),
             getattr(self.bottom_left_ls, 'y_left', None)
@@ -92,8 +95,9 @@ class DiskSegment:
             getattr(self.bottom_right_ls, 'y_right', None)
         ]
 
-    def to_dict(self):
-        output = {}
+    def to_dict(self) -> dict[str, Any]:
+        """The segment as a dict (its corner, if any, column and endpoints), for the web app and debugging."""
+        output: dict[str, Any] = {}
         if self.disk_corner is not None:
             output = self.disk_corner.to_dict()
         output['x'] = self.x
@@ -105,6 +109,7 @@ class DiskSegment:
         return output
 
     def short_str(self) -> str:
+        """A one-line description of the segment (column, corner, endpoints, 1-handle chord), for debug logs."""
         if self.one_handle_indices is not None and self.one_handle_index is not None:
             i, j = self.one_handle_indices
             c0 = f"({i}, {j}; {self.one_handle_index})"
@@ -112,19 +117,20 @@ class DiskSegment:
             c0 = None
         return f"(x={self.x}, c={self.corner or '.'}, L={self.left_y_values}, R={self.right_y_values}, C0={c0})"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.short_str()
 
 
 class DiskSegmentGraph:
     """A directed graph which encodes how DiskSegments with x coordinates are linked together"""
 
-    def __init__(self, n_segments: int):
+    def __init__(self, n_segments: int) -> None:
         self.vertices: list[DiskSegment] = []
         self.edges: list[Any] = []
         self.n_segments = n_segments
 
-    def add_vertex(self, disk_segment: DiskSegment):
+    def add_vertex(self, disk_segment: DiskSegment) -> None:
+        """Add a disk segment as a vertex of the graph."""
         self.vertices.append(disk_segment)
 
     def vertex_is_initial(self, i: int) -> bool:
@@ -146,17 +152,17 @@ class DiskSegmentGraph:
             return False
         return v_left.right_y_values == v_right.left_y_values
 
-    def compute_edges(self):
+    def compute_edges(self) -> None:
         """Fill self.edges with the pairs [i, j] of consecutive vertices."""
         # Only vertices in the next column can follow vertex i. Edges come out in the same order as a double loop.
-        by_x = {}
+        by_x: dict[int, list[int]] = {}
         for j, v in enumerate(self.vertices):
             by_x.setdefault(v.x, []).append(j)
         for i in range(len(self.vertices)):
             for j in by_x.get(self.vertices[i].x + 1, []):
                 if self.vertices_are_consecutive(i, j):
                     self.edges.append([i, j])
-        self._outgoing = {}
+        self._outgoing: dict[int, list[int]] = {}
         for i, j in self.edges:
             self._outgoing.setdefault(i, []).append(j)
 
@@ -179,6 +185,7 @@ class DiskSegmentGraph:
         return paths
 
     def path_to_disk(self, index_path: list[int]) -> Disk:
+        """The Disk made of the vertices along a path of vertex indices."""
         return Disk([self.vertices[i] for i in index_path])
 
     def compute_disks(self) -> list[Any]:
@@ -192,26 +199,23 @@ class Disk:
     agree with the left endpoints of the next. This is supposed to model an index 1
     J-disk in the Lagrangian projection determined by a Lagrangian resolution."""
 
-    def __init__(self, disk_segments: list[DiskSegment]):
+    def __init__(self, disk_segments: list[DiskSegment]) -> None:
         self.disk_segments = disk_segments
         self._set_disk_corners()
         self.lch_orientation: int | None = None
         if self.is_lch():
             self.set_lch_orientation()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str([str(dc) for dc in self.disk_corners])
 
-    def _set_disk_corners(self):
-        disk_corners = []
+    def _set_disk_corners(self) -> None:
         disk_segments = sorted(self.disk_segments, key=lambda disk_seg: disk_seg.x)
         # To go CCW, left and down corners go left-to-right. Vice versa for up and right corners
-        for ds in disk_segments:
-            if ds.disk_corner is not None and ds.disk_corner.corner in ['l', 'd']:
-                disk_corners.append(ds.disk_corner)
-        for ds in reversed(disk_segments):
-            if ds.disk_corner is not None and ds.disk_corner.corner in ['u', 'r']:
-                disk_corners.append(ds.disk_corner)
+        disk_corners = [ds.disk_corner for ds in disk_segments
+                        if ds.disk_corner is not None and ds.disk_corner.corner in ['l', 'd']]
+        disk_corners.extend(ds.disk_corner for ds in reversed(disk_segments)
+                            if ds.disk_corner is not None and ds.disk_corner.corner in ['u', 'r'])
         self.disk_corners = disk_corners
         self.pos_corners = [c for c in self.disk_corners if c.pos_neg == '+']
 
@@ -219,13 +223,14 @@ class Disk:
         """Does the disk have exactly one positive corner, so that it counts in the LCH differential?"""
         return len(self.pos_corners) == 1
 
-    def set_lch_orientation(self):
+    def set_lch_orientation(self) -> None:
         """Set self.lch_orientation to +1 or -1 for an LCH disk: the product of the orientations of its corners."""
         if not self.is_lch():
             raise RuntimeError("Trying to compute LCH orientation for non-LCH disk")
         orientation = 1
         for c in self.disk_corners:
             c.set_lch_orientation()
+            assert c.lch_orientation is not None  # set just above
             orientation = orientation * c.lch_orientation
         self.lch_orientation = orientation
 
@@ -247,7 +252,7 @@ class Disk:
         n_bottom = len([c for c in self.disk_corners if c.corner in ['l', 'd']])
         return left_ends + corners[:n_bottom] + right_ends + corners[n_bottom:]
 
-    def get_one_handle_terms(self):
+    def get_one_handle_terms(self) -> list[tuple[Any, Any, int]]:
         """Return list of (i, j, l) for each segment that ends on one-handle l with strands i<j.
         Debugging only: i, j are y values at the end the disk meets, which for a right end are not
         the strand labels. Use PlatDiagram._c0_label_of_disk_end for labels."""
@@ -260,10 +265,11 @@ class Disk:
                 terms.append((i, j, ds.one_handle_index))
         return terms
 
-    def path_xs(self):
+    def path_xs(self) -> list[int]:
+        """The column (x) of each of the disk's segments, left to right."""
         return [ds.x for ds in self.disk_segments]
 
-    def debug_summary(self):
+    def debug_summary(self) -> str:
         """One line describing the disk's columns, segments, corners and 1-handle ends, for debug logs."""
         corners = [(dc.corner, dc.chord.x) for dc in self.disk_corners]
         c0s = [f"({i}, {j}; {l})" for (i, j, l) in self.get_one_handle_terms()]

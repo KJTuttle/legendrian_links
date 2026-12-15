@@ -18,7 +18,7 @@ class Chord:
     bottom_line_segment enters at y + 1 and goes up to y. sign is +1 when the two strands are oriented the same way
     and -1 otherwise."""
 
-    def __init__(self, top_line_segment: LineSegment, bottom_line_segment: LineSegment):
+    def __init__(self, top_line_segment: LineSegment, bottom_line_segment: LineSegment) -> None:
         self.top_line_segment = top_line_segment
         self.bottom_line_segment = bottom_line_segment
         self._set_xy()
@@ -36,11 +36,11 @@ class Chord:
         """Do both ends of the chord lie on the same component?"""
         return self.is_composable_with(self)
 
-    def _set_xy(self):
+    def _set_xy(self) -> None:
         self.x = self.top_line_segment.x_left
         self.y = self.top_line_segment.y_left
 
-    def _set_sign(self):
+    def _set_sign(self) -> None:
         if self.top_line_segment.orientation is None or self.bottom_line_segment.orientation is None:
             raise ValueError(f"Trying to initialize crossing with unoriented line segments. "
                              f"Top {self.top_line_segment.to_array()}, "
@@ -54,7 +54,7 @@ class LineSegment:
     holds its component's base point (t_label), its Maslov potential, and the 1-handle it enters, if any."""
     ORIENTATIONS = ('l', 'r')
 
-    def __init__(self, x_left: int, y_left: int | float, x_right: int, y_right: int | float):
+    def __init__(self, x_left: int, y_left: int | float, x_right: int, y_right: int | float) -> None:
         self.x_left = x_left
         self.y_left = y_left
         self.x_right = x_right
@@ -67,20 +67,24 @@ class LineSegment:
         self.one_handle_index: int | None = None
 
     def to_array(self) -> list[list[int | float]]:
+        """The endpoints as [[x_left, y_left], [x_right, y_right]]."""
         return [[self.x_left, self.y_left], [self.x_right, self.y_right]]
 
     def __repr__(self) -> str:
         return str(self.to_array())
 
-    def set_orientation(self, o: str):
+    def set_orientation(self, o: str) -> None:
+        """Set the orientation ('l' or 'r'); ValueError for any other value."""
         if o not in self.ORIENTATIONS:
             raise ValueError(f'LineSegment orientation must be in {list(self.ORIENTATIONS)}')
         self.orientation = o
 
-    def toggle_t_label(self):
+    def toggle_t_label(self) -> None:
+        """Switch whether this segment carries a base point t."""
         self.t_label = not self.t_label
 
-    def set_knot_label(self, kl: int):
+    def set_knot_label(self, kl: int) -> None:
+        """Set the label of the link component this segment belongs to."""
         self.knot_label = kl
 
 
@@ -94,7 +98,7 @@ class CappingPath:
     instead (RSFTMixin).
     """
 
-    def __init__(self, start_chord: Chord, end_chord: Chord, line_segments: list[LineSegment], t_label: bool):
+    def __init__(self, start_chord: Chord, end_chord: Chord, line_segments: list[LineSegment], t_label: bool) -> None:
         self.start_chord = start_chord
         self.end_chord = end_chord
         self.line_segments = line_segments
@@ -102,13 +106,13 @@ class CappingPath:
         self._set_touches_basepoint()
         self._set_rotation_number()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return ", ".join([str(ls) for ls in self.line_segments])
 
-    def _set_touches_basepoint(self):
+    def _set_touches_basepoint(self) -> None:
         self.touches_basepoint = any(segment.t_label for segment in self.line_segments)
 
-    def _set_rotation_number(self):
+    def _set_rotation_number(self) -> None:
         """Rotation numbers will be multiples of one half, given by rotation angles divided by pi.
         Stored as sympy.Rational to avoid float issues"""
         switches = [
@@ -117,12 +121,13 @@ class CappingPath:
             if self.line_segments[i].orientation != self.line_segments[i+1].orientation
         ]
 
-        def sign_of_switch(switch):
+        def sign_of_switch(switch: tuple[LineSegment, LineSegment]) -> int:
             if switch[0].orientation == 'r':
                 return 1 if switch[0].y_left > switch[1].y_left else -1
             return -1 if switch[0].y_right > switch[1].y_right else 1
 
-        rotation_number = sum([sign_of_switch(switch) for switch in switches])
+        switch_total: int = sum(sign_of_switch(switch) for switch in switches)
+        rotation_number = switch_total
         # we get a quarter at both the initial and terminal points
         rotation_number += HALF
 
@@ -139,7 +144,7 @@ class PlatSegment:
         chord: Chord | None = None,
         left_close: bool = False,
         right_close: bool = False,
-    ):
+    ) -> None:
         self.line_segments = line_segments
         self.chord = chord
         self.n_strands = len(line_segments)
@@ -147,7 +152,8 @@ class PlatSegment:
         self.right_close = right_close
         self._set_xy()
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
+        """The column as a dict (x, number of strands, closing columns, crossing height), for the web app."""
         return {
             "x": self.x,
             "n_strands": self.n_strands,
@@ -188,12 +194,14 @@ class PlatSegment:
 
         plat_segments = sorted([ls for ls in line_segments if ls.one_handle_index is None],
                                key=lambda ls: getattr(ls, plat_y))
-        for i in range(0, len(plat_segments) - 1, 2):
-            disk_segments.append(DiskSegment(
+        disk_segments.extend(
+            DiskSegment(
                 x=self.x, disk_corner=None,
                 top_left_ls=plat_segments[i], top_right_ls=plat_segments[i],
                 bottom_left_ls=plat_segments[i + 1], bottom_right_ls=plat_segments[i + 1]
-            ))
+            )
+            for i in range(0, len(plat_segments) - 1, 2)
+        )
         return disk_segments
 
     def get_disk_segments(self) -> list[Any]:
@@ -204,21 +212,21 @@ class PlatSegment:
         if self.right_close:
             return self._closure_disk_segments(line_segments, handle_side='right', plat_side='left')
 
-        disk_segments = []
+        disk_segments: list[DiskSegment] = []
         # disk segments without crossings
         for top_ls in line_segments:
             bottom_line_segments = [
                 ls for ls in line_segments if ls.y_left > top_ls.y_left and ls.y_right > top_ls.y_right
             ]
-            for bottom_ls in bottom_line_segments:
-                disk_segments.append(
-                    DiskSegment(
-                        x=self.x,
-                        disk_corner=None,
-                        top_left_ls=top_ls, top_right_ls=top_ls,
-                        bottom_left_ls=bottom_ls, bottom_right_ls=bottom_ls
-                    )
+            disk_segments.extend(
+                DiskSegment(
+                    x=self.x,
+                    disk_corner=None,
+                    top_left_ls=top_ls, top_right_ls=top_ls,
+                    bottom_left_ls=bottom_ls, bottom_right_ls=bottom_ls
                 )
+                for bottom_ls in bottom_line_segments
+            )
 
         # a crossing appears in all other cases
         chord = self.chord
@@ -229,28 +237,30 @@ class PlatSegment:
         top_line_segments = [
             ls for ls in line_segments if ls.y_left < bottom_left_ls.y_left and ls.y_right < bottom_right_ls.y_right
         ]
-        for ls in top_line_segments:
-            disk_segments.append(DiskSegment(
+        disk_segments.extend(
+            DiskSegment(
                 x=self.x,
                 disk_corner=DiskCorner(chord=chord, corner='d'),
                 top_right_ls=ls, top_left_ls=ls,
                 bottom_left_ls=bottom_left_ls, bottom_right_ls=bottom_right_ls
-            ))
+            )
+            for ls in top_line_segments
+        )
         # with a crossing on the top
         top_right_ls = chord.top_line_segment
         top_left_ls = chord.bottom_line_segment
         bottom_line_segments = [
             ls for ls in line_segments if ls.y_left > bottom_left_ls.y_left and ls.y_right > bottom_right_ls.y_right
         ]
-        for ls in bottom_line_segments:
-            disk_segments.append(
-                DiskSegment(
-                    x=self.x,
-                    disk_corner=DiskCorner(chord=chord, corner='u'),
-                    top_right_ls=top_right_ls, top_left_ls=top_left_ls,
-                    bottom_left_ls=ls, bottom_right_ls=ls
-                )
+        disk_segments.extend(
+            DiskSegment(
+                x=self.x,
+                disk_corner=DiskCorner(chord=chord, corner='u'),
+                top_right_ls=top_right_ls, top_left_ls=top_left_ls,
+                bottom_left_ls=ls, bottom_right_ls=ls
             )
+            for ls in bottom_line_segments
+        )
         # with a crossing on the left
         disk_segments.append(
             DiskSegment(
@@ -271,7 +281,7 @@ class PlatSegment:
         )
         return disk_segments
 
-    def _set_xy(self):
+    def _set_xy(self) -> None:
         x_left_values = list({ls.x_left for ls in self.line_segments})
         n_x_left_values = len(x_left_values)
         if n_x_left_values > 1:

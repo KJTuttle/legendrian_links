@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import logging
 import math
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import sympy
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
 
     from legendrian_links.disks import Disk, DiskSegment
-    from legendrian_links.front import Chord
+    from legendrian_links.front import Chord, LineSegment
 
 LOG = utils.get_logger(__name__)
 
@@ -42,9 +43,19 @@ class LCHMixin:
 
     if TYPE_CHECKING:
         # Set or defined by PlatDiagram.
+        chords: list[Chord]
+        knots: list[dict[str, Any]]
+        line_segments: list[LineSegment]
+        num_strands_per_handle: list[int]
         disks: list[Disk]
         n_components: int
         handle_max_degree: int
+        aug_fill_na: int | None
+        lin_only: bool
+
+        def has_one_handles(self) -> bool: ...
+        def get_line_segment_by_left_xy(self, x: int, y: float) -> LineSegment: ...
+        def _get_handle_boundary_ys(self, handle_idx: int) -> tuple[list[float], list[float]]: ...
 
         def _one_handle_partner_y(self, handle_idx: int, y: float, from_side: str) -> float: ...
 
@@ -54,33 +65,34 @@ class LCHMixin:
             raise RuntimeError(f"Found no LCH generator for chord {chord}")
         return self._lch_generator_by_chord[chord]
 
-    def _set_lch_grading_mod(self):
+    def _set_lch_grading_mod(self) -> None:
         """The LCH DGA is always Z graded, on purpose: the t_j carry the rotation numbers (|t_j| = -2 rot), so the
         grading is well defined over Z even when rot != 0. The grading_mod == 2 branch in _set_lch_dga is kept for a
         future mod 2 option (see the 1-handle item in the README to-do list)."""
         self.lch_grading_mod = 0
 
     @utils.log_start_stop
-    def _set_lch_generators(self):
+    def _set_lch_generators(self) -> None:
         """One LCH generator per chord (handle generators are made separately)."""
-        lch_generators = []
-        for chord in self.chords:
-            lch_generators.append(
-                LCHGenerator(
-                    chord=chord,
-                    grading_mod=self.lch_grading_mod,
-                    capping_path=None)
-            )
+        lch_generators = [
+            LCHGenerator(chord=chord, grading_mod=self.lch_grading_mod, capping_path=None)
+            for chord in self.chords
+        ]
         self.lch_generators = lch_generators
         self._lch_generator_by_chord = {g.chord: g for g in lch_generators}
 
-    def _set_handle_potentials(self):
+    def _set_handle_potentials(self) -> None:
         """self.handle_potentials[l] maps each strand label of handle l (its y value at x=0, in increasing order)
         to its Maslov potential."""
-        self.handle_potentials = [
-            {y: self.get_line_segment_by_left_xy(x=0, y=y).maslov_potential for y in self._get_handle_boundary_ys(h)[0]}
-            for h in range(len(self.num_strands_per_handle))
-        ]
+        handle_potentials: list[dict[int, int]] = []
+        for h in range(len(self.num_strands_per_handle)):
+            potentials: dict[int, int] = {}
+            for y in self._get_handle_boundary_ys(h)[0]:
+                potential = self.get_line_segment_by_left_xy(x=0, y=y).maslov_potential
+                assert potential is not None  # the Maslov potentials are set before the handle generators
+                potentials[int(y)] = potential  # strand heights at a 1-handle are whole numbers
+            handle_potentials.append(potentials)
+        self.handle_potentials = handle_potentials
 
     def _handle_max_level(self, handle_index: int) -> int:
         """Smallest cutoff P >= 1 such that every c^p_{ij} with degree <= self.handle_max_degree has p <= P.
@@ -91,7 +103,7 @@ class LCHMixin:
         return max([1] + levels)
 
     @utils.log_start_stop
-    def _set_handle_generators(self):
+    def _set_handle_generators(self) -> None:
         """self.handle_generators maps (p, i, j, l) to the generator c^p_{ij;l}: c^0_{ij} for i < j, and c^p_{ij}
         for all i, j and 1 <= p <= P, with P = _handle_max_level(l). We always keep p = 1, which carries the 1
         in d(c^1_{ii})."""
@@ -168,7 +180,7 @@ class LCHMixin:
                 orientation *= self._c0_corner_orientation(ds)
         return orientation
 
-    def _set_t_variables(self):
+    def _set_t_variables(self) -> None:
         """One commuting variable t_j for each link component j, as in Etnyre-Ng (arXiv:1811.10966, section 3.1) and
         Ekholm-Ng (arXiv:1307.8436, section 2.4.A). Component j has its base point at the right end (x = 1) of its
         t-labeled segment, where its Maslov potential jumps (see assign_local_maslov_potentials). Gradings are
@@ -224,7 +236,7 @@ class LCHMixin:
         lazy_bilin: bool = False,
         coeff_mod: int = 2,
         t_values: tuple[int, ...] | str | None = None,
-    ):
+    ) -> None:
         """Build self.lch_dga. Each LCH disk adds (orientation sign) * (t monomial) * (word of negative chords) to the
         differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Augmentations take
         t_j = -1 (coefficient_subs) unless t_values says otherwise.
@@ -259,7 +271,7 @@ class LCHMixin:
             lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
 
 
-        def build(values):
+        def build(values: Sequence[int]) -> algebra.DGA:
             return algebra.DGA(
                 gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
                 lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na, lin_only=self.lin_only,

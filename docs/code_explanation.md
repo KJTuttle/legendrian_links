@@ -1260,7 +1260,10 @@ Parts of the differential that raise the filtration are left out, as the earlier
 
 The earlier page-by-page computation is kept as `SpectralSequence.dense_poincare_poly`. It turned out to give wrong
 later pages on some complexes (its last page was not the homology) and to stop with an error mod odd primes and on
-some links, such as m(5_2) in the commutative algebra. The tests check the new one on random filtered complexes whose
+some links, such as m(5_2) in the commutative algebra. Fixing three bugs under it (the image of the previous
+differential was never split off in `set_qrs_decomposition`, `Matrix.kernel` missed free columns and truncated
+fractions over Q, and inverses mod p failed on numpy integers) removed most of those errors, but on random filtered
+complexes it still gives a wrong polynomial about one time in ten. The tests check the new one on random filtered complexes whose
 pages are known, and that its last page is the homology. On the sample links it is 4 to 300 times faster; for
 `poly_double_trefoil` in the tensor algebra, 7056 pairs of augmentations take 0.8 s instead of 242 s.
 

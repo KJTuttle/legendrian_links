@@ -16,6 +16,7 @@ class NotActionDecreasing(ValueError):
 
 
 def word_weight(weights: Any, word: tuple[int, ...]) -> int:
+    """The action weight of a word: the sum of its letters' weights."""
     return sum(weights[c] for c in word)
 
 
@@ -61,7 +62,7 @@ def _find_cycle(dga: QuiverDGA) -> str:
     state = [0] * n          # 0 unvisited, 1 on the stack, 2 done
     stack = []
 
-    def visit(c):
+    def visit(c: int) -> list[int] | None:
         state[c] = 1
         stack.append(c)
         for e in edges[c]:

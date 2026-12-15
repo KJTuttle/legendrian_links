@@ -22,16 +22,18 @@ class CyclicComplex(FilteredComplex):
     """LH^cyc of a quiver DGA with the given action weights (by default the least ones, see weights.py). Bases and
     boundaries are computed on demand and cached, so one instance serves every degree and weight cap."""
 
-    def __init__(self, dga: QuiverDGA, weights: tuple[int, ...] | None = None):
+    def __init__(self, dga: QuiverDGA, weights: tuple[int, ...] | None = None) -> None:
         self.dga = dga
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
         self._basis: dict[tuple[int, int], tuple[tuple[int, ...], ...]] = {}
         self._boundary: dict[tuple[int, ...], dict[tuple[int, ...], int]] = {}
 
     def weight(self, rep: tuple[int, ...]) -> int:
+        """The action weight of a cyclic word."""
         return word_weight(self.weights, rep)
 
     def degree(self, rep: tuple[int, ...]) -> int:
+        """The degree of a cyclic word."""
         return self.dga.word_degree(rep)
 
     def basis(self, degree: int, max_weight: int) -> Any:

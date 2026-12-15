@@ -1,3 +1,5 @@
+"""Polynomial helpers for augmentations: zero sets of polynomial systems over Z/p (Groebner bases with a timeout,
+then splitting into cases), substitution trees, and small utilities on sympy expressions."""
 from __future__ import annotations
 
 import itertools
@@ -7,9 +9,9 @@ import signal
 import string
 import threading
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import sympy
 import sympy.polys.rings
@@ -31,7 +33,7 @@ OS_IS_POSIX = os.name == 'posix'
 
 # Helpers
 
-def unique_elements(array: list[Any]) -> list[Any]:
+def unique_elements(array: Iterable[Any]) -> list[Any]:
     """Return the distinct elements of array, in order of first appearance.
 
     Unhashable elements (such as dicts) fall back to a slower comparison by ==.
@@ -50,7 +52,7 @@ def unique_elements(array: list[Any]) -> list[Any]:
         return output
 
 
-def symbol_frequencies(poly_to_symbols: Any, symbols: list[Symbol]) -> dict[Symbol, int]:
+def symbol_frequencies(poly_to_symbols: Any, symbols: Iterable[Symbol]) -> dict[Symbol, int]:
     """For each symbol, the number of polynomials it appears in. Symbols in no polynomial get 0.
 
     :param poly_to_symbols: dict mapping each polynomial to its set of symbols
@@ -85,7 +87,7 @@ def in_main_thread() -> bool:
 
 
 @contextmanager
-def timeout_ctx(time: float):
+def timeout_ctx(time: float) -> Iterator[None]:
     """Stop the body of the with block, without an error, after time seconds.
 
     The alarm can arrive just as the body finishes, before the cleanup below runs; the TimeoutError then comes out of
@@ -119,7 +121,7 @@ def timeout_ctx(time: float):
                 continue
 
 
-def raise_timeout_error(signum, frame):
+def raise_timeout_error(signum: int, frame: Any) -> NoReturn:
     """Signal handler for timeout_ctx."""
     raise TimeoutError
 
@@ -560,7 +562,8 @@ class SubsNode:
     we can construct the entire subs dict.
     """
 
-    def __init__(self, subs: dict[Symbol, Expr | sympy.polys.rings.PolyElement], parent: SubsNode | None = None):
+    def __init__(self, subs: dict[Symbol, Expr | sympy.polys.rings.PolyElement],
+                 parent: SubsNode | None = None) -> None:
         self.subs = subs
         self.parent = parent
 
@@ -619,7 +622,7 @@ class SolutionSearchNode:
         groebner_timeout: float = GROEBNER_TIMEOUT_DEFAULT,
         allow_unset: bool = False,
         poly_ring: sympy.polys.rings.PolyRing | None = None,
-    ):
+    ) -> None:
         """For the root (parent=None), polys may be sympy expressions and initial_subs_node's values may be numbers or
         sympy expressions; they are converted into poly_ring (built from symbols and modulus when not given). Child
         nodes take their parent's ring elements as they are."""
@@ -650,7 +653,7 @@ class SolutionSearchNode:
         self.UNSOLVEABLE = False
         self.state = self.STATE_INIT
 
-    def run(self):
+    def run(self) -> None:
         """Apply this node's substitutions, simplify the polys, mark the node terminal if every symbol is set (or the
         polys are gone, when allow_unset), and otherwise make the child nodes in self.spawn."""
         self.state = self.STATE_RUNNING
@@ -698,7 +701,7 @@ class SolutionSearchNode:
                 counts.update(i for i, e in enumerate(monom) if e)
         return counts
 
-    def _teardown(self):
+    def _teardown(self) -> None:
         if self.parent is not None:
             del self.symbols
             del self.polys
@@ -711,7 +714,7 @@ class SolutionSearchNode:
             del self.poly_ring
             del self.gen_of
 
-    def _set_from_parents(self):
+    def _set_from_parents(self) -> None:
         node = self
         depth = 0
         while node.parent is not None:
@@ -726,15 +729,15 @@ class SolutionSearchNode:
         self.gen_of = node.gen_of
         self.depth = depth
 
-    def _set_subs_dict_from_subs_node(self):
+    def _set_subs_dict_from_subs_node(self) -> None:
         self.subs_dict = self.initial_subs_node.full_subs()
 
-    def _set_subs_node(self):
+    def _set_subs_node(self) -> None:
         old_subs = self.initial_subs_node.full_subs()
         subs = {k: v for k, v in self.subs_dict.items() if k not in old_subs}
         self.subs_node = SubsNode(subs=subs, parent=self.initial_subs_node)
 
-    def _set_spawn(self):
+    def _set_spawn(self) -> None:
         """Unless terminal, branch on the unset symbol that appears in the most terms: one child node per value
         in Z/modulus."""
         output = []
@@ -747,19 +750,16 @@ class SolutionSearchNode:
                 subs_copy = self.subs_dict.copy()
                 subs_copy[g] = self.poly_ring(c)
                 old_subs = self.initial_subs_node.full_subs()
-                new_subs = {}
-                for k, v in subs_copy.items():
-                    if k not in old_subs:
-                        new_subs[k] = v
+                new_subs = {k: v for k, v in subs_copy.items() if k not in old_subs}
                 next_subs_node = SubsNode(subs=new_subs, parent=self.subs_node)
                 output.append(SolutionSearchNode(
                     initial_subs_node=next_subs_node, polys=self.polys, counter=self.counter, parent=self))
         self.spawn = output
 
-    def _set_id(self):
+    def _set_id(self) -> None:
         self.id = "{" + f"D={self.depth}:id=" + tiny_id() + "}"
 
-    def _cleanup_subs_and_symbols(self):
+    def _cleanup_subs_and_symbols(self) -> None:
         """With allow_unset, mark symbols no poly uses as UNSET_VAR and stop tracking them."""
         if self.allow_unset:
             used_symbols = self.get_symbols_in_polys()
@@ -772,7 +772,7 @@ class SolutionSearchNode:
                         self.subs_dict[g] = UNSET_VAR
             self.symbols = output_symbols
 
-    def _check_unset_vars(self):
+    def _check_unset_vars(self) -> None:
         """Mark the node terminal if every symbol is set, or, with allow_unset, if no polys are left."""
         if len(self.get_unset_vars()) == 0:
             self.TERMINAL = True
@@ -782,7 +782,7 @@ class SolutionSearchNode:
                 if g not in self.subs_dict:
                     self.subs_dict[g] = UNSET_VAR
 
-    def _update_subs_and_polys(self):
+    def _update_subs_and_polys(self) -> None:
         """Update self.subs_dict and self.polys
 
         :return: None
@@ -811,7 +811,7 @@ class SolutionSearchNode:
         if modified:
             self._update_subs_and_polys()
 
-    def _apply_subs(self, specific_subs: dict[Symbol, sympy.polys.rings.PolyElement] | None = None):
+    def _apply_subs(self, specific_subs: dict[Symbol, sympy.polys.rings.PolyElement] | None = None) -> None:
         """Update self.polys by applying substitutions in self.subs_dict or specific_subs.
 
         Contract is that we do not remove items from or add items to self.polys.
@@ -830,10 +830,10 @@ class SolutionSearchNode:
         if replacements:
             self.polys = [p.compose(replacements) for p in self.polys]
 
-    def _unique_polys(self):
+    def _unique_polys(self) -> None:
         self.polys = unique_elements(self.polys)
 
-    def _simplify_polys(self):
+    def _simplify_polys(self) -> bool:
         """Attempt to simplify ideal for polynomials using Groebner bases until timeout.
 
         Returns True/False for if self.polys has been modified.

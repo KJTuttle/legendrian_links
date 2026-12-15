@@ -42,7 +42,9 @@ def _sign(exponent: int) -> int:
 
 class ConnesComplex:
 
-    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None):
+    """The normalized (b, B) bicomplex of a quiver DGA, truncated by action weight, for checking the cyclic complex (see
+    the module docstring)."""
+    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None) -> None:
         self.dga = dga
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
         if any(w < 1 for w in self.weights):
@@ -54,9 +56,11 @@ class ConnesComplex:
     # ---- chains ----
 
     def chain_degree(self, chain: Any) -> int:
+        """The degree of a chain a0[a1|...|an]: |a0| + (|a1| + 1) + ... + (|an| + 1)."""
         return self.dga.word_degree(chain[0]) + sum(self.dga.word_degree(a) + 1 for a in chain[1:])
 
     def chain_weight(self, chain: Any) -> int:
+        """The action weight of a chain: the total weight of its letters."""
         return sum(self.weights[c] for a in chain for c in a)
 
     def closed_words(self, max_weight: int) -> Any:
@@ -66,7 +70,7 @@ class ConnesComplex:
             dga, weights = self.dga, self.weights
             out = {}
 
-            def extend(word, weight, degree):
+            def extend(word: tuple[int, ...], weight: int, degree: int) -> None:
                 if dga.composable(word[-1], word[0]):
                     out[word] = (degree, weight)
                 for c in dga.followers[word[-1]]:

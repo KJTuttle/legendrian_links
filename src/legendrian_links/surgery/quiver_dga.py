@@ -8,9 +8,17 @@ word rule and the grading are fixed here:
 - a word c1 c2 is composable when bottom(c1) == top(c2), where top and bottom are the components of the upper and lower
   strands of the chord. This is the opposite order to `Chord.is_composable_with`, which is not used here.
 """
+from __future__ import annotations
+
 from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from legendrian_links.front import LineSegment
+    from legendrian_links.plat_diagram import PlatDiagram
 
 Word = tuple[int, ...]
 Term = tuple[int, Word]
@@ -22,6 +30,7 @@ class InvalidDGA(ValueError):
 
 @dataclass(frozen=True)
 class Generator:
+    """A generator of a quiver DGA: its name, degree, and the components of its upper and lower strands."""
     name: str          # "{3}" for the chord at x = 3
     degree: int        # LCHGenerator.grading
     top: int           # u(c): component of the upper strand
@@ -38,27 +47,30 @@ class QuiverDGA:
 
     # ---- the word rule, degrees and ends ----
 
-    def composable(self, a, b):
+    def composable(self, a: int, b: int) -> bool:
         """Whether the word (a, b) is composable. The only place the word rule is written."""
         return self.generators[a].bottom == self.generators[b].top
 
     @cached_property
-    def followers(self):
+    def followers(self) -> tuple[tuple[int, ...], ...]:
         """followers[a] lists, in increasing order, the generators b with (a, b) composable."""
         n = len(self.generators)
         return tuple(tuple(b for b in range(n) if self.composable(a, b)) for a in range(n))
 
-    def is_composable_word(self, word):
+    def is_composable_word(self, word: Sequence[int]) -> bool:
+        """Whether each pair of neighbouring letters is composable."""
         return all(self.composable(word[i], word[i + 1]) for i in range(len(word) - 1))
 
-    def word_degree(self, word):
+    def word_degree(self, word: Iterable[int]) -> int:
+        """The degree of a word: the sum of its letters' degrees."""
         return sum(self.generators[c].degree for c in word)
 
-    def word_ends(self, word):
+    def word_ends(self, word: Sequence[int]) -> tuple[int, int]:
         """(top of the first letter, bottom of the last letter) of a nonempty word."""
         return self.generators[word[0]].top, self.generators[word[-1]].bottom
 
-    def index(self, name):
+    def index(self, name: str) -> int:
+        """The index of the generator with this name; KeyError if there is none."""
         for i, g in enumerate(self.generators):
             if g.name == name:
                 return i
@@ -66,10 +78,10 @@ class QuiverDGA:
 
     # ---- the differential ----
 
-    def apply_differential(self, word):
+    def apply_differential(self, word: tuple[int, ...]) -> dict[tuple[int, ...], int]:
         """d(word) by the Leibniz rule, as {word: coefficient} without zero coefficients. The term where letter i is
         differentiated has the sign (-1)^{|c_1| + ... + |c_{i-1}|}. The empty word maps to {}."""
-        out = defaultdict(int)
+        out: defaultdict[tuple[int, ...], int] = defaultdict(int)
         degree_before = 0
         for i, c in enumerate(word):
             sign = -1 if degree_before % 2 else 1
@@ -78,11 +90,11 @@ class QuiverDGA:
             degree_before += self.generators[c].degree
         return {w: v for w, v in out.items() if v}
 
-    def d_squared_failures(self):
+    def d_squared_failures(self) -> list[int]:
         """Indices of generators c with d(d(c)) != 0, computed in integers."""
         bad = []
         for c in range(len(self.generators)):
-            total = defaultdict(int)
+            total: defaultdict[tuple[int, ...], int] = defaultdict(int)
             for coeff, w in self.differential[c]:
                 for w2, v in self.apply_differential(w).items():
                     total[w2] += coeff * v
@@ -90,7 +102,7 @@ class QuiverDGA:
                 bad.append(c)
         return bad
 
-    def validate(self):
+    def validate(self) -> None:
         """Raise InvalidDGA unless every term of d(c) is composable, has ends (top(c), bottom(c)) (a constant term
         needing top(c) == bottom(c)) and has degree |c| - 1, and d^2 = 0 in integers."""
         n = len(self.generators)
@@ -124,13 +136,15 @@ class QuiverDGA:
         if bad:
             raise InvalidDGA(f"d^2 != 0 on {', '.join(self.generators[c].name for c in bad)}")
 
-    def _show(self, word):
+    def _show(self, word: Iterable[int]) -> str:
         return ' '.join(self.generators[c].name for c in word) or '1'
 
     # ---- construction ----
 
     @classmethod
-    def from_terms(cls, generators, differential_by_name, n_components=None, validate=True):
+    def from_terms(cls, generators: Sequence[Generator | tuple[str, int, int, int]],
+                   differential_by_name: dict[str, list[tuple[int, Sequence[str]]]], n_components: int | None = None,
+                   validate: bool = True) -> QuiverDGA:
         """Build a DGA from hand-entered data.
 
         :param generators: list of Generator or of (name, degree, top, bottom)
@@ -147,7 +161,7 @@ class QuiverDGA:
             raise InvalidDGA(f"differentials given for unknown generators {sorted(unknown)}")
         diff = []
         for g in gens:
-            terms = defaultdict(int)
+            terms: defaultdict[tuple[int, ...], int] = defaultdict(int)
             for coeff, word in differential_by_name.get(g.name, []):
                 try:
                     terms[tuple(index[name] for name in word)] += int(coeff)
@@ -162,7 +176,7 @@ class QuiverDGA:
         return dga
 
     @classmethod
-    def from_plat_diagram(cls, pd, t_value=-1, handle_levels=None):
+    def from_plat_diagram(cls, pd: PlatDiagram, t_value: int = -1, handle_levels: int | None = None) -> QuiverDGA:
         """The LCH DGA of a plat diagram over Z with every t_j = t_value, chord generators ordered by chord.x.
 
         Refuses components with rot != 0, since BEE's Z-grading needs rot = 0. A diagram with 1-handles is refused
@@ -178,7 +192,8 @@ class QuiverDGA:
         if has_handles and handle_levels is None:
             raise InvalidDGA("surgery CH is not implemented for links in #k(S^1 x S^2) (diagrams with 1-handles): "
                              "contact homology with 1-handles needs CH(#S^1 x S^2); use compute_symplectic_homology")
-        if has_handles and handle_levels < 1:
+        levels_kept = handle_levels if handle_levels is not None else 0
+        if has_handles and levels_kept < 1:
             raise InvalidDGA("handle_levels must be at least 1")
         if pd.lch_dga is None:
             pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
@@ -188,7 +203,7 @@ class QuiverDGA:
                 raise InvalidDGA(f"component {label} has rot = {rot}; surgery needs rot = 0 on every component")
         if has_handles:
             spread = max(max(m.values()) - min(m.values()) for m in pd.handle_potentials)
-            needed = 2 * handle_levels - 1 + spread
+            needed = 2 * levels_kept - 1 + spread
             if pd.handle_max_degree < needed:
                 pd.handle_max_degree = needed
                 pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
@@ -197,32 +212,33 @@ class QuiverDGA:
 
         lch_generators = sorted(pd.lch_generators, key=lambda g: g.chord.x)
         gens = [Generator(name=str(g.symbol), degree=int(g.grading),
-                          top=int(g.chord.top_line_segment.knot_label),
-                          bottom=int(g.chord.bottom_line_segment.knot_label))
+                          top=_component(g.chord.top_line_segment),
+                          bottom=_component(g.chord.bottom_line_segment))
                 for g in lch_generators]
         symbol_list = [g.symbol for g in lch_generators]
         if has_handles:
-            handle_generators = sorted((g for g in pd.handle_generators.values() if g.p <= handle_levels),
+            handle_generators = sorted((g for g in pd.handle_generators.values() if g.p <= levels_kept),
                                        key=lambda g: (g.handle_index, g.p, g.i, g.j))
             for h in range(len(pd.num_strands_per_handle)):
                 levels = {g.p for g in handle_generators if g.handle_index == h}
                 first = 0 if pd.num_strands_per_handle[h] > 1 else 1     # c^0_ij needs i < j
-                if levels != set(range(first, handle_levels + 1)):
+                if levels != set(range(first, levels_kept + 1)):
                     raise InvalidDGA(f"handle {h} has levels {sorted(levels)}, not {first}..{handle_levels}")
             component = {}
             for h in range(len(pd.num_strands_per_handle)):
                 for y in pd.handle_potentials[h]:
-                    component[(h, y)] = int(pd.get_line_segment_by_left_xy(x=0, y=y).knot_label)
+                    component[(h, y)] = _component(pd.get_line_segment_by_left_xy(x=0, y=y))
             gens += [Generator(name=str(g.symbol), degree=int(g.grading), top=component[(g.handle_index, g.i)],
                                bottom=component[(g.handle_index, g.j)])
                      for g in handle_generators]
             symbol_list += [g.symbol for g in handle_generators]
+        assert pd.lch_dga is not None  # set by set_lch above
         symbols = {sym: i for i, sym in enumerate(symbol_list)}
         subs = dict.fromkeys(pd.t_symbols, t_value)
         diff = []
         for sym in symbol_list:
             expr = sympy.expand(sympy.sympify(pd.lch_dga.differentials[sym].expression).subs(subs))
-            terms = defaultdict(int)
+            terms: defaultdict[tuple[int, ...], int] = defaultdict(int)
             for term in sympy.Add.make_args(expr):
                 if term == 0:
                     continue
@@ -246,6 +262,13 @@ class QuiverDGA:
         return dga
 
 
-def _sorted_terms(terms):
+def _component(segment: LineSegment | None) -> int:
+    """The component label of a line segment, which set_knots fills in for every segment."""
+    if segment is None or segment.knot_label is None:
+        raise InvalidDGA("a line segment has no component label")
+    return int(segment.knot_label)
+
+
+def _sorted_terms(terms: dict[tuple[int, ...], int]) -> tuple[tuple[int, tuple[int, ...]], ...]:
     """{word: coefficient} as a tuple of (coefficient, word) without zeros, sorted by (length, word)."""
     return tuple((v, w) for w, v in sorted(terms.items(), key=lambda item: (len(item[0]), item[0])) if v)

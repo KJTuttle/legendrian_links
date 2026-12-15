@@ -97,7 +97,7 @@ def run_surgery(argv: list[str] | None = None) -> SymplecticResult | SurgeryResu
     return result
 
 
-def surgery(argv: list[str] | None = None):
+def surgery(argv: list[str] | None = None) -> None:
     """The legendrian-surgery command (returns nothing, since the console script exits with the return value)."""
     run_surgery(argv)
 
@@ -132,7 +132,7 @@ def run_atlas_scan(argv: list[str] | None = None) -> dict[str, dict[int, tuple[i
     return profiles
 
 
-def atlas_scan(argv=None):
+def atlas_scan(argv: list[str] | None = None) -> None:
     """The legendrian-atlas-scan command."""
     run_atlas_scan(argv)
 
@@ -140,7 +140,7 @@ def atlas_scan(argv=None):
 COMMANDS = {'surgery': surgery, 'atlas-scan': atlas_scan}
 
 
-def main(argv: list[str] | None = None):
+def main(argv: list[str] | None = None) -> None:
     """``python -m legendrian_links.cli COMMAND ...``, with COMMAND one of surgery or atlas-scan."""
     argv = sys.argv[1:] if argv is None else list(argv)
     if not argv or argv[0] not in COMMANDS:

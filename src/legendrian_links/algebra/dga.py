@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pickle
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import sympy
 
@@ -78,7 +78,7 @@ class DGA(DGBase):
         commutative: bool = False,
         lin_only: bool = False,
         homology_max_degree: int | None = None,
-    ):
+    ) -> None:
         """
         :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
             check_d_squared then compares terms up to the order of their factors (signs are not tracked, so this is
@@ -263,7 +263,7 @@ class DGA(DGBase):
             aug_fill_na=aug_fill_na
         )
 
-    def pickle(self, file_name: str, compress: bool = True):
+    def pickle(self, file_name: str, compress: bool = True) -> None:
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
         (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
         storage: dict[str, Any] = {}
@@ -409,15 +409,14 @@ class DGA(DGBase):
         (g, w_i, c, (w_1, ..., w_{i-1}), (w_{i+1}, ..., w_k)), and the other ones are left out."""
         if self._bilinearized_slots is None:
             gradings, words = self.indexed_differential_words()
-            slots = []
+            slots: list[tuple[Any, ...]] = []
             for g, terms in words.items():
                 for coeff, word in terms:
                     nonzero_degree = [i for i, x in enumerate(word) if gradings[x] != 0]
                     if len(nonzero_degree) > 1:
                         continue
                     positions = nonzero_degree if nonzero_degree else range(len(word))
-                    for i in positions:
-                        slots.append((g, word[i], coeff, word[:i], word[i + 1:]))
+                    slots.extend((g, word[i], coeff, word[:i], word[i + 1:]) for i in positions)
             self._bilinearized_slots = slots
         return self._bilinearized_slots
 
@@ -485,7 +484,7 @@ class DGA(DGBase):
         return self._filtered_layout.poincare_poly(self._bilin_columns(left_1, right_2))
 
     @utils.log_start_stop
-    def set_all_bilin(self):
+    def set_all_bilin(self) -> None:
         """Poincare polynomials of the (bi)linearized homologies for all pairs of augmentations. In a commutative DGA
         only the linearized ones (i == j) are computed: bilinearizing with two different augmentations depends on the
         order of the factors, which the commutative quotient forgets. With lin_only, likewise only the linearized
@@ -518,7 +517,7 @@ class DGA(DGBase):
                 key=str
             )
 
-    def are_homotopy_equivalent(self, aug_1, aug_2):
+    def are_homotopy_equivalent(self, aug_1: dict[Symbol, int], aug_2: dict[Symbol, int]) -> NoReturn:
         """The augmentations are homotopy equivalent iff the induced map on bilinearized homology to the base field
         given by aug = (aug_1 - aug_2) is zero. How do we figure this out using only generators of the underlying vector
         spaces of generators? Since aug(del(x)) always vanishes, it is already zero on Image(del). Therefore aug == 0
@@ -540,7 +539,7 @@ class DGA(DGBase):
         raise NotImplementedError()
 
     @utils.log_start_stop
-    def set_aug_data(self):
+    def set_aug_data(self) -> None:
         """Set variables needed to compute augmentations.
 
         :return: None
@@ -562,16 +561,16 @@ class DGA(DGBase):
         # Make polynomials in commutative variables of the deg=0 generators.
         # This is required to apply zero_set which only works with commuting variables!
         LOG.info("Eliminating degree-non-zero terms from polys")
-        aug_polys = {
+        zeroed_polys = {
             k: sympy.sympify(v).xreplace(zero_substitutions)
             for k, v in d_expressions.items()
         }
         LOG.info("Replacing non-commutative symbols with commutative")
-        aug_polys = {
+        commutative_polys = {
             k: v.xreplace(self.aug_symbols_to_comm_symbols)
-            for k, v in aug_polys.items()
+            for k, v in zeroed_polys.items()
         }
-        aug_polys = polynomials.unique_elements(aug_polys.values())
+        aug_polys = polynomials.unique_elements(commutative_polys.values())
         if 0 in aug_polys:
             aug_polys.remove(0)
         LOG.info(f"Polynomials required to compute augs after simplification: {len(aug_polys)}")
@@ -598,7 +597,7 @@ class DGA(DGBase):
         self._aug_vars_set = True
 
     @utils.log_start_stop
-    def set_augmentations(self, batch_size: int | None = None, filtered: bool = False, decompress: bool = True):
+    def set_augmentations(self, batch_size: int | None = None, filtered: bool = False, decompress: bool = True) -> None:
         """Find the augmentations by solving the polynomial equations in self.aug_polys over Z/coeff_mod.
 
         :param batch_size: solve in batches of this many polys (batch_zero_set)
@@ -652,16 +651,13 @@ class DGA(DGBase):
         if end_i is None:
             end_i = len(self.augmentations_compressed)
         augs_compressed = self.augmentations_compressed[start_i:end_i]
-        augmentations = []
         comm_augmentations = polynomials.expand_zero_set_from_unset(
             augs_compressed, modulus=self.coeff_mod, fill_na=fill_na
         )
-        for aug in comm_augmentations:
-            augmentations.append({self.aug_comm_symbols_to_symbols[k]: v for k, v in aug.items()})
-        return augmentations
+        return [{self.aug_comm_symbols_to_symbols[k]: v for k, v in aug.items()} for aug in comm_augmentations]
 
     @utils.log_start_stop
-    def decompress_augmentations(self, fill_na: int | None = None):
+    def decompress_augmentations(self, fill_na: int | None = None) -> None:
         """Set self.augmentations and self.n_augs from all the compressed augmentations."""
         # comm_augs will be a list of dicts whose keys are the commutative symbols.
         # We need to switch them back!
@@ -671,9 +667,11 @@ class DGA(DGBase):
         self.n_augs = len(self.augmentations)
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
-    def _set_n_augs_from_compressed(self):
+    def _set_n_augs_from_compressed(self) -> None:
         """Count the augmentations without expanding them: each free generator multiplies the count by coeff_mod.
         This is the full count even when aug_fill_na is set."""
+        if self.augmentations_compressed is None:
+            raise ValueError("Find the compressed augmentations (set_augmentations) first")
         count = 0
         for aug_c in self.augmentations_compressed:
             n_unset_vars = len([k for k, v in aug_c.items() if v is polynomials.UNSET_VAR])

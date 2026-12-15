@@ -34,12 +34,14 @@ if TYPE_CHECKING:
 
 
 def top(chord: Chord, blocks: dict[int, int] | None = None) -> int:
+    """The component of the chord's upper strand, or its block when blocks maps components to blocks."""
     label = chord.top_line_segment.knot_label
     assert label is not None
     return label if blocks is None else blocks[label]
 
 
 def bottom(chord: Chord, blocks: dict[int, int] | None = None) -> int:
+    """The component of the chord's lower strand, or its block when blocks maps components to blocks."""
     label = chord.bottom_line_segment.knot_label
     assert label is not None
     return label if blocks is None else blocks[label]
@@ -185,10 +187,10 @@ def to_algebra(terms: Any, algebra: str, letter_key: Callable) -> Any:
     if algebra == 'tensor':
         return {w: set(t) for w, t in terms.items()}
 
-    def word_key(word):
+    def word_key(word: tuple[Chord, ...]) -> tuple[int, tuple[Any, ...]]:
         return len(word), tuple(letter_key(c) for c in word)
 
-    def canon(word):
+    def canon(word: tuple[Chord, ...]) -> tuple[Chord, ...]:
         return canonical_rotation(word, letter_key) if algebra == 'cyclic' else word
 
     output: dict[Any, set[Any]] = {}

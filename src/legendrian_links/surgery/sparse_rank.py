@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from collections.abc import KeysView
 from dataclasses import dataclass, field
 from math import gcd
 from typing import TYPE_CHECKING, Any
@@ -25,6 +26,7 @@ class SparseMatrix:
 
     @property
     def n_columns(self) -> int:
+        """The number of columns."""
         return len(self.columns)
 
     def restrict_rows(self, rows: set[int]) -> SparseMatrix:
@@ -33,6 +35,7 @@ class SparseMatrix:
                             self.row_labels)
 
     def to_dense(self) -> list[list[int]]:
+        """The matrix as a dense list of rows."""
         dense = [[0] * self.n_columns for _ in range(self.n_rows)]
         for j, col in enumerate(self.columns):
             for i, v in col.items():
@@ -88,11 +91,12 @@ DEFAULT_CERTIFY_BELOW = 2000
 
 @dataclass(frozen=True)
 class RankResult:
+    """A rank and whether it was checked exactly over Q."""
     value: int
     certified: bool     # True when the value was recomputed exactly over Q
 
 
-def _pivot_rows_mod_p(matrix, p):
+def _pivot_rows_mod_p(matrix: SparseMatrix, p: int) -> KeysView[int]:
     """The leading rows of the pivots that Gaussian elimination modulo the prime p finds on the columns of a
     SparseMatrix, where a column's leading row is the largest row index of a nonzero entry.
 
@@ -100,13 +104,13 @@ def _pivot_rows_mod_p(matrix, p):
     leading row. The pivots span the column space and have distinct leading rows, so there are rank-many. For any
     split, the pivots led by a row >= split stay independent when the rows below split are set to zero, and the others
     vanish there, so their number is the rank of that restricted matrix."""
-    pivots = {}
+    pivots: dict[int, Any] = {}
     for column in matrix.columns:
         _add_column_mod_p(pivots, column, p)
     return pivots.keys()
 
 
-def _add_column_mod_p(pivots: dict[int, dict[int, int]], column: dict[int, int], p: int):
+def _add_column_mod_p(pivots: dict[int, dict[int, int]], column: dict[int, int], p: int) -> None:
     """Reduce one column modulo p against pivots ({leading row: pivot column}, changed in place) and keep it as a new
     pivot if it does not reduce to zero."""
     col = {i: v % p for i, v in column.items() if v % p}
@@ -131,19 +135,19 @@ def rank_mod_p(matrix: SparseMatrix, p: int) -> int:
     return len(_pivot_rows_mod_p(matrix, p))
 
 
-def _pivot_rows_exact(matrix):
+def _pivot_rows_exact(matrix: SparseMatrix) -> KeysView[int]:
     """The leading rows of the pivots found over Q by fraction-free elimination over the integers, with the same
     meaning as in _pivot_rows_mod_p.
 
     A column is reduced by col <- a * col - b * pivot, which clears the leading entry without fractions, and then
     divided by the gcd of its entries to keep the integers small."""
-    pivots = {}
+    pivots: dict[int, Any] = {}
     for column in matrix.columns:
         _add_column_exact(pivots, column)
     return pivots.keys()
 
 
-def _add_column_exact(pivots: dict[int, dict[int, int]], column: dict[int, int]):
+def _add_column_exact(pivots: dict[int, dict[int, int]], column: dict[int, int]) -> None:
     """Reduce one column over Q, without fractions, against pivots ({leading row: pivot column}, changed in place) and
     keep it as a new pivot if it does not reduce to zero."""
     col = {i: v for i, v in column.items() if v}
@@ -232,7 +236,7 @@ class FilteredRanks:
         cx: HochschildComplex | CyclicComplex | LaurentHochschildComplex,
         primes: tuple[int, int] = DEFAULT_PRIMES,
         certify_below: int = DEFAULT_CERTIFY_BELOW,
-    ):
+    ) -> None:
         self.cx = cx
         self.primes = primes
         self.certify_below = certify_below

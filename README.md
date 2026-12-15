@@ -348,12 +348,12 @@ To run the tests from the root of the project:
 $ python -m pytest
 ```
 Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
-`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports, likely bugs, lines over 120 characters, outdated syntax and code that has a simpler form (the pyflakes, isort, bugbear, line length, pyupgrade, comprehension, simplify, return and ruff rules):
+`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports, likely bugs, lines over 120 characters, outdated syntax and code that has a simpler form (the pyflakes, isort, bugbear, line length, pyupgrade, comprehension, simplify, return, ruff and performance rules):
 ```
 $ ruff check .
 ```
 `ruff check --fix .` sorts the imports, updates old syntax and makes most of the small simplifications ruff asks for (pyproject.toml lists the rules); long lines have to be wrapped by hand. Every `zip` names `strict=`: `True` when the two sides must have the same length, `False` when one is meant to be shorter.
-Most functions carry type hints, recorded from the types the tests pass and tidied by hand. `mypy` checks them (`pip install -e .[dev]`, then `mypy`), and the GitHub checks run it on every push, so new code has to pass it too.
+Every function carries type hints. `mypy` checks them (`pip install -e .[dev]`, then `mypy`), and the GitHub checks run it on every push, so new code has to pass it too.
 The fast tests and the ruff check run on GitHub on every push and pull request. The slow tests run on every pull request, every Monday, and from the repository's Actions tab (Run workflow).
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 

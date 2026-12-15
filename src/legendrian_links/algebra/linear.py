@@ -1,7 +1,8 @@
 """Differentials of single generators, and matrices and linear maps over Z or Z/m."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING, Any, overload
 
 import numpy as np
 import sympy
@@ -31,9 +32,18 @@ def prod(array: list[Any]) -> Any:
 
 
 def num_inverse(n: Expr | int64 | int, coeff_mod: int) -> Expr | int:
+    """The inverse of n: an exact rational over Q (coeff_mod=0), otherwise the inverse mod coeff_mod."""
     if coeff_mod == 0:
         return sympy.Rational(n)**(-1)
-    return pow(n, -1, coeff_mod)
+    return pow(int(n), -1, coeff_mod)
+
+
+def _rational_array(a: ndarray) -> ndarray:
+    """An object array of sympy Rationals with the values of a, for exact arithmetic over Q."""
+    out = np.empty(a.shape, dtype=object)
+    for index, value in np.ndenumerate(a):
+        out[index] = sympy.Rational(value)
+    return out
 
 
 def one_hot_array(i: int, shape: int) -> ndarray:
@@ -51,7 +61,7 @@ def one_hot_array(i: int, shape: int) -> ndarray:
 class Differential:
     """Differential of a sympy symbol."""
 
-    def __init__(self, expression: Any, coeff_mod: int = 2):
+    def __init__(self, expression: Any, coeff_mod: int = 2) -> None:
         self.coeff_mod = coeff_mod
         # store expression reduced modulo coeff_mod (so display and downstream agree)
         self.expression = self._reduce_mod(expression) if coeff_mod != 0 else sympy.sympify(expression)
@@ -66,7 +76,7 @@ class Differential:
         """Returns True or False is the expression is linear"""
         return polynomials.is_linear(self.expression)
 
-    def linearize(self, subs):
+    def linearize(self, subs: dict[Symbol, int]) -> Differential:
         """Return linearized differential"""
         return self.bilinearize(subs, subs)
 
@@ -135,7 +145,7 @@ class Matrix:
     REF = 'REF'
     RREF = 'RREF'
 
-    def __init__(self, values: list[ndarray | list[int]] | ndarray, coeff_mod: int = 0):
+    def __init__(self, values: Sequence[ndarray | list[int]] | ndarray, coeff_mod: int = 0) -> None:
         self.values = np.array(values)
         if self.values.ndim != 2:
             raise ValueError(f'Matrix has unfriendly shape {self.values.shape}')
@@ -159,16 +169,22 @@ class Matrix:
         self._rank_ker: int | None = None
         self._det: Any = None
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str(self.values)
 
-    def __mul__(self, other):
+    @overload
+    def __mul__(self, other: Matrix) -> Matrix: ...
+
+    @overload
+    def __mul__(self, other: ndarray | list[int]) -> ndarray: ...
+
+    def __mul__(self, other: Matrix | ndarray | list[int]) -> Matrix | ndarray:
         """Allows us to use X * Y with X a matrix and Y a matrix or array"""
         if isinstance(other, Matrix):
             return self.multiply(other)
         return self.multiply_array(other)
 
-    def _init_wrong_shape(self):
+    def _init_wrong_shape(self) -> None:
         """A matrix with no rows (a map to the zero space) is already in row echelon form."""
         self._weird_shape = True
         self.ref = self
@@ -180,7 +196,7 @@ class Matrix:
         self.ref_pivot_indices = []
         self.ref_free_indices = list(range(self.n_cols))
 
-    def delete(self, rows=(), cols=()):
+    def delete(self, rows: Iterable[int] = (), cols: Iterable[int] = ()) -> Matrix:
         """Return the Matrix obtained by deleting rows and columns"""
         return Matrix(np.delete(np.delete(self.values, list(rows), 0), list(cols), 1), coeff_mod=self.coeff_mod)
 
@@ -198,7 +214,7 @@ class Matrix:
         values = np.dot(self.values, other.values)
         return Matrix(values=values, coeff_mod=self.coeff_mod)
 
-    def multiply_array(self, array):
+    def multiply_array(self, array: ndarray | list[int]) -> ndarray:
         """Multiple self with a 1-d array.
 
         :param array: 1-d array (list or numpy array)
@@ -210,6 +226,7 @@ class Matrix:
         return output
 
     def rank_im(self) -> int:
+        """The rank of the matrix (the dimension of its image)."""
         if self.n_rows == 0 or self.n_cols == 0:
             return 0
         if self._rank_im is None:
@@ -218,6 +235,7 @@ class Matrix:
         return self._rank_im
 
     def rank_ker(self) -> int:
+        """The dimension of the kernel, n_cols minus the rank."""
         if self.n_cols == 0:
             return 0
         if self.n_rows == 0:
@@ -227,7 +245,7 @@ class Matrix:
         assert self._rank_ker is not None
         return self._rank_ker
 
-    def set_row_echelon(self):
+    def set_row_echelon(self) -> None:
         """Set ref, ref_q, ref_q_inv, rank_im, rank_ker attributes for self. Sets self.ref_form = self.REF
 
         :return: None
@@ -237,6 +255,9 @@ class Matrix:
         ref = self.values.copy()
         ref_q = np.identity(self.n_rows)
         ref_q_inv = np.identity(self.n_rows)
+        if ref.dtype == object:
+            # exact rationals (from a kernel over Q): keep the change of basis exact too
+            ref, ref_q, ref_q_inv = (_rational_array(a) for a in (ref, ref_q, ref_q_inv))
         row_num = 0
         col_num = 0
         while row_num < self.n_rows:
@@ -252,23 +273,11 @@ class Matrix:
         self.ref_q_inv = Matrix(ref_q_inv, coeff_mod=self.coeff_mod)
         self._rank_im = row_num
         self._rank_ker = self.n_cols - row_num
-        # need to set pivots and free indices
-        pivot_indices = []
-        free_indices = []
-        loc_row = 0
-        loc_col = 0
-        while loc_col < self.n_cols:
-            pivot = False
-            if self.ref.values[loc_row, loc_col] == 0:
-                free_indices.append(loc_col)
-            elif loc_row not in [x[0] for x in pivot_indices]:
-                pivot_indices.append([loc_row, loc_col])
-                pivot = True
-            loc_col += 1
-            if pivot and loc_row < self.n_rows - 1:
-                loc_row += 1
+        # The pivot of each of the first rank rows is its first nonzero entry; every other column is free
+        pivot_indices = [[r, int(np.flatnonzero(ref[r])[0])] for r in range(row_num)]
+        pivot_columns = {c for _, c in pivot_indices}
         self.ref_pivot_indices = pivot_indices
-        self.ref_free_indices = free_indices
+        self.ref_free_indices = [c for c in range(self.n_cols) if c not in pivot_columns]
         self.ref_form = self.REF
         if self.n_rows == self.n_cols:
             det = prod([self.ref.values[k, k] for k in range(self.n_cols)])
@@ -276,7 +285,7 @@ class Matrix:
                 det %= self.coeff_mod
             self._det = det
 
-    def set_red_row_echelon(self):
+    def set_red_row_echelon(self) -> None:
         """Override the ref variables with variables associated to reduced row echelon form,
         Sets self.ref_form = self.RREF
 
@@ -289,6 +298,9 @@ class Matrix:
         assert self.ref is not None and self.ref_q is not None and self.ref_q_inv is not None
         assert self.ref_pivot_indices is not None
         ref, ref_q, ref_q_inv = self.ref.values, self.ref_q.values, self.ref_q_inv.values
+        if self.coeff_mod == 0:
+            # Over Q the pivots are divided out, so hold exact rationals rather than integers that would truncate
+            ref, ref_q, ref_q_inv = (_rational_array(a) for a in (ref, ref_q, ref_q_inv))
         for row_num, col_num in self.ref_pivot_indices:
             if self.coeff_mod != 2:
                 ref, ref_q, ref_q_inv = self._rref_normalize(ref, ref_q, ref_q_inv, row_num, col_num)
@@ -311,8 +323,8 @@ class Matrix:
         # sorted pivot indices with largest row coming first
         pivot_indices = sorted(self.ref_pivot_indices, key=lambda t: t[0], reverse=True)
         for i in self.ref_free_indices:
-            free_column = self.ref.values[:, i]
-            v = np.zeros(self.n_cols)
+            free_column = self.ref.values[:, i].copy()
+            v = np.zeros(self.n_cols, dtype=object if self.coeff_mod == 0 else float)
             v[i] = 1
             relevant_pivots = [[r, c] for r, c in pivot_indices if c < i]
             for r, c in relevant_pivots:
@@ -325,7 +337,7 @@ class Matrix:
         self._kernel = kernel
         return self._kernel
 
-    def is_square(self):
+    def is_square(self) -> bool:
         """Return True or False for if the matrix is square"""
         return self.n_rows == self.n_cols
 
@@ -441,7 +453,7 @@ class Matrix:
 class LinearMap:
     """Interface to matrices for linear polynomial expressions"""
 
-    def __init__(self, coeff_dict: dict[Symbol, Expr], range_symbols: list[Any], coeff_mod: int = 2):
+    def __init__(self, coeff_dict: dict[Symbol, Expr], range_symbols: list[Any], coeff_mod: int = 2) -> None:
         """
         :param coeff_dict: Dict of the form {symbol: sympy expression}
         :param range_symbols: Symbols of the target.
@@ -453,18 +465,21 @@ class LinearMap:
         self._set_dims()
         self._set_domain_symbols()
         self._set_matrix()
-        self._kernel = None
+        self._kernel: list[Expr | int] | None = None
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str(self.coeff_dict)
 
-    def rank_ker(self):
+    def rank_ker(self) -> int:
+        """The dimension of the kernel of the linear map."""
         return self.matrix.rank_ker()
 
-    def rank_im(self):
+    def rank_im(self) -> int:
+        """The rank of the linear map."""
         return self.matrix.rank_im()
 
-    def array_to_domain_expression(self, array):
+    def array_to_domain_expression(self, array: ndarray) -> Expr | int:
+        """The linear combination of the domain symbols with the coefficients in array."""
         array_len = len(array)
         n_symbols = len(self.domain_symbols)
         if not array_len == n_symbols:
@@ -474,24 +489,22 @@ class LinearMap:
             v_out += array[i] * self.domain_symbols[i]
         return v_out
 
-    def kernel(self):
+    def kernel(self) -> list[Expr | int]:
+        """A basis of the kernel, as linear combinations of the domain symbols (cached)."""
         if self._kernel is None:
             mat_ker = self.matrix.kernel()
-            output = []
-            for v in mat_ker:
-                output.append(self.array_to_domain_expression(v))
-            self._kernel = output
+            self._kernel = [self.array_to_domain_expression(v) for v in mat_ker]
         return self._kernel
 
-    def _set_dims(self):
+    def _set_dims(self) -> None:
         self.dim_domain = len(self.coeff_dict.keys())
         self.dim_range = len(self.range_symbols)
 
-    def _set_domain_symbols(self):
+    def _set_domain_symbols(self) -> None:
         """Encode input and output symbols as `onehot` vectors so that they could be turned into a matrix"""
         self.domain_symbols = sorted(self.coeff_dict.keys(), key=str)
 
-    def _set_matrix(self):
+    def _set_matrix(self) -> None:
         """Column i holds the coefficients of the image of domain_symbols[i], one row per range symbol.
         The expressions should be linear in the range symbols; any other terms are ignored."""
         # The integer dtype avoids float arithmetic errors
