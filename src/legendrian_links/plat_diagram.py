@@ -340,6 +340,12 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             raise ValueError(f"{len(search_results)} possible chords found with x={x}")
         return search_results[0]
 
+    def ruling_polynomial(self, rho: int = 0, maslov_shifts: Sequence[int] | None = None) -> dict[int, int] | None:
+        """rho-graded ruling polynomial, {exponent of z: number of rulings}; None when rho does not divide 2 r(L).
+        See rulings.ruling_polynomial."""
+        from .rulings import ruling_polynomial
+        return ruling_polynomial(self, rho=rho, maslov_shifts=maslov_shifts)
+
     def set_disks_and_gradings(self):
         """Find composable pairs of chords and all rigid disks (via the graph of disk segments)."""
         self._set_composable_pairs()

@@ -34,6 +34,7 @@ or `python -m legendrian_links.web.app`.
 - `src/legendrian_links/grid_diagrams.py`: grid diagrams and their conversion to plats. `atlas.py` holds the two-component links of Chongchitmate and Ng's atlas.
 - `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`) and the `DGA` class (`dga.py`).
 - `src/legendrian_links/polynomials.py`: zero sets of polynomial systems over finite fields.
+- `src/legendrian_links/rulings.py`: rho-graded normal rulings and ruling polynomials of plats in R^3 (`PlatDiagram.ruling_polynomial(rho)`), which say whether rho-graded augmentations exist and how many there are over each F_q (Henry–Rutherford).
 - `src/legendrian_links/surgery/`: contact homology after Legendrian surgery and symplectic homology (see [Surgery contact homology](#surgery-contact-homology)).
 - `src/legendrian_links/data/links.json`: the table of links shown in the web app.
 - `src/legendrian_links/web/`: the Flask app and its templates.
@@ -205,6 +206,13 @@ Each compressed augmentation stands for p^k augmentations, where k is its number
 ```
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
 ```
+
+To get the rho-graded ruling polynomial, {power of z: number of rulings}, with the exponent #switches - #right cusps + #components (Chekanov-Pushkar and Ng's atlas for knots):
+```
+>>> ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]).ruling_polynomial(rho=0)
+{0: 2, 2: 1}
+```
+It is `None` when rho does not divide 2 rot. It takes milliseconds, so it is a quick test for whether rho-graded augmentations exist. For links it depends on the Maslov potential of each component; `maslov_shifts` shifts them (see `rulings.py`). Diagrams with 1-handles are not done yet.
 
 To get the Baues-Lemaire cylinder of a DGA:
 ```
