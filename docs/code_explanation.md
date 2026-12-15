@@ -89,10 +89,11 @@ along it, and can first shrink the DGA by cancelling pairs of generators.
 **A map of this document.** Sections 2 to 4 build the objects everything else uses: the diagram, the gradings and
 the disks. A `PlatDiagram` makes them in that order when it is created, each step using only the ones before it, and
 section 12.2 lists those steps with the function that does each one. Sections 5 to 7 are Legendrian contact homology:
-the DGA, its augmentations and its (bi)linearized homology. Section 8 extends these to links in
+the DGA, its augmentations, the rulings that count them, and its (bi)linearized homology. Section 8 extends these to links in
 $`\#^k (S^1 \times S^2)`$. Sections 9 and 10 are the planar diagram algebra and its spectral sequences, section 11 is
 the surgery subpackage, and sections 12 to 15 are for reference. Paragraphs marked **Implementation note** explain how
-a step is made fast. They can be skipped on a first reading, since nothing later depends on them.
+a step is made fast, and one **Portability note** says where a step is skipped. They can be skipped on a first
+reading, since nothing later depends on them.
 
 ## 2. Legendrian links and plat diagrams
 
@@ -159,7 +160,11 @@ coordinate, and shows that every Legendrian link has a simple front
 For a simple front, Ng shows that the disks counted by the differential can be read off the front:
 each one starts at a crossing or a right cusp and runs to the left until it reaches a left cusp. A plat is a simple
 front that also has all of its left cusps at the same $`x`$ coordinate, and the search of section 4 is a systematic way
-of listing these disks.
+of listing these disks. The resolution of section 2.3 adds one kind of disk that the front does not show: each right
+cusp becomes a small loop, and the inside of the loop is a disk whose only corner is the loop's crossing, at the
+disk's left end (a corner of type `'l'` in section 4.1). The disk just to the left of that crossing has its only
+corner there too, at its right end, so each right cusp chord gets two constant terms, as in the unknot's
+$`\partial a = 1 + t^{-1}`$ (section 5.3).
 
 ### 2.3 From the front to the Lagrangian projection: Ng's resolution
 
@@ -200,7 +205,8 @@ line segments that swap places in its column: `top_line_segment` enters the colu
 $`y + 1`$, and `bottom_line_segment` does the opposite. The code walks each component once
 (`_label_line_segments`) to give every segment a component number and an orientation, so each chord knows which
 components it joins. Chords 1 and 2 join the two components (they are *mixed*), and chords 3 and 4 have both ends on
-one component (they are *pure*). The sign of a crossing is $`+1`$ when its two strands point the same way and $`-1`$
+one component (they are *pure*). The sign of a crossing is $`+1`$ when its two strands point the same way (both left to right or both right to left)
+and $`-1`$
 otherwise.
 
 From this, `_set_knots` and `_set_linking_matrix` compute the classical invariants:
@@ -351,8 +357,11 @@ along it, and for a front this gives the same answer as the difference of Maslov
 paths as `CappingPath` objects, and the tests use them to check the gradings.)
 
 `PlatDiagram.assign_local_maslov_potentials` computes $`\mu`$ by walking along each component from its base point and
-adding or subtracting 1 at each cusp. Since the code works with the resolved diagram, the rule at a right cusp is
-reversed: Ng's resolution turns a downward cusp into an upward loop with an extra crossing. When the walk comes back
+adding or subtracting 1 at each cusp: at a left cusp it subtracts 1 when the walk turns downwards (from the upper
+branch to the lower one) and adds 1 when it turns upwards. Since the code walks the resolved diagram, the rule at a
+right cusp looks reversed: there it adds 1 when the walk turns downwards and subtracts 1 when it turns upwards. The
+reason is the loop of Ng's resolution: its crossing swaps the two branches just before the cusp, so a walk that turns
+downwards in the resolved diagram is going from the lower branch of the front to the upper one. When the walk comes back
 to the start, the difference is the *Maslov mismatch*, which equals $`-2\,\mathrm{rot}`$. The code puts this jump at the base
 point. This is also the grading of the variable $`t_j`$ of that component (section 5.3).
 
@@ -392,7 +401,8 @@ The differentials of LCH and of RSFT count *rigid holomorphic disks*. For a Lagr
 immersed polygons whose boundary lies on the diagram and whose corners are convex corners at crossings (see section
 3.1 of Etnyre and Ng's survey). At each corner, the disk covers one of the four quadrants of a crossing. The quadrants
 come with *Reeb signs*: two opposite quadrants are positive and the other two are negative. A disk counted in the
-LCH differential has exactly one positive corner. RSFT also counts disks with several positive corners.
+LCH differential has exactly one positive corner. RSFT also counts disks with two positive corners (in a plat a
+disk has at most two, one at each end, as the table below shows).
 
 In the resolved diagram of a plat, the code labels a corner by the direction it points:
 
@@ -484,7 +494,7 @@ diagrams the program is used on. It recomputes the paths from a vertex every tim
 diagrams with very many disks a memoized version (or one pass of dynamic programming from right to left) would be
 faster. There is a `TODO` in the code about this.
 
-Note that the search finds all disks, with any number of positive corners. LCH keeps the disks with one positive
+Note that the search finds all disks, with one or two positive corners. LCH keeps the disks with one positive
 corner (`Disk.is_lch`), and RSFT uses all of them. The trefoil has 10 disks. Eight of them are LCH disks, and the
 other two have two positive corners each (at `{1}` and `{2}`, and at `{2}` and `{3}`). Links with several components
 have such disks too, and section 9 shows what they are for.
@@ -719,7 +729,7 @@ For a DGA, `dga.set_augmentations()` runs `zero_set` on `dga.aug_polys`, stores 
 `dga.augmentations_compressed` and the count in `dga.n_augs`, and, unless `decompress=False`, expands them into
 `dga.augmentations`. When there are too many to expand (there can be $`2^{100}`$ or more), keep
 `decompress=False` and work with the compressed ones: each stands for $`p^k`$ augmentations, where $`k`$ is its
-number of free variables. The trefoil walkthrough (step 9) shows a compressed augmentation with a free variable.
+number of free variables. The trefoil walkthrough (step 10) shows a compressed augmentation with a free variable.
 
 There are two variants for hard cases. `batch_zero_set` adds the polynomials a batch at a time, solving the first
 batch and then adding the next batch to each solution. `filtered_zero_set` does the same one filtration level at a
@@ -727,10 +737,78 @@ time, for filtered DGAs such as RSFT. Both are reached through `set_augmentation
 `set_augmentations(filtered=True)`. To decide only whether a solution exists, `zero_set(..., existence_only=True)`
 stops at the first one.
 
-**Implementation note.** The Groebner timeout uses a POSIX signal, which only works in the main thread. So in the web app (which runs
+**Portability note.** The Groebner timeout uses a POSIX signal, which only works in the main thread. So in the web app (which runs
 computations in a worker thread) and on Windows, the Groebner step is skipped. The README's technical notes say more
 about this. The signal can also arrive just after the Groebner computation has finished, while the timer is being
 cleared; the search catches that case too and treats it as an ordinary timeout.
+
+### 6.4 Rulings: counting augmentations without solving
+
+A *normal ruling* of a front pairs its strands into eyes. The two strands born at a left cusp are partners, the two
+strands that die at a right cusp must be partners, and partners never cross. At every other crossing the two
+strands either pass through each other or *switch*: each strand turns back into the other's path, so the strands keep
+their partners. A switch is *normal* when, in the vertical slice at the crossing, the two eyes that meet there are
+nested or disjoint, not interlaced; a normal ruling has only normal switches. The ruling is $`\rho`$-graded when every switch is at a
+crossing whose degree (the grading of its chord, section 3.2) is $`0 \bmod \rho`$; $`\rho = 0`$ means $`\mathbb{Z}`$-graded
+and $`\rho = 1`$ ungraded, and $`\rho`$ must divide $`2\,\mathrm{rot}`$ of every component. ($`\rho`$ plays the role of
+`grading_mod` for the DGA: a $`\rho`$-graded augmentation is one of the DGA graded mod $`\rho`$.)
+
+The *ruling polynomial* sums $`z^{\#\text{switches} - \#\text{right cusps} + \#\text{components}}`$ over the
+$`\rho`$-graded normal rulings. It is a Legendrian isotopy invariant, and it is cheap: `rulings.py` sweeps the front from
+left to right, keeping only the current pairing of the strands and a count of rulings by number of switches, so it
+never looks at disks or polynomial equations. For knots the convention is Chekanov and Pushkar's, the one in
+Chongchitmate and Ng's atlas; for a link with $`c`$ components it is $`z^c R(z)`$ in Henry and Rutherford's notation.
+
+```pycon
+>>> trefoil_r = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+>>> trefoil_r.ruling_polynomial()
+{0: 2, 2: 1}
+>>> figure_eight = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 1, 1])    # as in section 7.3
+>>> figure_eight.ruling_polynomial(rho=0), figure_eight.ruling_polynomial(rho=1)
+({0: 1}, {0: 1, 2: 1})
+
+```
+
+So the trefoil has ruling polynomial $`z^2 + 2`$, and the figure eight knot has one graded ruling and two ungraded ones.
+The answer is a dict from the exponent of $`z`$ to the number of rulings, `{}` when there are no $`\rho`$-graded rulings,
+and `None` when $`\rho`$ does not divide $`2\,\mathrm{rot}`$. For links, the degrees of crossings between two components
+depend on the Maslov potential chosen on each component; `ruling_polynomial` uses the potentials of the `PlatDiagram`,
+and `maslov_shifts` shifts the potential of each component.
+
+Rulings and augmentations know about each other. A front has a $`\rho`$-graded normal ruling exactly when its DGA has a
+$`\rho`$-graded augmentation (Fuchs, Sabloff, Leverson), and Henry and Rutherford (Theorem 1.1) show that the ruling
+polynomial fixes the number of $`\rho`$-graded augmentations to every finite field $`\mathbb{F}_q`$. For $`\rho = 0`$ and
+$`\rho = 1`$, with $`P(z)`$ the polynomial that `ruling_polynomial` returns (this document's convention, not Henry and
+Rutherford's $`R`$), the number is
+
+```math
+q^{(\chi^* + c)/2}\, P(z), \qquad z = q^{1/2} - q^{-1/2},
+```
+
+where $`c`$ is the number of components and $`\chi^*`$ is Ng and Sabloff's Euler characteristic
+$`\chi^* = \sum_{k \geq 0} (-1)^k a_k + \sum_{k < 0} (-1)^{k+1} a_k`$, with $`a_k`$ the number of generators of degree $`k`$
+(for $`\rho = 1`$ every degree is 0, so $`\chi^*`$ is the number of generators). For the trefoil, with three generators
+of degree 0 and two of degree 1, $`\chi^* = 1`$, so over $`\mathbb{Z}/3`$ there should be
+$`3 \cdot (\tfrac{4}{3} + 2) = 10`$ augmentations. For the figure eight knot, with generators of degrees
+$`-1, -1, 0, 0, 0, 1, 1, 1, 1`$ (section 7.3), $`\chi^* = 2 + 3 - 4 = 1`$ and $`P = 1`$, so over $`\mathbb{Z}/2`$ there should
+be $`2`$, as section 7.3 finds. The search of section 6.3 agrees:
+
+```pycon
+>>> trefoil_r.set_lch(coeff_mod=3, lazy_bilin=True)
+>>> trefoil_r.lch_dga.n_augs
+10
+>>> figure_eight.set_lch(coeff_mod=2, lazy_bilin=True)
+>>> figure_eight.lch_dga.n_augs
+2
+
+```
+
+`rulings.henry_rutherford_number` computes Henry and Rutherford's normalized count from a ruling polynomial. Their
+count lets each $`\varepsilon(t_j)`$ be any unit, while the default DGA fixes $`t_j = -1`$ (section 6.2). For knots the
+two agree, but for links the default can find fewer. `tests/test_rulings.py` compares the two counts over
+$`\mathbb{F}_2`$ and $`\mathbb{F}_3`$, where every unit is $`\pm 1`$, after adding up the augmentations over every choice
+$`t_j = \pm 1`$. Rulings of diagrams with 1-handles
+are not implemented yet (`ruling_polynomial` raises `NotImplementedError`).
 
 ## 7. Linearized and bilinearized homology
 
@@ -808,13 +886,13 @@ by row reduction mod $`p`$ (`Matrix.set_row_echelon`, with integer numpy arrays)
 characteristic of the homology equals that of the chain complex. The tests check that both paths give the same
 polynomials.
 
-The trefoil walkthrough (steps 10 and 11) goes through the matrices for the trefoil, and shows a pair of
+The trefoil walkthrough (step 11) goes through the matrices for the trefoil, and shows a pair of
 augmentations whose bilinearized homology differs from both linearized ones.
 
 ### 7.3 A second example: the figure eight knot
 
-The figure eight knot has a plat with 4 strands and 7 front crossings. Its LCH DGA has 9 generators and 29 disks, and
-it has 2 augmentations to $`\mathbb{Z}/2`$, both with linearized polynomial $`2q + q^{-1}`$. Passing `lazy_lch=False` builds the LCH
+The figure eight knot has a plat with 4 strands and 7 front crossings. Its LCH DGA has 9 generators. The diagram has 29 disks, 14 of them with one positive corner, which are the ones LCH
+counts. The knot has 2 augmentations to $`\mathbb{Z}/2`$, both with linearized polynomial $`2q + q^{-1}`$. Passing `lazy_lch=False` builds the LCH
 DGA right away, with the default `coeff_mod=2`:
 
 ```pycon
@@ -850,13 +928,18 @@ num_one_handle=1, num_strands_per_handle=[1])` is one strand through one handle 
 What changes in the mathematics:
 
 - **New generators.** Each 1-handle $`l`$ has infinitely many *internal generators* $`c^p_{ij;l}`$ (`Cp_i_j_l` in the
-  code), for $`p \geq 0`$ and pairs of strands $`i, j`$. The $`c^0`$ generators appear in the differentials of chords, and all
+  code), for $`p \geq 0`$ and pairs of strands $`i, j`$ of the handle: $`c^0_{ij;l}`$ only for $`i < j`$, and $`c^p_{ij;l}`$ for
+  every pair when $`p \geq 1`$. Strands are numbered from 0, from the top, by their height at the left edge of the
+  diagram, so `C0_0_1_0` is $`c^0_{01}`$ of handle 0. (Ekholm and Ng, and Etgü and Lekili in section 11.7, number them
+  from 1, so their $`c^0_{12}`$ is the code's `C0_0_1_h`.) The $`c^0`$ generators appear in the differentials of chords, and all
   of them have their own differentials, given by explicit formulas in Ekholm and Ng's section 2.4 (copied in the
   README). Their degrees are $`\vert c^p_{ij;l} \vert = 2p - 1 + \mu(i) - \mu(j)`$, so each degree has finitely many of them.
   Since there are infinitely many in all, the code keeps the levels $`p \leq P`$, where $`P`$ is the smallest level
   that includes every generator of degree at most `handle_max_degree` (default 1). Keeping whole levels gives a
   sub-DGA, since $`\partial c^p`$ only involves $`c^q`$ with $`q \leq p`$ and the differentials of chords only involve
-  $`c^0`$. Every generator left out has degree above `handle_max_degree`, by the choice of $`P`$. So the generators of
+  $`c^0`$. Every generator left out has degree above `handle_max_degree`, by the choice of $`P`$. This needs a
+  $`\mathbb{Z}`$ grading, so Gompf's rotation number (below) should be 0 on every component; with a grading mod
+  $`2r`$, infinitely many $`c^p`$ have each degree and no cutoff works (section 14). So the generators of
   degree 0 and 1, which are all that augmentations need, are all there with the default. A linearized complex is
   spanned by generators, and a missing generator of degree $`N + 1`$ could only add a boundary in degree $`N`$, so
   linearized homology in degree $`d`$ is right once `handle_max_degree` is at least $`d + 1`$.
@@ -903,7 +986,9 @@ by $`\partial^2 = 0`$ alone, so the tests compare them with a case worked by han
 Augmentations and (bi)linearized homology work with 1-handles too. Augmentations only see the generators of degree
 0 and the differentials of degree 1, which the default `handle_max_degree=1` keeps, so the search is exact; the
 Poincaré polynomials stop at degree `handle_max_degree - 1` (the DGA's `homology_max_degree`), the last degree the
-truncation leaves right. This diagram has no augmentations to $`\mathbb{Z}/2`$; `tests/test_handle_augmentations.py`
+truncation leaves right. This diagram has no augmentations to $`\mathbb{Z}/2`$, because of the line
+`C1_0_0_0 1 -> 1 + C0_0_1_0*C1_1_0_0` above: an augmentation sends `C0_0_1_0`, of degree $`-1`$, to 0, so it would send
+this differential to 1 instead of 0; `tests/test_handle_augmentations.py`
 has diagrams with several, checked against a brute-force search.
 
 ```pycon
@@ -934,7 +1019,7 @@ Legendrian rational SFT ([arXiv:0806.4598](https://arxiv.org/abs/0806.4598)), wh
 generators $`p_i, q_i`$ for each chord.
 
 For a link with several components, LCH counts disks with one positive corner. The PDA also counts disks with
-several positive corners, which carry information about how the components interact. To do that, its generators are
+two positive corners, which carry information about how the components interact. To do that, its generators are
 words of chords that go around several components.
 
 ### 9.2 Generators: admissible cyclic words
@@ -947,12 +1032,13 @@ $`w = k_0 k_1 \cdots k_{l-1}`$ is *admissible* when
 
 So a word goes from component to component along chords and comes back to where it started, visiting each component
 at most once. Its length is at most the number of components, and a word of length 1 is a pure chord. Rotations of a
-word count as different generators.
+word count as different generators. ("Cyclic" here only says that the word closes up. The `'cyclic'` algebra of
+section 9.5 is a different thing: there a word is also identified with its rotations.)
 
 (Avdek's theory allows any partition of the link into groups of components, its blocks. The default partition
 separates every component, which is the setting described here. `PlatDiagram(rsft_partition=[[0, 1], [2]])`, or
 `set_rsft(partition=...)`, groups components into blocks: then "component" in this section means block, so a word
-visits each block at most once and the arcs of $`PD(w)`$ are labeled by blocks (`pda.top` and `pda.bottom` take the
+visits each block at most once and the arcs of $`PD(w)`$, the polygon of section 9.3, are labeled by blocks (`pda.top` and `pda.bottom` take the
 block of each component). With the whole link in one block every word is a single chord and only disks with one
 positive corner inscribe, so the algebra is the LCH DGA mod 2:
 
@@ -965,7 +1051,8 @@ True
 
 ```
 
-The legacy method does not take partitions.)
+The legacy method, an older way of computing the differential that is kept for comparison (`rsft_method='legacy'`,
+section 12.1), does not take partitions.)
 
 The code builds these words in `RSFTMixin._set_composable_admissible_words`. It starts with the words of length 1
 and builds the words of length $`n`$ from those of length $`n - 1`$, adding a chord at the end when it is composable
@@ -1015,7 +1102,7 @@ The simplest example is the Hopf link (which, as we saw, is also the 2-copy of t
 one of them, `[('l', 1), ('r', 2)]`, has two positive corners and no negative ones:
 
 ```pycon
->>> hopf_rsft = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], rsft_algebra='tensor')
+>>> hopf_rsft = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], rsft_algebra='tensor')    # words do not commute (9.5)
 >>> [[(dc.corner, dc.chord.x) for dc in d.disk_corners] for d in hopf_rsft.disks]
 [[('r', 3)], [('d', 1), ('d', 2), ('r', 3)], [('r', 4)], [('r', 4), ('u', 2), ('u', 1)], [('l', 1), ('r', 2)], [('l', 3)], [('l', 4)]]
 >>> hopf_rsft.set_rsft()
@@ -1104,8 +1191,9 @@ cyclic quotients $`PDA^{\mathrm{com}}`$ and $`PDA^{\mathrm{cyc}}`$. The code com
 - `'commutative'` (the default): words commute. Mod 2 this just sorts the factors of each monomial.
 - `'cyclic'`: words commute, and a word is identified with its rotations.
 
-**Whether $`\partial^2 = 0`$ holds in the tensor algebra is an open question, and so is the choice of algebra.** In the
-tensor algebra $`\partial^2 \neq 0`$ for the 2-copy of the Hopf link, the 2-copy of the trefoil and the link
+**In the tensor algebra $`\partial^2 = 0`$ fails with the code's current ordering of output words, and whether some
+other ordering, or a different reading of Avdek's definition, makes it hold is open; so is the choice of algebra.** In
+the tensor algebra $`\partial^2 \neq 0`$ for the 2-copy of the Hopf link, the 2-copy of the trefoil and the link
 `poly_double_trefoil` in `links.json` (a polyfillable link made of two trefoils, on 8 strands). In each case the leftover terms are the same products in different orders, so
 they cancel when words commute, and $`\partial^2 = 0`$ holds in the commutative and cyclic algebras on every link tried so
 far. About 20 different orderings of output words were tried without fixing the tensor algebra. The commutative
@@ -1250,13 +1338,15 @@ standard formula is
 \dim E_k^f = \dim Z^k_f - \dim Z^{k-1}_{f-1} - \dim B^{k-1}_f + \dim B^k_{f-1},
 ```
 
-degree by degree. Each term is a rank $`R(a, b)`$ of the differential with the columns of level above $`a`$ dropped and
-the rows of level above $`b`$ zeroed: $`\dim Z^k_f = \dim F_f - R(f, \infty) + R(f, f - k)`$ and
-$`\dim B^k_f = R(f + k, \infty) - R(f + k, f)`$. One row reduction of the columns in order of level, with rows also in
+degree by degree. Write $`R(a, b) = \dim\big(d(F_a) \cap F_b\big)`$, so that $`R(a, \infty)`$ is the rank of $`d`$ on
+$`F_a`$. Then $`\dim Z^k_f = \dim F_f - R(f, \infty) + R(f, f - k)`$ (the kernel of $`d`$ on $`F_f`$ plus the part of
+$`d(F_f)`$ that lies in $`F_{f-k}`$) and $`\dim B^k_f = R(f + k, f)`$. One row reduction of the columns in order of level, with rows also in
 order of level and each pivot at the largest row of its column, gives every $`R(a, b)`$: after the columns up to level
-$`a`$, $`R(a, b)`$ is the number of pivots in rows of level at most $`b`$. So the whole sequence costs one sparse row
+$`a`$, $`R(a, b)`$ is the number of pivots in rows of level at most $`b`$. (The code counts the pivots above $`b`$
+instead, which is $`R(a, \infty) - R(a, b)`$.) So the whole sequence costs one sparse row
 reduction per degree (`pivot_rows_by_prefix` in `surgery/sparse_rank.py`), against one per page and per block before.
-Parts of the differential that raise the filtration are left out, as the earlier code did.
+The (bi)linearized differentials of the PDA never raise the filtration (section 10.1); for a general
+`SpectralSequence` input, any part that does is left out, as the earlier code did.
 
 The earlier page-by-page computation is kept as `SpectralSequence.dense_poincare_poly`. It turned out to give wrong
 later pages on some complexes (its last page was not the homology) and to stop with an error mod odd primes and on
@@ -1328,7 +1418,8 @@ differential decreases the action (the total length of the chords), so the words
 subcomplex. The code does not know the actual lengths of the chords. Instead it uses *action weights*: the least
 positive integers $`w(c)`$ such that $`w(c) \geq 1 + w(b_1) + \dots + w(b_k)`$ for every term $`b_1 \cdots b_k`$ of $`\partial c`$
 (`surgery.weights.action_weights`). These are found by a fixed point iteration, starting from all weights 1. If the
-iteration does not stop, the differential has a cycle, and the code raises `NotActionDecreasing`. The weight of a
+iteration does not stop, the differential has a directed cycle (a generator whose weight, through a chain of
+differentials, depends on its own), and the code raises `NotActionDecreasing`. The weight of a
 word is the sum of the weights of its letters.
 
 So the words of weight at most $`W`$ span a subcomplex $`F_W`$. A class in $`H_k(F_W)`$ might only survive because the
@@ -1339,7 +1430,12 @@ this rank equals the same rank one window lower. That is evidence that the rank 
 ### 11.3 The steps in code
 
 The trefoil shows each step. `QuiverDGA.from_plat_diagram` turns the integer LCH DGA at $`t = -1`$ into a plain data
-structure with integer coefficients, where each generator records its degree and the components at its two ends:
+structure with integer coefficients, where each generator records its degree and the components at its two ends.
+This is a *quiver DGA*: the components are the vertices and the generators are arrows between them. A word
+$`c_1 c_2 \cdots`$ is composable when $`\mathrm{bottom}(c_1) = \mathrm{top}(c_2)`$ and so on (the opposite order to
+`Chord.is_composable_with`, see section 13); a *loop at component* $`i`$ is a composable word that starts and ends at
+$`i`$; and the empty word at $`i`$ is the *idempotent* $`e_i`$, which is the unit for loops at $`i`$ (the 1 in
+$`\partial\{4\}`$ below is $`e_0`$):
 
 ```pycon
 >>> from legendrian_links.surgery.quiver_dga import QuiverDGA
@@ -1559,7 +1655,8 @@ truncation by action weight. `compute_symplectic_homology(source, degrees, max_w
 $`0 \to \mathcal{A} \otimes_R V \otimes_R \mathcal{A} \to \mathcal{A} \otimes_R \mathcal{A} \to \mathcal{A} \to 0`$, where
 $`V`$ is spanned by the generators. Its basis has three kinds of elements.
 
-- `('t', i)`: the empty loop at component $`i`$, in degree 0.
+- `('t', i)`: the empty loop at component $`i`$, in degree 0, written $`\tau_i`$ below. (It is the idempotent $`e_i`$, and
+  has nothing to do with the base point variables $`t_j`$ of section 5.3.)
 - `('c', w)`: a *checked* word, a nonempty word $`w = c_1 \cdots c_l`$ of generators that closes up into a composable
   loop, read from its first letter (so its rotations are different elements). Its degree is $`\vert w \vert`$.
 - `('h', w)`: a *hatted* word, the same word with its first letter marked, in degree $`\vert w \vert + 1`$.
@@ -1574,8 +1671,8 @@ Then the differential is
 
 ```math
 \begin{array}{rcl}
-\partial(t_i) & = & 0, \\
-\partial(w^{\vee}) & = & (\partial w)^{\vee}, \quad \text{with the empty word going to } t_{\mathrm{top}(c_1)}, \\
+\partial(\tau_i) & = & 0, \\
+\partial(w^{\vee}) & = & (\partial w)^{\vee}, \quad \text{with the empty word going to } \tau_{\mathrm{top}(c_1)}, \\
 \partial(\widehat{c u}) & = & \mathrm{rot}(c u, 2)^{\vee} - (c u)^{\vee}
   - \displaystyle\sum_{\lambda b_1 \cdots b_m \in \partial c} \lambda \sum_{i = 1}^{m} \widehat{\mathrm{rot}(b_1 \cdots b_m u, i)}
   + (-1)^{\vert c \vert + 1} \, \widehat{c \, \partial u},
@@ -1610,7 +1707,7 @@ $`t = -1`$, so the basis up to weight 3 is:
 The only nonzero part of $`\partial \widehat{cc}`$ is the rotation term. Since $`\vert c \vert = 1`$,
 $`\mathrm{rot}(cc, 2) = -cc`$, so $`\partial \widehat{cc} = -cc - cc = -2\, cc`$, which kills $`cc`$ over $`\mathbb{Q}`$. In the
 same way each checked even power $`c^{2n}`$ is killed by $`\widehat{c^{2n}}`$, while the odd powers $`c^{2n+1}`$, checked and
-hatted, are cycles that nothing kills. Together with $`t_0`$ this leaves rank 1 in every degree $`j \geq 0`$. Surgery on
+hatted, are cycles that nothing kills. Together with $`\tau_0`$ this leaves rank 1 in every degree $`j \geq 0`$. Surgery on
 the unknot gives $`T^*S^2`$, and $`H_j(\mathcal{L}S^2; \mathbb{Q})`$ is indeed 1 in every degree $`j \geq 0`$:
 
 ```pycon
@@ -1672,13 +1769,15 @@ computes symplectic homology with `--sh`, and takes the strands through each 1-h
 ### 11.7 The laurent handle model
 
 The handle tower of section 11.6 is exact but slow: classes that need the higher levels $`c^p`$ only appear at large
-weights (on the $`T^*T^2`$ plat, no contractible-loop class in $`SH^0`$ shows up below weight 13). `handle_model='laurent'`
+weights (on the $`T^*T^2`$ plat, no contractible-loop class in $`SH^0`$ shows up below weight 13). The $`T^*T^2`$
+plat, drawn from Etgü and Lekili's Figure 9, is `t_star_t2()` in `tests/test_surgery_laurent.py`: 8 strands, two
+1-handles with 2 strands each (`num_strands_per_handle=[2, 2]`), 31 front crossings and Gompf rotation number 0; attaching a 2-handle along it gives $`T^*T^2`$. `handle_model='laurent'`
 (`surgery/laurent.py`) replaces each 2-strand handle by one invertible letter.
 
 **The mathematics.** Etgü and Lekili (arXiv:1703.04515, Lemma 10) show that the internal DGA of an $`n`$-strand handle
 is quasi-isomorphic to an $`A_\infty`$ category $`K_n`$. For $`n = 2`$ this is formal: two arrows $`x_1, x_2`$ with
 $`x_2 x_1 = e_1`$ and $`x_1 x_2 = e_2`$, for any Maslov potentials. So, as in their section 3.2, $`c^0_{12}`$ and
-$`c^1_{21}`$ can be replaced by a letter $`u_h`$ and its inverse, and the other internal generators dropped. The DGA
+$`c^1_{21}`$ (in their numbering from 1; the code's `C0_0_1_h` and `C1_1_0_h`) can be replaced by a letter $`u_h`$ and its inverse, and the other internal generators dropped. The DGA
 map is
 
 ```math
@@ -1723,8 +1822,9 @@ For $`T^*\Sigma_g`$ with $`g \geq 2`$, each $`H_1`$ class contains infinitely ma
 ranks in one $`H_1`$ class never settle. `conjugacy_class` refines `loop_class` to one conjugacy class of
 $`\pi_1(X)`$.
 
-**Labels.** $`\pi_1`$ of the 1-handlebody is free on one generator per handle. `loop_words` walks each component,
-recording the word of handles crossed so far, and labels a chord or handle generator by
+**Labels.** $`\pi_1`$ of the 1-handlebody is free on one generator per handle, the handle letter $`u_h`$ of section 11.7
+(written `u0`, `u1`, ... in the code and below). `loop_words` walks each component, recording the word of handles
+crossed so far; write $`\varphi(s)`$ for that word at the strand $`s`$. It labels a chord or handle generator by
 $`\varphi(\text{upper strand})\, \varphi(\text{lower strand})^{-1}`$. A closed word of generators then traces a loop whose
 class is the product of its labels, up to conjugacy, and the word of each whole component is a relator killed by its
 2-handle, so labels live in $`\pi_1(X) = F / \langle\langle R_1, \ldots, R_m \rangle\rangle`$.
@@ -1767,11 +1867,11 @@ All paths are under `src/legendrian_links/`.
 | `rsft.py` | `RSFTMixin`: admissible words, their gradings, and `_set_rsft_dga`. Also the older `'legacy'` method (`DiskExtension`, chosen with `rsft_method='legacy'`), which extends each disk by words at its negative corners instead of inscribing it into $`PD(w)`$, kept for comparison. |
 | `pda.py` | The planar diagram algebra on plain tuples: `inscribe`, `order_output_words`, `differential`, `to_algebra`. It only needs each chord's `top` and `bottom` components, so it does not depend on the rest of the package. |
 | `algebra/linear.py` | `Differential` (one generator's differential, with `linearize` and `bilinearize`), `Matrix` (row reduction mod $`p`$), `LinearMap`. |
-| `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `ChainComplex`, `MatrixChainComplex` (ranks, homology, the QRS decomposition), `SpectralSequence`. |
+| `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `ChainComplex`, `MatrixChainComplex` (ranks, homology, and the QRS decomposition: a change of basis $`Q_n`$ in each degree, chosen from the top degree down, after which each differential is in reduced row echelon form $`R_n`$, so ranks of images and kernels can be read off), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
-| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number. |
+| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number (section 6.4). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
 | `web/app.py` | The Flask web app: reads the URL arguments, builds a `PlatDiagram`, and renders the diagram and the tables. |
@@ -1831,9 +1931,9 @@ LCH and RSFT produce the same kind of object, an `algebra.DGA`. A `DGA` holds
 - `commutative`, set for the commutative and cyclic RSFT algebras, so that `check_d_squared` compares terms up to
   the order of their factors.
 
-Everything from section 6 on (augmentations, linearized and bilinearized homology, spectral sequences,
+Everything from section 6 on, apart from the rulings of section 6.4, which work on the front alone (augmentations, linearized and bilinearized homology, spectral sequences,
 `check_d_squared`, the cylinder) is a method of `DGA` and works the same for both theories, and for any DGA you build
-by hand, as in the trefoil walkthrough's last step. `dga.pickle(...)` saves only the data of a DGA, so a saved DGA
+by hand, as in the trefoil walkthrough's section 13, "The same computation over Z/3". `dga.pickle(...)` saves only the data of a DGA, so a saved DGA
 can be loaded after the code changes (`ll.DGA.from_pickle`).
 
 Generators are sympy symbols because sympy handles the non-commutative products and the substitutions that
@@ -1855,18 +1955,31 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
   Chekanov polynomials* (where one knot has two different polynomials), the linearized polynomials in Chongchitmate and Ng's atlas, Ekholm and
   Ng's half twist differentials, and Avdek's examples (`test_published_examples.py`, `test_lch_invariants.py`,
   `test_one_handles.py`, `test_rsft.py`);
-- augmentation counts against a brute force search over all assignments, and against counts predicted by rulings
-  (a *normal ruling* pairs up the strands of a front into nested eyes between cusps, and Ng and Sabloff show that
-  the 0-graded rulings of a knot determine its number of augmentations to $`\mathbb{Z}/2`$);
+- augmentation counts against a brute force search over all assignments;
+- ruling polynomials (section 6.4) against hand counts, a brute force search over every choice of switches, the
+  polynomials in Chongchitmate and Ng's atlas, Etnyre, Ng and Vértesi's count for twist knots, invariance under front
+  Reidemeister I moves and under reflecting the front left to right, and
+  the number of augmentations the DGA code finds, as Henry and Rutherford predict (`test_rulings.py`);
 - structural identities: $`\partial^2 = 0`$ on every link that builds quickly, gradings of differentials, Euler
   characteristics, and the agreement of the RSFT grading formula with the grading from capping paths;
 - invariance checks, comparing different diagrams of the same link;
 - the surgery subpackage piece by piece (`test_surgery_*.py`), including the necklace counts and the Connes complex,
   cancellation and certificates (`test_surgery_cancel.py`), and the Hochschild complex against the normalized bar
-  complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`);
+  complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`), the laurent handle model
+  (`test_surgery_laurent.py`) and conjugacy classes (`test_groups.py`);
+- augmentations and linearized homology with 1-handles (`test_handle_augmentations.py`);
+- LCH of a sample of Petkova and Schwartz's atlas against the run over all 2,696 of its diagrams
+  (`test_petkova_lch.py`);
+- the command-line tools and the web app (`test_cli.py`, `test_web.py`);
 - the fast bilinearized homology against the older `ChainComplex` path (`test_dga.py`).
 
 This document is also checked, by `tests/test_docs.py` (see the top).
+
+Tests that take more than a few seconds are marked `slow` and left out of the default run; `python -m pytest -m slow`
+runs them, and `-m ""` runs everything. On GitHub, every push and pull request runs `ruff check .`, `mypy` and the
+default tests, and the slow tests run on pull requests, every Monday and on demand. Most functions have type hints, and
+`mypy` (configured in `pyproject.toml`) checks them, so a change that breaks a type fails the check like a failing
+test.
 
 ### 12.6 Logging
 
@@ -1883,7 +1996,7 @@ long computation spends its time.
 | Front crossings | Entry $`k`$ means strands $`k`$ and $`k + 1`$ cross. |
 | Columns | `x = 0` holds the left cusps; then one column per front crossing, per 1-handle half twist crossing, and per right cusp; the last column holds the right ends. |
 | Chord names | A chord is named `{x}` by its column. `top_line_segment` is the upper end of the Reeb chord, which goes down across the crossing in the drawing. |
-| Chord sign | $`+1`$ if the two strands point the same way, $`-1`$ otherwise. |
+| Chord sign | $`+1`$ if the two strands point the same way (both left to right or both right to left), $`-1`$ otherwise. |
 | Maslov potential | Even on strands oriented left to right, odd on strands oriented right to left. |
 | Grading of a chord | `μ(top_line_segment) - μ(bottom_line_segment)`. |
 | Base points | One per component, at the right end (`x = 1`) of its topmost segment in column 0. |
@@ -1903,8 +2016,8 @@ long computation spends its time.
 
 ## 14. Known limitations and open questions
 
-- **RSFT in the tensor algebra.** Whether $`\partial^2 = 0`$ holds in the tensor algebra, and so which algebra the code should
-  use, is open (section 9.5). The commutative algebra is the default for now.
+- **RSFT in the tensor algebra.** With the current ordering of output words $`\partial^2 \neq 0`$ in the tensor algebra on
+  some links; whether another ordering fixes this, and so which algebra the code should use, is open (section 9.5). The commutative algebra is the default for now.
 - **RSFT coefficients.** RSFT is computed mod 2 only. Integer coefficients need orientation signs for disks with
   several positive corners, which need theoretical work. 1-handles with $`\mathbb{F}[H_1]`$ coefficients (which need theory
   for how disks through a handle inscribe) and Ng's Legendrian RSFT are not implemented. Partitions coarser than the
@@ -1919,7 +2032,11 @@ long computation spends its time.
   are estimates. A DGA after cancellation is quasi-isomorphic to the original but is not meant for augmentations.
 - **Symplectic homology.** The Hochschild differential uses signs that differ from those printed by Bourgeois, Ekholm
   and Eliashberg (theirs give $`\partial^2 \neq 0`$ here); the ones used are checked by $`\partial^2 = 0`$ and against the
-  bar complex. The Hopf link's answer has not yet been compared with a published table.
+  bar complex. The Hopf link's ranks in degrees 0, 1 and 2 match Etgü and Lekili's (section 11.6); higher degrees need
+  larger caps than have been run.
+- **Rulings.** Ruling polynomials are only computed in $`\mathbb{R}^3`$; diagrams with 1-handles (Leverson,
+  [arXiv:1510.06071](https://arxiv.org/abs/1510.06071)) raise `NotImplementedError`. For links, comparing them with the
+  default augmentation counts needs every choice of $`t_j`$, not only $`t_j = -1`$ (section 6.4).
 - **Grids.** Plats made from grids are usually larger than plats drawn by hand, which makes the disk and augmentation
   searches slower.
 - **Speed.** The disk search recomputes paths (section 4.3). Augmentation counts can be astronomically large, and
@@ -1941,6 +2058,8 @@ long computation spends its time.
 - T. Ekholm and L. Ng, *Legendrian contact homology in the boundary of a subcritical Weinstein 4-manifold*,
   [arXiv:1307.8436](https://arxiv.org/abs/1307.8436). LCH in $`\#^k (S^1 \times S^2)`$, 1-handle generators and their
   differentials.
+- R. Avdek, *Simplified SFT moduli spaces for Legendrian links*, [arXiv:2104.00505](https://arxiv.org/abs/2104.00505).
+  Disks with one or two positive corners (section 2.2).
 - R. Avdek, *A filtered generalization of the Chekanov–Eliashberg algebra*,
   [arXiv:2205.13031](https://arxiv.org/abs/2205.13031). The planar diagram algebra, called RSFT in the code.
 - F. Bourgeois and B. Chantraine, *Bilinearised Legendrian contact homology and the augmentation category*,
@@ -1948,12 +2067,22 @@ long computation spends its time.
 - F. Bourgeois, T. Ekholm and Y. Eliashberg, *Effect of Legendrian surgery*,
   [arXiv:0911.0026](https://arxiv.org/abs/0911.0026). Contact homology after surgery (Theorem 5.2), and symplectic
   homology as Hochschild homology (Corollary 5.7).
+- D. Fuchs, *Chekanov–Eliashberg invariant of Legendrian knots: existence of augmentations*, J. Geom. Phys. 47
+  (2003), and J. Sabloff, *Augmentations and rulings of Legendrian knots*, Int. Math. Res. Not. 2005. A front has
+  a normal ruling exactly when its DGA has an augmentation (section 6.4).
+- B. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9 (2005).
+  The two linearized polynomials of $`m(8_{21})`$ in the tests (section 12.5).
 - C. Leverson, *Augmentations and rulings of Legendrian knots*, [arXiv:1403.4982](https://arxiv.org/abs/1403.4982).
   Even graded augmentations of knots send $`t`$ to `-1` (Theorem 1.1).
 - C. Leverson, *Augmentations and rulings of Legendrian links in* $`\#^k(S^1 \times S^2)`$, Pacific J. Math. 288
   (2017). For links, only the product of the $`t_j`$ is fixed (Theorem 1.1, Example 2.10).
 - M. Henry and D. Rutherford, *Ruling polynomials and augmentations over finite fields*,
   [arXiv:1308.4662](https://arxiv.org/abs/1308.4662). Augmentations of links.
+  Ruling polynomials fix the number of augmentations over every finite field (Theorem 1.1, section 6.4).
+- L. Ng and J. Sabloff, *The correspondence between augmentations and rulings for Legendrian knots*,
+  [arXiv:math/0503168](https://arxiv.org/abs/math/0503168). The Euler characteristic $`\chi^*`$ in section 6.4.
+- J. Etnyre, L. Ng and V. Vértesi, *Legendrian and transverse twist knots*,
+  [arXiv:1002.2400](https://arxiv.org/abs/1002.2400). The ruling counts of twist knots checked in `test_rulings.py`.
 - L. Ng, *Rational symplectic field theory for Legendrian knots*, [arXiv:0806.4598](https://arxiv.org/abs/0806.4598).
   A different theory from the code's RSFT.
 - W. Chongchitmate and L. Ng, *An atlas of Legendrian knots*, [arXiv:1010.3997](https://arxiv.org/abs/1010.3997).
@@ -1968,6 +2097,8 @@ long computation spends its time.
 - T. Etgü and Y. Lekili, *Fukaya categories of plumbings and multiplicative preprojective algebras*,
   [arXiv:1703.04515](https://arxiv.org/abs/1703.04515). The finite model of a 1-handle (Theorem 12), used by
   `handle_model='etgu-lekili'`.
+- T. Etgü and Y. Lekili, *Koszul duality patterns in Floer theory*, [arXiv:1502.07922](https://arxiv.org/abs/1502.07922).
+  Symplectic homology of the $`A_n`$ Milnor fibers (Corollary 42), the check in section 11.6.
 - M. McLean, *The growth rate of symplectic homology and affine varieties*,
   [arXiv:1011.2542](https://arxiv.org/abs/1011.2542). The growth rate that `growth_profile` estimates.
 - S. Sivek's `lch.sage`, the Sage program that the augmentation search was adapted from.
