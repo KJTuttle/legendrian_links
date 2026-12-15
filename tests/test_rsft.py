@@ -15,7 +15,6 @@ import sympy
 import legendrian_links as ll
 from legendrian_links.data import LINKS
 
-
 logging.disable(logging.CRITICAL)
 
 
@@ -498,7 +497,7 @@ def test_knot_with_h1_coefficients_reduces_to_lch(name):
     assert len(pd.knots) == 1
     lch = ll.PlatDiagram(**args)
     lch.set_lch(lazy_augs=True, lazy_bilin=True)
-    subs = {t: T for t, T in zip(lch.t_symbols, pd.rsft_t_symbols)}
+    subs = {t: T for t, T in zip(lch.t_symbols, pd.rsft_t_symbols, strict=True)}
     to_commutative = {g: sympy.Symbol(str(g)) for g in lch.lch_dga.symbols}
     ce = {str(g): Poly2(sympy.sympify(d.expression).subs(to_commutative).subs(subs) * pd.rsft_t_symbols[0] ** 20)
           for g, d in lch.lch_dga.differentials.items()}
@@ -562,7 +561,7 @@ def test_h1_coefficients_give_integer_gradings(key):
     pd = rotating_link(key, rsft_h1_coefficients=True)
     plain = rotating_link(key)
     assert pd.rsft_grading_mod == 0
-    assert pd.rsft_dga.coefficient_gradings == {t: -2 * k['rot'] for t, k in zip(pd.rsft_t_symbols, pd.knots)}
+    assert pd.rsft_dga.coefficient_gradings == {t: -2 * k['rot'] for t, k in zip(pd.rsft_t_symbols, pd.knots, strict=True)}
     m = plain.rsft_grading_mod
     assert {str(g): g.grading % m for g in pd.rsft_generators} == {str(g): g.grading for g in plain.rsft_generators}
     assert_homogeneous(pd)

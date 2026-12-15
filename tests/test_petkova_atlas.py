@@ -61,7 +61,7 @@ def mirror(poly):
 
 class TestPetkovaSchwartzGrids(unittest.TestCase):
     def test_tb_and_r(self):
-        for knot, gid, X, O, tb, r in ROWS:
+        for _knot, gid, X, O, tb, r in ROWS:
             with self.subTest(grid=gid):
                 g = read_grid(X, O)
                 self.assertEqual(len(g.components), 1)
@@ -69,13 +69,13 @@ class TestPetkovaSchwartzGrids(unittest.TestCase):
 
     def test_rows_from_the_top_give_the_mirror(self):
         """Reading rows from the top keeps tb but flips the sign of r, so it is the wrong reading."""
-        for knot, gid, X, O, tb, r in ROWS:
+        for _knot, _gid, X, O, tb, r in ROWS:
             if r:
                 g = GridDiagram.from_xo(X, O, one_based=False, rows_from_bottom=False)
                 self.assertEqual((g.tb(), g.rot()), ([tb], [-r]))
 
     def test_plats_keep_tb_and_r(self):
-        for knot, gid, X, O, tb, r in ROWS:
+        for _knot, gid, X, O, tb, r in ROWS:
             with self.subTest(grid=gid):
                 pd = PlatDiagram.from_grid(X=list(X)[::-1], O=list(O)[::-1], one_based=False)
                 self.assertEqual([(k['tb'], abs(k['rot'])) for k in pd.knots], [(tb, abs(r))])

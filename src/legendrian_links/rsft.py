@@ -1,11 +1,12 @@
 """Builds the RSFT DGA of a plat diagram, whose generators are cyclic words of chords. PlatDiagram inherits these
 methods; set_rsft is the entry point."""
 import math
+
 import sympy
+
 from . import algebra, pda, utils
 from .algebra.linear import prod
 from .generators import RSFTGenerator
-
 
 LOG = utils.get_logger(__name__)
 
@@ -331,7 +332,7 @@ class RSFTMixin(object):
 
         def coefficient(weight):
             """The monomial in the T symbols with exponents given by an H1 weight."""
-            return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight) if e != 0])
+            return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight, strict=False) if e != 0])
 
         # Coefficients are Z/2 on purpose: orientation signs for RSFT are not worked out yet (see the README to-do
         # list), so coeff_mod is fixed at 2 here and below.
@@ -354,7 +355,7 @@ class RSFTMixin(object):
             lin_only=self.lin_only,
             commutative=rsft_algebra != 'tensor',
             coefficient_subs={t: 1 for t in self.rsft_t_symbols},
-            coefficient_gradings={t: k['maslov_mismatch'] for t, k in zip(self.rsft_t_symbols, self.knots)},
+            coefficient_gradings={t: k['maslov_mismatch'] for t, k in zip(self.rsft_t_symbols, self.knots, strict=False)},
         )
 
     def _legacy_rsft_differentials(self):

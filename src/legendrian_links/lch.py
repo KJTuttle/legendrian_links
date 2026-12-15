@@ -3,11 +3,12 @@ variables. PlatDiagram inherits these methods; set_lch is the entry point."""
 import itertools
 import logging
 import math
+
 import sympy
+
 from . import algebra, utils
 from .algebra.linear import prod
 from .generators import HandleGenerator, LCHGenerator
-
 
 LOG = utils.get_logger(__name__)
 
@@ -153,7 +154,7 @@ class LCHMixin(object):
         if any(ls.t_label and ls.x_left != 0 for ls in self.line_segments):
             raise RuntimeError("A t-labeled segment is not in column 0, where get_lch_disk_t_monomial looks for it")
         self.t_symbols = [sympy.Symbol(f"t_{j}") for j in range(self.n_components)]
-        self.t_gradings = {t: knot['maslov_mismatch'] for t, knot in zip(self.t_symbols, self.knots)}
+        self.t_gradings = {t: knot['maslov_mismatch'] for t, knot in zip(self.t_symbols, self.knots, strict=True)}
 
     def get_lch_disk_t_monomial(self, disk):
         """Product of t_j^{n_j} over components j, where n_j counts the times the counterclockwise boundary of the disk
@@ -233,7 +234,7 @@ class LCHMixin(object):
             return algebra.DGA(
                 gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
                 lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na, lin_only=self.lin_only,
-                coefficient_subs=dict(zip(self.t_symbols, values)), coefficient_gradings=self.t_gradings,
+                coefficient_subs=dict(zip(self.t_symbols, values, strict=True)), coefficient_gradings=self.t_gradings,
                 homology_max_degree=self.handle_max_degree - 1 if self.has_one_handles() else None
             )
 

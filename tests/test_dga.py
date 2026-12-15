@@ -1,10 +1,12 @@
 import os
 import tempfile
 import unittest
+
 import sympy
+
 import legendrian_links as ll
-from legendrian_links import algebra
 from helpers import apply_differential, at_t, comparable_list_of_dicts as comparable, mod_2, term_degree
+from legendrian_links import algebra
 
 
 class TestDGA(unittest.TestCase):

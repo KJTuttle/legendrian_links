@@ -1,12 +1,21 @@
-from collections import defaultdict
 """The 'laurent' handle model (surgery/laurent.py): 2-strand 1-handles as invertible letters, and cancelling
 against units."""
 import logging
 import unittest
+from collections import defaultdict
+
 import pytest
+
 import legendrian_links as ll
-from legendrian_links.surgery import (HandleLetter, HochschildComplex, LaurentDGA, LaurentHochschildComplex, QuiverDGA,
-                                      cancel_units, compute_symplectic_homology)
+from legendrian_links.surgery import (
+    HandleLetter,
+    HochschildComplex,
+    LaurentDGA,
+    LaurentHochschildComplex,
+    QuiverDGA,
+    cancel_units,
+    compute_symplectic_homology,
+)
 from legendrian_links.surgery.laurent import HANDLE_NAME
 from legendrian_links.surgery.quiver_dga import Generator, InvalidDGA
 from legendrian_links.surgery.sparse_rank import FilteredRanks
@@ -338,7 +347,7 @@ class TestConjugacyClasses(unittest.TestCase):
         """pi_1 of T*T^2 is Z^2, so conjugacy classes are the loop classes and the split is the same."""
         ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(t_star_t2()))
         self.assertEqual(type(ldga.group).__name__, 'FreeAbelianGroup')
-        for word, cls in (('1', (0, 0)), ('u0', None), ('u0 u1', None)):
+        for word, _cls in (('1', (0, 0)), ('u0', None), ('u0 u1', None)):
             by_class = compute_symplectic_homology(t_star_t2(), range(0, 3), 7, window=2, handle_model='laurent',
                                                    conjugacy_class=word, certify_below=0)
             by_h1 = compute_symplectic_homology(t_star_t2(), range(0, 3), 7, window=2, handle_model='laurent',

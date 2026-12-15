@@ -2,6 +2,7 @@
 import functools
 import logging
 import unittest
+
 import legendrian_links as ll
 from legendrian_links.data import LINKS
 from legendrian_links.surgery.quiver_dga import Generator, InvalidDGA, QuiverDGA

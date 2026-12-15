@@ -32,6 +32,7 @@ Gradings: LH^Ho_j = SH^{2 - j}(X) in the cohomological convention of Seidel and 
 LH^Ho_2, and for X = T*Q Viterbo's isomorphism makes LH^Ho_j = H_j(LQ; Q).
 """
 from collections import defaultdict
+
 from .sparse_rank import FilteredComplex
 from .weights import action_weights, word_weight
 
@@ -71,7 +72,7 @@ class HochschildComplex(FilteredComplex):
     def _degree_reach(self, max_weight):
         """(rise, fall): rise[r] and fall[r] are the most a word's degree can go up or down when letters of total weight
         at most r are added to it, ignoring which letters can follow which."""
-        letters = [(w, g.degree) for w, g in zip(self.weights, self.dga.generators) if w <= max_weight]
+        letters = [(w, g.degree) for w, g in zip(self.weights, self.dga.generators, strict=True) if w <= max_weight]
         rise, fall = [0] * (max_weight + 1), [0] * (max_weight + 1)
         for r in range(1, max_weight + 1):
             rise[r] = max([rise[r - 1]] + [d + rise[r - w] for w, d in letters if w <= r])

@@ -8,7 +8,9 @@ import json
 import random
 import unittest
 from collections import Counter
+
 import sympy
+
 import legendrian_links as ll
 from legendrian_links import algebra
 from legendrian_links.algebra import DEGREE_VAR as q
@@ -50,7 +52,7 @@ def brute_force_augmentations(dga):
     expressions = [sympy.sympify(d.expression) for d in dga.specialized_differentials.values()]
     found = []
     for values in itertools.product(range(p), repeat=len(degree_0)):
-        aug = {**others, **dict(zip(degree_0, values))}
+        aug = {**others, **dict(zip(degree_0, values, strict=True))}
         if all(int(e.xreplace(aug)) % p == 0 for e in expressions):
             found.append(aug)
     return found
@@ -215,7 +217,7 @@ class TestAugmentations(unittest.TestCase):
             pd.set_lch(coeff_mod=3, lazy_bilin=True, t_values='all')
             self.assertEqual(pd.lch_n_augs_by_t[(1,)], 0, name)
         pd = link('polyfillable', coeff_mod=3, lazy_bilin=True)
-        counts = {values: len(brute_force_at(pd.lch_dga, dict(zip(pd.t_symbols, values))))
+        counts = {values: len(brute_force_at(pd.lch_dga, dict(zip(pd.t_symbols, values, strict=True))))
                   for values in itertools.product([1, -1], repeat=2)}
         self.assertEqual(counts, {(1, 1): 6, (1, -1): 0, (-1, 1): 0, (-1, -1): 36})
         self.assertEqual(pd.lch_dga.n_augs, 36)
@@ -224,7 +226,7 @@ class TestAugmentations(unittest.TestCase):
         self.assertEqual(pd.lch_dga.n_augs, 36)
         for values, dga in pd.lch_dgas_by_t.items():
             self.assertEqual(comparable(dga.augmentations, dga),
-                             comparable(brute_force_at(dga, dict(zip(pd.t_symbols, values))), dga), values)
+                             comparable(brute_force_at(dga, dict(zip(pd.t_symbols, values, strict=True))), dga), values)
         self.assertEqual(set(map(str, pd.lch_dgas_by_t[(1, 1)].lin_poly_list)), {'q + 1'})
 
     def test_t_values(self):

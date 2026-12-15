@@ -1,7 +1,9 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
 import pickle
+
 import sympy
-from .. import utils, polynomials
+
+from .. import polynomials, utils
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod
 
@@ -357,7 +359,7 @@ class DGA(DGBase):
         aug count as 0. An augmentation vanishes outside degree 0, which bilinearized_slots relies on, so a nonzero
         value on a generator of nonzero degree raises ValueError."""
         values = [int(aug.get(g, 0)) for g in self.gradings]
-        for value, (g, grading) in zip(values, self.gradings.items()):
+        for value, (g, grading) in zip(values, self.gradings.items(), strict=True):
             if value and grading != 0:
                 raise ValueError(f"The augmentation is {value} on {g}, which has degree {grading}, not 0")
         return values
@@ -411,7 +413,7 @@ class DGA(DGBase):
         """The bilinearized differential from the left factors of aug_1 and the right factors of aug_2, as sparse
         integer columns {position of g: {position of x: coefficient}}."""
         columns = dict()
-        for (g, x, _, _, _), a, b in zip(self.bilinearized_slots(), left_1, right_2):
+        for (g, x, _, _, _), a, b in zip(self.bilinearized_slots(), left_1, right_2, strict=True):
             c = a * b
             if c:
                 column = columns.setdefault(g, dict())

@@ -1,11 +1,13 @@
 """Chain complexes and spectral sequences, with their Poincare polynomials."""
 import functools
+from bisect import bisect_left, bisect_right
+
 import numpy as np
 import sympy
-from .. import utils, polynomials
-from bisect import bisect_left, bisect_right
+
+from .. import polynomials, utils
 from ..surgery.sparse_rank import SparseMatrix, pivot_rows_by_prefix, rank_exact, rank_mod_p
-from .linear import Differential, Matrix, LinearMap, one_hot_array
+from .linear import Differential, LinearMap, Matrix, one_hot_array
 
 LOG = utils.get_logger(__name__)
 PAGE_VAR = sympy.Symbol('r', commutative=True)
@@ -488,7 +490,7 @@ class MatrixChainComplex(object):
         self.chi = sum([v*((-1)**k) for k, v in self.ranks.items()])
 
     def _validate_differentials(self):
-        for k, d in self.differentials.items():
+        for d in self.differentials.values():
             if not isinstance(d, Matrix):
                 raise ValueError(f"Differential {d} is not a matrix")
             if not d.coeff_mod == self.coeff_mod:

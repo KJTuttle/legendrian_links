@@ -26,6 +26,7 @@ from itertools import combinations
 
 
 def free_reduce(word):
+    """The word with every adjacent pair x, -x cancelled."""
     out = []
     for x in word:
         if out and out[-1] == -x:
@@ -36,10 +37,12 @@ def free_reduce(word):
 
 
 def invert(word):
+    """The inverse word: the letters reversed and negated."""
     return tuple(-x for x in reversed(word))
 
 
 def cyclic_reduce(word):
+    """The freely reduced word with matching inverse letters at the two ends removed (a conjugate of `word`)."""
     word = free_reduce(word)
     i, j = 0, len(word)
     while j - i >= 2 and word[i] == -word[j - 1]:
@@ -48,14 +51,17 @@ def cyclic_reduce(word):
 
 
 def rotations(word):
+    """Every cyclic rotation of `word` (just the empty word when it is empty)."""
     return [word[k:] + word[:k] for k in range(len(word))] or [()]
 
 
 def least_rotation(word):
+    """The lexicographically least rotation, a key for a cyclic word."""
     return min(rotations(word))
 
 
 def exponent_sums(word, n):
+    """The exponent sum of each of the n generators in `word`: its image in Z^n."""
     v = [0] * n
     for x in word:
         v[abs(x) - 1] += 1 if x > 0 else -1
@@ -81,6 +87,9 @@ def parse_word(text, names):
 
 
 def show_word(word, names=None):
+    """A readable form of `word`, such as 'u0 u1^-1' ('1' when empty).
+
+    :param names: {generator index: name}, default g0, g1, ..."""
     if not word:
         return '1'
     names = names or {}
@@ -98,15 +107,19 @@ class FreeGroup:
         return f"FreeGroup({self.n_generators})"
 
     def is_trivial(self, word):
+        """Whether `word` is the identity (it freely reduces to the empty word)."""
         return not free_reduce(word)
 
     def equal(self, a, b):
+        """Whether words `a` and `b` are the same element."""
         return self.is_trivial(tuple(a) + invert(b))
 
     def conjugacy_key(self, word):
+        """The least rotation of the cyclic reduction: equal exactly for conjugate words."""
         return least_rotation(cyclic_reduce(word))
 
     def is_conjugate(self, u, v):
+        """Whether `u` and `v` are conjugate."""
         return self.conjugacy_key(u) == self.conjugacy_key(v)
 
 
@@ -121,15 +134,19 @@ class FreeAbelianGroup:
         return f"FreeAbelianGroup({self.n_generators})"
 
     def is_trivial(self, word):
+        """Whether every exponent sum of `word` is 0."""
         return not any(exponent_sums(word, self.n_generators))
 
     def equal(self, a, b):
+        """Whether `a` and `b` have the same exponent sums."""
         return exponent_sums(a, self.n_generators) == exponent_sums(b, self.n_generators)
 
     def conjugacy_key(self, word):
+        """The exponent-sum vector (Z^n is abelian, so conjugacy is equality)."""
         return exponent_sums(word, self.n_generators)
 
     def is_conjugate(self, u, v):
+        """Whether `u` and `v` are conjugate, that is equal."""
         return self.equal(u, v)
 
 
@@ -170,6 +187,7 @@ class SmallCancellationGroup:
         return best
 
     def satisfies_c_prime(self, lam):
+        """Whether every piece is shorter than `lam` times each symmetrized relator (condition C'(lam))."""
         piece = self.max_piece()
         return all(piece < lam * len(r) for r in self.symmetrized)
 
@@ -213,9 +231,11 @@ class SmallCancellationGroup:
         return word
 
     def is_trivial(self, word):
+        """Whether `word` is the identity, by Dehn's algorithm."""
         return not self.dehn_reduce(word)
 
     def equal(self, a, b):
+        """Whether words `a` and `b` are the same element."""
         return self.is_trivial(tuple(a) + invert(b))
 
     def conjugacy_key(self, word):
@@ -224,6 +244,7 @@ class SmallCancellationGroup:
         return least_rotation(self.cyclic_dehn_reduce(word))
 
     def is_conjugate(self, u, v):
+        """Whether `u` and `v` are conjugate, by trying every piece as a conjugator (see the module docstring)."""
         return self._conjugate(self.conjugacy_key(u), self.conjugacy_key(v))
 
     def _conjugate_uncached(self, u, v):
@@ -306,15 +327,18 @@ class FiniteQuotient:
         self.elements = frozenset(elements)
 
     def image(self, word):
+        """The permutation that `word` maps to."""
         out = self.identity
         for x in word:
             out = _compose(out, self.images[x - 1] if x > 0 else self.inverses[-x - 1])
         return out
 
     def conjugacy_class(self, element):
+        """The conjugacy class of a permutation `element` in the image group."""
         return frozenset(_compose(_compose(_perm_inverse(h), element), h) for h in self.elements)
 
     def multiply(self, p, q):
+        """The product `p` then `q` in the image group."""
         return _compose(p, q)
 
 

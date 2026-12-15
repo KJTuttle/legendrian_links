@@ -1,6 +1,8 @@
 """Tests of the cyclic complex: d_cyc^2 = 0, weights drop along d_cyc, and word counts (milestone M4)."""
 import unittest
+
 import pytest
+
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
 from legendrian_links.surgery.quiver_dga import QuiverDGA
 from surgery_examples import EXAMPLES, PLATS

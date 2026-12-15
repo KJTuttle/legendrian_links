@@ -1,6 +1,8 @@
 import unittest
+
 import numpy as np
 import sympy
+
 import legendrian_links as ll
 from helpers import apply_differential, generators_by_index, term_degree
 

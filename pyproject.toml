@@ -19,10 +19,27 @@ where = ["src"]
 [tool.setuptools.package-data]
 legendrian_links = ["data/*.json", "web/static/*"]
 
+[tool.ruff]
+# Used by the import sorter to decide when to wrap; line length itself is not checked (E501 is off).
+line-length = 120
+# Modules in tests/ (helpers.py, surgery_examples.py) count as first-party.
+src = ["src", "tests"]
+
+[tool.ruff.lint.isort]
+# Keep "from x import a, b as c" on one statement.
+combine-as-imports = true
+
 [tool.ruff.lint]
-# Only the pyflakes rules (unused imports and variables, undefined names, and the like).
+# F: pyflakes (unused imports and variables, undefined names, and the like).
+# I: sorted imports (`ruff check --fix` sorts them).
+# B: bugbear (likely bugs, such as zip() without strict= or unused loop variables).
 # Line length and style are not checked.
-select = ["F"]
+select = ["F", "I", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests define small helpers inside loops and call them at once, which B023 flags.
+"tests/*" = ["B023"]
+"docs/figures/*" = ["B023"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

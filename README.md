@@ -313,7 +313,7 @@ Limits: the number of cyclic words grows exponentially with the cap, so caps abo
 - The complex (`HochschildComplex`, in `surgery/hochschild.py`) is the small model from the bimodule resolution: the empty loops `t_i` in degree 0, and for each word that closes up into a loop, read from its first letter, a checked copy in degree |w| and a hatted copy (first letter marked) in degree |w| + 1. The module docstring has the differential and its signs. `check_d_squared` tests d^2 = 0, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
 - Degrees: LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; Q) when X = T*Q. The unit of SH is in degree j = 2, and the `t_i` match H^2(X). The result's `sh_degree` gives 2 - j, and `h`, `h_stable` and `window` mean the same as for `compute_surgery_ch`.
 - `simplify=True` cancels pairs of generators first; HH does not change under quasi-isomorphism.
-- Checks: the tb = -1 unknot gives rank 1 in every degree j >= 0, which is H_*(LS^2; Q) for X = T*S^2. A stabilized unknot gives 0. The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10; these are computed, not yet compared with a published table.
+- Checks: the tb = -1 unknot gives rank 1 in every degree j >= 0, which is H_*(LS^2; Q) for X = T*S^2. A stabilized unknot gives 0. The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10, matching [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42.
 
 1-handles: for a link in #k(S^1 x S^2), X is (♮k S^1 x B^3) with 2-handles, and since the subcritical part has SH = 0, still SH(X) = HH(A), with A the full Ekholm–Ng DGA including the internal handle generators `c^p_{ij}`. Every component must have rot = 0 (`PlatDiagram.rotation_number_with_handles`, Gompf's cusp count), which makes the grading single-valued. The DGA is infinite, so `QuiverDGA.from_plat_diagram(pd, handle_levels=P)` keeps the levels p <= P. Each `c^p` weighs at least 2p - 1, so with the default `handle_model='truncation'` the code takes P = ceil((max_weight + window + 1) / 2), which makes every filtered piece it uses exactly that of the infinite DGA. `handle_model='etgu-lekili'` keeps p <= 1, the subalgebra that Etgü and Lekili (arXiv:1703.04515, Theorem 12) show is quasi-isomorphic to the whole: the same HH with other weights, useful as a cross-check over long windows. A strand through a handle once and closed up (`PlatDiagram(n_strands=1, front_crossings=[], num_one_handle=1, num_strands_per_handle=[1])`) gives SH = 0, as X = B^4, and a standard unknot beside it gives T*S^2 again, in both models.
 
@@ -330,7 +330,7 @@ print(result.table())
 ```
 From the command line, add `--sh` to the surgery script, and `--handles 2,2` for the strands through each 1-handle: `python scripts/surgery_ch_script.py --sh --n-strands 3 --handles 1 --degrees 0-6 --max-weight 8 --window 4`.
 
-Limits: as for the cyclic complex, the number of words grows exponentially with the cap, and with handles each level adds n^2 generators per handle. The trefoil's degree 0 grows quickly with the cap. Larger examples with handles, such as T*T^2 (two handles and a commutator knot with tb = 1), still have to be drawn in the plat layout and checked.
+Limits: as for the cyclic complex, the number of words grows exponentially with the cap, and with handles each level adds n^2 generators per handle. The trefoil's degree 0 grows quickly with the cap. With handles, the tower model needs large caps: on the T*T^2 plat (Etgü–Lekili's Fig. 9, in `tests/test_surgery_laurent.py`) it finds no contractible-loop SH^0 class below weight 13, while `handle_model='laurent'` gives 1, 2, 1 in every loop class at weight 10 to 14.
 
 # Testing
 
@@ -339,10 +339,11 @@ To run the tests from the root of the project:
 $ python -m pytest
 ```
 Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
-`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names and similar mistakes:
+`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports and likely bugs (the pyflakes, isort and bugbear rules):
 ```
 $ ruff check .
 ```
+`ruff check --fix .` sorts the imports. Every `zip` names `strict=`: `True` when the two sides must have the same length, `False` when one is meant to be shorter.
 The tests and the ruff check run on GitHub on every push and pull request.
 Tests should be added for any new features. It is also helpful to use the web application to check examples during development. When bugs are discovered, it is best to add new tests. In the least, new exception handling should be added which spots the issue.
 
@@ -381,7 +382,7 @@ I cannot guarantee that this is not a bad idea!
 
 ## Features
 
-- 1-handles: the finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12), in which the subalgebra generated by only the `c^0_{ij}` and `c^1_{ij}` is quasi-isomorphic to the full internal algebra of a 1-handle, is used by `compute_symplectic_homology(..., handle_model='etgu-lekili')`. It would also be needed for LCH gradings mod 2 or mod 2r, where infinitely many `c^p` fall in each degree and no degree cutoff works. It is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
+- LCH with 1-handles for gradings mod 2 or mod 2r: infinitely many `c^p` fall in each degree, so no degree cutoff works. The finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12), already used for symplectic homology (`handle_model='etgu-lekili'`), would fix this, but it is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
 - Capping paths is storing too much info. We really only need this for rotation numbers.
 - Normalized euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?
@@ -404,7 +405,7 @@ I cannot guarantee that this is not a bad idea!
 - dga.py test cases needed for more polynomials.
 - `DGA.are_homotopy_equivalent` is not implemented yet.
 - `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
-- Turn on more ruff rules, such as line length, in `pyproject.toml`.
+- Turn on more ruff rules in `pyproject.toml`, such as line length (`E501`; 42 lines are over the 120 characters set there) and pyupgrade (`UP`).
 - Review relationships between data structures.
 
 ## Data sets

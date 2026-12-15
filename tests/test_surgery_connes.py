@@ -5,7 +5,9 @@ The comparison is with dim H_k(F_W) of the cyclic complex at the same cap W, not
 compute_surgery_ch reports, since the proof identifies the two truncated complexes.
 """
 import unittest
+
 import pytest
+
 from legendrian_links.surgery.connes import ConnesComplex
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
 from legendrian_links.surgery.quiver_dga import QuiverDGA

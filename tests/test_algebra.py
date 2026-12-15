@@ -1,9 +1,11 @@
 import unittest
+
 import numpy as np
 import sympy
+
+from helpers import poly_equal
 from legendrian_links import algebra, utils
 from legendrian_links.algebra import linear
-from helpers import poly_equal
 
 LOG = utils.get_logger(__name__)
 
@@ -285,6 +287,7 @@ class TestSparseSpectralSequence(unittest.TestCase):
 
     def test_random_complexes(self):
         import random
+
         from legendrian_links.algebra.complexes import sparse_spectral_poincare_poly
         for p in (2, 3, 5):
             rng = random.Random(p)

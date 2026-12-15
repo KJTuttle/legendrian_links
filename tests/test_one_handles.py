@@ -1,7 +1,9 @@
 import itertools
 import unittest
+
 import numpy as np
 import sympy
+
 import legendrian_links as ll
 from helpers import apply_differential, at_t_equals_1, mod_2, poly_equal, term_degree
 
@@ -217,7 +219,7 @@ class TestOneHandles(unittest.TestCase):
         crossings = sorted(str(s) for s in pd.lch_dga.symbols if str(s).startswith('{'))
         self.assertEqual(sorted(hand), crossings)
         code = {name: at_t_equals_1(pd, pd.lch_dga.differentials[self._symbol(name)].expression) for name in crossings}
-        rescalings = (dict(zip(crossings, signs)) for signs in itertools.product([1, -1], repeat=len(crossings)))
+        rescalings = (dict(zip(crossings, signs, strict=True)) for signs in itertools.product([1, -1], repeat=len(crossings)))
         self.assertTrue(
             any(all(code[name] == sympy.expand(
                 sign[name] * hand[name].xreplace({self._symbol(k): s * self._symbol(k) for k, s in sign.items()}))

@@ -6,6 +6,7 @@ representative, dropping bad words and the empty word. There is no 1/m factor. E
 than rep, so the words of weight <= W span a subcomplex F_W.
 """
 from collections import defaultdict
+
 from .cyclic_words import canonical, cyclic_words
 from .sparse_rank import FilteredComplex
 from .weights import action_weights, word_weight

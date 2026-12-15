@@ -1,4 +1,5 @@
 import sys
+
 import legendrian_links as ll
 from legendrian_links import utils
 

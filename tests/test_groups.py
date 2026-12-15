@@ -3,8 +3,16 @@ import itertools
 import random
 import unittest
 
-from legendrian_links.surgery.groups import (FreeAbelianGroup, FreeGroup, SmallCancellationGroup, cyclic_reduce,
-                                             exponent_sums, free_reduce, invert, presented_group)
+from legendrian_links.surgery.groups import (
+    FreeAbelianGroup,
+    FreeGroup,
+    SmallCancellationGroup,
+    cyclic_reduce,
+    exponent_sums,
+    free_reduce,
+    invert,
+    presented_group,
+)
 
 GENUS_2 = (1, 2, -1, -2, 3, 4, -3, -4)  # [a1, b1][a2, b2]
 LETTERS = (1, -1, 2, -2, 3, -3, 4, -4)

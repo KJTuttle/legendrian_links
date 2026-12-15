@@ -12,10 +12,26 @@ Hochschild complex (hochschild.py), also for links through 1-handles.
 >>> result.ch_bounds[3]
 (2, 2)
 """
-from .assemble import GrowthFit, SurgeryResult, SymplecticResult, ch_b4_rank, compute_surgery_ch, \
-    compute_symplectic_homology, fit_growth, growth_profile, parse_degrees
-from .cancel import AcyclicityCertificate, CancellationResult, CancelledPair, acyclicity_certificate, cancel, \
-    carry_weights, check_certificate
+from .assemble import (
+    GrowthFit,
+    SurgeryResult,
+    SymplecticResult,
+    ch_b4_rank,
+    compute_surgery_ch,
+    compute_symplectic_homology,
+    fit_growth,
+    growth_profile,
+    parse_degrees,
+)
+from .cancel import (
+    AcyclicityCertificate,
+    CancellationResult,
+    CancelledPair,
+    acyclicity_certificate,
+    cancel,
+    carry_weights,
+    check_certificate,
+)
 from .cyclic_complex import CyclicComplex
 from .hochschild import HochschildComplex
 from .laurent import HandleLetter, LaurentDGA, LaurentHochschildComplex, UnitPair, cancel_units, loop_classes

@@ -16,6 +16,7 @@ which agree exactly when delta is forced to vanish.
 import math
 import re
 from dataclasses import dataclass, field
+
 from .cancel import cancel
 from .cyclic_complex import CyclicComplex
 from .hochschild import HochschildComplex
@@ -247,7 +248,7 @@ def compute_surgery_ch(source, degrees, max_weight, window=0, primes=DEFAULT_PRI
     return SurgeryResult(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
         certified=certified, c=c, ch_bounds=bounds, word_counts=word_counts,
-        weights={g.name: w for g, w in zip(dga.generators, cx.weights)}, conventions=conventions,
+        weights={g.name: w for g, w in zip(dga.generators, cx.weights, strict=True)}, conventions=conventions,
         necklace=necklace, warnings=tuple(warnings), cancelled=cancelled)
 
 
@@ -290,9 +291,9 @@ def _least_squares(xs, ys):
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
-    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / sxx
     intercept = my - slope * mx
-    residual = math.sqrt(sum((y - intercept - slope * x) ** 2 for x, y in zip(xs, ys)) / n)
+    residual = math.sqrt(sum((y - intercept - slope * x) ** 2 for x, y in zip(xs, ys, strict=True)) / n)
     return slope, residual
 
 
@@ -301,7 +302,7 @@ def fit_growth(profile):
     points = [(cap, r) for cap, r in sorted(profile.items()) if r > 0]
     if len(points) < 2:
         raise ValueError("need at least two caps with a nonzero rank")
-    caps, ranks = zip(*points)
+    caps, ranks = zip(*points, strict=True)
     log_r = [math.log(r) for r in ranks]
     poly, poly_res = _least_squares([math.log(c) for c in caps], log_r)
     rate, exp_res = _least_squares(list(caps), log_r)
@@ -455,7 +456,7 @@ def compute_symplectic_homology(source, degrees, max_weight, window=0, primes=DE
     return SymplecticResult(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
         certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
-        weights={g.name: w for g, w in zip(dga.generators, cx.weights)}, conventions=conventions,
+        weights={g.name: w for g, w in zip(dga.generators, cx.weights, strict=True)}, conventions=conventions,
         warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels,
         handle_model=handle_model if handle_levels is not None else None)
 
@@ -504,7 +505,7 @@ def _laurent_symplectic_homology(source, degrees, max_weight, window, primes, ce
     return SymplecticResult(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
         certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
-        weights=dict(zip(names, cx.weights)), conventions=conventions, warnings=tuple(warnings),
+        weights=dict(zip(names, cx.weights, strict=True)), conventions=conventions, warnings=tuple(warnings),
         cancelled=tuple((pair.a, pair.b) for pair in pairs), handle_model='laurent',
         loop_class=cx.loop_class, conjugacy_class=(' '.join(ldga.name(c) for c in cx.target_word) or '1')
         if cx.target is not None else None)
@@ -520,7 +521,7 @@ def _check_handle_weights(dga, levels, cap):
     if 2 * levels + 1 <= cap:
         raise ValueError(f"{levels} handle levels are not enough for weight cap {cap}")
     weights = action_weights(dga)
-    for g, w in zip(dga.generators, weights):
+    for g, w in zip(dga.generators, weights, strict=True):
         match = _HANDLE_NAME.fullmatch(g.name)
         if match and int(match.group(1)) == levels and w < 2 * levels - 1:
             raise ArithmeticError(f"handle generator {g.name} has weight {w} < {2 * levels - 1}; the truncation at "

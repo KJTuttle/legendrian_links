@@ -1,16 +1,17 @@
-from collections import Counter
-from contextlib import contextmanager
 import itertools
 import os
 import random
 import signal
 import string
 import threading
+from collections import Counter
+from contextlib import contextmanager
+
 import sympy
 import sympy.polys.rings
 from sympy.polys.groebnertools import groebner
-from . import utils
 
+from . import utils
 
 LOG = utils.get_logger(__name__)
 # How long (in seconds) before we abandon computing a Groebner basis and go on splitting into cases instead. A tuning
@@ -145,7 +146,7 @@ def expand_zero_set_from_unset(zeros, modulus=2, fill_na=None):
         # function has always listed points.
         for reversed_values in itertools.product(reversed(ff_elements), repeat=len(free)):
             values = reversed_values[::-1]
-            assignment = dict(zip(free, values))
+            assignment = dict(zip(free, values, strict=True))
             for k, terms in values_as_terms.items():
                 assignment[k] = _evaluate_terms(terms, values) % modulus
             output.append({k: sympy.Integer(assignment[k]) for k in z})
@@ -196,7 +197,7 @@ def _evaluate_terms(terms, point):
     total = 0
     for coeff, exponents in terms:
         term = coeff
-        for x, e in zip(point, exponents):
+        for x, e in zip(point, exponents, strict=True):
             if e:
                 term *= x ** e
         total += term
@@ -611,7 +612,7 @@ class SolutionSearchNode(object):
             self.groebner_timeout = groebner_timeout
             self.ff_elements = finite_field_elements(self.modulus)
             self.poly_ring = poly_ring if poly_ring is not None else polynomial_ring(symbols, modulus)
-            self.gen_of = dict(zip(self.poly_ring.symbols, self.poly_ring.gens))
+            self.gen_of = dict(zip(self.poly_ring.symbols, self.poly_ring.gens, strict=True))
             polys = [to_ring(self.poly_ring, p) for p in polys]
             initial_subs = self.initial_subs_node.subs
             for k, v in initial_subs.items():
