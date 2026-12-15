@@ -89,7 +89,7 @@ along it, and can first shrink the DGA by cancelling pairs of generators.
 **A map of this document.** Sections 2 to 4 build the objects everything else uses: the diagram, the gradings and
 the disks. A `PlatDiagram` makes them in that order when it is created, each step using only the ones before it, and
 section 12.2 lists those steps with the function that does each one. Sections 5 to 7 are Legendrian contact homology:
-the DGA, its augmentations and its (bi)linearized homology. Section 8 extends these to links in
+the DGA, its augmentations, the rulings that count them, and its (bi)linearized homology. Section 8 extends these to links in
 $`\#^k (S^1 \times S^2)`$. Sections 9 and 10 are the planar diagram algebra and its spectral sequences, section 11 is
 the surgery subpackage, and sections 12 to 15 are for reference. Paragraphs marked **Implementation note** explain how
 a step is made fast. They can be skipped on a first reading, since nothing later depends on them.
@@ -731,6 +731,58 @@ stops at the first one.
 computations in a worker thread) and on Windows, the Groebner step is skipped. The README's technical notes say more
 about this. The signal can also arrive just after the Groebner computation has finished, while the timer is being
 cleared; the search catches that case too and treats it as an ordinary timeout.
+
+### 6.4 Rulings: counting augmentations without solving
+
+A *normal ruling* of a front pairs its strands into eyes. The two strands born at a left cusp are partners, the two
+strands that die at a right cusp must be partners, and at each crossing the two strands either pass through each
+other or *switch* partners. A switch is allowed only between strands that are not partners, and only when the two
+eyes that meet there are nested or disjoint, not interlaced. The ruling is $`\rho`$-graded when every switch is at a
+crossing whose degree (the grading of its chord, section 3.2) is $`0 \bmod \rho`$; $`\rho = 0`$ means $`\mathbb{Z}`$-graded
+and $`\rho = 1`$ ungraded, and $`\rho`$ must divide $`2\,\mathrm{rot}`$ of every component.
+
+The *ruling polynomial* sums $`z^{\#\text{switches} - \#\text{right cusps} + \#\text{components}}`$ over the
+$`\rho`$-graded normal rulings. It is a Legendrian isotopy invariant, and it is cheap: `rulings.py` sweeps the front from
+left to right, keeping only the current pairing of the strands and a count of rulings by number of switches, so it
+never looks at disks or polynomial equations. For knots the convention is Chekanov and Pushkar's, the one in Ng's
+atlas; for a link with $`c`$ components it is $`z^c R(z)`$ in Henry and Rutherford's notation.
+
+```pycon
+>>> trefoil_r = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+>>> trefoil_r.ruling_polynomial()
+{0: 2, 2: 1}
+>>> figure_eight = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 0, 2, 0, 1, 1])
+>>> figure_eight.ruling_polynomial(rho=0), figure_eight.ruling_polynomial(rho=1)
+({0: 1}, {0: 1, 2: 1})
+
+```
+
+So the trefoil has ruling polynomial $`z^2 + 2`$, and the figure eight knot has one graded ruling and two ungraded ones.
+The answer is a dict from the exponent of $`z`$ to the number of rulings, `{}` when there are no $`\rho`$-graded rulings,
+and `None` when $`\rho`$ does not divide $`2\,\mathrm{rot}`$. For links, the degrees of crossings between two components
+depend on the Maslov potential chosen on each component; `ruling_polynomial` uses the potentials of the `PlatDiagram`,
+and `maslov_shifts` shifts the potential of each component.
+
+Rulings and augmentations know about each other. A front has a $`\rho`$-graded normal ruling exactly when its DGA has a
+$`\rho`$-graded augmentation (Fuchs, Sabloff, Leverson), and Henry and Rutherford (Theorem 1.1) show that the ruling
+polynomial fixes the number of $`\rho`$-graded augmentations to every finite field $`\mathbb{F}_q`$: for $`\rho = 0`$ and
+$`\rho = 1`$ it is $`q^{(\chi^* + c)/2} R(z)`$ with $`z = q^{1/2} - q^{-1/2}`$, where $`\chi^*`$ is Ng and Sabloff's
+Euler characteristic of the generators of nonnegative degree and $`c`$ the number of components. For the trefoil, with
+three generators of degree 0 and two of degree 1, $`\chi^* = 1`$, so over $`\mathbb{Z}/3`$ there should be
+$`3 \cdot (\tfrac{4}{3} + 2) = 10`$ augmentations, and the search of section 6.3 finds exactly that many:
+
+```pycon
+>>> trefoil_r.set_lch(coeff_mod=3, lazy_bilin=True)
+>>> trefoil_r.lch_dga.n_augs
+10
+
+```
+
+`rulings.henry_rutherford_number` computes Henry and Rutherford's normalized count from a ruling polynomial. Their
+count lets each $`\varepsilon(t_j)`$ be any unit, while the default DGA fixes $`t_j = -1`$ (section 6.2). For knots the
+two agree, but for links the default can find fewer. `tests/test_rulings.py` compares the two counts after adding up
+the augmentations over every choice $`t_j = \pm 1`$. Rulings of diagrams with 1-handles
+are not implemented yet (`ruling_polynomial` raises `NotImplementedError`).
 
 ## 7. Linearized and bilinearized homology
 
@@ -1768,7 +1820,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
-| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number. |
+| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number (section 6.4). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
 | `web/app.py` | The Flask web app: reads the URL arguments, builds a `PlatDiagram`, and renders the diagram and the tables. |
@@ -1852,18 +1904,30 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
   Chekanov polynomials* (where one knot has two different polynomials), the linearized polynomials in Chongchitmate and Ng's atlas, Ekholm and
   Ng's half twist differentials, and Avdek's examples (`test_published_examples.py`, `test_lch_invariants.py`,
   `test_one_handles.py`, `test_rsft.py`);
-- augmentation counts against a brute force search over all assignments, and against counts predicted by rulings
-  (a *normal ruling* pairs up the strands of a front into nested eyes between cusps, and Ng and Sabloff show that
-  the 0-graded rulings of a knot determine its number of augmentations to $`\mathbb{Z}/2`$);
+- augmentation counts against a brute force search over all assignments;
+- ruling polynomials (section 6.4) against hand counts, a brute force search over every choice of switches, the
+  polynomials in Ng's atlas, Etnyre, Ng and Vértesi's count for twist knots, invariance under kinks and mirrors, and
+  the number of augmentations the DGA code finds, as Henry and Rutherford predict (`test_rulings.py`);
 - structural identities: $`\partial^2 = 0`$ on every link that builds quickly, gradings of differentials, Euler
   characteristics, and the agreement of the RSFT grading formula with the grading from capping paths;
 - invariance checks, comparing different diagrams of the same link;
 - the surgery subpackage piece by piece (`test_surgery_*.py`), including the necklace counts and the Connes complex,
   cancellation and certificates (`test_surgery_cancel.py`), and the Hochschild complex against the normalized bar
-  complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`);
+  complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`), the laurent handle model
+  (`test_surgery_laurent.py`) and conjugacy classes (`test_groups.py`);
+- augmentations and linearized homology with 1-handles (`test_handle_augmentations.py`);
+- LCH of a sample of Petkova and Schwartz's atlas against the run over all 2,696 of its diagrams
+  (`test_petkova_lch.py`);
+- the command-line tools and the web app (`test_cli.py`, `test_web.py`);
 - the fast bilinearized homology against the older `ChainComplex` path (`test_dga.py`).
 
 This document is also checked, by `tests/test_docs.py` (see the top).
+
+Tests that take more than a few seconds are marked `slow` and left out of the default run; `python -m pytest -m slow`
+runs them, and `-m ""` runs everything. On GitHub, every push and pull request runs `ruff check .`, `mypy` and the
+default tests, and the slow tests run on pull requests, every Monday and on demand. Most functions have type hints, and
+`mypy` (configured in `pyproject.toml`) checks them, so a change that breaks a type fails the check like a failing
+test.
 
 ### 12.6 Logging
 
@@ -1916,7 +1980,11 @@ long computation spends its time.
   are estimates. A DGA after cancellation is quasi-isomorphic to the original but is not meant for augmentations.
 - **Symplectic homology.** The Hochschild differential uses signs that differ from those printed by Bourgeois, Ekholm
   and Eliashberg (theirs give $`\partial^2 \neq 0`$ here); the ones used are checked by $`\partial^2 = 0`$ and against the
-  bar complex. The Hopf link's answer has not yet been compared with a published table.
+  bar complex. The Hopf link's ranks in degrees 0, 1 and 2 match Etgü and Lekili's (section 11.6); higher degrees need
+  larger caps than have been run.
+- **Rulings.** Ruling polynomials are only computed in $`\mathbb{R}^3`$; diagrams with 1-handles (Leverson,
+  [arXiv:1510.06071](https://arxiv.org/abs/1510.06071)) raise `NotImplementedError`. For links, comparing them with the
+  default augmentation counts needs every choice of $`t_j`$, not only $`t_j = -1`$ (section 6.4).
 - **Grids.** Plats made from grids are usually larger than plats drawn by hand, which makes the disk and augmentation
   searches slower.
 - **Speed.** The disk search recomputes paths (section 4.3). Augmentation counts can be astronomically large, and
@@ -1951,6 +2019,11 @@ long computation spends its time.
   (2017). For links, only the product of the $`t_j`$ is fixed (Theorem 1.1, Example 2.10).
 - M. Henry and D. Rutherford, *Ruling polynomials and augmentations over finite fields*,
   [arXiv:1308.4662](https://arxiv.org/abs/1308.4662). Augmentations of links.
+  Ruling polynomials fix the number of augmentations over every finite field (Theorem 1.1, section 6.4).
+- L. Ng and J. Sabloff, *The correspondence between augmentations and rulings for Legendrian knots*,
+  [arXiv:math/0503168](https://arxiv.org/abs/math/0503168). The Euler characteristic $`\chi^*`$ in section 6.4.
+- J. Etnyre, L. Ng and V. Vértesi, *Legendrian and transverse twist knots*,
+  [arXiv:1002.2400](https://arxiv.org/abs/1002.2400). The ruling counts of twist knots checked in `test_rulings.py`.
 - L. Ng, *Rational symplectic field theory for Legendrian knots*, [arXiv:0806.4598](https://arxiv.org/abs/0806.4598).
   A different theory from the code's RSFT.
 - W. Chongchitmate and L. Ng, *An atlas of Legendrian knots*, [arXiv:1010.3997](https://arxiv.org/abs/1010.3997).
