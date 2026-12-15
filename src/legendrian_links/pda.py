@@ -33,13 +33,15 @@ if TYPE_CHECKING:
     from legendrian_links.front import Chord
 
 
-def top(chord: Chord, blocks: dict[int, int] | None = None) -> int | None:
+def top(chord: Chord, blocks: dict[int, int] | None = None) -> int:
     label = chord.top_line_segment.knot_label
+    assert label is not None
     return label if blocks is None else blocks[label]
 
 
-def bottom(chord: Chord, blocks: dict[int, int] | None = None) -> int | None:
+def bottom(chord: Chord, blocks: dict[int, int] | None = None) -> int:
     label = chord.bottom_line_segment.knot_label
+    assert label is not None
     return label if blocks is None else blocks[label]
 
 
@@ -84,7 +86,7 @@ def inscribe(
         return None
     arc = word.index(first_chord)  # the disk leaves the first corner along arc `arc`
     progress = 0  # vertices of PD(w) passed
-    regions = []
+    regions: list[Any] = []
     for chord, pos_neg in corners[1:] + corners[:1]:
         if pos_neg == '+':
             # The next vertex of PD(w), reached along the arc labeled bottom(chord)
@@ -138,8 +140,8 @@ def differential(
     disks = list(disks)
     if weights is None:
         weights = [()] * len(disks)
-    output = {w: set() for w in words}
-    words_with_chord = {}
+    output: dict[tuple[Chord, ...], set[Any]] = {w: set() for w in words}
+    words_with_chord: dict[Chord, list[tuple[Chord, ...]]] = {}
     for w in words:
         for chord in w:
             words_with_chord.setdefault(chord, []).append(w)
@@ -189,9 +191,9 @@ def to_algebra(terms: Any, algebra: str, letter_key: Callable) -> Any:
     def canon(word):
         return canonical_rotation(word, letter_key) if algebra == 'cyclic' else word
 
-    output = {}
+    output: dict[Any, set[Any]] = {}
     for w, monomials in terms.items():
-        image = set()
+        image: set[Any] = set()
         for weight, m in monomials:
             image ^= {(weight, tuple(sorted((canon(f) for f in m), key=word_key)))}
         key = canon(w)

@@ -59,11 +59,12 @@ class LineSegment:
         self.y_left = y_left
         self.x_right = x_right
         self.y_right = y_right
-        self.orientation = None
-        self.knot_label = None
+        # Set by PlatDiagram once the diagram is built
+        self.orientation: str | None = None
+        self.knot_label: int | None = None
         self.t_label = False
-        self.maslov_potential = None
-        self.one_handle_index = None
+        self.maslov_potential: int | None = None
+        self.one_handle_index: int | None = None
 
     def to_array(self) -> list[list[int | float]]:
         return [[self.x_left, self.y_left], [self.x_right, self.y_right]]
@@ -167,7 +168,7 @@ class PlatSegment:
         handle_y = f'y_{handle_side}'
         plat_y = f'y_{plat_side}'
         disk_segments = []
-        by_handle = {}
+        by_handle: dict[int, list[LineSegment]] = {}
         for ls in line_segments:
             if ls.one_handle_index is not None:
                 by_handle.setdefault(ls.one_handle_index, []).append(ls)
@@ -221,6 +222,7 @@ class PlatSegment:
 
         # a crossing appears in all other cases
         chord = self.chord
+        assert chord is not None  # every column but the two closures has a crossing
         # with a crossing on the bottom
         bottom_left_ls = chord.top_line_segment
         bottom_right_ls = chord.bottom_line_segment

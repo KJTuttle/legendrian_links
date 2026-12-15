@@ -102,7 +102,7 @@ def surgery(argv: list[str] | None = None):
     run_surgery(argv)
 
 
-def run_atlas_scan(argv: list[str] | None = None) -> dict[str, dict[int, tuple[int, list[str]]]]:
+def run_atlas_scan(argv: list[str] | None = None) -> dict[str, dict[int, tuple[int | None, list[str]]]]:
     """Run legendrian-atlas-scan with these arguments; return {name: {shift: (augmentation count, polynomials)}}."""
     from . import atlas
     parser = argparse.ArgumentParser(prog='legendrian-atlas-scan', description=ATLAS_SCAN_DESCRIPTION,

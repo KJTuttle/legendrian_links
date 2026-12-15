@@ -44,10 +44,14 @@ class FilteredComplex:
     """The matrices of a weight-filtered complex, for subclasses with basis(degree, max_weight) (a list of elements)
     and boundary(element) ({element: nonzero integer coefficient}). CyclicComplex and HochschildComplex are two."""
 
+    if TYPE_CHECKING:
+        def basis(self, degree: int, max_weight: int) -> Any: ...
+        def boundary(self, element: Any) -> Any: ...
+
     def matrix(self, degree: int, max_weight: int, row_index: Any = None) -> SparseMatrix:
         """The matrix of the differential on basis(degree, max_weight). Rows are numbered as their elements first
         appear, unless row_index ({element: row}) is given, in which case every target must be in it."""
-        labels = None
+        labels: list[Any] | None = None
         if row_index is None:
             row_index, labels = {}, []
         columns = []
@@ -68,7 +72,7 @@ class FilteredComplex:
         """The basis elements of the given degree and weight cap with d(d(element)) != 0, computed in integers."""
         bad = []
         for element in self.basis(degree, max_weight):
-            total = defaultdict(int)
+            total: defaultdict[Any, int] = defaultdict(int)
             for e2, v in self.boundary(element).items():
                 for e3, v3 in self.boundary(e2).items():
                     total[e3] += v * v3
@@ -174,7 +178,9 @@ def pivot_rows_by_prefix(matrix: SparseMatrix, ends: list[int], p: int = 0) -> l
     Column elimination only ever adds pivots, so the pivots after the first `end` columns are those of that prefix,
     and, as in _pivot_rows_mod_p, the number of them led by a row >= split is the rank of that prefix with the rows
     below split set to zero."""
-    pivots, out, j = {}, [], 0
+    pivots: dict[int, Any] = {}
+    out: list[list[Any]] = []
+    j = 0
     for end in ends:
         while j < end:
             if p:
@@ -230,32 +236,30 @@ class FilteredRanks:
         self.cx = cx
         self.primes = primes
         self.certify_below = certify_below
-        self._pivots = {}
+        self._pivots: dict[tuple[int, int], tuple[list[Any], list[list[Any]], list[Any] | None]] = {}
 
     def matrix(self, degree: int, cap: int) -> SparseMatrix:
         """The differential out of degree `degree` on F_cap, with its rows numbered in order of weight (ties in order
         of first appearance)."""
         m = self.cx.matrix(degree, cap)
-        order = sorted(range(m.n_rows), key=lambda i: self.cx.weight(m.row_labels[i]))
+        labels = m.row_labels
+        assert labels is not None  # FilteredComplex.matrix labels the rows
+        order = sorted(range(m.n_rows), key=lambda i: self.cx.weight(labels[i]))
         new_row = [0] * m.n_rows
         for new, old in enumerate(order):
             new_row[old] = new
         return SparseMatrix([{new_row[i]: v for i, v in col.items()} for col in m.columns], m.n_rows,
-                            [m.row_labels[i] for i in order])
+                            [labels[i] for i in order])
 
     def _eliminated(
         self, degree: int, cap: int
-    ) -> (
-        tuple[list[Any], list[list[Any]], list[Any]]
-        | tuple[list[int], list[list[int]], None]
-        | tuple[list[Any], list[list[Any]], None]
-        | tuple[list[int], list[list[int]], list[int]]
-    ):
+    ) -> tuple[list[Any], list[list[Any]], list[Any] | None]:
         """(row weights in order, sorted pivot rows for each prime, sorted pivot rows over Q or None) for
         matrix(degree, cap). The exact elimination is done when the matrix has at most certify_below columns."""
         key = (degree, cap)
         if key not in self._pivots:
             m = self.matrix(degree, cap)
+            assert m.row_labels is not None
             row_weights = [self.cx.weight(r) for r in m.row_labels]
             mod_p = [sorted(_pivot_rows_mod_p(m, p)) for p in self.primes]
             exact = None
@@ -277,6 +281,7 @@ class FilteredRanks:
             if value is not None and exact_value != value:
                 raise ArithmeticError(f"rank over Q is {exact_value} but modulo {self.primes} it is {value}")
             return RankResult(exact_value, True)
+        assert value is not None  # with no primes the exact rank is always computed
         return RankResult(value, False)
 
     def rank_d(self, degree: int, cap: int) -> RankResult:

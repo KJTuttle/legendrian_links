@@ -47,9 +47,9 @@ class ConnesComplex:
         self.weights = tuple(weights) if weights is not None else action_weights(dga)
         if any(w < 1 for w in self.weights):
             raise ValueError("every generator needs action weight >= 1")
-        self._closed_words = {}
-        self._basis = {}
-        self._ranks = {}
+        self._closed_words: dict[int, Any] = {}
+        self._basis: dict[tuple[int, int], list[Any]] = {}
+        self._ranks: dict[Any, Any] = {}
 
     # ---- chains ----
 
@@ -113,7 +113,7 @@ class ConnesComplex:
     def hochschild(self, chain: Any) -> Any:
         """(b + d_int)(chain), as {chain: coefficient}, leaving out chains with an empty a_i for i >= 1 and the chains
         of R alone."""
-        out = defaultdict(int)
+        out: defaultdict[Any, int] = defaultdict(int)
         n = len(chain) - 1
         s = self._suspended_degrees(chain)
         eps = [sum(s[:i + 1]) for i in range(n + 1)]   # eps[i] = s_0 + ... + s_i
@@ -138,7 +138,7 @@ class ConnesComplex:
             return {}
         n = len(chain) - 1
         x = [self.dga.word_degree(a) + 1 for a in chain]   # all entries suspended
-        out = defaultdict(int)
+        out: defaultdict[Any, int] = defaultdict(int)
         for i in range(n + 1):
             sign = _sign(sum(x[:i]) * sum(x[i:]))
             out[((),) + chain[i:] + chain[:i]] += sign
@@ -154,7 +154,8 @@ class ConnesComplex:
 
     def matrix(self, degree: int, max_weight: int) -> SparseMatrix:
         """The matrix of the total differential on basis(degree, max_weight), rows numbered as they first appear."""
-        row_index, columns = {}, []
+        row_index: dict[Any, int] = {}
+        columns = []
         for p, chain in self.basis(degree, max_weight):
             col = {}
             for target, v in self.boundary(p, chain).items():
@@ -166,7 +167,7 @@ class ConnesComplex:
         """The basis elements of the given degree and cap whose total differential squares to a nonzero chain."""
         bad = []
         for p, chain in self.basis(degree, max_weight):
-            total = defaultdict(int)
+            total: defaultdict[Any, int] = defaultdict(int)
             for (p2, c2), v in self.boundary(p, chain).items():
                 for target, v3 in self.boundary(p2, c2).items():
                     total[target] += v * v3

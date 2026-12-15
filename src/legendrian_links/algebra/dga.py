@@ -110,22 +110,28 @@ class DGA(DGBase):
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
             g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
             for g, d in self.differentials.items()}
-        self._differential_words = None  # filled in by differential_words()
-        self._indexed_differential_words = None  # filled in by indexed_differential_words()
-        self._bilinearized_slots = None  # filled in by bilinearized_slots()
-        self._bilinearized_layout = None  # filled in by _bilin_poincare_poly_from_factors()
-        self._filtered_layout = None  # filled in by _bilin_spectral_poly_from_factors()
+        self._differential_words: dict[Symbol, list[tuple[int, tuple[Symbol, ...]]]] | None = None
+        # filled in by differential_words()
+        self._indexed_differential_words: tuple[dict[int, int], dict[int, list[tuple[int, tuple[int, ...]]]]] | None = (
+            None)
+        # filled in by indexed_differential_words()
+        self._bilinearized_slots: list[tuple[int, int, int, tuple[int, ...], tuple[int, ...]]] | None = None
+        # filled in by bilinearized_slots()
+        self._bilinearized_layout: SparseGradedLayout | None = None
+        # filled in by _bilin_poincare_poly_from_factors()
+        self._filtered_layout: SparseFilteredLayout | None = None
+        # filled in by _bilin_spectral_poly_from_factors()
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
-        self.augmentations = None
-        self.augmentations_compressed = None
-        self.n_augs = None
-        self.n_augs_compressed = None
-        self.bilin_polys = {}
-        self.bilin_polys_dual = {}
-        self.lin_poly_list = None
-        self.bilin_poly_list = None
+        self.augmentations: list[dict[Symbol, int]] | None = None
+        self.augmentations_compressed: list[dict[Symbol, Any]] | None = None
+        self.n_augs: int | None = None
+        self.n_augs_compressed: int | None = None
+        self.bilin_polys: dict[tuple[int, int], Expr] = {}
+        self.bilin_polys_dual: dict[tuple[int, int], Expr] = {}
+        self.lin_poly_list: list[Expr] | None = None
+        self.bilin_poly_list: list[Expr] | None = None
         self.lazy_augs = lazy_augs
         self.lazy_bilin = lazy_bilin
         self.aug_fill_na = aug_fill_na
@@ -134,10 +140,10 @@ class DGA(DGBase):
 
         # Variables needed to setup augs
         self._aug_vars_set = False
-        self.aug_comm_symbols_to_symbols = None
-        self.aug_symbols_to_comm_symbols = None
-        self.aug_analysis_table = None
-        self.aug_polys = None
+        self.aug_comm_symbols_to_symbols: dict[Symbol, Symbol] = {}
+        self.aug_symbols_to_comm_symbols: dict[Symbol, Symbol] = {}
+        self.aug_analysis_table: list[Any] | None = None
+        self.aug_polys: list[Expr] = []
         if not lazy_augs:
             self.set_aug_data()
             self.set_augmentations()
@@ -224,15 +230,15 @@ class DGA(DGBase):
         symbols_r = {v: sympy.Symbol(v.name + 'R', commutative=False) for v in self.symbols}
         symbols_h = {v: sympy.Symbol(v.name + 'H', commutative=False) for v in self.symbols}
 
-        cyl_gradings = {}
+        cyl_gradings: dict[Symbol, int] = {}
         for k, v in self.gradings.items():
             cyl_gradings[symbols_l[k]] = v
             cyl_gradings[symbols_r[k]] = v
             cyl_gradings[symbols_h[k]] = v + 1
 
-        cyl_diffs = {}
-        for k, v in self.specialized_differentials.items():
-            poly = sympy.sympify(v.expression)
+        cyl_diffs: dict[Symbol, Differential] = {}
+        for k, d in self.specialized_differentials.items():
+            poly = sympy.sympify(d.expression)
             diff_l = poly.subs(symbols_l, simultaneous=True)
             diff_r = poly.subs(symbols_r, simultaneous=True)
             diff_h = symbols_r[k] - symbols_l[k]
@@ -260,7 +266,7 @@ class DGA(DGBase):
     def pickle(self, file_name: str, compress: bool = True):
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
         (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
-        storage = {}
+        storage: dict[str, Any] = {}
         # Required for init
         storage['gradings'] = self.gradings
         storage['differentials'] = self.differentials
@@ -441,7 +447,7 @@ class DGA(DGBase):
     def _bilin_columns(self, left_1: list[Any], right_2: list[Any]) -> dict[int, dict[int, int]]:
         """The bilinearized differential from the left factors of aug_1 and the right factors of aug_2, as sparse
         integer columns {position of g: {position of x: coefficient}}."""
-        columns = {}
+        columns: dict[int, dict[int, int]] = {}
         for (g, x, _, _, _), a, b in zip(self.bilinearized_slots(), left_1, right_2, strict=True):
             c = a * b
             if c:
@@ -485,9 +491,12 @@ class DGA(DGBase):
         order of the factors, which the commutative quotient forgets. With lin_only, likewise only the linearized
         ones are computed, and bilin_poly_list is left as None."""
         bilin_counter = 0
+        if self.augmentations is None:
+            raise ValueError("Set the augmentations (set_augmentations) before the bilinearized polys")
+        n_augs = len(self.augmentations)
         factors = [self.bilinearized_factors(self.augmentation_values(aug)) for aug in self.augmentations]
-        for i in range(self.n_augs):
-            for j in range(self.n_augs):
+        for i in range(n_augs):
+            for j in range(n_augs):
                 if (self.commutative or self.lin_only) and i != j:
                     continue
                 if self.spec_poly:
@@ -638,6 +647,8 @@ class DGA(DGBase):
             LOG.info(f"Working with a subset of augmentations using default value {fill_na}")
         if start_i is None:
             start_i = 0
+        if self.augmentations_compressed is None:
+            raise ValueError("Find the compressed augmentations (set_augmentations) first")
         if end_i is None:
             end_i = len(self.augmentations_compressed)
         augs_compressed = self.augmentations_compressed[start_i:end_i]

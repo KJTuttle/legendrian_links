@@ -62,9 +62,9 @@ class HochschildComplex(FilteredComplex):
         if any(w < 1 for w in self.weights):
             raise ValueError("every generator needs action weight >= 1")
         self.include_tau = include_tau
-        self._words = {}
-        self._basis = {}
-        self._boundary = {}
+        self._words: dict[tuple[int, int | None, int | None], dict[tuple[int, ...], tuple[int, int]]] = {}
+        self._basis: dict[tuple[int, int], tuple[Any, ...]] = {}
+        self._boundary: dict[Any, dict[Any, int]] = {}
 
     # ---- elements ----
 
@@ -107,8 +107,8 @@ class HochschildComplex(FilteredComplex):
             r = max_weight - weight
             return (low is None or degree + rise[r] >= low) and (high is None or degree - fall[r] <= high)
 
-        out = {}
-        stack = [((c,), weights[c], degrees[c]) for c in range(len(degrees))
+        out: dict[tuple[int, ...], tuple[int, int]] = {}
+        stack: list[tuple[tuple[int, ...], int, int]] = [((c,), weights[c], degrees[c]) for c in range(len(degrees))
                  if weights[c] <= max_weight and reachable(weights[c], degrees[c])]
         while stack:
             word, weight, degree = stack.pop()
@@ -146,7 +146,7 @@ class HochschildComplex(FilteredComplex):
         if element in self._boundary:
             return self._boundary[element]
         dga = self.dga
-        out = defaultdict(int)
+        out: defaultdict[Any, int] = defaultdict(int)
         kind = element[0]
         if kind == 'c':
             word = element[1]

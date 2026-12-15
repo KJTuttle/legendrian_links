@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -43,7 +44,8 @@ class DGBase:
         self.gradings = gradings
         self.symbols = self.gradings.keys()
         self.differentials = differentials
-        self.filtration_levels = filtration_levels
+        self.filtration_levels: dict[Symbol, int] = (
+            filtration_levels if filtration_levels is not None else dict.fromkeys(gradings, 1))
         self.coeff_mod = coeff_mod
         self.grading_mod = grading_mod
         self._verify_init_args()
@@ -56,8 +58,6 @@ class DGBase:
         return [k for k, v in self.gradings.items() if v == grading]
 
     def get_generators_by_filtration(self, filtration):
-        if self.filtration_levels is None:
-            raise ValueError("Trying to access filtration levels where there are none")
         return [k for k, v in self.filtration_levels.items() if v == filtration]
 
     def _set_min_max_gradings(self):
@@ -66,10 +66,6 @@ class DGBase:
         self.min_grading = min(grading_values)
 
     def _correct_filtration_levels(self):
-        if self.filtration_levels is None:
-            self.filtration_levels = dict.fromkeys(self.gradings.keys(), 1)
-            self.max_filtration = 1
-            return
         self.max_filtration = max(self.filtration_levels.values())
 
     def _verify_init_args(self):
@@ -137,6 +133,7 @@ class ChainComplex(DGBase):
     def _set_matrix_cx(self):
         differentials = {}
         ranks = {}
+        gradings: Iterable[int]
         if self.grading_mod != 0:
             gradings = polynomials.finite_field_elements(self.grading_mod)
         else:
@@ -200,7 +197,7 @@ class SparseGradedLayout:
         self.coeff_mod = coeff_mod
         self.grading_mod = grading_mod
         self.max_degree = max_degree
-        self.by_grading = {}
+        self.by_grading: dict[int, list[Symbol]] = {}
         for g, k in gradings.items():
             self.by_grading.setdefault(k, []).append(g)
         if grading_mod != 0:
@@ -271,7 +268,7 @@ class SparseFilteredLayout:
         self.coeff_mod = coeff_mod
         self.levels = dict(filtration_levels)
         self.max_filtration = max(self.levels.values())
-        self.by_grading = {}
+        self.by_grading: dict[int, list[Symbol]] = {}
         for g in sorted(gradings, key=lambda g: (self.levels[g], str(g))):
             self.by_grading.setdefault(gradings[g], []).append(g)
         self.degrees = list(range(min(self.by_grading), max(self.by_grading) + 1))
@@ -289,7 +286,7 @@ class SparseFilteredLayout:
         generators missing from columns are sent to 0, and entries outside degree |g| - 1 or of a higher level than g
         are ignored."""
         top = self.max_filtration
-        pivots = {}
+        pivots: dict[int, list[list[Any]] | None] = {}
         for k in self.degrees:
             domain, row_index = self.by_grading.get(k, []), self.row_of[k]
             if not domain or not row_index:
@@ -371,9 +368,9 @@ class MatrixChainComplex:
         self._validate_differentials()
         self.max_grading = max(ranks.keys())
         self.min_grading = min(ranks.keys())
-        self._poincare_poly = None
-        self._dim_kers = {}
-        self._dim_ims = {}
+        self._poincare_poly: Expr | None = None
+        self._dim_kers: dict[int, int] = {}
+        self._dim_ims: dict[int, int] = {}
         self.qrs_decomposition = None
 
     def poincare_poly(self) -> Expr:
@@ -381,6 +378,7 @@ class MatrixChainComplex:
         if self._poincare_poly is not None:
             return self._poincare_poly
         output = 0
+        gradings: Iterable[int]
         if self.grading_mod != 0:
             gradings = polynomials.finite_field_elements(self.grading_mod)
         else:

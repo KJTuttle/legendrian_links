@@ -90,7 +90,8 @@ class GridDiagram:
         along a column the component goes from its X to its O. Orienting a component the other way swaps its X's and
         O's."""
         n = self.size
-        X, O = [None] * n, [None] * n
+        X: list[Any] = [None] * n
+        O: list[Any] = [None] * n
         base = 1 if one_based else 0
         for comp in self.components:
             for i, (c, r) in enumerate(comp):
@@ -170,7 +171,7 @@ class GridDiagram:
 
     @staticmethod
     def crossing_sign(
-        vertical: dict[str, int | str | tuple[int, int]], horizontal: dict[str, int | str | tuple[int, int]]
+        vertical: dict[str, Any], horizontal: dict[str, Any]
     ) -> int:
         """Sign of an oriented crossing with the vertical strand over. Directions use x to the right and y up (rows
         grow downward)."""
@@ -228,7 +229,7 @@ class GridDiagram:
 
     # ---- front and plat ----
 
-    def front_events(self) -> list[tuple[str, int, int] | tuple[str, int]]:
+    def front_events(self) -> list[tuple[Any, ...]]:
         """Sweep the front. Returns the list of events ('left_cusp', position, comp), ('right_cusp', position, comp)
         or ('crossing', position) in left to right order, positions counted from the top strand at that moment."""
         # front coordinates of a grid point (column, row): x = c + r, z = c - r
@@ -251,8 +252,8 @@ class GridDiagram:
 
         xs = sorted({fx(v) for comp in self.components for v in comp}
                     | {c + r for _, _, c, r in self._crossings})
-        events = []
-        prev_order = []
+        events: list[tuple[Any, ...]] = []
+        prev_order: list[Any] = []
         for x in range(min(xs), max(xs) + 1):
             # strands just to the right of x
             here = [s for s in self.segments if x_range(s)[0] <= x + 0.5 <= x_range(s)[1]]
@@ -288,7 +289,7 @@ class GridDiagram:
             return False
 
         current = list(before)
-        events = []
+        events: list[tuple[Any, ...]] = []
         # right cusps: pairs of strands in `before` that end at a SE corner with front x == x
         for seg in before:
             for which in ('start', 'end'):
@@ -347,8 +348,8 @@ class GridDiagram:
 
     @staticmethod
     def simplify_events(
-        events: list[tuple[str, int, int] | tuple[str, int]],
-    ) -> list[tuple[str, int, int] | tuple[str, int]]:
+        events: list[tuple[Any, ...]],
+    ) -> list[tuple[Any, ...]]:
         """Move left cusps left and right cusps right past events they do not touch (a planar isotopy of the front),
         so that fewer crossings are needed to turn the front into a plat. Positions count strands from the top, a cusp
         at p has its strands at p, p + 1, and a crossing i swaps the strands at i, i + 1."""
@@ -431,7 +432,7 @@ class GridDiagram:
         """Compare the plat's classical invariants with the grid's: the Thurston-Bennequin number of each component
         and the absolute value of each linking number (the plat's orientations need not match the grid's)."""
         comp_of_pair, info = trace_plat(n_strands, crossings)
-        to_grid = {}
+        to_grid: dict[int, int] = {}
         for k, c in enumerate(comp_of_pair):
             if to_grid.setdefault(c, pair_components[k]) != pair_components[k]:
                 raise RuntimeError('plat component does not match a grid component')
@@ -439,7 +440,7 @@ class GridDiagram:
             raise RuntimeError(f'plat has {len(to_grid)} components, grid has {len(self.components)}')
         n = len(self.components)
         tb = [0] * n
-        lk = Counter()
+        lk: Counter[tuple[int, ...]] = Counter()
         for c in comp_of_pair:
             tb[to_grid[c]] -= 1            # one right cusp per pair
         for (oc, uc, sign) in info:
@@ -470,7 +471,7 @@ def _padd(p: dict[int, int], q: dict[int, int], shift: int = 0, scale: int = 1) 
 
 def _pmul(p: dict[int, int], q: dict[int, int]) -> dict[int, int]:
     """The product of two Laurent polynomials {power of A: coefficient}."""
-    out = {}
+    out: dict[int, int] = {}
     for k, v in q.items():
         _padd(out, p, k, v)
     return out
@@ -487,7 +488,7 @@ def kauffman_bracket_plat(n_strands: int, front_crossings: list[Any]) -> dict[in
     start = tuple(i + 1 if i % 2 == 0 else i - 1 for i in range(n_strands))
     states = {start: {0: 1}}
     for i in front_crossings:
-        new = {}
+        new: dict[Any, dict[int, int]] = {}
         for m, coeff in states.items():
             # A-smoothing: matching unchanged
             _padd(new.setdefault(m, {}), coeff, 1)
@@ -502,7 +503,7 @@ def kauffman_bracket_plat(n_strands: int, front_crossings: list[Any]) -> dict[in
                 m2, c2 = tuple(lst), coeff
             _padd(new.setdefault(m2, {}), c2, -1)
         states = {m: c for m, c in new.items() if c}
-    total = {}
+    total: dict[int, int] = {}
     for m, coeff in states.items():
         # close with caps (0,1), (2,3), ... and count loops
         seen = set()
@@ -533,9 +534,10 @@ def trace_plat(n_strands: int, front_crossings: Sequence[int]) -> tuple[list[Any
     the top strand of its first left cusp pair going right. The over strand at a front crossing is the one going down
     to the right."""
     n_cols = len(front_crossings)
-    comp_of_pair = [None] * (n_strands // 2)
-    info = [None] * n_cols
-    dirs = [{} for _ in range(n_cols)]   # dirs[t][role] = (comp, +1 rightward / -1 leftward), role 'down'/'up'
+    comp_of_pair: list[Any] = [None] * (n_strands // 2)
+    info: list[Any] = [None] * n_cols
+    # dirs[t][role] = (comp, +1 rightward / -1 leftward), role 'down'/'up'
+    dirs: list[dict[str, tuple[int, int]]] = [{} for _ in range(n_cols)]
     n_comp = 0
     for k in range(n_strands // 2):
         if comp_of_pair[k] is not None:
@@ -592,11 +594,11 @@ def jones_polynomial_plat(
     """Jones polynomial of the plat front as a knot diagram, as {power of t (a Fraction, a multiple of 1/2):
     coefficient}, with the orientation of trace_plat; flip is a list of components whose orientation is reversed.
     V(t) = (-A^3)^(-writhe) <D> at A = t^(-1/4)."""
-    flip = set(flip or [])
+    flipped = set(flip or [])
     _, info = trace_plat(n_strands, front_crossings)
     writhe = 0
     for oc, uc, sign in info:
-        writhe += -sign if ((oc in flip) != (uc in flip)) else sign
+        writhe += -sign if ((oc in flipped) != (uc in flipped)) else sign
     bracket = kauffman_bracket_plat(n_strands, front_crossings)
     writhe_sign = -1 if writhe % 2 else 1     # the sign of (-A^3)^(-writhe)
     out = {}

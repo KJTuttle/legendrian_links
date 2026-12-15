@@ -112,7 +112,7 @@ def parse_degrees(text: str) -> list[int]:
 
     '0-4' -> [0, 1, 2, 3, 4]; '1,3,5' -> [1, 3, 5]; '-1-2' -> [-1, 0, 1, 2].
     """
-    degrees = []
+    degrees: list[int] = []
     for part in text.split(','):
         match = re.fullmatch(r'\s*(-?\d+)\s*(?:-\s*(-?\d+)\s*)?', part)
         if match is None:
@@ -160,7 +160,11 @@ def _persistence_ranks(
     :param ranks: a FilteredRanks of cx
     """
     big = max_weight + window
-    h, h_stable, h_ranks, certified, word_counts = {}, {}, {}, {}, {}
+    h: dict[int, int] = {}
+    h_stable: dict[int, bool] = {}
+    h_ranks: dict[int, tuple[int, int | None, int]] = {}
+    certified: dict[int, bool] = {}
+    word_counts: dict[Any, Any] = {}
     for k in needed:
         at_cap = ranks.homology(k, max_weight)
         if window:
@@ -504,7 +508,7 @@ def compute_symplectic_homology(
 
 
 def _laurent_symplectic_homology(
-    source: PlatDiagram,
+    source: PlatDiagram | QuiverDGA | LaurentDGA,
     degrees: Iterable[int],
     max_weight: int,
     window: int,

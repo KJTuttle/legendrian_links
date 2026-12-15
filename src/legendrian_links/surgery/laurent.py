@@ -65,7 +65,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .groups import (
     FreeAbelianGroup,
@@ -195,7 +195,7 @@ class LaurentDGA:
 
     def reduce(self, word: Sequence[int]) -> tuple[int, ...]:
         """The word with every u u^-1 and u^-1 u removed."""
-        out = []
+        out: list[int] = []
         for letter in word:
             if out and self.inverse(letter) == out[-1]:
                 out.pop()
@@ -205,7 +205,13 @@ class LaurentDGA:
 
     def invert_word(self, word: Sequence[int]) -> tuple[int, ...]:
         """The inverse of a word in handle letters only."""
-        return tuple(self.inverse(c) for c in reversed(word))
+        out = []
+        for c in reversed(word):
+            inv = self.inverse(c)
+            if inv is None:
+                raise ValueError("invert_word takes handle letters only")
+            out.append(inv)
+        return tuple(out)
 
     def letter_class(self, letter: int) -> tuple[int, ...]:
         """The loop class of a letter in Z^{handles} (() when classes were not computed)."""
@@ -223,7 +229,10 @@ class LaurentDGA:
 
     def word_label(self, word: Sequence[int]) -> tuple[int, ...]:
         """The label of a word in the free group on the handle generators (freely reduced)."""
-        return free_reduce([x for c in word for x in self.labels[c]])
+        labels = self.labels
+        if labels is None:
+            raise ValueError("this LaurentDGA has no loop labels")
+        return free_reduce([x for c in word for x in labels[c]])
 
     @cached_property
     def group(self) -> FreeGroup | FreeAbelianGroup | SmallCancellationGroup:
@@ -237,9 +246,9 @@ class LaurentDGA:
 
     # ---- the differential ----
 
-    def apply_differential(self, word: Sequence[int]) -> dict[tuple[int, ...], int]:
+    def apply_differential(self, word: tuple[int, ...]) -> dict[tuple[int, ...], int]:
         """d(word) by the Leibniz rule (handle letters have d = 0), as {reduced word: coefficient}."""
-        out = defaultdict(int)
+        out: defaultdict[tuple[int, ...], int] = defaultdict(int)
         degree_before = 0
         for i, c in enumerate(word):
             if c < len(self.generators):
@@ -273,9 +282,10 @@ class LaurentDGA:
                     raise InvalidDGA(f"d({g.name}) has the term {self.show(w)} of the wrong degree")
                 if self.classes is not None and self.word_class(w) != self.letter_class(c):
                     raise InvalidDGA(f"d({g.name}) has the term {self.show(w)} in another loop class")
-                if group is not None and not group.equal(self.word_label(w), self.labels[c]):
+                if (group is not None and self.labels is not None
+                        and not group.equal(self.word_label(w), self.labels[c])):
                     raise InvalidDGA(f"d({g.name}) has the term {self.show(w)} with another label in pi_1")
-            total = defaultdict(int)
+            total: defaultdict[tuple[int, ...], int] = defaultdict(int)
             for coeff, w in self.differential[c]:
                 for w2, v in self.apply_differential(w).items():
                     total[w2] += coeff * v
@@ -331,11 +341,16 @@ class LaurentDGA:
                 handle_gens[int(m.group(4))].append((int(m.group(1)), i, g))
             else:
                 chords.append(i)
-        handles, letter_of = [], {}
+        handles: list[HandleLetter] = []
+        letter_of: dict[int, int] = {}
         two_strand = {}
         for h in sorted(handle_gens):
             levels = {p for p, i, g in handle_gens[h]}
-            strands = {k for p, i, g in handle_gens[h] for k in HANDLE_NAME.match(g.name).group(2, 3)}
+            strands: set[str] = set()
+            for _, _, g in handle_gens[h]:
+                match = HANDLE_NAME.match(g.name)
+                assert match is not None  # handle_gens holds handle generators only
+                strands.update(match.group(2, 3))
             if len(strands) < 2:
                 raise InvalidDGA(f"handle {h} has {len(strands)} strand; handle_model='laurent' needs 2 or more "
                                  "(use handle_model='etgu-lekili' or 'truncation')")
@@ -360,27 +375,29 @@ class LaurentDGA:
         index.update(letter_of)
         diff = []
         for c in chords:
-            terms = defaultdict(int)
+            terms: defaultdict[tuple[int, ...], int] = defaultdict(int)
             for coeff, word in dga.differential[c]:
                 if any(x not in index for x in word):
                     raise InvalidDGA(f"d({dga.generators[c].name}) uses a 2-strand handle generator other than "
                                      "c^0")
                 terms[tuple(index[x] for x in word)] += coeff
             diff.append(tuple((v, w) for w, v in sorted(terms.items(), key=lambda t: (len(t[0]), t[0])) if v))
-        letter_classes = None
+        letter_classes: tuple[tuple[int, ...], ...] | None = None
         if classes is not None:
-            letter_classes = [tuple(classes[dga.generators[c].name]) for c in chords]
+            class_list = [tuple(classes[dga.generators[c].name]) for c in chords]
             for u in handles:
                 cl = tuple(classes[u.source])
-                letter_classes += [cl, tuple(-x for x in cl)]
-            letter_classes = tuple(letter_classes)
-        letter_labels, relators, n_handle_generators = None, (), 0
+                class_list += [cl, tuple(-x for x in cl)]
+            letter_classes = tuple(class_list)
+        letter_labels: tuple[Any, ...] | None = None
+        relators: Any = ()
+        n_handle_generators = 0
         if labels is not None:
             names, relators, n_handle_generators = labels
-            letter_labels = [names[dga.generators[c].name] for c in chords]
+            label_list = [names[dga.generators[c].name] for c in chords]
             for u in handles:
-                letter_labels += [names[u.source], invert(names[u.source])]
-            letter_labels = tuple(letter_labels)
+                label_list += [names[u.source], invert(names[u.source])]
+            letter_labels = tuple(label_list)
         out = cls(tuple(dga.generators[c] for c in chords), tuple(diff), tuple(handles), dga.n_components,
                   letter_classes, letter_labels, tuple(relators), n_handle_generators)
         out.validate()
@@ -415,7 +432,8 @@ def loop_words(pd: PlatDiagram, dga: QuiverDGA) -> tuple[dict[str, tuple[int, ..
     phi, relators = {}, []
     for knot in pd.knots:
         start = knot['line_segments'][0]
-        current, orientation, v = start, start.orientation, []
+        current, orientation = start, start.orientation
+        v: list[int] = []
         while True:
             phi[id(current)] = tuple(v)
             nxt, next_orientation = pd._next_line_segment_and_orientation(current, orientation)
@@ -480,8 +498,8 @@ def loop_classes(pd: PlatDiagram, dga: QuiverDGA) -> dict[str, tuple[int, ...]]:
         m = HANDLE_NAME.match(g.name)
         if m:
             i, j = int(m.group(2)), int(m.group(3))
-            top, bottom = (pd.get_line_segment_by_left_xy(x=0, y=y) for y in (i, j))
-            out[g.name] = tuple(a - b for a, b in zip(phi[id(top)], phi[id(bottom)], strict=True))
+            top_ls, bottom_ls = (pd.get_line_segment_by_left_xy(x=0, y=y) for y in (i, j))
+            out[g.name] = tuple(a - b for a, b in zip(phi[id(top_ls)], phi[id(bottom_ls)], strict=True))
     return out
 
 
@@ -568,7 +586,7 @@ def _conjugated(ldga: LaurentDGA, c: int, p: tuple[int, ...], q: tuple[int, ...]
         terms = list(ldga.differential[x])
         if x == c:
             terms = [(v, ldga.reduce(p + w + q)) for v, w in terms]
-        replaced = defaultdict(int)
+        replaced: defaultdict[tuple[int, ...], int] = defaultdict(int)
         for v, w in terms:
             word = []
             for letter in w:
@@ -635,11 +653,11 @@ def _substitute(
     replacement: list[tuple[int, tuple[int, ...]]],
 ) -> list[tuple[int, tuple[int, ...]]]:
     """Apply a -> 0 and b -> replacement to a list of (coefficient, word), reducing the words."""
-    out = defaultdict(int)
+    out: defaultdict[tuple[int, ...], int] = defaultdict(int)
     for coeff, word in terms:
         if a in word:
             continue
-        partial = [(coeff, ())]
+        partial: list[tuple[int, tuple[int, ...]]] = [(coeff, ())]
         for letter in word:
             if letter == b:
                 partial = [(c1 * c2, w1 + w2) for c1, w1 in partial for c2, w2 in replacement]
@@ -706,7 +724,7 @@ class LaurentHochschildComplex(FilteredComplex):
         loop_class: tuple[int, ...] | None = None,
         weights: Sequence[int] | None = None,
         include_tau: bool = True,
-        conjugacy_class: str | None = None,
+        conjugacy_class: str | Sequence[int] | None = None,
     ):
         self.target = None
         if conjugacy_class is not None:
@@ -721,8 +739,9 @@ class LaurentHochschildComplex(FilteredComplex):
                                          f"{', '.join(names)})")
                     if token != '1':
                         letters.append(names[token])
-                conjugacy_class = tuple(letters)
-            word = tuple(conjugacy_class)
+                word = tuple(letters)
+            else:
+                word = tuple(conjugacy_class)
             group = ldga.group
             self.target = cyclic_reduce(ldga.word_label(word))
             self.target_word = word
@@ -732,7 +751,7 @@ class LaurentHochschildComplex(FilteredComplex):
                 if loop_class is not None and tuple(loop_class) != cls:
                     raise ValueError(f"conjugacy_class has the loop class {cls}, not {tuple(loop_class)}")
                 loop_class = cls
-            self._conjugate = {}
+            self._conjugate: dict[Any, Any] = {}
             self.quotient = (finite_quotient(group.n_generators, group.relators, degree=6)
                              if isinstance(group, SmallCancellationGroup) else None)
             if self.quotient is not None:
@@ -751,9 +770,9 @@ class LaurentHochschildComplex(FilteredComplex):
             raise ValueError("every letter needs weight >= 1")
         self.include_tau = (include_tau and (loop_class is None or not any(loop_class))
                             and (self.target is None or self.target_trivial))
-        self._words = {}
-        self._basis = {}
-        self._boundary = {}
+        self._words: dict[Any, list[tuple[tuple[int, ...], int, int]]] = {}
+        self._basis: dict[Any, tuple[Any, ...]] = {}
+        self._boundary: dict[Any, dict[tuple, int]] = {}
 
     def weight(self, element: tuple) -> int:
         """The action weight of a basis element: the sum of its letters' weights (0 for an empty loop)."""
@@ -780,7 +799,7 @@ class LaurentHochschildComplex(FilteredComplex):
             self._conjugate[key] = found
         return found
 
-    def _search(self, max_weight: int, low: int | None, high: int | None) -> list[tuple[tuple[int, ...], int, int]]:
+    def _search(self, max_weight: int, low: int, high: int) -> list[tuple[tuple[int, ...], int, int]]:
         """Reduced composable words (the empty one excluded) of weight <= max_weight and degree in [low, high], as a
         list of (word, degree, weight), extending one letter at a time with degree-reach pruning."""
         key = (max_weight, low, high)
@@ -831,8 +850,8 @@ class LaurentHochschildComplex(FilteredComplex):
 
         def allowed(weight, q):
             return good is None or q in good[max_weight - weight]
-        out = []
-        stack = []
+        out: list[tuple[tuple[int, ...], int, int]] = []
+        stack: list[tuple[tuple[int, ...], int, int, Any, Any]] = []
         for c in range(n):
             cls, q = add(zero, c), step(identity, c)
             if weights[c] <= max_weight and reachable(weights[c], degrees[c], cls) and allowed(weights[c], q):
@@ -875,13 +894,13 @@ class LaurentHochschildComplex(FilteredComplex):
         self._table = (max_weight, table)
         return table
 
-    def basis(self, degree: int, max_weight: int) -> list[tuple]:
+    def basis(self, degree: int, max_weight: int) -> tuple[tuple, ...]:
         """The basis elements in `degree` of weight at most `max_weight`, sorted by weight (cached)."""
         key = (degree, max_weight)
         if key in self._basis:
             return self._basis[key]
         L = self.ldga
-        out = []
+        out: list[tuple[int, tuple[str, Any]]] = []
         if degree == 0 and self.include_tau:
             out += [(0, ('t', i)) for i in range(L.n_components)]
         markers = [c for c in range(L.n_letters) if not L.is_inverse_letter(c)]
@@ -918,7 +937,7 @@ class LaurentHochschildComplex(FilteredComplex):
         if element in self._boundary:
             return self._boundary[element]
         L = self.ldga
-        out = defaultdict(int)
+        out: defaultdict[tuple, int] = defaultdict(int)
         kind = element[0]
         if kind == 'c':
             word = element[1]
@@ -946,9 +965,10 @@ class LaurentHochschildComplex(FilteredComplex):
                         if L.is_inverse_letter(letter):
                             # mark(u^-1) = -u^-1 du u^-1: rotate (before u^-1) to the back, past du u^-1 (after) u,
                             # whose degree is that of (after) u since |du| counts as |u| = -|u^-1|
-                            v = L.inverse(letter)
+                            handle = L.inverse(letter)
+                            assert handle is not None  # letter is an inverse handle letter
                             sign = lam * _sign((L.word_degree(before) + L.degree(letter)) * rest)
-                            out[('h', (v,) + L.reduce((letter,) + after + u + before + (letter,)))] += sign
+                            out[('h', (handle,) + L.reduce((letter,) + after + u + before + (letter,)))] += sign
                         else:
                             sign = lam * _sign(L.word_degree(before) * (L.degree(letter) + rest))
                             out[('h', (letter,) + L.reduce(after + u + before))] -= sign

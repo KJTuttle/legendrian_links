@@ -7,6 +7,7 @@ import signal
 import string
 import threading
 from collections import Counter
+from collections.abc import Iterable
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -56,10 +57,10 @@ def symbol_frequencies(poly_to_symbols: Any, symbols: list[Symbol]) -> dict[Symb
     :param symbols: all symbols
     :return: dict
     """
-    symbol_freq = Counter()
+    counts: Counter[Any] = Counter()
     for symbol_set in poly_to_symbols.values():
-        symbol_freq.update(list(symbol_set))
-    symbol_freq = dict(symbol_freq)
+        counts.update(list(symbol_set))
+    symbol_freq = dict(counts)
     for sym in symbols:
         if sym not in symbol_freq:
             symbol_freq[sym] = 0
@@ -161,13 +162,13 @@ def expand_zero_set_from_unset(zeros: list[Any], modulus: int = 2, fill_na: int 
     return output
 
 
-def _solve_in_free_variables(zero: Any, free: list[Any]) -> Any:
+def _solve_in_free_variables(zero: Any, free: Iterable[Any]) -> Any:
     """The values of a zero that are not UNSET_VAR, each written in terms of the free variables alone by substituting
     the values that are already solved into the rest.
 
     :raises ValueError: if some values only refer to each other, so they can't be solved this way
     """
-    free = set(free)
+    free = set(free)  # set for fast lookups
     unsolved = {k: sympy.sympify(v) for k, v in zero.items() if v is not UNSET_VAR}
     solved = {}
     while unsolved:
@@ -261,7 +262,7 @@ def zero_set(
     if subs_dicts is None:
         subs_dicts = [{}]
     roots = []
-    counter = Counter()
+    counter: Counter[str] = Counter()
     poly_ring = polynomial_ring(symbols, modulus)
     polys = [to_ring(poly_ring, p) for p in polys]
     for sd in subs_dicts:
@@ -282,7 +283,7 @@ def zero_set(
             )
         )
     living_nodes = roots
-    solution_nodes = []
+    solution_nodes: list[Any] = []
     loop_counter = 0
     n_analyzed_nodes = 0
     try:
@@ -357,7 +358,7 @@ def filtered_zero_set(
         f: {k for k, v in poly_to_symbols.items() if v.issubset(f_to_sym_cum[f])}
         for f in f_level_values
     }
-    subs_dicts = [{}]
+    subs_dicts: list[dict[Any, Any]] = [{}]
     running_symbols = set()
     analyzed_polys = set()
     for f in f_level_values:
@@ -420,9 +421,9 @@ def batch_zero_set(
     ## Could just try to find zeros determined by polynomials having the most frequent symbols
     ## eg. take top 10 symbols appearing most frequently. then polys defined in terms of those symbols
     symbol_freq = symbol_frequencies(poly_to_symbols, symbols)
-    analyzed_polys = []
+    analyzed_polys: list[Any] = []
     analyzed_symbols = set()
-    subs_dicts = [{}]
+    subs_dicts: list[dict[Any, Any]] = [{}]
     loop_counter = 0
     n_analyzed_symbols = 0
     # poly_to_symbols, not polys, because polys can repeat; with len(polys) a repeat made this loop forever
@@ -432,7 +433,7 @@ def batch_zero_set(
         unanalyzed_symbols = [x for x in symbols if x not in analyzed_symbols]
         unanalyzed_symbols.sort(key=lambda k: symbol_freq[k])
         new_symbols = []
-        new_polys = []
+        new_polys: list[Any] = []
         while len(unanalyzed_symbols) > 0 and len(new_polys) <= batch_size:
             new_symbols.append(unanalyzed_symbols.pop())
             analyzed_symbols.update(set(new_symbols))
@@ -567,8 +568,9 @@ class SubsNode:
         """The substitutions of this node merged with those of all its ancestors. RuntimeError if two nodes give
         different values for the same symbol. Note that this adds the ancestors' entries to self.subs in place."""
         output = self.subs
-        current_node = self
+        current_node: SubsNode | None = self
         while True:
+            assert current_node is not None
             current_node = current_node.parent
             if current_node is None:
                 return output
@@ -690,7 +692,7 @@ class SolutionSearchNode:
     def _generator_term_counts(self) -> Counter:
         """dict generator index -> number of terms of self.polys that contain it (indices of absent generators are
         left out). Powers are not weighted: a term counts once for each generator dividing it."""
-        counts = Counter()
+        counts: Counter[int] = Counter()
         for p in self.polys:
             for monom in p.itermonoms():
                 counts.update(i for i, e in enumerate(monom) if e)

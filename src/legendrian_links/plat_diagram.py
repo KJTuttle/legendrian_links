@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from . import utils
+from .algebra import DGA
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
 from .grid_diagrams import GridDiagram
@@ -96,8 +97,9 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             component indices, such as [[0, 1], [2]]. Words visit each block at most once. None (default) is the
             finest partition, each component its own block; one block gives the LCH DGA (mod 2, t = 1).
         """
-        self.lch_dga = None
-        self.rsft_dga = None
+        self.lch_dga: DGA | None = None
+        self.rsft_dga: DGA | None = None
+        self.grid_diagram: GridDiagram | None = None  # set by from_grid
         self.n_strands = n_strands
         front_crossings = list(front_crossings or [])
         self.front_crossings = list(reversed(front_crossings)) if mirror else front_crossings
@@ -194,12 +196,12 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             }
             for ls in self.line_segments]
 
-    def _line_segments_at(self, side: str, x: int, y: int) -> list[LineSegment]:
+    def _line_segments_at(self, side: str, x: int, y: float) -> list[LineSegment]:
         """Line segments whose left (side='left') or right end is at (x, y), from an index built once per list of
         line segments. The coordinates of a line segment never change after it is made."""
         cache = getattr(self, '_line_segment_index', None)
         if cache is None or cache[0] is not self.line_segments or cache[1] != len(self.line_segments):
-            index = {'left': {}, 'right': {}}
+            index: dict[str, dict[tuple[int, float], list[LineSegment]]] = {'left': {}, 'right': {}}
             for ls in self.line_segments:
                 index['left'].setdefault((ls.x_left, ls.y_left), []).append(ls)
                 index['right'].setdefault((ls.x_right, ls.y_right), []).append(ls)
@@ -228,10 +230,10 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return search_results[0]
 
     # --- One-handle helper: boundary y-orders and reversed partner mapping ---
-    def _get_handle_boundary_ys(self, handle_idx: int) -> tuple[list[int], list[int]]:
+    def _get_handle_boundary_ys(self, handle_idx: int) -> tuple[list[float], list[float]]:
         """y values of the strands of 1-handle handle_idx at the left end (x = 0) and at the right end, each sorted."""
         if not hasattr(self, "_handle_boundary_ys"):
-            self._handle_boundary_ys = {}
+            self._handle_boundary_ys: dict[int, tuple[list[float], list[float]]] = {}
         if handle_idx in self._handle_boundary_ys:
             return self._handle_boundary_ys[handle_idx]
         left_ys = sorted({
@@ -245,7 +247,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._handle_boundary_ys[handle_idx] = (left_ys, right_ys)
         return left_ys, right_ys
 
-    def _one_handle_partner_y(self, handle_idx: int, y: int, from_side: str) -> int:
+    def _one_handle_partner_y(self, handle_idx: int, y: float, from_side: str) -> float:
         """Where the strand at height y on one side of a 1-handle comes out on the other side. The order is reversed:
         the i-th strand from the top on one side is the i-th from the bottom on the other."""
         # from_side: "left" means mapping from x=0 -> x=max; "right" means from x=max -> x=0
@@ -259,6 +261,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     def get_next_line_segment(self, ls: LineSegment, reverse: bool = False) -> LineSegment:
         """The line segment after ls along its component, following its orientation (or against it if reverse)."""
         orientation = ls.orientation
+        if orientation is None:
+            raise RuntimeError(f"Line segment {ls} has no orientation yet")
         if reverse:
             orientation = 'l' if orientation == 'r' else 'r'
         return self._next_line_segment_and_orientation(ls, orientation)[0]
@@ -385,7 +389,11 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         :param partition: A partition of the components (see rsft_partition of __init__); None for the finest. Left
             out, it keeps the current one.
         """
-        if partition != 'default':
+        if isinstance(partition, str):
+            if partition != 'default':
+                raise ValueError("partition must be a list of lists of components, None or 'default', "
+                                 f"not {partition!r}")
+        else:
             self.set_rsft_partition(partition)
         method = method or self.rsft_method
         rsft_algebra = rsft_algebra or self.rsft_algebra

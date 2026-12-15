@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 import sympy
 from sympy import Expr
@@ -16,7 +16,7 @@ from .generators import RSFTGenerator
 if TYPE_CHECKING:
 
     from legendrian_links.disks import Disk
-    from legendrian_links.front import Chord
+    from legendrian_links.front import CappingPath, Chord
 
 LOG = utils.get_logger(__name__)
 
@@ -145,6 +145,28 @@ class RSFTMixin:
     projected onto the algebra chosen by rsft_algebra (see pda.to_algebra).
     """
 
+    if TYPE_CHECKING:
+        # Set or defined by PlatDiagram and LCHMixin.
+        knots: list[dict[str, Any]]
+        disks: list[Disk]
+        rsft_dga: algebra.DGA | None
+        composable_pairs: list[tuple[Chord, Chord]]
+        aug_fill_na: int | None
+        spec_poly: bool
+        lin_only: bool
+
+        def get_capping_path(self, start_chord: Chord, end_chord: Chord) -> CappingPath: ...
+        def _ensure_capping_paths(self) -> None: ...
+        def get_disk_base_point_exponents(self, disk: Disk) -> list[int]: ...
+
+    @overload
+    def get_rsft_generator_from_word(
+        self, word: Sequence[Chord], raise_if_not_found: Literal[True] = True
+    ) -> RSFTGenerator: ...
+
+    @overload
+    def get_rsft_generator_from_word(self, word: Sequence[Chord], raise_if_not_found: bool) -> RSFTGenerator | None: ...
+
     def get_rsft_generator_from_word(
         self, word: Sequence[Chord], raise_if_not_found: bool = True
     ) -> RSFTGenerator | None:
@@ -227,8 +249,12 @@ class RSFTMixin:
         """|w| = sum over letters of (mu(top) - mu(bottom)) + len(w) - 1, with mu the Maslov potentials. This is
         Avdek's |w| = n - 3 + l + Mas(w) in the code's conventions (n = 2), checked against capping paths in the
         tests when every rotation number is 0."""
-        return sum(c.top_line_segment.maslov_potential - c.bottom_line_segment.maslov_potential for c in word) \
-            + len(word) - 1
+        total = len(word) - 1
+        for c in word:
+            top, bottom = c.top_line_segment.maslov_potential, c.bottom_line_segment.maslov_potential
+            assert top is not None and bottom is not None
+            total += top - bottom
+        return total
 
     @utils.log_start_stop
     def _set_composable_admissible_words(self):
@@ -301,7 +327,7 @@ class RSFTMixin:
         symbol_to_word = {g.symbol: tuple(g.word) for g in self.rsft_generators}
         output = {}
         for g, expr in self._legacy_rsft_differentials().items():
-            terms = set()
+            terms: set[Any] = set()
             for term in sympy.Add.make_args(sympy.expand(sympy.sympify(expr))):
                 if term == 0:
                     continue

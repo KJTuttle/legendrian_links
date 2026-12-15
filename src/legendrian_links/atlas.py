@@ -41,7 +41,7 @@ def grid_component_of_knot(name: str, pd: PlatDiagram | None = None) -> dict[int
     of their first left cusp pair, which need not be the atlas order (red first)."""
     e = ATLAS_LINKS[name]
     comp_of_pair, _ = trace_plat(e['n_strands'], e['front_crossings'])
-    out = {}
+    out: dict[int, int] = {}
     for k, c in enumerate(comp_of_pair):
         out.setdefault(c, e['cusp_pair_components'][k])
     if pd is not None:
@@ -66,6 +66,8 @@ def lin_polys_by_mixed_shift(
     Returns {s: (number of augmentations, sorted list of linearized polynomials as strings)}. pd must have had
     set_lch called (lazy_augs=True is enough)."""
     dga = pd.lch_dga
+    if dga is None:
+        raise ValueError("Build the LCH DGA (set_lch) first")
     out = {}
     for s in shifts:
         gradings = {}
