@@ -106,13 +106,12 @@ class DiskExtension:
             else:
                 if a['chord'] in [w[0] for w in temp_output_words]:
                     new_word = next(w for w in temp_output_words if w[0] == a['chord'])
-                    for chord in new_word[1:]:
-                        asymptotics.append({
-                            'chord': chord,
-                            'pos_neg': '+',
-                            'to_knot_label': chord.top_line_segment.knot_label,
-                            'from_knot_label': chord.bottom_line_segment.knot_label
-                        })
+                    asymptotics.extend({
+                        'chord': chord,
+                        'pos_neg': '+',
+                        'to_knot_label': chord.top_line_segment.knot_label,
+                        'from_knot_label': chord.bottom_line_segment.knot_label
+                    } for chord in new_word[1:])
                     temp_output_words = temp_output_words[1:]
                 else:
                     asymptotics.append(a)

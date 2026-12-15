@@ -887,9 +887,8 @@ class LaurentHochschildComplex(FilteredComplex):
                 if self.weights[c] <= r:
                     new.update(Q.multiply(x, images[c]) for x in reach[r - self.weights[c]])
             reach.append(new)
-        good = []
-        for r in range(max_weight + 1):
-            good.append(frozenset(Q.multiply(t, _perm_inverse(s)) for t in target for s in reach[r]))
+        good = [frozenset(Q.multiply(t, _perm_inverse(s)) for t in target for s in reach[r])
+                for r in range(max_weight + 1)]
         table = (images, Q.identity, Q.multiply, good)
         self._table = (max_weight, table)
         return table

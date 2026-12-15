@@ -203,15 +203,12 @@ class Disk:
         return str([str(dc) for dc in self.disk_corners])
 
     def _set_disk_corners(self):
-        disk_corners = []
         disk_segments = sorted(self.disk_segments, key=lambda disk_seg: disk_seg.x)
         # To go CCW, left and down corners go left-to-right. Vice versa for up and right corners
-        for ds in disk_segments:
-            if ds.disk_corner is not None and ds.disk_corner.corner in ['l', 'd']:
-                disk_corners.append(ds.disk_corner)
-        for ds in reversed(disk_segments):
-            if ds.disk_corner is not None and ds.disk_corner.corner in ['u', 'r']:
-                disk_corners.append(ds.disk_corner)
+        disk_corners = [ds.disk_corner for ds in disk_segments
+                        if ds.disk_corner is not None and ds.disk_corner.corner in ['l', 'd']]
+        disk_corners.extend(ds.disk_corner for ds in reversed(disk_segments)
+                            if ds.disk_corner is not None and ds.disk_corner.corner in ['u', 'r'])
         self.disk_corners = disk_corners
         self.pos_corners = [c for c in self.disk_corners if c.pos_neg == '+']
 

@@ -442,8 +442,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             # Reversed triangular pattern within the handle block
             if n > 1:
                 for start in range(n - 2, -1, -1):
-                    for j in range(start, n - 1):
-                        lag_crossings_from_one_handles.append(offset + j)
+                    lag_crossings_from_one_handles.extend(offset + j for j in range(start, n - 1))
             offset += n
 
         lag_crossings = self.front_crossings + lag_crossings_from_one_handles + lag_crossings_from_right_cusps

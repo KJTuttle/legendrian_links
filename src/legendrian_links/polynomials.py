@@ -747,10 +747,7 @@ class SolutionSearchNode:
                 subs_copy = self.subs_dict.copy()
                 subs_copy[g] = self.poly_ring(c)
                 old_subs = self.initial_subs_node.full_subs()
-                new_subs = {}
-                for k, v in subs_copy.items():
-                    if k not in old_subs:
-                        new_subs[k] = v
+                new_subs = {k: v for k, v in subs_copy.items() if k not in old_subs}
                 next_subs_node = SubsNode(subs=new_subs, parent=self.subs_node)
                 output.append(SolutionSearchNode(
                     initial_subs_node=next_subs_node, polys=self.polys, counter=self.counter, parent=self))

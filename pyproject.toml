@@ -43,7 +43,7 @@ combine-as-imports = true
 # PIE, SIM, RET: small simplifications (range(0, n), `in d.keys()`, collapsible ifs, else after return).
 # RUF: ruff's own checks (such as mutable class attributes and next(iter(x)) rather than list(x)[0]).
 # Other style rules are not checked; pytest-style (PT) and naming (N) rules don't suit unittest tests and math names.
-select = ["F", "I", "B", "E501", "UP", "C4", "PIE", "SIM", "RET", "RUF"]
+select = ["F", "I", "B", "E501", "UP", "C4", "PIE", "SIM", "RET", "RUF", "PERF"]
 # RUF005: `a + [b]` reads as well as `[*a, b]`.
 # RUF001, RUF003: Unicode math symbols (such as the minus sign in figure labels) are intended.
 ignore = ["RUF005", "RUF001", "RUF003"]

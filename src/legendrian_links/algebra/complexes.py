@@ -492,17 +492,15 @@ class MatrixChainComplex:
             }
 
             # compute the S_n matrix
-            s_matrix_rows = []
             # kernels for the truncated R_n matrix, upgraded to have the correct dimension
-            for v in truncated_matrix.kernel():
-                s_matrix_rows.append(np.concatenate((np.zeros(previous_im_rank), v), axis=0))
+            s_matrix_rows = [np.concatenate((np.zeros(previous_im_rank), v), axis=0)
+                             for v in truncated_matrix.kernel()]
             # vectors spanning image of the previous differential
-            for i in range(previous_im_rank):
-                s_matrix_rows.append(one_hot_array(i, current_matrix.n_cols))
+            s_matrix_rows.extend(one_hot_array(i, current_matrix.n_cols) for i in range(previous_im_rank))
             # vectors for the pivot indices of the truncated R_n matrix
             r_n_pivots_cols = [ind[1] for ind in truncated_matrix.ref_pivot_indices]
-            for col_num in r_n_pivots_cols:
-                s_matrix_rows.append(one_hot_array(col_num + previous_im_rank, current_matrix.n_cols))
+            s_matrix_rows.extend(one_hot_array(col_num + previous_im_rank, current_matrix.n_cols)
+                                 for col_num in r_n_pivots_cols)
             s_matrix = Matrix(s_matrix_rows, coeff_mod=self.coeff_mod)
             if not s_matrix.n_cols == current_matrix.n_cols:
                 raise RuntimeError(f"s_matrix.n_cols = {s_matrix.n_cols} "

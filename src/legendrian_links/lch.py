@@ -63,14 +63,10 @@ class LCHMixin:
     @utils.log_start_stop
     def _set_lch_generators(self):
         """One LCH generator per chord (handle generators are made separately)."""
-        lch_generators = []
-        for chord in self.chords:
-            lch_generators.append(
-                LCHGenerator(
-                    chord=chord,
-                    grading_mod=self.lch_grading_mod,
-                    capping_path=None)
-            )
+        lch_generators = [
+            LCHGenerator(chord=chord, grading_mod=self.lch_grading_mod, capping_path=None)
+            for chord in self.chords
+        ]
         self.lch_generators = lch_generators
         self._lch_generator_by_chord = {g.chord: g for g in lch_generators}
 

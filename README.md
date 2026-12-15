@@ -348,7 +348,7 @@ To run the tests from the root of the project:
 $ python -m pytest
 ```
 Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
-`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports, likely bugs, lines over 120 characters, outdated syntax and code that has a simpler form (the pyflakes, isort, bugbear, line length, pyupgrade, comprehension, simplify, return and ruff rules):
+`python -m unittest discover -s tests` also works. To check for unused imports and variables, undefined names, unsorted imports, likely bugs, lines over 120 characters, outdated syntax and code that has a simpler form (the pyflakes, isort, bugbear, line length, pyupgrade, comprehension, simplify, return, ruff and performance rules):
 ```
 $ ruff check .
 ```

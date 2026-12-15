@@ -409,15 +409,14 @@ class DGA(DGBase):
         (g, w_i, c, (w_1, ..., w_{i-1}), (w_{i+1}, ..., w_k)), and the other ones are left out."""
         if self._bilinearized_slots is None:
             gradings, words = self.indexed_differential_words()
-            slots = []
+            slots: list[tuple[Any, ...]] = []
             for g, terms in words.items():
                 for coeff, word in terms:
                     nonzero_degree = [i for i, x in enumerate(word) if gradings[x] != 0]
                     if len(nonzero_degree) > 1:
                         continue
                     positions = nonzero_degree if nonzero_degree else range(len(word))
-                    for i in positions:
-                        slots.append((g, word[i], coeff, word[:i], word[i + 1:]))
+                    slots.extend((g, word[i], coeff, word[:i], word[i + 1:]) for i in positions)
             self._bilinearized_slots = slots
         return self._bilinearized_slots
 
@@ -652,13 +651,10 @@ class DGA(DGBase):
         if end_i is None:
             end_i = len(self.augmentations_compressed)
         augs_compressed = self.augmentations_compressed[start_i:end_i]
-        augmentations = []
         comm_augmentations = polynomials.expand_zero_set_from_unset(
             augs_compressed, modulus=self.coeff_mod, fill_na=fill_na
         )
-        for aug in comm_augmentations:
-            augmentations.append({self.aug_comm_symbols_to_symbols[k]: v for k, v in aug.items()})
-        return augmentations
+        return [{self.aug_comm_symbols_to_symbols[k]: v for k, v in aug.items()} for aug in comm_augmentations]
 
     @utils.log_start_stop
     def decompress_augmentations(self, fill_na: int | None = None):

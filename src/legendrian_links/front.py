@@ -188,12 +188,14 @@ class PlatSegment:
 
         plat_segments = sorted([ls for ls in line_segments if ls.one_handle_index is None],
                                key=lambda ls: getattr(ls, plat_y))
-        for i in range(0, len(plat_segments) - 1, 2):
-            disk_segments.append(DiskSegment(
+        disk_segments.extend(
+            DiskSegment(
                 x=self.x, disk_corner=None,
                 top_left_ls=plat_segments[i], top_right_ls=plat_segments[i],
                 bottom_left_ls=plat_segments[i + 1], bottom_right_ls=plat_segments[i + 1]
-            ))
+            )
+            for i in range(0, len(plat_segments) - 1, 2)
+        )
         return disk_segments
 
     def get_disk_segments(self) -> list[Any]:
@@ -204,21 +206,21 @@ class PlatSegment:
         if self.right_close:
             return self._closure_disk_segments(line_segments, handle_side='right', plat_side='left')
 
-        disk_segments = []
+        disk_segments: list[DiskSegment] = []
         # disk segments without crossings
         for top_ls in line_segments:
             bottom_line_segments = [
                 ls for ls in line_segments if ls.y_left > top_ls.y_left and ls.y_right > top_ls.y_right
             ]
-            for bottom_ls in bottom_line_segments:
-                disk_segments.append(
-                    DiskSegment(
-                        x=self.x,
-                        disk_corner=None,
-                        top_left_ls=top_ls, top_right_ls=top_ls,
-                        bottom_left_ls=bottom_ls, bottom_right_ls=bottom_ls
-                    )
+            disk_segments.extend(
+                DiskSegment(
+                    x=self.x,
+                    disk_corner=None,
+                    top_left_ls=top_ls, top_right_ls=top_ls,
+                    bottom_left_ls=bottom_ls, bottom_right_ls=bottom_ls
                 )
+                for bottom_ls in bottom_line_segments
+            )
 
         # a crossing appears in all other cases
         chord = self.chord
@@ -229,28 +231,30 @@ class PlatSegment:
         top_line_segments = [
             ls for ls in line_segments if ls.y_left < bottom_left_ls.y_left and ls.y_right < bottom_right_ls.y_right
         ]
-        for ls in top_line_segments:
-            disk_segments.append(DiskSegment(
+        disk_segments.extend(
+            DiskSegment(
                 x=self.x,
                 disk_corner=DiskCorner(chord=chord, corner='d'),
                 top_right_ls=ls, top_left_ls=ls,
                 bottom_left_ls=bottom_left_ls, bottom_right_ls=bottom_right_ls
-            ))
+            )
+            for ls in top_line_segments
+        )
         # with a crossing on the top
         top_right_ls = chord.top_line_segment
         top_left_ls = chord.bottom_line_segment
         bottom_line_segments = [
             ls for ls in line_segments if ls.y_left > bottom_left_ls.y_left and ls.y_right > bottom_right_ls.y_right
         ]
-        for ls in bottom_line_segments:
-            disk_segments.append(
-                DiskSegment(
-                    x=self.x,
-                    disk_corner=DiskCorner(chord=chord, corner='u'),
-                    top_right_ls=top_right_ls, top_left_ls=top_left_ls,
-                    bottom_left_ls=ls, bottom_right_ls=ls
-                )
+        disk_segments.extend(
+            DiskSegment(
+                x=self.x,
+                disk_corner=DiskCorner(chord=chord, corner='u'),
+                top_right_ls=top_right_ls, top_left_ls=top_left_ls,
+                bottom_left_ls=ls, bottom_right_ls=ls
             )
+            for ls in bottom_line_segments
+        )
         # with a crossing on the left
         disk_segments.append(
             DiskSegment(

@@ -477,10 +477,7 @@ class LinearMap:
     def kernel(self):
         if self._kernel is None:
             mat_ker = self.matrix.kernel()
-            output = []
-            for v in mat_ker:
-                output.append(self.array_to_domain_expression(v))
-            self._kernel = output
+            self._kernel = [self.array_to_domain_expression(v) for v in mat_ker]
         return self._kernel
 
     def _set_dims(self):

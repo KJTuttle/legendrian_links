@@ -385,7 +385,7 @@ def test_default_algebra_is_commutative():
 
 
 def test_unknown_algebra_is_rejected():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="rsft_algebra must be one of"):
         build_rsft(rsft_algebra='free', **POLYFILLABLE_ARGS)
 
 
@@ -428,7 +428,7 @@ def test_cyclic_rejects_rotations_with_different_images():
 
     a, b, c = Letter(1), Letter(2), Letter(3)
     terms = {(a, b): {((), ((c,),))}, (b, a): set()}
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="have different differentials"):
         to_algebra(terms, 'cyclic', letter_key=lambda letter: letter.x)
 
 
@@ -486,7 +486,7 @@ def Poly2(expr):
 
 
 def test_h1_coefficients_need_the_pda_method():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"F\[H1\] coefficients are only computed"):
         build_rsft(rsft_h1_coefficients=True, rsft_method='legacy', n_strands=4, front_crossings=[1, 1])
 
 
@@ -632,10 +632,10 @@ def test_finest_partition_is_the_default():
         return {tuple(c.x for c in g.word) for g in diagram.rsft_generators}
 
     assert words(pd) == words(build_rsft(**POLYFILLABLE_ARGS))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="rsft_partition must split"):
         pd.set_rsft_partition([[0]])
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="rsft_partition must split"):
         pd.set_rsft_partition([[0, 1], [1]])
     pd.set_rsft_partition([[0, 1]])
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Partitions other than the finest"):
         pd.set_rsft(lazy_augs=True, lazy_bilin=True, method='legacy')
