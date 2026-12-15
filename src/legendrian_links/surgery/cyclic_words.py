@@ -53,6 +53,7 @@ def canonical(dga: QuiverDGA, word: tuple[int, ...]) -> Any:
 
 
 def is_cyclically_composable(dga: QuiverDGA, word: Sequence[int]) -> bool:
+    """Whether the word is composable around the circle, last letter to first included."""
     m = len(word)
     return m > 0 and all(dga.composable(word[i], word[(i + 1) % m]) for i in range(m))
 

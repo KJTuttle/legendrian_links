@@ -69,6 +69,7 @@ class SurgeryResult:
     cancelled: tuple = ()     # with simplify=True, the cancelled pairs (a, b) by name, in order
 
     def exact(self, k: int) -> bool:
+        """Whether the lower and upper bounds on dim CH_k(X) agree."""
         lower, upper = self.ch_bounds[k]
         return lower == upper
 
@@ -88,6 +89,7 @@ class SurgeryResult:
         return '\n'.join(lines)
 
     def to_dict(self) -> dict[str, Any]:
+        """The result as a JSON-ready dict."""
         return {
             'degrees': list(self.degrees),
             'max_weight': self.max_weight,
@@ -381,6 +383,7 @@ class SymplecticResult:
         return '\n'.join(lines)
 
     def to_dict(self) -> dict[str, Any]:
+        """The result as a JSON-ready dict."""
         return {
             'degrees': list(self.degrees),
             'max_weight': self.max_weight,

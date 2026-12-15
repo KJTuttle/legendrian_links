@@ -31,10 +31,12 @@ FONT = 'font-family="Helvetica, Arial, sans-serif"'
 # ---------------------------------------------------------------------------------------------------------------
 
 def marker_id(color):
+    """The id of the arrowhead marker drawn in this color."""
     return 'arrow-' + color.lstrip('#')
 
 
 def markers():
+    """The SVG defs with an arrowhead marker for each color."""
     out = '<defs>'
     for color in COLORS + [INK, '#999999']:
         out += (f'<marker id="{marker_id(color)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" '
@@ -44,6 +46,7 @@ def markers():
 
 
 def svg_document(width, height, body):
+    """A whole SVG document of the given size around body."""
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" '
         f'viewBox="0 0 {width:.0f} {height:.0f}" {FONT}>\n'
@@ -53,6 +56,7 @@ def svg_document(width, height, body):
 
 
 def text(x, y, s, size=13, fill=INK, anchor='middle', weight='normal', style='normal', halo=False):
+    """An SVG text element, with the text escaped and an optional white halo behind it."""
     s = s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
     extra = ' stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round"' if halo else ''
     return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" '
@@ -60,6 +64,7 @@ def text(x, y, s, size=13, fill=INK, anchor='middle', weight='normal', style='no
 
 
 def write(name, svg):
+    """Write an SVG file next to this script."""
     path = os.path.join(HERE, name)
     with open(path, 'w') as f:
         f.write(svg)
@@ -77,10 +82,12 @@ class Frame:
         self.ox, self.oy, self.sx, self.sy = ox, oy, sx, sy
 
     def p(self, pt):
+        """The pixel position of a diagram point (x, y)."""
         return (self.ox + self.sx * pt[0], self.oy + self.sy * pt[1])
 
 
 def is_half(y):
+    """Whether y is a half-integer height, where the front has a cusp."""
     return abs(y - round(y)) > 0.25
 
 
@@ -96,10 +103,12 @@ def bezier(x0, y0, x1, y1):
 
 
 def ls_bezier(ls):
+    """The Bezier control points of a line segment."""
     return bezier(ls.x_left, ls.y_left, ls.x_right, ls.y_right)
 
 
 def split(b, t=0.5):
+    """Split a cubic Bezier curve at parameter t into two curves (de Casteljau)."""
     p0, p1, p2, p3 = b
 
     def lerp(a, c):
@@ -112,10 +121,12 @@ def split(b, t=0.5):
 
 
 def point_at(b, t):
+    """The point at parameter t on a cubic Bezier curve."""
     return split(b, t)[0][3]
 
 
 def reverse(b):
+    """The same curve traversed the other way."""
     return list(reversed(b))
 
 
@@ -130,6 +141,7 @@ def path_d(frame, pieces):
 
 
 def crossing_point(chord):
+    """The diagram point of a chord's crossing, the middle of its column."""
     return (chord.x + 0.5, chord.y + 0.5)
 
 
@@ -211,6 +223,7 @@ CORNER_OFFSETS = {'l': (0.2, 0.0), 'r': (-0.2, 0.0), 'u': (0.0, 0.24), 'd': (0.0
 
 
 def draw_disk_fill(disk, frame, fill, opacity=0.6):
+    """An SVG path filling the region of a disk."""
     d = path_d(frame, disk_boundary_pieces(disk)) + 'Z'
     return f'<path d="{d}" fill="{fill}" fill-opacity="{opacity}" stroke="none"/>\n'
 
@@ -230,6 +243,7 @@ def draw_disk(disk, frame, fill=None, signs=True):
 
 
 def column_guides(pd, frame, top=-0.6, bottom=None, labels=True):
+    """Dashed vertical lines at the column boundaries, with the column numbers on top when labels is set."""
     bottom = pd.n_strands - 0.4 if bottom is None else bottom
     out = ''
     for x in range(pd.max_x_right + 1):
@@ -310,6 +324,7 @@ def front_components(n_strands, front_crossings):
 
 
 def draw_front(n_strands, front_crossings, frame, stroke=3.0):
+    """The front projection of a plat, each component in its own color."""
     pieces, _ = plat_front_paths(n_strands, front_crossings)
     labels = front_components(n_strands, front_crossings)
     out = ''
@@ -325,6 +340,7 @@ def draw_front(n_strands, front_crossings, frame, stroke=3.0):
 # ---------------------------------------------------------------------------------------------------------------
 
 def fig_pipeline():
+    """pipeline.svg: the steps from the input diagram to the DGAs and their invariants."""
     boxes = {
         'grid': (105, 30, 'grid diagram', '', 190),
         'input': (360, 30, 'n_strands, front_crossings', '', 215),
@@ -380,6 +396,7 @@ def fig_pipeline():
 
 
 def fig_hopf_front_and_resolution():
+    """hopf_front_and_resolution.svg: the Hopf link's front and its Lagrangian resolution."""
     hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
     body = ''
     f1 = Frame(40, 70, 68, 48)
@@ -401,6 +418,7 @@ def fig_hopf_front_and_resolution():
 
 
 def fig_unknot_resolution():
+    """unknot_resolution.svg: the unknot's front and its Lagrangian resolution."""
     unknot = ll.PlatDiagram(n_strands=2, front_crossings=[])
     body = ''
     f1 = Frame(100, 65, 80, 60)
@@ -455,6 +473,7 @@ def fig_corners():
 
 
 def fig_trefoil_disks():
+    """trefoil_disks.svg: the trefoil's disks that start at the first vertex of the disk graph."""
     trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
     g = trefoil.disk_graph
     paths = g.compute_paths_from_vertex(0)
@@ -480,6 +499,7 @@ def fig_trefoil_disks():
 
 
 def fig_disk_graph():
+    """trefoil_disk_graph.svg: the trefoil's disk segment graph and the paths that give its disks."""
     trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
     g = trefoil.disk_graph
     paths = g.compute_paths_from_vertex(0)
@@ -538,6 +558,7 @@ def fig_disk_graph():
 
 
 def fig_hopf_rsft_disk():
+    """hopf_rsft_disk.svg: a disk of the Hopf link with two positive corners, as used for RSFT."""
     hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
     disk = next(d for d in hopf.disks if len(d.pos_corners) == 2)
     f = Frame(40, 55, 66, 50)
@@ -551,6 +572,7 @@ def fig_hopf_rsft_disk():
 
 
 def fig_unknot3_inscription():
+    """unknot3_inscription.svg: a disk of the 3-copy of the unknot and its inscription."""
     u3 = ll.PlatDiagram(n_strands=2, front_crossings=[], n_copy=3)
     disk = next(d for d in u3.disks
             if [(dc.corner, dc.chord.x) for dc in d.disk_corners] == [('d', 2), ('d', 4), ('r', 6)])
@@ -615,6 +637,7 @@ def fig_unknot3_inscription():
 
 
 def fig_search_tree():
+    """search_tree.svg: the case-splitting tree of the augmentation search on a small example."""
     body = ''
     nodes = {
         'root': (330, 45, ['ab + c + 1, a + b'], 'degree 1: solve a = 2b'),
@@ -684,6 +707,7 @@ def fig_spectral_sequence():
 
 
 def main():
+    """Draw every figure."""
     fig_pipeline()
     fig_unknot_resolution()
     fig_hopf_front_and_resolution()

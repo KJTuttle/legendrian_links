@@ -44,6 +44,7 @@ class CancelledPair:
 
 @dataclass(frozen=True)
 class CancellationResult:
+    """The DGA left after cancelling pairs, the pairs in order, and the action weights carried over to it."""
     dga: QuiverDGA            # the cancelled DGA, generators in their original order
     pairs: tuple              # CancelledPair, in the order they were cancelled
     weights: tuple            # action weights for dga, carried over from the original ones (see carry_weights)
@@ -52,6 +53,7 @@ class CancellationResult:
 
     @property
     def weights_by_name(self) -> dict[str, int]:
+        """The carried action weights by generator name."""
         return {g.name: w for g, w in zip(self.dga.generators, self.weights, strict=True)}
 
 

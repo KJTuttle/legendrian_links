@@ -55,9 +55,11 @@ class DGBase:
         self._set_min_max_gradings()
 
     def get_generators_by_grading(self, grading: int) -> list[Symbol]:
+        """The generators of the given grading."""
         return [k for k, v in self.gradings.items() if v == grading]
 
     def get_generators_by_filtration(self, filtration: int) -> list[Symbol]:
+        """The generators at the given filtration level."""
         return [k for k, v in self.filtration_levels.items() if v == filtration]
 
     def _set_min_max_gradings(self) -> None:
@@ -600,6 +602,8 @@ class SpectralSequence(DGBase):
 
     @utils.log_start_stop
     def dense_poincare_poly(self) -> Expr:
+        """The older page-by-page computation of the spectral sequence polynomial, kept for comparison with
+        poincare_poly. It gives wrong pages on some complexes and stops with an error on a few others."""
         self._set_filtered_vars()
         self._set_filtered_differentials()
         self._set_initial_matrices()

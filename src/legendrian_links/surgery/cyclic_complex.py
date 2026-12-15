@@ -29,9 +29,11 @@ class CyclicComplex(FilteredComplex):
         self._boundary: dict[tuple[int, ...], dict[tuple[int, ...], int]] = {}
 
     def weight(self, rep: tuple[int, ...]) -> int:
+        """The action weight of a cyclic word."""
         return word_weight(self.weights, rep)
 
     def degree(self, rep: tuple[int, ...]) -> int:
+        """The degree of a cyclic word."""
         return self.dga.word_degree(rep)
 
     def basis(self, degree: int, max_weight: int) -> Any:

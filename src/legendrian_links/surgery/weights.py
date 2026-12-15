@@ -16,6 +16,7 @@ class NotActionDecreasing(ValueError):
 
 
 def word_weight(weights: Any, word: tuple[int, ...]) -> int:
+    """The action weight of a word: the sum of its letters' weights."""
     return sum(weights[c] for c in word)
 
 

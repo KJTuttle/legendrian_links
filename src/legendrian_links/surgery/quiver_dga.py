@@ -30,6 +30,7 @@ class InvalidDGA(ValueError):
 
 @dataclass(frozen=True)
 class Generator:
+    """A generator of a quiver DGA: its name, degree, and the components of its upper and lower strands."""
     name: str          # "{3}" for the chord at x = 3
     degree: int        # LCHGenerator.grading
     top: int           # u(c): component of the upper strand
@@ -57,9 +58,11 @@ class QuiverDGA:
         return tuple(tuple(b for b in range(n) if self.composable(a, b)) for a in range(n))
 
     def is_composable_word(self, word: Sequence[int]) -> bool:
+        """Whether each pair of neighbouring letters is composable."""
         return all(self.composable(word[i], word[i + 1]) for i in range(len(word) - 1))
 
     def word_degree(self, word: Iterable[int]) -> int:
+        """The degree of a word: the sum of its letters' degrees."""
         return sum(self.generators[c].degree for c in word)
 
     def word_ends(self, word: Sequence[int]) -> tuple[int, int]:
@@ -67,6 +70,7 @@ class QuiverDGA:
         return self.generators[word[0]].top, self.generators[word[-1]].bottom
 
     def index(self, name: str) -> int:
+        """The index of the generator with this name; KeyError if there is none."""
         for i, g in enumerate(self.generators):
             if g.name == name:
                 return i

@@ -32,6 +32,7 @@ def prod(array: list[Any]) -> Any:
 
 
 def num_inverse(n: Expr | int64 | int, coeff_mod: int) -> Expr | int:
+    """The inverse of n: an exact rational over Q (coeff_mod=0), otherwise the inverse mod coeff_mod."""
     if coeff_mod == 0:
         return sympy.Rational(n)**(-1)
     return pow(int(n), -1, coeff_mod)
@@ -225,6 +226,7 @@ class Matrix:
         return output
 
     def rank_im(self) -> int:
+        """The rank of the matrix (the dimension of its image)."""
         if self.n_rows == 0 or self.n_cols == 0:
             return 0
         if self._rank_im is None:
@@ -233,6 +235,7 @@ class Matrix:
         return self._rank_im
 
     def rank_ker(self) -> int:
+        """The dimension of the kernel, n_cols minus the rank."""
         if self.n_cols == 0:
             return 0
         if self.n_rows == 0:
@@ -468,12 +471,15 @@ class LinearMap:
         return str(self.coeff_dict)
 
     def rank_ker(self) -> int:
+        """The dimension of the kernel of the linear map."""
         return self.matrix.rank_ker()
 
     def rank_im(self) -> int:
+        """The rank of the linear map."""
         return self.matrix.rank_im()
 
     def array_to_domain_expression(self, array: ndarray) -> Expr | int:
+        """The linear combination of the domain symbols with the coefficients in array."""
         array_len = len(array)
         n_symbols = len(self.domain_symbols)
         if not array_len == n_symbols:
@@ -484,6 +490,7 @@ class LinearMap:
         return v_out
 
     def kernel(self) -> list[Expr | int]:
+        """A basis of the kernel, as linear combinations of the domain symbols (cached)."""
         if self._kernel is None:
             mat_ker = self.matrix.kernel()
             self._kernel = [self.array_to_domain_expression(v) for v in mat_ker]

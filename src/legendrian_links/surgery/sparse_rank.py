@@ -26,6 +26,7 @@ class SparseMatrix:
 
     @property
     def n_columns(self) -> int:
+        """The number of columns."""
         return len(self.columns)
 
     def restrict_rows(self, rows: set[int]) -> SparseMatrix:
@@ -34,6 +35,7 @@ class SparseMatrix:
                             self.row_labels)
 
     def to_dense(self) -> list[list[int]]:
+        """The matrix as a dense list of rows."""
         dense = [[0] * self.n_columns for _ in range(self.n_rows)]
         for j, col in enumerate(self.columns):
             for i, v in col.items():
@@ -89,6 +91,7 @@ DEFAULT_CERTIFY_BELOW = 2000
 
 @dataclass(frozen=True)
 class RankResult:
+    """A rank and whether it was checked exactly over Q."""
     value: int
     certified: bool     # True when the value was recomputed exactly over Q
 

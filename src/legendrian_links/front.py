@@ -67,20 +67,24 @@ class LineSegment:
         self.one_handle_index: int | None = None
 
     def to_array(self) -> list[list[int | float]]:
+        """The endpoints as [[x_left, y_left], [x_right, y_right]]."""
         return [[self.x_left, self.y_left], [self.x_right, self.y_right]]
 
     def __repr__(self) -> str:
         return str(self.to_array())
 
     def set_orientation(self, o: str) -> None:
+        """Set the orientation ('l' or 'r'); ValueError for any other value."""
         if o not in self.ORIENTATIONS:
             raise ValueError(f'LineSegment orientation must be in {list(self.ORIENTATIONS)}')
         self.orientation = o
 
     def toggle_t_label(self) -> None:
+        """Switch whether this segment carries a base point t."""
         self.t_label = not self.t_label
 
     def set_knot_label(self, kl: int) -> None:
+        """Set the label of the link component this segment belongs to."""
         self.knot_label = kl
 
 
@@ -149,6 +153,7 @@ class PlatSegment:
         self._set_xy()
 
     def to_dict(self) -> dict[str, Any]:
+        """The column as a dict (x, number of strands, closing columns, crossing height), for the web app."""
         return {
             "x": self.x,
             "n_strands": self.n_strands,

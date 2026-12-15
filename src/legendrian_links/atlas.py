@@ -27,6 +27,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'atla
 
 
 def grid(name: str) -> GridDiagram:
+    """The GridDiagram of an atlas link, from its grid in the atlas data."""
     return GridDiagram(ATLAS_LINKS[name]['grid'])
 
 

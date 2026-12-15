@@ -27,6 +27,8 @@ class DiskCorner:
         self.lch_orientation: int | None = None
 
     def set_lch_orientation(self) -> None:
+        """Set lch_orientation, the sign (+1 or -1) of this corner in the LCH differential, from the orientations of the
+        chord's two strands and the direction the corner points."""
         c = self.corner  # direction towards which the corner points
         if self.chord.top_line_segment.orientation != self.chord.bottom_line_segment.orientation:
             self.lch_orientation = 1
@@ -45,6 +47,7 @@ class DiskCorner:
         return str(self.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
+        """The corner as a dict (column, components, corner type, sign), for the web app and debugging."""
         return {
             'x': self.chord.top_line_segment.x_left,
             'from_knot': self.chord.bottom_line_segment.knot_label,
@@ -93,6 +96,7 @@ class DiskSegment:
         ]
 
     def to_dict(self) -> dict[str, Any]:
+        """The segment as a dict (its corner, if any, column and endpoints), for the web app and debugging."""
         output: dict[str, Any] = {}
         if self.disk_corner is not None:
             output = self.disk_corner.to_dict()
@@ -105,6 +109,7 @@ class DiskSegment:
         return output
 
     def short_str(self) -> str:
+        """A one-line description of the segment (column, corner, endpoints, 1-handle chord), for debug logs."""
         if self.one_handle_indices is not None and self.one_handle_index is not None:
             i, j = self.one_handle_indices
             c0 = f"({i}, {j}; {self.one_handle_index})"
@@ -125,6 +130,7 @@ class DiskSegmentGraph:
         self.n_segments = n_segments
 
     def add_vertex(self, disk_segment: DiskSegment) -> None:
+        """Add a disk segment as a vertex of the graph."""
         self.vertices.append(disk_segment)
 
     def vertex_is_initial(self, i: int) -> bool:
@@ -179,6 +185,7 @@ class DiskSegmentGraph:
         return paths
 
     def path_to_disk(self, index_path: list[int]) -> Disk:
+        """The Disk made of the vertices along a path of vertex indices."""
         return Disk([self.vertices[i] for i in index_path])
 
     def compute_disks(self) -> list[Any]:
@@ -259,6 +266,7 @@ class Disk:
         return terms
 
     def path_xs(self) -> list[int]:
+        """The column (x) of each of the disk's segments, left to right."""
         return [ds.x for ds in self.disk_segments]
 
     def debug_summary(self) -> str:

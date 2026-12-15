@@ -34,12 +34,14 @@ if TYPE_CHECKING:
 
 
 def top(chord: Chord, blocks: dict[int, int] | None = None) -> int:
+    """The component of the chord's upper strand, or its block when blocks maps components to blocks."""
     label = chord.top_line_segment.knot_label
     assert label is not None
     return label if blocks is None else blocks[label]
 
 
 def bottom(chord: Chord, blocks: dict[int, int] | None = None) -> int:
+    """The component of the chord's lower strand, or its block when blocks maps components to blocks."""
     label = chord.bottom_line_segment.knot_label
     assert label is not None
     return label if blocks is None else blocks[label]

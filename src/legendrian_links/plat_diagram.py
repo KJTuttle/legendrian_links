@@ -1,3 +1,4 @@
+"""PlatDiagram: a Legendrian link in plat position, its Lagrangian resolution, and its LCH and RSFT invariants."""
 from __future__ import annotations
 
 import logging
@@ -312,15 +313,19 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         return 'up' if next_y < y else 'down' if next_y > y else None
 
     def line_segment_is_incoming_to_left_up_cusp(self, line_segment: LineSegment) -> bool:
+        """Whether the segment starts at the left edge and runs into a left cusp from below."""
         return line_segment.x_left == 0 and self._cusp_direction(line_segment) == 'up'
 
     def line_segment_is_incoming_to_left_down_cusp(self, line_segment: LineSegment) -> bool:
+        """Whether the segment starts at the left edge and runs into a left cusp from above."""
         return line_segment.x_left == 0 and self._cusp_direction(line_segment) == 'down'
 
     def line_segment_is_incoming_to_right_up_cusp(self, line_segment: LineSegment) -> bool:
+        """Whether the segment is in the last column and runs into a right cusp from below."""
         return line_segment.x_left == self.max_x_left and self._cusp_direction(line_segment) == 'up'
 
     def line_segment_is_incoming_to_right_down_cusp(self, line_segment: LineSegment) -> bool:
+        """Whether the segment is in the last column and runs into a right cusp from above."""
         return line_segment.x_left == self.max_x_left and self._cusp_direction(line_segment) == 'down'
 
     def get_capping_path(self, start_chord: Chord, end_chord: Chord) -> CappingPath:

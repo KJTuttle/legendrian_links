@@ -69,9 +69,11 @@ class HochschildComplex(FilteredComplex):
     # ---- elements ----
 
     def weight(self, element: Any) -> int:
+        """The action weight of an element: 0 for an empty loop ('t', i), otherwise the weight of its word."""
         return 0 if element[0] == 't' else word_weight(self.weights, element[1])
 
     def degree(self, element: Any) -> int:
+        """The degree of an element: 0 for ('t', i), |w| for ('c', w) and |w| + 1 for ('h', w)."""
         if element[0] == 't':
             return 0
         return self.dga.word_degree(element[1]) + (1 if element[0] == 'h' else 0)

@@ -1,3 +1,5 @@
+"""Polynomial helpers for augmentations: zero sets of polynomial systems over Z/p (Groebner bases with a timeout,
+then splitting into cases), substitution trees, and small utilities on sympy expressions."""
 from __future__ import annotations
 
 import itertools

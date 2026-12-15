@@ -1,3 +1,5 @@
+"""The Flask web app: draws a plat diagram from URL arguments and shows its LCH and RSFT invariants, and optionally
+contact homology after surgery."""
 from __future__ import annotations
 
 import json

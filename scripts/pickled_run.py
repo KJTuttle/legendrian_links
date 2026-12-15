@@ -35,6 +35,7 @@ STEPS = ('aug_data', 'augs', 'decompress', 'bilin')
 
 
 def parse_args(argv=None):
+    """The command-line arguments (see the module docstring)."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--link', help="a name from links.json")
@@ -63,6 +64,7 @@ def parse_args(argv=None):
 
 
 def build_dga(args):
+    """The LCH or RSFT DGA of the chosen link, with augmentations and bilinearized homology left for the steps."""
     if args.link is not None:
         n_strands, front = LINKS[args.link]['n_strands'], LINKS[args.link]['front_crossings']
     elif args.preset is not None:
@@ -79,6 +81,7 @@ def build_dga(args):
 
 
 def main(argv=None):
+    """Run the requested steps, pickling the DGA after each one."""
     args = parse_args(argv)
     sys.setrecursionlimit(args.recursion_limit)
     out = args.out or args.pickle
