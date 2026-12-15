@@ -8,7 +8,7 @@ Augmentations and (bi)linearized homology are computed over Z/p for a prime p (`
 
 Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations. We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink). The most developed parts of this software are performance optimized algorithms for enumerating points in varieties over finite fields (see `src/legendrian_links/polynomials.py`) and algorithmic computations of spectral sequence Betti numbers (see `src/legendrian_links/algebra/`). For an explanation of the latter, see [this note](https://drive.google.com/file/d/1BmXbRcE-ZUWhSj6n8E_wcMgKTp2UKWvf/view?usp=sharing).
 
-For how the code works, with the mathematics behind it, the algorithms and the architecture, see [docs/code_explanation.md](docs/code_explanation.md). Its examples run as tests (`python -m doctest -o NORMALIZE_WHITESPACE docs/code_explanation.md`). [docs/trefoil_walkthrough.md](docs/trefoil_walkthrough.md) follows the trefoil through the LCH computation function by function, and [docs/atlas_links.md](docs/atlas_links.md) reports on the two-component links of Chongchitmate and Ng's atlas.
+For how the code works, with the mathematics behind it, the algorithms and the architecture, see [docs/code_explanation.md](docs/code_explanation.md). Its examples run as tests (`python -m doctest -o NORMALIZE_WHITESPACE docs/code_explanation.md`). [docs/trefoil_walkthrough.md](docs/trefoil_walkthrough.md) follows the trefoil through the LCH computation function by function, and [docs/atlas_links.md](docs/atlas_links.md) reports on the two-component links of Chongchitmate and Ng's atlas. [docs/results.md](docs/results.md) lists what the code has been checked against (knot atlases, published DGAs, symplectic homology) and how to rerun each check.
 
 # Installation
 
@@ -39,7 +39,7 @@ or `python -m legendrian_links.web.app`.
 - `src/legendrian_links/web/`: the Flask app and its templates.
 - `tests/`: the tests, one file per area.
 - `scripts/`: longer computations.
-- `docs/`: the code explanation, the trefoil walkthrough and the atlas write-up, with their figures.
+- `docs/`: the code explanation, the trefoil walkthrough, the atlas write-up and the results page, with their figures.
 
 # Web interface
 
