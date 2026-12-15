@@ -127,7 +127,7 @@ def _simplified(dga, simplify):
 
 def _checked_degrees(degrees, max_weight, window):
     """The requested degrees, sorted without repeats, after checking the degrees, cap and window."""
-    degrees = tuple(sorted(set(int(k) for k in degrees)))
+    degrees = tuple(sorted({int(k) for k in degrees}))
     if not degrees:
         raise ValueError("no degrees requested")
     if max_weight < 1 or window < 0:

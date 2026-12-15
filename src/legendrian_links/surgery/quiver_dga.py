@@ -218,7 +218,7 @@ class QuiverDGA:
                      for g in handle_generators]
             symbol_list += [g.symbol for g in handle_generators]
         symbols = {sym: i for i, sym in enumerate(symbol_list)}
-        subs = {t: t_value for t in pd.t_symbols}
+        subs = dict.fromkeys(pd.t_symbols, t_value)
         diff = []
         for sym in symbol_list:
             expr = sympy.expand(sympy.sympify(pd.lch_dga.differentials[sym].expression).subs(subs))

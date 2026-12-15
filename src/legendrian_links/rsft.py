@@ -63,10 +63,9 @@ class DiskExtension:
             if current_a['pos_neg'] == '+':
                 current_to_label = current_a['to_knot_label']
                 to_knot_labels.append(current_to_label)
-                if next_a['pos_neg'] == '+':
-                    # False if consecutive positive punctures are not composable
-                    if current_to_label != next_a['from_knot_label']:
-                        return False
+                # False if consecutive positive punctures are not composable
+                if next_a['pos_neg'] == '+' and current_to_label != next_a['from_knot_label']:
+                    return False
         return is_nonrepeating(to_knot_labels)
 
     def get_word(self):
@@ -96,7 +95,7 @@ class DiskExtension:
                 asymptotics.append(a)
             else:
                 if a['chord'] in [w[0] for w in temp_output_words]:
-                    new_word = [w for w in temp_output_words if w[0] == a['chord']][0]
+                    new_word = next(w for w in temp_output_words if w[0] == a['chord'])
                     for chord in new_word[1:]:
                         asymptotics.append({
                             'chord': chord,
@@ -193,10 +192,7 @@ class RSFTMixin:
             if flat != list(range(len(self.knots))) or any(not block for block in partition):
                 raise ValueError(f"rsft_partition must split the components 0 to {len(self.knots) - 1} into nonempty "
                                  f"blocks, each component once, not {partition}")
-            if len(partition) == len(self.knots):
-                partition = None
-            else:
-                partition = sorted(partition)
+            partition = None if len(partition) == len(self.knots) else sorted(partition)
         if partition != getattr(self, 'rsft_partition', None):
             self.composable_admissible_words = None
         self.rsft_partition = partition
@@ -291,7 +287,7 @@ class RSFTMixin:
     def _rsft_terms_legacy(self):
         """Differential in T(V) mod 2 by the original method, in the same format as _rsft_terms_pda (no T)."""
         symbol_to_word = {g.symbol: tuple(g.word) for g in self.rsft_generators}
-        output = dict()
+        output = {}
         for g, expr in self._legacy_rsft_differentials().items():
             terms = set()
             for term in sympy.Add.make_args(sympy.expand(sympy.sympify(expr))):
@@ -355,7 +351,7 @@ class RSFTMixin:
             spec_poly=self.spec_poly,
             lin_only=self.lin_only,
             commutative=rsft_algebra != 'tensor',
-            coefficient_subs={t: 1 for t in self.rsft_t_symbols},
+            coefficient_subs=dict.fromkeys(self.rsft_t_symbols, 1),
             coefficient_gradings={t: k['maslov_mismatch']
                                   for t, k in zip(self.rsft_t_symbols, self.knots, strict=False)},
         )
@@ -364,13 +360,13 @@ class RSFTMixin:
         """The original computation: extend each disk by words at its negative punctures. Returns a dict mapping
         each generator to its differential as a sympy expression in non-commuting symbols."""
         disks = self.disks
-        rsft_del = {w: 0 for w in self.rsft_generators}
+        rsft_del = dict.fromkeys(self.rsft_generators, 0)
 
         for d in disks:
             # Create a list of possible extensions to cyclic words of chords
             # while keeping track of the words we use to extend.
             extensions = [DiskExtension(d, output_gens=[])]
-            while not all([de.positive() for de in extensions]):
+            while not all(de.positive() for de in extensions):
                 updated_extensions = []
                 for ext in extensions:
                     if ext.partially_admissible():
@@ -413,12 +409,12 @@ class RSFTMixin:
                             next_negative_chord = ext.disk_asymptotics[next_negative_puncture_index]['chord']
                             # Here we use the fact that in a plat diagram, each chord can appear at most once
                             # at a negative puncture of an index one disk.
-                            output_w_next_neg = [g for g in ext.output_gens if next_negative_chord in g.word][0]
+                            output_w_next_neg = next(g for g in ext.output_gens if next_negative_chord in g.word)
                             index_of_first_output_gen = ext.output_gens.index(output_w_next_neg)
                             output_gens = rotate(ext.output_gens, index_of_first_output_gen)
                         else:
                             # if the first chord in the input word is in one of the output words...
-                            first_output_gen = [g for g in ext.output_gens if first_input_chord in g.word][0]
+                            first_output_gen = next(g for g in ext.output_gens if first_input_chord in g.word)
                             index_of_first_output_gen = ext.output_gens.index(first_output_gen)
                             output_words = rotate([g.word for g in ext.output_gens], index_of_first_output_gen)
                             # rotate the first output word so that the first_input_chord leads

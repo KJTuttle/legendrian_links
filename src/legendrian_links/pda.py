@@ -125,7 +125,7 @@ def differential(words, disks, weights=None, blocks=None):
     if weights is None:
         weights = [()] * len(disks)
     output = {w: set() for w in words}
-    words_with_chord = dict()
+    words_with_chord = {}
     for w in words:
         for chord in w:
             words_with_chord.setdefault(chord, []).append(w)
@@ -175,7 +175,7 @@ def to_algebra(terms, algebra, letter_key):
     def canon(word):
         return canonical_rotation(word, letter_key) if algebra == 'cyclic' else word
 
-    output = dict()
+    output = {}
     for w, monomials in terms.items():
         image = set()
         for weight, m in monomials:

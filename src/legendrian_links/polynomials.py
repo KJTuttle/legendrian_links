@@ -35,7 +35,7 @@ def unique_elements(array):
     try:
         return list(dict.fromkeys(array))
     except TypeError:
-        output = list()
+        output = []
         for x in array:
             if x not in output:
                 output.append(x)
@@ -162,7 +162,7 @@ def _solve_in_free_variables(zero, free):
     """
     free = set(free)
     unsolved = {k: sympy.sympify(v) for k, v in zero.items() if v is not UNSET_VAR}
-    solved = dict()
+    solved = {}
     while unsolved:
         newly_solved = {k: v for k, v in unsolved.items() if v.free_symbols <= free}
         if not newly_solved:
@@ -213,10 +213,7 @@ def polys_have_nonzero_const(polys, modulus=2):
     """Is a nonzero constant (an int in 1, ..., modulus - 1) one of polys? Then the system has no zeros."""
     ff_elements = finite_field_elements(modulus)
     ff_elements.remove(0)
-    for i in ff_elements:
-        if i in polys:
-            return True
-    return False
+    return any(i in polys for i in ff_elements)
 
 
 @utils.log_start_stop
@@ -249,9 +246,9 @@ def zero_set(
     if polys_have_nonzero_const(polys=polys, modulus=modulus):
         return []
     if len(symbols) == 0:
-        return [dict()]
+        return [{}]
     if subs_dicts is None:
-        subs_dicts = [dict()]
+        subs_dicts = [{}]
     roots = []
     counter = Counter()
     poly_ring = polynomial_ring(symbols, modulus)
@@ -286,18 +283,17 @@ def zero_set(
             loop_counter += 1
             if len(living_nodes) == 0:
                 break
+            node = living_nodes.pop(0)
+            node.run()
+            n_analyzed_nodes += 1
+            if node.has_solution():
+                solution_nodes.append(node)
+                # Terminate as early as possible if only checking existence
+                if existence_only:
+                    return True
             else:
-                node = living_nodes.pop(0)
-                node.run()
-                n_analyzed_nodes += 1
-                if node.has_solution():
-                    solution_nodes.append(node)
-                    # Terminate as early as possible if only checking existence
-                    if existence_only:
-                        return True
-                else:
-                    # Search depth first by spawning at the first unspawned node
-                    living_nodes = node.spawn + living_nodes
+                # Search depth first by spawning at the first unspawned node
+                living_nodes = node.spawn + living_nodes
         if existence_only:
             return len(solution_nodes) > 0
         output = [{k: from_ring(v) for k, v in node.subs_node.full_subs().items()} for node in solution_nodes]
@@ -328,14 +324,14 @@ def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_tim
     if polys_have_nonzero_const(polys=polys, modulus=modulus):
         return []
     if len(symbols) == 0:
-        return [dict()]
+        return [{}]
     f_level_values = sorted(unique_elements(list(filtration_levels.values())))
     f_to_sym = {
         f: {sym for sym in symbols if filtration_levels[sym] == f}
         for f in f_level_values
     }
     cum_sym = set()
-    f_to_sym_cum = dict()
+    f_to_sym_cum = {}
     for f in f_level_values:
         cum_sym.update(f_to_sym[f])
         f_to_sym_cum[f] = cum_sym.copy()
@@ -344,7 +340,7 @@ def filtered_zero_set(polys, symbols, filtration_levels, modulus=2, groebner_tim
         f: {k for k, v in poly_to_symbols.items() if v.issubset(f_to_sym_cum[f])}
         for f in f_level_values
     }
-    subs_dicts = [dict()]
+    subs_dicts = [{}]
     running_symbols = set()
     analyzed_polys = set()
     for f in f_level_values:
@@ -395,7 +391,7 @@ def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_
     if polys_have_nonzero_const(polys=polys, modulus=modulus):
         return []
     if len(symbols) == 0:
-        return [dict()]
+        return [{}]
     poly_to_symbols = {p: poly_symbols(p) for p in polys}
     # Frequencies of symbols will help isolate those which occur most often
     ## Could just try to find zeros determined by polynomials having the most frequent symbols
@@ -403,7 +399,7 @@ def batch_zero_set(polys, symbols, modulus=2, groebner_timeout=GROEBNER_TIMEOUT_
     symbol_freq = symbol_frequencies(poly_to_symbols, symbols)
     analyzed_polys = []
     analyzed_symbols = set()
-    subs_dicts = [dict()]
+    subs_dicts = [{}]
     loop_counter = 0
     n_analyzed_symbols = 0
     # poly_to_symbols, not polys, because polys can repeat; with len(polys) a repeat made this loop forever
@@ -494,7 +490,7 @@ def ring_ideal_basis(polys, poly_ring):
 
 def finite_field_elements(modulus):
     """The elements 0, ..., modulus - 1 of Z/modulus as ints."""
-    return [n for n in range(modulus)]
+    return list(range(modulus))
 
 
 def is_linear(poly):
@@ -507,10 +503,7 @@ def is_linear(poly):
         return True
     poly = sympy.sympify(poly)
     coeff_dict = poly.as_coefficients_dict()
-    for k in list(coeff_dict.keys()):
-        if not k.is_symbol:
-            return False
-    return True
+    return all(k.is_symbol for k in list(coeff_dict.keys()))
 
 
 def is_affine(poly):
@@ -523,10 +516,7 @@ def is_affine(poly):
         return True
     poly = sympy.sympify(poly)
     coeff_dict = poly.as_coefficients_dict()
-    for k in list(coeff_dict.keys()):
-        if not (k.is_symbol or k.is_number):
-            return False
-    return True
+    return all(k.is_symbol or k.is_number for k in list(coeff_dict.keys()))
 
 
 def poly_symbols(poly):
@@ -559,14 +549,13 @@ class SubsNode:
             current_node = current_node.parent
             if current_node is None:
                 return output
-            else:
-                new_subs = current_node.subs
-                for k, v in new_subs.items():
-                    if k in output.keys():
-                        old = output[k]
-                        if old != v:
-                            raise RuntimeError(f"Found mismatching duplicate subs, old={k}:{output[k]}, new={k}:{v}")
-                    output[k] = v
+            new_subs = current_node.subs
+            for k, v in new_subs.items():
+                if k in output:
+                    old = output[k]
+                    if old != v:
+                        raise RuntimeError(f"Found mismatching duplicate subs, old={k}:{output[k]}, new={k}:{v}")
+                output[k] = v
 
 
 class SolutionSearchNode:
@@ -649,7 +638,7 @@ class SolutionSearchNode:
         """
         :return: list of symbols not already set by self.subs_dict
         """
-        return [g for g in self.symbols if g not in self.subs_dict.keys()]
+        return [g for g in self.symbols if g not in self.subs_dict]
 
     def has_solution(self):
         """
@@ -723,9 +712,9 @@ class SolutionSearchNode:
                 subs_copy = self.subs_dict.copy()
                 subs_copy[g] = self.poly_ring(c)
                 old_subs = self.initial_subs_node.full_subs()
-                new_subs = dict()
+                new_subs = {}
                 for k, v in subs_copy.items():
-                    if k not in old_subs.keys():
+                    if k not in old_subs:
                         new_subs[k] = v
                 next_subs_node = SubsNode(subs=new_subs, parent=self.subs_node)
                 output.append(SolutionSearchNode(
@@ -739,7 +728,7 @@ class SolutionSearchNode:
         """With allow_unset, mark symbols no poly uses as UNSET_VAR and stop tracking them."""
         if self.allow_unset:
             used_symbols = self.get_symbols_in_polys()
-            output_symbols = list()
+            output_symbols = []
             for g in self.symbols:
                 if g in used_symbols:
                     output_symbols.append(g)
@@ -752,12 +741,11 @@ class SolutionSearchNode:
         """Mark the node terminal if every symbol is set, or, with allow_unset, if no polys are left."""
         if len(self.get_unset_vars()) == 0:
             self.TERMINAL = True
-        if self.allow_unset:
-            if len(self.polys) == 0:
-                self.TERMINAL = True
-                for g in self.symbols:
-                    if g not in self.subs_dict.keys():
-                        self.subs_dict[g] = UNSET_VAR
+        if self.allow_unset and len(self.polys) == 0:
+            self.TERMINAL = True
+            for g in self.symbols:
+                if g not in self.subs_dict:
+                    self.subs_dict[g] = UNSET_VAR
 
     def _update_subs_and_polys(self):
         """Update self.subs_dict and self.polys
@@ -796,10 +784,7 @@ class SolutionSearchNode:
         :param specific_subs: dict or None... substitutions to apply to self.polys
         :return: None
         """
-        if specific_subs is not None:
-            subs_to_apply = specific_subs
-        else:
-            subs_to_apply = self.subs_dict
+        subs_to_apply = specific_subs if specific_subs is not None else self.subs_dict
         # Only the generators that still appear need replacing; the rest of subs_to_apply was applied higher up the
         # tree. compose replaces all of them at once.
         present = self.get_symbols_in_polys()

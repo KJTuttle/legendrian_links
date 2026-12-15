@@ -4,5 +4,15 @@ from .dga import DGA
 from .linear import Differential, LinearMap, Matrix
 
 __all__ = [
-    'Differential', 'Matrix', 'LinearMap', 'PAGE_VAR', 'FILTRATION_VAR', 'DEGREE_VAR', 'DGBase', 'ChainComplex',
-    'MatrixChainComplex', 'SpectralSequence', 'DGA']
+    'DEGREE_VAR',
+    'DGA',
+    'FILTRATION_VAR',
+    'PAGE_VAR',
+    'ChainComplex',
+    'DGBase',
+    'Differential',
+    'LinearMap',
+    'Matrix',
+    'MatrixChainComplex',
+    'SpectralSequence',
+]

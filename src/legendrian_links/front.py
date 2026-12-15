@@ -48,7 +48,7 @@ class LineSegment:
     """A piece of strand from (x_left, y_left) to (x_right, y_right), crossing one column of the diagram. y grows
     downwards. It carries its component (knot_label), its direction of travel (orientation, 'l' or 'r'), whether it
     holds its component's base point (t_label), its Maslov potential, and the 1-handle it enters, if any."""
-    ORIENTATIONS = ['l', 'r']
+    ORIENTATIONS = ('l', 'r')
 
     def __init__(self, x_left, y_left, x_right, y_right):
         self.x_left = x_left
@@ -69,7 +69,7 @@ class LineSegment:
 
     def set_orientation(self, o):
         if o not in self.ORIENTATIONS:
-            raise ValueError(f'LineSegment orientation must be in {self.ORIENTATIONS}')
+            raise ValueError(f'LineSegment orientation must be in {list(self.ORIENTATIONS)}')
         self.orientation = o
 
     def toggle_t_label(self):
@@ -101,7 +101,7 @@ class CappingPath:
         return ", ".join([str(ls) for ls in self.line_segments])
 
     def _set_touches_basepoint(self):
-        self.touches_basepoint = any([segment.t_label for segment in self.line_segments])
+        self.touches_basepoint = any(segment.t_label for segment in self.line_segments)
 
     def _set_rotation_number(self):
         """Rotation numbers will be multiples of one half, given by rotation angles divided by pi.
@@ -115,8 +115,7 @@ class CappingPath:
         def sign_of_switch(switch):
             if switch[0].orientation == 'r':
                 return 1 if switch[0].y_left > switch[1].y_left else -1
-            else:
-                return -1 if switch[0].y_right > switch[1].y_right else 1
+            return -1 if switch[0].y_right > switch[1].y_right else 1
 
         rotation_number = sum([sign_of_switch(switch) for switch in switches])
         # we get a quarter at both the initial and terminal points
@@ -261,7 +260,7 @@ class PlatSegment:
         return disk_segments
 
     def _set_xy(self):
-        x_left_values = list(set([ls.x_left for ls in self.line_segments]))
+        x_left_values = list({ls.x_left for ls in self.line_segments})
         n_x_left_values = len(x_left_values)
         if n_x_left_values > 1:
             raise ValueError(f"Found {n_x_left_values} different left x values for line segments in PlatSegment")

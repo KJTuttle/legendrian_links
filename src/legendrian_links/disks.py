@@ -1,19 +1,22 @@
 """Disks in the front: their corners, their segments in each column, and the graph whose paths are the disks."""
 
+from types import MappingProxyType
+
 
 class DiskCorner:
     """Convex corner of a disk in the Lagrangian projection. Corner type tells the direction it points."""
-    CORNER_TYPES = {
+    # Read-only, so no instance can change it for every other.
+    CORNER_TYPES = MappingProxyType({
         'l': '+',
         'r': '+',
         'u': '-',
         'd': '-'
-    }
+    })
 
     def __init__(self, chord, corner):
         self.chord = chord
-        if corner not in self.CORNER_TYPES.keys():
-            raise ValueError(f"Incoming type {corner} not in {self.CORNER_TYPES}")
+        if corner not in self.CORNER_TYPES:
+            raise ValueError(f"Incoming type {corner} not in {list(self.CORNER_TYPES)}")
         self.corner = corner
         self.pos_neg = self.CORNER_TYPES[self.corner]
         self.lch_orientation = None
@@ -77,7 +80,7 @@ class DiskSegment:
         ]
 
     def to_dict(self):
-        output = dict()
+        output = {}
         if self.disk_corner is not None:
             output = self.disk_corner.to_dict()
         output['x'] = self.x
@@ -104,8 +107,8 @@ class DiskSegmentGraph:
     """A directed graph which encodes how DiskSegments with x coordinates are linked together"""
 
     def __init__(self, n_segments):
-        self.vertices = list()
-        self.edges = list()
+        self.vertices = []
+        self.edges = []
         self.n_segments = n_segments
 
     def add_vertex(self, disk_segment):
@@ -114,16 +117,12 @@ class DiskSegmentGraph:
     def vertex_is_initial(self, i):
         """Can a disk start (at its left end) with vertex i? True in the first column or at a left corner."""
         vertex = self.vertices[i]
-        if (vertex.x == 0) or (vertex.corner == 'l'):
-            return True
-        return False
+        return bool(vertex.x == 0 or vertex.corner == 'l')
 
     def vertex_is_terminal(self, i):
         """Can a disk end (at its right end) with vertex i? True in the last column or at a right corner."""
         vertex = self.vertices[i]
-        if (vertex.x == self.n_segments - 1) or (vertex.corner == 'r'):
-            return True
-        return False
+        return bool(vertex.x == self.n_segments - 1 or vertex.corner == 'r')
 
     def vertices_are_consecutive(self, i, j):
         """Can vertex j follow vertex i in a disk: is j in the next column, with the same boundary strands where they
@@ -137,14 +136,14 @@ class DiskSegmentGraph:
     def compute_edges(self):
         """Fill self.edges with the pairs [i, j] of consecutive vertices."""
         # Only vertices in the next column can follow vertex i. Edges come out in the same order as a double loop.
-        by_x = dict()
+        by_x = {}
         for j, v in enumerate(self.vertices):
             by_x.setdefault(v.x, []).append(j)
         for i in range(len(self.vertices)):
             for j in by_x.get(self.vertices[i].x + 1, []):
                 if self.vertices_are_consecutive(i, j):
                     self.edges.append([i, j])
-        self._outgoing = dict()
+        self._outgoing = {}
         for i, j in self.edges:
             self._outgoing.setdefault(i, []).append(j)
 
@@ -195,13 +194,11 @@ class Disk:
         disk_segments = sorted(self.disk_segments, key=lambda disk_seg: disk_seg.x)
         # To go CCW, left and down corners go left-to-right. Vice versa for up and right corners
         for ds in disk_segments:
-            if ds.disk_corner is not None:
-                if ds.disk_corner.corner in ['l', 'd']:
-                    disk_corners.append(ds.disk_corner)
+            if ds.disk_corner is not None and ds.disk_corner.corner in ['l', 'd']:
+                disk_corners.append(ds.disk_corner)
         for ds in reversed(disk_segments):
-            if ds.disk_corner is not None:
-                if ds.disk_corner.corner in ['u', 'r']:
-                    disk_corners.append(ds.disk_corner)
+            if ds.disk_corner is not None and ds.disk_corner.corner in ['u', 'r']:
+                disk_corners.append(ds.disk_corner)
         self.disk_corners = disk_corners
         self.pos_corners = [c for c in self.disk_corners if c.pos_neg == '+']
 

@@ -7,7 +7,7 @@ from .front import HALF, Chord
 def graded_by_valid_or_except(graded_by):
     """Raise a ValueError unless graded_by is 0 (Z grading) or 2 (Z/2 grading)."""
     if graded_by not in [0, 2]:
-        raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{str(graded_by)}Z")
+        raise ValueError(f"Generator must be graded by Z or Z2. Graded by Z/{graded_by!s}Z")
 
 
 class LCHGenerator:
@@ -116,7 +116,7 @@ class RSFTGenerator:
         for chord in self.word:
             kl = chord.top_line_segment.knot_label
             if kl is None:
-                raise RuntimeError(f"Trying to set knot labels for {str(self)} with unlabeled chord {chord}")
+                raise RuntimeError(f"Trying to set knot labels for {self!s} with unlabeled chord {chord}")
             knot_labels.append(kl)
         self.knot_labels = knot_labels
 

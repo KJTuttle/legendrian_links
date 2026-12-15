@@ -55,6 +55,7 @@ def primitive_root(word):
     for r in range(1, m + 1):
         if m % r == 0 and word[:r] * (m // r) == word:
             return word[:r], m // r
+    return None
 
 
 class TestCanonical(unittest.TestCase):

@@ -114,7 +114,7 @@ def run_atlas_scan(argv=None):
         start = time.time()
         pd = atlas.plat(name)
         pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=2)
-        blue = [k for k, c in atlas.grid_component_of_knot(name, pd).items() if c == 1][0]
+        blue = next(k for k, c in atlas.grid_component_of_knot(name, pd).items() if c == 1)
         e = atlas.ATLAS_LINKS[name]
         print(f"{name}: tb {e['tb']}, rot {e['rot']}, plat {e['n_strands']} strands, "
               f"{len(e['front_crossings'])} crossings")

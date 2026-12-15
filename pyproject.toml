@@ -39,12 +39,19 @@ combine-as-imports = true
 # B: bugbear (likely bugs, such as zip() without strict= or unused loop variables).
 # E501: lines longer than line-length.
 # UP: pyupgrade (older syntax with a newer form for Python 3.12, such as super(Class, self) or class X(object)).
-# Other style rules are not checked.
-select = ["F", "I", "B", "E501", "UP"]
+# C4: comprehensions and collection literals ({} rather than dict(), no list() around sorted()).
+# PIE, SIM, RET: small simplifications (range(0, n), `in d.keys()`, collapsible ifs, else after return).
+# RUF: ruff's own checks (such as mutable class attributes and next(iter(x)) rather than list(x)[0]).
+# Other style rules are not checked; pytest-style (PT) and naming (N) rules don't suit unittest tests and math names.
+select = ["F", "I", "B", "E501", "UP", "C4", "PIE", "SIM", "RET", "RUF"]
+# RUF005: `a + [b]` reads as well as `[*a, b]`.
+# RUF001, RUF003: Unicode math symbols (such as the minus sign in figure labels) are intended.
+ignore = ["RUF005", "RUF001", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests define small helpers inside loops and call them at once, which B023 flags.
-"tests/*" = ["B023"]
+# Test classes keep small lookup tables as class attributes and never change them, which RUF012 flags.
+"tests/*" = ["B023", "RUF012"]
 "docs/figures/*" = ["B023"]
 
 [tool.pytest.ini_options]

@@ -99,7 +99,7 @@ class TestZeroSet(unittest.TestCase):
         self.assertEqual(len(output), 1)
 
         output = polynomials.zero_set(polys=polys, symbols=[])
-        self.assertEqual(output, [dict()])
+        self.assertEqual(output, [{}])
 
     def test_quad(self):
         polys = [1 + self.a*self.b]

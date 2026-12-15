@@ -168,7 +168,7 @@ class Matrix:
         self._rank_im = 0
         self._rank_ker = self.n_cols
         self._det = 0
-        self.ref_pivot_indices = list()
+        self.ref_pivot_indices = []
         self.ref_free_indices = list(range(self.n_cols))
 
     def delete(self, rows=(), cols=()):
@@ -242,8 +242,8 @@ class Matrix:
         self._rank_im = row_num
         self._rank_ker = self.n_cols - row_num
         # need to set pivots and free indices
-        pivot_indices = list()
-        free_indices = list()
+        pivot_indices = []
+        free_indices = []
         loc_row = 0
         loc_col = 0
         while loc_col < self.n_cols:
@@ -293,7 +293,7 @@ class Matrix:
         if self.ref_form != self.RREF:
             self.set_red_row_echelon()
         # we can compute the span of the kernel using the free variable columns
-        kernel = list()
+        kernel = []
         # sorted pivot indices with largest row coming first
         pivot_indices = sorted(self.ref_pivot_indices, key=lambda t: t[0], reverse=True)
         for i in self.ref_free_indices:
@@ -342,7 +342,7 @@ class Matrix:
         return ref, ref_q, ref_q_inv
 
     def _ref_swap(self, ref, ref_q, ref_q_inv, row_num, col_num):
-        (a, i) = self._smallest_nonzero_index(ref[:, col_num], row_num)
+        (_a, i) = self._smallest_nonzero_index(ref[:, col_num], row_num)
         ref[[i, row_num], :] = ref[[row_num, i], :]
         ref_q_inv[[i, row_num], :] = ref_q_inv[[row_num, i], :]  # row swap
         ref_q[:, [i, row_num]] = ref_q[:, [row_num, i]]  # column swap
@@ -402,7 +402,7 @@ class Matrix:
             raise ValueError(f"ref[row_num, col_num] = {ref[row_num, col_num]} != 1")
         if row_num == 0:
             return ref, ref_q, ref_q_inv
-        for i in range(0, row_num):
+        for i in range(row_num):
             coeff = ref[i, col_num]
             ref[i, :] -= coeff * ref[row_num, :]
             ref_q_inv[i, :] -= coeff * ref_q_inv[row_num, :]
@@ -453,7 +453,7 @@ class LinearMap:
     def kernel(self):
         if self._kernel is None:
             mat_ker = self.matrix.kernel()
-            output = list()
+            output = []
             for v in mat_ker:
                 output.append(self.array_to_domain_expression(v))
             self._kernel = output
@@ -465,7 +465,7 @@ class LinearMap:
 
     def _set_domain_symbols(self):
         """Encode input and output symbols as `onehot` vectors so that they could be turned into a matrix"""
-        self.domain_symbols = sorted(list(self.coeff_dict.keys()), key=str)
+        self.domain_symbols = sorted(self.coeff_dict.keys(), key=str)
 
     def _set_matrix(self):
         """Column i holds the coefficients of the image of domain_symbols[i], one row per range symbol.

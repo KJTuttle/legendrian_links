@@ -239,11 +239,11 @@ class TestOneHandles(unittest.TestCase):
 
     def test_refusals(self):
         with self.assertRaisesRegex(InvalidDGA, 'compute_symplectic_homology'):
-            compute_surgery_ch(handle_plat(3, [], [1]), range(0, 3), 5)
+            compute_surgery_ch(handle_plat(3, [], [1]), range(3), 5)
         with self.assertRaisesRegex(InvalidDGA, 'rot = -1'):
-            compute_symplectic_homology(handle_plat(3, [1], [1]), range(0, 3), 5)
+            compute_symplectic_homology(handle_plat(3, [1], [1]), range(3), 5)
         with self.assertRaises(ValueError):
-            compute_symplectic_homology(handle_plat(3, [], [1]), range(0, 3), 5, handle_model='other')
+            compute_symplectic_homology(handle_plat(3, [], [1]), range(3), 5, handle_model='other')
 
 
 if __name__ == '__main__':

@@ -15,7 +15,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'src'))
 os.environ.setdefault('LEGENDRIAN_LINKS_LOG_LEVEL', 'WARNING')
 
-import legendrian_links as ll  # noqa: E402
+import itertools
+
+import legendrian_links as ll
 
 COLORS = ['#1f6fb4', '#d9622b', '#2a9d5c', '#8e44ad']
 DISK_FILLS = ['#f2c14e', '#7fc8f8', '#f28482', '#b8e0a8']
@@ -135,7 +137,7 @@ def draw_resolved(pd, frame, chord_labels=True, arrows=True, base_points=True, c
                   stroke=3.0, muted=False, label_size=13):
     """The resolved (Lagrangian) diagram of a PlatDiagram. At each crossing, the top strand of the chord (the one
     with the larger z coordinate) is drawn over the bottom strand."""
-    under = set(id(c.bottom_line_segment) for c in pd.chords)
+    under = {id(c.bottom_line_segment) for c in pd.chords}
     out = ''
     for ls in pd.line_segments:
         color = '#bbbbbb' if muted else COLORS[ls.knot_label % len(COLORS)]
@@ -493,7 +495,7 @@ def fig_disk_graph():
             pos[i] = (ox + col_w * x, top + r * row_h)
     on_path = {}
     for k, path in enumerate(paths):
-        for a, b in zip(path, path[1:], strict=False):
+        for a, b in itertools.pairwise(path):
             on_path.setdefault((a, b), []).append(k)
     body = ''
     for a, b in g.edges:
@@ -537,7 +539,7 @@ def fig_disk_graph():
 
 def fig_hopf_rsft_disk():
     hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
-    disk = [d for d in hopf.disks if len(d.pos_corners) == 2][0]
+    disk = next(d for d in hopf.disks if len(d.pos_corners) == 2)
     f = Frame(40, 55, 66, 50)
     body = text(40 + 66 * 3, 20, 'A Hopf link disk with two positive corners, at {1} and {2}', size=13,
                 weight='bold')
@@ -550,8 +552,8 @@ def fig_hopf_rsft_disk():
 
 def fig_unknot3_inscription():
     u3 = ll.PlatDiagram(n_strands=2, front_crossings=[], n_copy=3)
-    disk = [d for d in u3.disks
-            if [(dc.corner, dc.chord.x) for dc in d.disk_corners] == [('d', 2), ('d', 4), ('r', 6)]][0]
+    disk = next(d for d in u3.disks
+            if [(dc.corner, dc.chord.x) for dc in d.disk_corners] == [('d', 2), ('d', 4), ('r', 6)])
     f = Frame(40, 60, 52, 44)
     body = text(40 + 52 * u3.max_x_right / 2, 20, 'The disk [d2, d4, r6] in the 3-copy of the unknot', size=14,
                 weight='bold')

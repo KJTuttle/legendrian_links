@@ -153,8 +153,8 @@ class GridDiagram:
         verts = self.components[comp]
         c, r = verts[i]
         nbrs = [verts[i - 1], verts[(i + 1) % len(verts)]]
-        horizontal = [n for n in nbrs if n[1] == r][0]
-        vertical = [n for n in nbrs if n[0] == c][0]
+        horizontal = next(n for n in nbrs if n[1] == r)
+        vertical = next(n for n in nbrs if n[0] == c)
         ew = 'E' if horizontal[0] > c else 'W'      # direction of the horizontal edge from the corner
         ns = 'S' if vertical[1] > r else 'N'        # rows grow downward
         # The corner is named for where it sits on the L: edges going E and S make a NW corner.
@@ -527,7 +527,7 @@ def trace_plat(n_strands, front_crossings):
     n_cols = len(front_crossings)
     comp_of_pair = [None] * (n_strands // 2)
     info = [None] * n_cols
-    dirs = [dict() for _ in range(n_cols)]   # dirs[t][role] = (comp, +1 rightward / -1 leftward), role 'down'/'up'
+    dirs = [{} for _ in range(n_cols)]   # dirs[t][role] = (comp, +1 rightward / -1 leftward), role 'down'/'up'
     n_comp = 0
     for k in range(n_strands // 2):
         if comp_of_pair[k] is not None:

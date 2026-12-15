@@ -1,5 +1,6 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
 import pickle
+from types import MappingProxyType
 
 import sympy
 
@@ -13,7 +14,10 @@ LOG = utils.get_logger(__name__)
 class _Unpickler(pickle.Unpickler):
     """Also loads pickles saved before the code became the legendrian_links package, when the classes lived in the
     top-level modules algebra and polynomials."""
-    OLD_MODULES = {'algebra': 'legendrian_links.algebra', 'polynomials': 'legendrian_links.polynomials'}
+    OLD_MODULES = MappingProxyType({
+        'algebra': 'legendrian_links.algebra',
+        'polynomials': 'legendrian_links.polynomials',
+    })
 
     def find_class(self, module, name):
         """Map the old module names to their current homes before looking up the class."""
@@ -80,8 +84,8 @@ class DGA(DGBase):
         self.commutative = commutative
         self.lin_only = lin_only
         self.homology_max_degree = homology_max_degree
-        self.coefficient_subs = coefficient_subs or dict()
-        self.coefficient_gradings = coefficient_gradings or dict()
+        self.coefficient_subs = coefficient_subs or {}
+        self.coefficient_gradings = coefficient_gradings or {}
         self.specialized_differentials = self.differentials if not self.coefficient_subs else {
             g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
             for g, d in self.differentials.items()}
@@ -97,8 +101,8 @@ class DGA(DGBase):
         self.augmentations_compressed = None
         self.n_augs = None
         self.n_augs_compressed = None
-        self.bilin_polys = dict()
-        self.bilin_polys_dual = dict()
+        self.bilin_polys = {}
+        self.bilin_polys_dual = {}
         self.lin_poly_list = None
         self.bilin_poly_list = None
         self.lazy_augs = lazy_augs
@@ -197,13 +201,13 @@ class DGA(DGBase):
         symbols_r = {v: sympy.Symbol(v.name + 'R', commutative=False) for v in self.symbols}
         symbols_h = {v: sympy.Symbol(v.name + 'H', commutative=False) for v in self.symbols}
 
-        cyl_gradings = dict()
+        cyl_gradings = {}
         for k, v in self.gradings.items():
             cyl_gradings[symbols_l[k]] = v
             cyl_gradings[symbols_r[k]] = v
             cyl_gradings[symbols_h[k]] = v + 1
 
-        cyl_diffs = dict()
+        cyl_diffs = {}
         for k, v in self.specialized_differentials.items():
             poly = sympy.sympify(v.expression)
             diff_l = poly.subs(symbols_l, simultaneous=True)
@@ -233,7 +237,7 @@ class DGA(DGBase):
     def pickle(self, file_name, compress=True):
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
         (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
-        storage = dict()
+        storage = {}
         # Required for init
         storage['gradings'] = self.gradings
         storage['differentials'] = self.differentials
@@ -314,7 +318,7 @@ class DGA(DGBase):
         the differentials after coefficient_subs, keyed by generator."""
         subs_1 = self.get_verbose_subs_from_aug(aug_1)
         subs_2 = self.get_verbose_subs_from_aug(aug_2)
-        output = dict()
+        output = {}
         for g, v in self.specialized_differentials.items():
             bi_diff = v.bilinearize(subs_1, subs_2)
             output[g] = bi_diff
@@ -325,7 +329,7 @@ class DGA(DGBase):
         each word the tuple of its generators in order and powers written out (x**2*y -> (x, x, y)). Computed once.
         Every factor of a word must be a generator, so the coefficients must already be numbers."""
         if self._differential_words is None:
-            words = dict()
+            words = {}
             for g, d in self.specialized_differentials.items():
                 terms = []
                 for monom, coeff in sympy.sympify(d.expression).as_coefficients_dict().items():
@@ -346,7 +350,7 @@ class DGA(DGBase):
         Computed once."""
         if self._indexed_differential_words is None:
             position = {g: i for i, g in enumerate(self.gradings)}
-            gradings = {i: k for i, k in enumerate(self.gradings.values())}
+            gradings = dict(enumerate(self.gradings.values()))
             words = {
                 position[g]: [(coeff, tuple(position[s] for s in word)) for coeff, word in terms]
                 for g, terms in self.differential_words().items()
@@ -412,11 +416,11 @@ class DGA(DGBase):
     def _bilin_columns(self, left_1, right_2):
         """The bilinearized differential from the left factors of aug_1 and the right factors of aug_2, as sparse
         integer columns {position of g: {position of x: coefficient}}."""
-        columns = dict()
+        columns = {}
         for (g, x, _, _, _), a, b in zip(self.bilinearized_slots(), left_1, right_2, strict=True):
             c = a * b
             if c:
-                column = columns.setdefault(g, dict())
+                column = columns.setdefault(g, {})
                 column[x] = column.get(x, 0) + c
         return columns
 

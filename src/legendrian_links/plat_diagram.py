@@ -172,7 +172,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         line segments. The coordinates of a line segment never change after it is made."""
         cache = getattr(self, '_line_segment_index', None)
         if cache is None or cache[0] is not self.line_segments or cache[1] != len(self.line_segments):
-            index = {'left': dict(), 'right': dict()}
+            index = {'left': {}, 'right': {}}
             for ls in self.line_segments:
                 index['left'].setdefault((ls.x_left, ls.y_left), []).append(ls)
                 index['right'].setdefault((ls.x_right, ls.y_right), []).append(ls)
@@ -226,9 +226,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         if from_side == "right":
             idx = right_ys.index(y)
             return left_ys[-1 - idx]
-        else:
-            idx = left_ys.index(y)
-            return right_ys[-1 - idx]
+        idx = left_ys.index(y)
+        return right_ys[-1 - idx]
 
     def get_next_line_segment(self, ls, reverse=False):
         """The line segment after ls along its component, following its orientation (or against it if reverse)."""
@@ -245,32 +244,27 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             h = ls.one_handle_index
             if orientation == 'r' and ls.x_left == self.max_x_left:
                 partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="right")
-                next_ls = [seg for seg in self.line_segments
-                           if seg.one_handle_index == h and seg.x_left == 0 and seg.y_left == partner_y][0]
+                next_ls = next(seg for seg in self.line_segments
+                           if seg.one_handle_index == h and seg.x_left == 0 and seg.y_left == partner_y)
                 return next_ls, 'r'
-            elif orientation == 'l' and ls.x_left == 0:
+            if orientation == 'l' and ls.x_left == 0:
                 partner_y = self._one_handle_partner_y(h, ls.y_left, from_side="left")
-                next_ls = [seg for seg in self.line_segments
+                next_ls = next(seg for seg in self.line_segments
                            if seg.one_handle_index == h and seg.x_left == self.max_x_left
-                           and seg.y_left == partner_y][0]
+                           and seg.y_left == partner_y)
                 return next_ls, 'l'
 
         if orientation == 'r':
             if ls.x_left == self.max_x_left:
                 if ls.y_left > ls.y_right:
                     return self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left - 1), 'l'
-                else:
-                    return self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left + 1), 'l'
-            else:
-                return self.get_line_segment_by_left_xy(x=ls.x_right, y=ls.y_right), 'r'
-        else:
-            if ls.x_left == 0:
-                if ls.y_left > ls.y_right:
-                    return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right + 1), 'r'
-                else:
-                    return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right - 1), 'r'
-            else:
-                return self.get_line_segment_by_right_xy(x=ls.x_left, y=ls.y_left), 'l'
+                return self.get_line_segment_by_left_xy(x=ls.x_left, y=ls.y_left + 1), 'l'
+            return self.get_line_segment_by_left_xy(x=ls.x_right, y=ls.y_right), 'r'
+        if ls.x_left == 0:
+            if ls.y_left > ls.y_right:
+                return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right + 1), 'r'
+            return self.get_line_segment_by_right_xy(x=ls.x_right, y=ls.y_right - 1), 'r'
+        return self.get_line_segment_by_right_xy(x=ls.x_left, y=ls.y_left), 'l'
 
     def _cusp_direction(self, line_segment):
         """If line_segment runs into a cusp (a closing column strand, not on a 1-handle, traveling toward the edge of
@@ -460,7 +454,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                 ls = self._label_next_line_segment(ls)
             LOG.debug(f"Finished component {knot_label}")
             knot_label += 1
-        self.n_components = len(set([ls.knot_label for ls in self.line_segments]))
+        self.n_components = len({ls.knot_label for ls in self.line_segments})
         # add a t label to exactly one line segment in each component of the link
         for knot_label in range(self.n_components):
             knot = [ls for ls in self.line_segments if ls.knot_label == knot_label]
@@ -484,15 +478,15 @@ class PlatDiagram(LCHMixin, RSFTMixin):
     def _set_chords(self):
         """Build self.chords, one Chord for each crossing of the Lagrangian resolution."""
         chords = []
-        for x in range(0, self.max_x_left):
+        for x in range(self.max_x_left):
             x_segments = [ls for ls in self.line_segments if ls.x_left == x]
             for y in range(self.n_strands - 1):
                 if x == 0:
-                    top_left_ls = [ls for ls in x_segments if ls.y_right == y][0]
-                    bottom_left_ls = [ls for ls in x_segments if ls.y_right == y + 1][0]
+                    top_left_ls = next(ls for ls in x_segments if ls.y_right == y)
+                    bottom_left_ls = next(ls for ls in x_segments if ls.y_right == y + 1)
                 else:
-                    top_left_ls = [ls for ls in x_segments if ls.y_left == y][0]
-                    bottom_left_ls = [ls for ls in x_segments if ls.y_left == y + 1][0]
+                    top_left_ls = next(ls for ls in x_segments if ls.y_left == y)
+                    bottom_left_ls = next(ls for ls in x_segments if ls.y_left == y + 1)
                 are_crossing = (top_left_ls.y_right == y + 1) and (bottom_left_ls.y_right == y)
                 if are_crossing:
                     chords.append(Chord(top_line_segment=top_left_ls, bottom_line_segment=bottom_left_ls))
@@ -506,8 +500,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """Build self.knots, one dict per component with its line segments, tb (the writhe of its self crossings) and
         rot (from its cusps). With 1-handles tb and rot are None, since they are only defined for null-homologous
         components."""
-        knot_labels = sorted(list(set([ls.knot_label for ls in self.line_segments])))
-        knots = list()
+        knot_labels = sorted({ls.knot_label for ls in self.line_segments})
+        knots = []
         for kl in knot_labels:
             knot_line_segments = [ls for ls in self.line_segments if ls.knot_label == kl]
             # With one handles, tb and rot are only defined for null-homologous components, and the
@@ -560,7 +554,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         if self.has_one_handles():
             self.linking_matrix = None
             return
-        output = dict()
+        output = {}
         for k_1 in range(len(self.knots)):
             for k_2 in range(len(self.knots)):
                 output[(k_1, k_2)] = 0
@@ -592,7 +586,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """
         for knot_label in range(self.n_components):
             knot = [ls for ls in self.line_segments if ls.knot_label == knot_label]
-            start = [ls for ls in knot if ls.t_label][0]
+            start = next(ls for ls in knot if ls.t_label)
             current = start
             current.maslov_potential = 0
             LOG.debug(f"[Maslov] Start knot {knot_label} at segment {current.to_array()} "
@@ -682,7 +676,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """Build self.plat_segments, one PlatSegment per column."""
         max_left_x = max([ls.x_left for ls in self.line_segments])
         plat_segments = []
-        for x in range(0, max_left_x + 1):
+        for x in range(max_left_x + 1):
             left_x_segments = [ls for ls in self.line_segments if ls.x_left == x]
             left_close = x == 0
             right_close = x == max_left_x

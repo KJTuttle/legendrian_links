@@ -66,9 +66,9 @@ class TestDGA(unittest.TestCase):
     def test_bilin_poincare_poly_matches_chain_complex(self):
         """DGA.bilin_poincare_poly (word lists and sparse ranks) gives the same polynomial as a ChainComplex built from
         get_bilin_differential, for every pair of augmentations of the trefoil over Z/2 and Z/3 and of a 2-copy."""
-        cases = [dict(n_strands=4, front_crossings=[1, 1, 1], coeff_mod=2),
-                 dict(n_strands=4, front_crossings=[1, 1, 1], coeff_mod=3),
-                 dict(n_strands=4, front_crossings=[1, 1], n_copy=2, coeff_mod=2)]
+        cases = [{'n_strands': 4, 'front_crossings': [1, 1, 1], 'coeff_mod': 2},
+                 {'n_strands': 4, 'front_crossings': [1, 1, 1], 'coeff_mod': 3},
+                 {'n_strands': 4, 'front_crossings': [1, 1], 'n_copy': 2, 'coeff_mod': 2}]
         for case in cases:
             coeff_mod = case.pop('coeff_mod')
             pd = ll.PlatDiagram(lazy_lch=True, **case)
@@ -232,11 +232,11 @@ class TestDGA(unittest.TestCase):
         """DGA.apply_differential and DGA.degree agree with the test helpers, and d^2 = 0, on LCH DGAs with t
         variables, 1-handles and a 2-copy, over Z and Z/2."""
         cases = [
-            dict(n_strands=4, front_crossings=[1, 1, 1]),
-            dict(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 1, 1, 0, 2, 1, 1]),
-            dict(n_strands=4, front_crossings=[1, 1], n_copy=2),
-            dict(n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2]),
-            dict(n_strands=7, front_crossings=[], num_one_handle=2, num_strands_per_handle=[3, 2])]
+            {'n_strands': 4, 'front_crossings': [1, 1, 1]},
+            {'n_strands': 4, 'front_crossings': [1, 2, 2, 0, 0, 1, 1, 0, 2, 1, 1]},
+            {'n_strands': 4, 'front_crossings': [1, 1], 'n_copy': 2},
+            {'n_strands': 4, 'front_crossings': [1, 1, 1], 'num_one_handle': 1, 'num_strands_per_handle': [2]},
+            {'n_strands': 7, 'front_crossings': [], 'num_one_handle': 2, 'num_strands_per_handle': [3, 2]}]
         for case in cases:
             for coeff_mod in (0, 2):
                 pd = ll.PlatDiagram(lazy_disks=False, lazy_lch=True, lazy_rsft=True, **case)

@@ -78,9 +78,9 @@ class LCHMixin:
         for all i, j and 1 <= p <= P, with P = _handle_max_level(l). We always keep p = 1, which carries the 1
         in d(c^1_{ii})."""
         self._set_handle_potentials()
-        self.handle_generators = dict()
+        self.handle_generators = {}
         for h, potentials in enumerate(self.handle_potentials):
-            for p in range(0, self._handle_max_level(h) + 1):
+            for p in range(self._handle_max_level(h) + 1):
                 for i in potentials:
                     for j in potentials:
                         if p == 0 and not i < j:
@@ -99,7 +99,7 @@ class LCHMixin:
         output = 1 if (p == 1 and i == j) else 0
         for m in potentials:
             sign = (-1) ** ((potentials[i] + potentials[m]) % 2)
-            for l in range(0, p + 1):
+            for l in range(p + 1):
                 # c^0_{ab} = 0 for a >= b
                 if (l == 0 and not i < m) or (l == p and not m < j):
                     continue
@@ -184,7 +184,7 @@ class LCHMixin:
         """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
         C0 symbols appear in the word where the disk meets a 1-handle."""
         boundary = disk.get_ccw_boundary()
-        pos_index = [k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+'][0]
+        pos_index = next(k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+')
         pos_chord = boundary[pos_index][1].chord
         neg_symbols = []
         for kind, item in boundary[pos_index + 1:] + boundary[:pos_index]:
@@ -225,7 +225,7 @@ class LCHMixin:
             gradings = {g.symbol: (int(g.grading) % 2) for g in generators}
         else:
             gradings = {g.symbol: int(g.grading) for g in generators}
-        lch_del = {g.symbol: algebra.Differential(lch_del[g], coeff_mod=coeff_mod) for g in lch_del.keys()}
+        lch_del = {g.symbol: algebra.Differential(lch_del[g], coeff_mod=coeff_mod) for g in lch_del}
         for g in self.handle_generators.values():
             lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
 

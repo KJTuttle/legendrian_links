@@ -57,6 +57,7 @@ Letters of a word: chords are 0..n-1; handle h is the letter n + 2h (u_h) and it
 degrees |c^0_{12}| and -|c^0_{12}|. A word is a tuple of letters, always kept reduced (no u u^-1 or u^-1 u next to
 each other).
 """
+import contextlib
 import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -243,10 +244,8 @@ class LaurentDGA:
         algorithm), and d^2 = 0."""
         group = None
         if self.labels is not None:
-            try:
+            with contextlib.suppress(NotImplementedError):
                 group = self.group
-            except NotImplementedError:
-                pass
         for c, g in enumerate(self.generators):
             for _coeff, w in self.differential[c]:
                 if self.reduce(w) != w:
@@ -799,10 +798,10 @@ class LaurentHochschildComplex(FilteredComplex):
         if good is not None:
             images, identity, multiply = good[0], good[1], good[2]
             good = good[3]
-            step = lambda q, c: multiply(q, images[c])  # noqa: E731
+            step = lambda q, c: multiply(q, images[c])
         else:
             identity = None
-            step = lambda q, c: None  # noqa: E731
+            step = lambda q, c: None
 
         def allowed(weight, q):
             return good is None or q in good[max_weight - weight]
