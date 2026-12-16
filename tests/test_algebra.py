@@ -73,6 +73,111 @@ class TestMatrix(unittest.TestCase):
         lin = linear.LinearMap(coeff_dict={x: 2 * a - b, y: b}, range_symbols=[a, b], coeff_mod=0)
         self.assertTrue(np.array_equal(lin.matrix.values, [[2, 0], [-1, 1]]))
 
+    @staticmethod
+    def _random_square(rng, n, p):
+        return [[int(rng.integers(-3, 4)) for _ in range(n)] for _ in range(n)]
+
+    def test_det_matches_sympy(self):
+        # Row swaps flip the sign, so include matrices that need them.
+        self.assertEqual(algebra.Matrix([[0, 1], [1, 0]]).det(), -1)
+        self.assertEqual(algebra.Matrix([[2, 1], [1, 1]]).det(), 1)
+        self.assertEqual(algebra.Matrix([[1, 2], [3, 4]], coeff_mod=7).det(), 5)  # -2 mod 7
+        rng = np.random.default_rng(0)
+        for _ in range(200):
+            n = int(rng.integers(1, 6))
+            p = int(rng.choice([0, 2, 3, 5, 7]))
+            values = self._random_square(rng, n, p)
+            expected = int(sympy.Matrix(values).det())
+            if p:
+                expected %= p
+            self.assertEqual(algebra.Matrix(values, coeff_mod=p).det(), expected, (values, p))
+
+    def test_inverse(self):
+        rng = np.random.default_rng(1)
+        n_checked = 0
+        for _ in range(200):
+            n = int(rng.integers(1, 6))
+            p = int(rng.choice([0, 2, 3, 5, 7]))
+            values = self._random_square(rng, n, p)
+            mat = algebra.Matrix(values, coeff_mod=p)
+            if mat.det() == 0:
+                with self.assertRaisesRegex(ValueError, "non-invertible"):
+                    mat.get_inverse()
+                continue
+            n_checked += 1
+            product = np.array(mat.get_inverse().values, dtype=object).dot(np.array(values, dtype=object))
+            if p:
+                product %= p
+            self.assertTrue(all(product[i][j] == (i == j) for i in range(n) for j in range(n)), (values, p))
+        self.assertGreater(n_checked, 50)
+
+    def test_is_square(self):
+        self.assertTrue(algebra.Matrix([[1, 2], [3, 4]]).is_square())
+        self.assertFalse(algebra.Matrix([[1, 2, 3]]).is_square())
+        self.assertTrue(algebra.Matrix(np.zeros((0, 0))).is_square())
+
+    def test_bad_input(self):
+        with self.assertRaisesRegex(ValueError, "unfriendly shape"):
+            algebra.Matrix([1, 2, 3])
+        with self.assertRaisesRegex(ValueError, "coeff_modulus"):
+            algebra.Matrix([[1]], coeff_mod=2).multiply(algebra.Matrix([[1]], coeff_mod=3))
+        with self.assertRaisesRegex(ValueError, "multiply matrix with"):
+            algebra.Matrix([[1]]).multiply([[1]])
+
+    def test_multiply_and_delete(self):
+        a = algebra.Matrix([[1, 2], [3, 4]], coeff_mod=5)
+        b = algebra.Matrix([[0, 1], [1, 0]], coeff_mod=5)
+        self.assertTrue(np.array_equal((a * b).values, [[2, 1], [4, 3]]))
+        self.assertTrue(np.array_equal(a * [1, 1], [3, 2]))  # (3, 7) mod 5
+        self.assertTrue(np.array_equal(a.delete(rows=[0]).values, [[3, 4]]))
+        self.assertTrue(np.array_equal(a.delete(cols=[1]).values, [[1], [3]]))
+        self.assertEqual(repr(a), str(a.values))
+
+    def test_no_rows(self):
+        # A map to the zero space: everything is kernel.
+        mat = algebra.Matrix(np.zeros((0, 3)))
+        self.assertEqual(mat.rank_im(), 0)
+        self.assertEqual(mat.rank_ker(), 3)
+        mat.set_row_echelon()
+        mat.set_red_row_echelon()
+        self.assertIs(mat.ref, mat)
+
+    def test_kernel_random(self):
+        rng = np.random.default_rng(2)
+        for _ in range(100):
+            n_rows, n_cols = int(rng.integers(1, 5)), int(rng.integers(1, 6))
+            p = int(rng.choice([0, 2, 3, 5]))
+            values = [[int(rng.integers(-2, 3)) for _ in range(n_cols)] for _ in range(n_rows)]
+            mat = algebra.Matrix(values, coeff_mod=p)
+            ker = mat.kernel()
+            self.assertEqual(len(ker), mat.rank_ker())
+            self.assertEqual(mat.rank_im() + mat.rank_ker(), n_cols)
+            for v in ker:
+                image = np.array(values, dtype=object).dot(np.array(v, dtype=object))
+                if p:
+                    image = [int(x) % p for x in image]
+                self.assertTrue(all(x == 0 for x in image), (values, p, v))
+            if ker:
+                rank = sympy.Matrix([list(v) for v in ker])
+                if p:
+                    rank = rank.applyfunc(lambda x: int(x) % p)
+                    self.assertEqual(rank.rank(iszerofunc=lambda x: x % p == 0), len(ker))
+                else:
+                    self.assertEqual(rank.rank(), len(ker))
+
+    def test_linear_map_kernel(self):
+        x, y, z, a, b = sympy.symbols('x y z a b')
+        # d x = a, d y = a, d z = b: the kernel is spanned by x - y.
+        lin = linear.LinearMap(coeff_dict={x: a, y: a, z: b}, range_symbols=[a, b], coeff_mod=0)
+        self.assertEqual(lin.rank_im(), 2)
+        self.assertEqual(lin.rank_ker(), 1)
+        (k,) = lin.kernel()
+        self.assertEqual(sympy.expand(k * sympy.sign(k.coeff(x))), x - y)
+        self.assertIs(lin.kernel(), lin.kernel())  # cached
+        self.assertEqual(repr(lin), str(lin.coeff_dict))
+        with self.assertRaisesRegex(ValueError, "len\\(array\\)=2"):
+            lin.array_to_domain_expression(np.array([1, 0]))
+
 class TestChainComplex(unittest.TestCase):
     """ChainComplex homology from the ranks of the matrices of d (Matrix.rank_im)."""
 
