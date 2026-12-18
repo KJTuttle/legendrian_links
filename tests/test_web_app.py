@@ -148,7 +148,7 @@ class TestWebForm(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('<title>Legendrian links', html)
         self.assertIn('<form method="get"', html)
-        self.assertIn(f'Link {web.DEFAULT_LINK_KEY}', html)
+        self.assertIn(f'<td>{web.DEFAULT_LINK_KEY}: ', html)
         self.assertIn('RSFT generators', html)
         # The RSFT box is ticked, since the default page shows it
         self.assertRegex(html, r'value="rsft" checked')
@@ -168,7 +168,7 @@ class TestWebForm(unittest.TestCase):
 
     def test_link_menu(self):
         html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
-        self.assertIn('Link m3_1', html)
+        self.assertIn('<td>m3_1: Right handed trefoil.', html)
         self.assertIn('front crossings 1,1,1', html)
         # The link box keeps the name, and its list offers every link
         self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')

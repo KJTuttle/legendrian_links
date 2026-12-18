@@ -63,6 +63,8 @@ from legendrian_links.web.compute import (
     comparable_invariants,
     compute_results,
     draw_svg,
+    looks_like_polynomial,
+    polynomial_key,
     search_text,
     truncated_invariants,
 )
@@ -290,13 +292,17 @@ def search_links(words: list[str], limit: int = SEARCH_LIMIT) -> list[dict[str, 
 @APP.route('/api/search')
 def api_search() -> Response:
     """JSON for the link search: saved results whose label or invariants match the words of q (most recent first),
-    then links by name. Each saved result has its label, its page's URL and when it was computed."""
-    words = request.args.get('q', '').lower().split()[:8]
+    then links by name. A q that is a polynomial matches saved results with that whole polynomial, and no links.
+    Each saved result has its label, its page's URL and when it was computed."""
+    text = request.args.get('q', '')
+    # A polynomial is searched as a whole, so q + 2 finds q + 2 (or 2 + q) and not 2*q + 1/q
+    polynomial = looks_like_polynomial(text)
+    words = [polynomial_key(text)] if polynomial else text.lower().split()[:8]
     store: ResultStore = APP.config['STORE']
     saved = [{'label': item.label, 'query': item.query, 'url': f"/?{item.query}", 'seconds': round(item.seconds, 1),
               'created': time.strftime('%Y-%m-%d %H:%M', time.localtime(item.created))}
              for item in store.search(words, SEARCH_LIMIT, code=APP.config['CODE_FINGERPRINT'])]
-    return jsonify(saved=saved, links=search_links(words))
+    return jsonify(saved=saved, links=[] if polynomial else search_links(words))
 
 
 # --- The drawing alone ---

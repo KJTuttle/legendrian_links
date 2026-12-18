@@ -160,7 +160,9 @@ document.addEventListener('click', (event) => {
   } else if (event.target.closest('button.aug')) {
     pickAugmentation(event.target.closest('button.aug'));
   } else if (event.target.closest('button.clear-marks')) {
-    document.querySelectorAll('svg.plat .on, button.disk-term.on, button.chord.on').forEach((e) => e.classList.remove('on'));
+    document.querySelectorAll('svg.plat .on, button.disk-term.on, button.chord.on, button.aug.on')
+      .forEach((e) => e.classList.remove('on'));
+    document.querySelectorAll('.picked, .picked-both').forEach((e) => e.classList.remove('picked', 'picked-both'));
   } else if (event.target.closest('button.copy')) {
     const button = event.target.closest('button.copy');
     const source = document.getElementById(button.dataset.copy);

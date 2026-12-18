@@ -55,7 +55,6 @@
 
 <section id="diagram">
 <h2>Diagram</h2>
-{% if link_note %}<p>Link {{ link_note.rstrip('.') }}.</p>{% endif %}
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
 <p>Lagrangian resolution of the plat with front crossings {{ front_crossings }}:</p>
 {% if disks and disks["drawn"] and disks["n_disks"] %}

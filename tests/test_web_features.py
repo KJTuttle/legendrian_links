@@ -27,7 +27,13 @@ from legendrian_links.web.arguments import (
     request_key,
     request_label,
 )
-from legendrian_links.web.compute import get_disks_context, show_powers, tex_symbol_name
+from legendrian_links.web.compute import (
+    get_disks_context,
+    looks_like_polynomial,
+    polynomial_key,
+    show_powers,
+    tex_symbol_name,
+)
 from legendrian_links.web.export import python_code
 from legendrian_links.web.store import ResultStore
 
@@ -276,6 +282,35 @@ class TestPages(unittest.TestCase):
             self.assertEqual(json.loads(self.client.get('/api/search?q=no_such_link_at_all').data),
                              {'saved': [], 'links': []})
 
+    def test_search_by_polynomial(self):
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            self.get('/?link=m5_2_1&auto_dgas=lch')
+
+            def saved(q: str) -> list[str]:
+                found = json.loads(self.client.get('/api/search', query_string={'q': q}).data)
+                return sorted(item['label'] for item in found['saved'])
+
+            # A whole polynomial, in any order of terms and with any spacing
+            self.assertEqual(saved('q + 2'), ['m3_1 · LCH'])
+            self.assertEqual(saved('2+q'), ['m3_1 · LCH'])
+            self.assertEqual(saved('q^-2 + q^2 + q'), ['m5_2_1 · LCH'])
+            self.assertEqual(saved('q**2 + q + q**(-2)'), ['m5_2_1 · LCH'])
+            self.assertEqual(saved('q + 3'), [])
+            # A single letter or a name is still a word search
+            self.assertEqual(saved('q'), ['m3_1 · LCH', 'm5_2_1 · LCH'])
+            self.assertEqual(saved('tb 1'), ['m3_1 · LCH', 'm5_2_1 · LCH'])
+
+    def test_polynomial_keys(self):
+        self.assertEqual(polynomial_key('q + 2'), polynomial_key(' 2 +q'))
+        self.assertNotEqual(polynomial_key('q + 2'), polynomial_key('2*q + 1/q'))
+        self.assertEqual(polynomial_key('1 - q'), polynomial_key('-q + 1'))
+        self.assertEqual(polynomial_key('q**(-1) + t'), polynomial_key('t + q^-1'))
+        for text in ('q + 2', 'z^2', 'q**-1 + 1', '1 - q'):
+            self.assertTrue(looks_like_polynomial(text), text)
+        for text in ('q', '2', 'm3_1', 'tb -1', 'trefoil', '5 augmentations', ''):
+            self.assertFalse(looks_like_polynomial(text), text)
+
     def test_exports(self):
         with app_config():
             data = json.loads(self.client.get('/export.json?link=m3_1&auto_dgas=lch&rulings=true').data)
@@ -398,6 +433,9 @@ class TestPages(unittest.TestCase):
         summary = html[html.index('<section class="summary"'):]
         summary = re.sub(r'\s+', ' ', summary[:summary.index('</section>')])
         self.assertNotIn('Jump to', html)
+        # The summary names the link, so the diagram's section doesn't again
+        self.assertIn('m3_1: Right handed trefoil.', summary)
+        self.assertNotIn('Link m3_1', html)
         self.assertLess(html.index('<section class="summary"'), html.index('<section id="diagram">'))
         for section in ('diagram', 'chords', 'lch', 'rulings'):
             self.assertIn(f'<a href="#{section}">', summary)
