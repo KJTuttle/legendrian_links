@@ -155,6 +155,9 @@ def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) 
         ],
         'x_labels': [{"label": x, "x": int(increment + increment * x + increment / 2)} for x in range(n_segments)],
         'y_labels': [{"label": y, "y": int(pad + increment * y + increment / 2)} for y in range(n_strands - 1)],
+        # Where the columns of the drawing start, and how many there are, for wrapping a wide drawing into rows
+        'left_x': left_x,
+        'columns': n_segments,
         'handle_boxes': handle_boxes,
         # The handle boxes reach past the top strand, so the drawing starts this far above y = 0
         'view_top': max(0, HANDLE_BOX_MARGIN - pad + 2) if handle_boxes else 0,

@@ -439,9 +439,25 @@ class TestPages(unittest.TestCase):
         self.assertEqual(buttons, disk_ids)
         self.assertIn('class="chord"', html)
         # The knot table is outside the drawing's scroll box, so the box's scroll bar sits under the drawing
-        drawing_box = html[html.index('<div class="scroll">\n<svg'):]
+        drawing_box = html[html.index('<div class="scroll drawing-box">\n<svg'):]
         self.assertLess(drawing_box.index('</svg>'), drawing_box.index('</div>'))
         self.assertNotIn('Knot label', drawing_box[:drawing_box.index('</div>')])
+
+    def test_wide_drawing_options(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch')
+        # The two boxes the page's script reads, the box it wraps into rows, and what it needs from the drawing
+        for part in ('id="wrap-rows"', 'id="fit-width"', '<div class="drawing-rows" hidden>', '<g class="y-labels">',
+                     'class="label-backdrop"', 'data-left="60" data-increment="50" data-columns="7"'):
+            self.assertIn(part, html)
+        # Each disk and chord mark says what it marks, so a copy of it in a row can be found too
+        self.assertEqual(set(re.findall(r'<path id="disk-(\d+)" data-mark="disk-(\d+)"', html)),
+                         {(i, i) for i in re.findall(r'<path id="disk-(\d+)"', html)})
+        self.assertIn('data-mark="chord-1"', html)
+        # The drawing alone, as a file, has none of this
+        svg = self.client.get('/draw.svg?link=m3_1').get_data(as_text=True)
+        self.assertNotIn('data-columns', svg)
+        self.assertNotIn('label-backdrop', svg)
 
     def test_first_visit_opens_the_form(self):
         with app_config():

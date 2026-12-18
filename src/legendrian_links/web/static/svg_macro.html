@@ -1,9 +1,9 @@
 {% macro drawing(ctx, disks=none, chord_marks=none, standalone=false) -%}
 {#- On a page, a small drawing grows to fill the width, up to grow times its size; a large one keeps its size and scrolls #}
 {%- set grow = 1.6 -%}
-<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ ctx['width'] }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" {% endif %}class="plat" height="{{ ctx["height"] + ctx["view_top"] }}" width="{{ ctx["width"] }}" viewBox="0 {{ -ctx["view_top"] }} {{ ctx["width"] }} {{ ctx["height"] + ctx["view_top"] }}" font-family="Arial, sans-serif">
+<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ ctx['width'] }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" {% endif %}{% if not standalone %}data-left="{{ ctx['left_x'] }}" data-increment="{{ ctx['increment'] }}" data-columns="{{ ctx['columns'] }}" {% endif %}class="plat" height="{{ ctx["height"] + ctx["view_top"] }}" width="{{ ctx["width"] }}" viewBox="0 {{ -ctx["view_top"] }} {{ ctx["width"] }} {{ ctx["height"] + ctx["view_top"] }}" font-family="Arial, sans-serif">
   {% if disks and disks["drawn"] %}
-  <g class="disks">{% for path in disks["paths"] %}<path id="disk-{{ loop.index0 }}" d="{{ path }}" visibility="hidden"/>{% endfor %}</g>
+  <g class="disks">{% for path in disks["paths"] %}<path id="disk-{{ loop.index0 }}" data-mark="disk-{{ loop.index0 }}" d="{{ path }}" visibility="hidden"/>{% endfor %}</g>
   {% endif %}
   {% for line in ctx["lines"] %}
   <line
@@ -20,18 +20,22 @@
       font-size="11" dy="4">{{ bp.knot_label }}</tspan></text>
   {% endfor %}
   {% for mark in chord_marks or [] %}
-  <circle class="chord-mark" id="chord-{{ mark.name }}" cx="{{ '%.1f' % mark.x }}" cy="{{ '%.1f' % mark.y }}" r="13" fill="none" visibility="hidden"/>
+  <circle class="chord-mark" id="chord-{{ mark.name }}" data-mark="chord-{{ mark.name }}" cx="{{ '%.1f' % mark.x }}" cy="{{ '%.1f' % mark.y }}" r="13" fill="none" visibility="hidden"/>
   {% endfor %}
   {% for thing in ctx["x_labels"] %}
     <text x="{{ thing['x'] }}" y="{{ ctx["height"] }}">
       {{ thing["label"] }}
     </text>
   {% endfor %}
+  {#- The strand numbers, on a backdrop so that they stay readable when the page keeps them in view while scrolling #}
+  <g class="y-labels">
+  {% if not standalone %}<rect class="label-backdrop" x="0" y="{{ -ctx['view_top'] }}" width="{{ ctx['pad'] + 26 }}" height="{{ ctx['height'] + ctx['view_top'] }}" fill="#fff"/>{% endif %}
   {% for thing in ctx["y_labels"] %}
     <text x="{{ ctx['pad'] }}" y="{{ thing['y'] }}">
       {{ thing["label"] }}
     </text>
   {% endfor %}
+  </g>
   {% for box in ctx["handle_boxes"] %}
   <g class="handle-box"><title>1-handle {{ box.handle_index }}, {{ box.side }} end</title>
   <rect x="{{ box.x }}" y="{{ box.y }}" width="{{ box.width }}" height="{{ box.height }}" rx="5" fill="{{ box.tint }}" stroke="#444" stroke-width="1.5"/>

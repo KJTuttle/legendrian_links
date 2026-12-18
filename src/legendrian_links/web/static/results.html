@@ -63,9 +63,13 @@
 {% elif disks and disks["n_disks"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
 {% endif %}
-<div class="scroll">
+<p class="hint drawing-options">For a drawing wider than the page:
+  <label><input type="checkbox" id="wrap-rows"> Wrap into rows</label>
+  <label><input type="checkbox" id="fit-width"> Fit to page width</label></p>
+<div class="scroll drawing-box">
 {{ svg.drawing(svg_context, disks, chord_marks) }}
 </div>
+<div class="drawing-rows" hidden></div>
 <p>Knots with classical invariants:</p>
 <div class="scroll">
 {{ svg.knot_table(svg_context) }}
