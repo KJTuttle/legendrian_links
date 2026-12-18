@@ -20,13 +20,13 @@
 <details {% if ctx["n_augs"] <= fold_rows %}open{% endif %}>
 <summary>Table of polynomials by pair of augmentations ({{ ctx["n_augs"] }} by {{ ctx["n_augs"] }})</summary>
 <div class="scroll">
-<table>
+<table class="pairs">
   <tr>
-    <th>Aug indices</th>{% for j in range(ctx["n_augs"]) %}<th>{{ j }}</th>{% endfor %}
+    <th>Aug indices</th>{% for j in range(ctx["n_augs"]) %}<th><button type="button" class="aug" data-aug="{{ j }}" title="Highlight augmentation {{ j }}">{{ j }}</button></th>{% endfor %}
   </tr>
   {% for i in range(ctx["n_augs"]) %}
   <tr>
-    <th>{{ i }}</th>{% for j in range(ctx["n_augs"]) %}<td{% if i == j %} class="diagonal"{% endif %}>{{ ctx["bilin_polys"].get((i,j), "") | powers }}</td>{% endfor %}
+    <th><button type="button" class="aug" data-aug="{{ i }}" title="Highlight augmentation {{ i }}">{{ i }}</button></th>{% for j in range(ctx["n_augs"]) %}<td data-i="{{ i }}" data-j="{{ j }}"{% if i == j %} class="diagonal"{% endif %}>{{ ctx["bilin_polys"].get((i,j), "") | powers }}</td>{% endfor %}
   </tr>
   {% endfor %}
 </table>
@@ -37,15 +37,18 @@
   degree 0 generators{% endif %}.</p>
 <details {% if ctx["n_augs"] <= fold_rows %}open{% endif %}>
 <summary>Augmentations</summary>
+<p class="hint">Tap an augmentation's number, here or in the table of pairs, to highlight its row and column there.</p>
 <div class="scroll">
-<table>
+<table class="augs">
   <tr>
+    <th>Aug</th>
     {% for g in ctx["deg_0_gens"] %}
     <th>{{ g["name"] }}</th>
     {% endfor %}
   </tr>
   {% for aug in ctx["augs"] %}
-  <tr>
+  <tr class="aug-row" data-aug="{{ loop.index0 }}">
+    <th><button type="button" class="aug" data-aug="{{ loop.index0 }}" title="Highlight augmentation {{ loop.index0 }}">{{ loop.index0 }}</button></th>
     {% for g in ctx["deg_0_gens"] %}
     <td>{{ aug[g["name"]] }}</td>
     {% endfor %}

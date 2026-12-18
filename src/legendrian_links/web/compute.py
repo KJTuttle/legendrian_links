@@ -30,9 +30,10 @@ JINJA_ENV = Environment(loader=FileSystemLoader(STATIC_PATH), autoescape=select_
 
 
 def show_powers(text: Any) -> Markup:
-    """Text with its powers raised, for the page: z^2 and q**-1 show as z<sup>2</sup> and q<sup>-1</sup>. The text is
-    escaped first."""
-    return Markup(re.sub(r'(?:\*\*|\^)\(?(-?\d+)\)?', r'<sup>\1</sup>', str(escape(text))))
+    """Text with its powers raised and base point variables lowered, for the page: z^2 and q**-1 show as z<sup>2</sup>
+    and q<sup>-1</sup>, and t_0 as t<sub>0</sub>, as in the drawing. The text is escaped first."""
+    raised = re.sub(r'(?:\*\*|\^)\(?(-?\d+)\)?', r'<sup>\1</sup>', str(escape(text)))
+    return Markup(re.sub(r'\bt_(\d+)', r't<sub>\1</sub>', raised))
 
 
 def show_time(seconds: float) -> str:

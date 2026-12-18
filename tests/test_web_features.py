@@ -197,6 +197,8 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(tex_symbol_name('t_0'), 't_{0}')
         self.assertEqual(str(show_powers('2 + z^2 + q**-1')), '2 + z<sup>2</sup> + q<sup>-1</sup>')
         self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
+        self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
+        self.assertEqual(str(show_powers('part_0')), 'part_0')
 
 
 class TestDisks(unittest.TestCase):
@@ -389,6 +391,43 @@ class TestPages(unittest.TestCase):
             self.assertIn('<details id="form" open>', html)
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
             self.assertIn('<details id="form" >', html)
+
+    def test_summary_at_the_top(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch&rulings=true')
+        summary = html[html.index('<section class="summary"'):]
+        summary = re.sub(r'\s+', ' ', summary[:summary.index('</section>')])
+        self.assertNotIn('Jump to', html)
+        self.assertLess(html.index('<section class="summary"'), html.index('<section id="diagram">'))
+        for section in ('diagram', 'chords', 'lch', 'rulings'):
+            self.assertIn(f'<a href="#{section}">', summary)
+            self.assertIn(f'id="{section}"', html)
+        self.assertIn('tb 1, rot 0.', summary)
+        self.assertIn('5 augmentations. Linearized: q + 2. Bilinearized: 1, q + 2.', summary)
+        self.assertIn('rho 0: 2 + z<sup>2</sup>', summary)
+
+    def test_augmentations_link_to_the_table_of_pairs(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch')
+        pairs = html[html.index('<table class="pairs">'):]
+        pairs = pairs[:pairs.index('</table>')]
+        augs = html[html.index('<table class="augs">'):]
+        augs = augs[:augs.index('</table>')]
+        n = 5
+        self.assertEqual(set(re.findall(r'class="aug" data-aug="(\d+)"', augs)), {str(i) for i in range(n)})
+        # Each augmentation heads one row and one column of the table of pairs
+        self.assertEqual(sorted(re.findall(r'class="aug" data-aug="(\d+)"', pairs)),
+                         sorted(2 * [str(i) for i in range(n)]))
+        self.assertEqual(len(re.findall(r'<td data-i="\d+" data-j="\d+"', pairs)), n * n)
+        self.assertEqual(len(re.findall(r'<tr class="aug-row" data-aug="\d+">', augs)), n)
+
+    def test_small_drawings_grow(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1')
+            # A small drawing grows to fill the page, up to 1.6 times its size, and never shrinks below it
+            self.assertIn('style="width: max(430px, min(100%, 688px)); height: auto"', html)
+            # The drawing alone, as a file, keeps its size
+            self.assertNotIn(b'max(', self.client.get('/draw.svg?link=m3_1').data)
 
 
 if __name__ == '__main__':

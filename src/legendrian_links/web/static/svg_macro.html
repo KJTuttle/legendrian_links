@@ -1,5 +1,7 @@
 {% macro drawing(ctx, disks=none, chord_marks=none, standalone=false) -%}
-<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% endif %}class="plat" height="{{ ctx["height"] }}" width="{{ ctx["width"] }}" viewBox="0 0 {{ ctx["width"] }} {{ ctx["height"] }}" font-family="Arial, sans-serif">
+{#- On a page, a small drawing grows to fill the width, up to grow times its size; a large one keeps its size and scrolls #}
+{%- set grow = 1.6 -%}
+<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ ctx['width'] }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" {% endif %}class="plat" height="{{ ctx["height"] }}" width="{{ ctx["width"] }}" viewBox="0 0 {{ ctx["width"] }} {{ ctx["height"] }}" font-family="Arial, sans-serif">
   {% if disks and disks["drawn"] %}
   <g class="disks">{% for path in disks["paths"] %}<path id="disk-{{ loop.index0 }}" d="{{ path }}" visibility="hidden"/>{% endfor %}</g>
   {% endif %}
@@ -71,7 +73,7 @@
     </td>
     <td>{{ knot["tb"] if knot["tb"] is not none else "undefined" }}</td>
     <td>{{ knot["rot"] if knot["rot"] is not none else "undefined" }}</td>
-    <td>t_{{ knot["label"] }}</td>
+    <td>t<sub>{{ knot["label"] }}</sub></td>
     <td>{{ knot.get("maslov_mismatch", "") }}</td>
   </tr>
   {% endfor %}

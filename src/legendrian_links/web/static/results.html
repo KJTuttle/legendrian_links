@@ -1,13 +1,57 @@
 {% import "svg_macro.html" as svg %}
 {% import "dga_macro.html" as dga_macro %}
-<nav class="jump">Jump to:
-  <a href="#diagram">Diagram</a>
-  <a href="#chords">Chords</a>
-  {% for ctx in dgas %}<a href="#{{ ctx['name'] | lower }}">{{ ctx["name"] }}</a>{% endfor %}
-  {% if rulings %}<a href="#rulings">Rulings</a>{% endif %}
-  {% if surgery %}<a href="#surgery">Surgery</a>{% endif %}
-  {% if sh %}<a href="#sh">Symplectic homology</a>{% endif %}
-</nav>
+{# A summary of the main answers, whose row names lead to the full sections below #}
+{% set show_at_most = 4 %}
+{% macro some(items, show=show_at_most) -%}
+{% for p in items[:show] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}{% if items | length > show %} and {{ items | length - show }} more{% endif %}
+{%- endmacro %}
+<section class="summary" aria-label="Summary">
+<table class="summary">
+  <tr>
+    <th><a href="#diagram">Diagram</a></th>
+    <td>{% if link_note %}{{ link_note.rstrip('.') }}. {% endif %}{{ n_strands }} strands, {{ front_crossings_list | length }}
+      crossings, {{ svg_context["knots"] | length }} component{% if svg_context["knots"] | length != 1 %}s{% endif %}.
+      {% for knot in svg_context["knots"][:show_at_most] -%}
+      {% if svg_context["knots"] | length > 1 %}Knot {{ knot["label"] }}: {% endif %}tb {{ knot["tb"] if knot["tb"] is not none else "undefined" }},
+      rot {{ knot["rot"] if knot["rot"] is not none else "undefined" }}{% if not loop.last %}; {% else %}.{% endif %}
+      {%- endfor %}{% if svg_context["knots"] | length > show_at_most %} Other knots are in the table below.{% endif %}</td>
+  </tr>
+  <tr>
+    <th><a href="#chords">Chords</a></th>
+    <td>{{ chords | length }} chord{% if chords | length != 1 %}s{% endif %}.</td>
+  </tr>
+  {% for ctx in dgas %}
+  <tr>
+    <th><a href="#{{ ctx['name'] | lower }}">{{ ctx["name"] }}</a></th>
+    <td>{{ ctx["generators"] | length }} generators.
+      {% if ctx["skip_augs"] %}Augmentations not computed.
+      {% elif not ctx["has_augs"] %}No augmentations found.
+      {% else %}{{ ctx["n_augs"] }} augmentation{% if ctx["n_augs"] != 1 %}s{% endif %}.
+      Linearized: {{ some(ctx["lin_poly_list"]) }}.
+      {% if not (ctx["commutative"] or ctx["lin_only"]) %}Bilinearized: {{ some(ctx["bilin_poly_list"]) }}.{% endif %}
+      {% endif %}</td>
+  </tr>
+  {% endfor %}
+  {% if rulings %}
+  <tr>
+    <th><a href="#rulings">Rulings</a></th>
+    <td>{% for row in rulings[:show_at_most] %}rho {{ row["rho"] }}: {% if row["polynomial"] is not none %}{{ row["polynomial"] | powers }}{% else %}not computed{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% if rulings | length > show_at_most %} and {{ rulings | length - show_at_most }} more{% endif %}.</td>
+  </tr>
+  {% endif %}
+  {% if surgery %}
+  <tr>
+    <th><a href="#surgery">Surgery</a></th>
+    <td>{% if surgery["error"] %}Not computed.{% else %}dim CH<sub>k</sub>(X): {% for row in surgery["rows"][:6] %}k = {{ row["k"] }}: {{ row["ch"] }}{% if not loop.last %}; {% endif %}{% endfor %}{% if surgery["rows"] | length > 6 %} and more{% endif %}.{% endif %}</td>
+  </tr>
+  {% endif %}
+  {% if sh %}
+  <tr>
+    <th><a href="#sh">Symplectic homology</a></th>
+    <td>{% if sh["error"] %}Not computed.{% else %}Ranks of SH by degree: {% for row in sh["rows"][:6] %}{{ row["sh_degree"] }}: {{ row["rank"] }}{% if not loop.last %}; {% endif %}{% endfor %}{% if sh["rows"] | length > 6 %} and more{% endif %}.{% endif %}</td>
+  </tr>
+  {% endif %}
+</table>
+</section>
 
 <section id="diagram">
 <h2>Diagram</h2>
