@@ -79,7 +79,7 @@
     "n_strands": 8,
     "comment": "slice from lch.sage"
   },
-  "K13n579 ": {
+  "K13n579": {
     "front_crossings": [1,3,5,4,3,2,1,0,6,5,5,4,4,3,3,2,1,6,5,4,3,3,2,1,5,4,3],
     "n_strands": 8,
     "comment": "slice from lch.sage"

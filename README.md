@@ -45,15 +45,15 @@ or `python -m legendrian_links.web.app`.
 
 # Web interface
 
-When you run the web server as above, a URL should appear which you can access from your web browser. The page opens with a form: search for a link by name or description among the examples (`data/links.json`) and two-component links of the Legendrian link atlas, or give a plat or a grid diagram, tick what to compute, and press Compute. The form fills in the URL arguments listed below, so a result can be shared or bookmarked by its URL. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
+When you run the web server as above, a URL should appear which you can access from your web browser (stop the server with Ctrl+C). The page opens with a form: type in the link box to search the examples (`data/links.json`), the two-component links of the Legendrian link atlas and results computed before, and pick one from the menu (the box takes a link's name, such as `m3_1` for the right-handed trefoil, not a description); or give a plat or a grid diagram. Then tick what to compute and press Compute. The form fills in the URL arguments listed below, so a result can be shared or bookmarked by its URL. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
 
 The results page also has:
 - Clickable disks: tap a disk's term in the LCH table to shade that disk on the drawing, and tap a chord in the chords table to circle it.
 - Saved results: every finished computation is saved, so opening the same URL again shows it at once. The search box offers saved results (by name or invariant) as well as links. A computation that takes more than a few seconds shows a "still computing" page that reloads itself until the result is ready.
 - Export: the invariants as JSON, CSV or LaTeX (`/export.json`, `/export.csv`, `/export.tex` with the same URL arguments), and a box with the Python code that computes the same result with no time limit.
-- Compare (`/compare?a=...&b=...`): two links side by side, with the invariants that differ marked. Each side takes a link name, a page's URL or its URL arguments, such as `m3_1&mirror=true&auto_dgas=lch`. Surgery and symplectic homology ranks are shown for reference only, since they are truncated computations.
-- Saved links with the same invariants (`/similar`): the saved results that agree with this one on every invariant both have.
-- Plat editor (`/editor`): draw a plat by tapping the front projection, then compute it. `/draw.svg` gives the Lagrangian resolution of a plat alone.
+- Compare (`/compare`): two links side by side, with the invariants that differ marked. Type each side in the page's boxes as a link name, a page's URL or its URL arguments, such as `4_1&auto_dgas=lch`; a side that asks for nothing to compute compares LCH and rulings. In a URL, each side's `&` must be written `%26`, as in `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`. Surgery and symplectic homology ranks are shown for reference only, since they are truncated computations.
+- Saved links with the same invariants (`/similar`, with the same URL arguments as the results page): the saved results that agree with this one on every invariant both have.
+- Plat editor (`/editor`): draw a plat by tapping the front projection, then compute it. It starts from the plat of `n_strands` and `crossings`, or `link`, if given. `/draw.svg` takes the same diagram arguments as the results page (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `mirror`) and gives the Lagrangian resolution alone.
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` which computes the LCH algebra of the trefoil over the integers. Our convention for signs is given by Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
 
@@ -73,7 +73,7 @@ Here is a complete list of url arguments:
 - `grid`: A grid diagram as its corners instead, in place of `n_strands` and `crossings`: components separated by `|`, each a list of corners `column,row` in order around the component separated by `;`, with columns from the left and rows from the top, numbered from 0. For example `grid=0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3` is a Hopf link. A JSON list of lists also works.
 - `num_one_handle`: Number of 1-handles, for Legendrians in #^k(S^1xS^2). Defaults to 0 (a plat in R3).
 - `num_strands_per_handle`: Comma separated list of positive integers giving how many strands pass through each 1-handle. Its length must equal `num_one_handle`. See [One handles](#one-handles) below.
-- `mirror`: If True, reverse the order of the front crossings.
+- `mirror`: If True, reverse the order of the front crossings. This reflects the front left to right, the contactomorphism `(x, y, z) -> (-x, -y, z)`; it keeps the topological knot type, so it is not the mirror knot (`m3_1` with `mirror=True` is still a right-handed trefoil, and for `crossings=1,1,1` nothing changes).
 - `n_copy`: A positive integer n, to make the n-copy diagram (at most 4).
 - `orientation_flips`: Comma separated list of True/False, one for each component. Will change the orientations of the link components. Reversing a component also shifts its Maslov potential by 1, keeping it even on strands oriented left to right and odd on strands oriented right to left. This changes the parity of the gradings of chords between that component and the others.
 - `lch_signs`: If True, compute LCH DGA over the integers. Only differentials will be displayed and the remaining flags will be ignored.
@@ -106,7 +106,7 @@ These environment variables change the limits and the saved results:
 - `LEGENDRIAN_WEB_MEMORY_MB`: the memory limit in MB (default 1024; 0 for none). Linux enforces it; macOS may not, and Windows has none.
 - `LEGENDRIAN_WEB_JOBS`: how many computations run at once (default 2).
 - `LEGENDRIAN_WEB_WAIT`: how many seconds a page waits for its computation before showing "still computing" (default 4).
-- `LEGENDRIAN_WEB_STORE`: where results are saved: a folder, or `off` to save nothing (default `~/.cache/legendrian_links/results.sqlite3`). Results saved by an older version of the code are not reused.
+- `LEGENDRIAN_WEB_STORE`: where results are saved: a folder, or `off` to save nothing (default `~/.cache/legendrian_links/results.sqlite3`). Results saved by an older version of the code are not reused. Only finished results are saved: a computation stopped by a limit starts again from the beginning when its page is opened again.
 - `LEGENDRIAN_WEB_STORE_MB`: how large the saved results may grow before the least recently used are removed (default 500).
 
 The background computations belong to one server process. With several worker processes (as with gunicorn), each runs its own computations, though they share the saved results.

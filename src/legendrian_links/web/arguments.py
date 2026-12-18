@@ -269,6 +269,17 @@ def is_prime(p: int) -> bool:
     return p >= 2 and all(p % d for d in range(2, int(p ** 0.5) + 1))
 
 
+def unknown_link_message(name: str, most: int = 5) -> str:
+    """Why a link name is refused, with the names whose name or note contains every word of it."""
+    words = name.lower().split()
+    matches = [key for key, entry in LINK_NAMES.items()
+               if words and all(word in f"{key} {entry.get('note') or ''}".lower() for word in words)]
+    if not matches:
+        return f"Unknown link {name!r}: choose one from the list in the form"
+    shown = ', '.join(matches[:most]) + (f" and {len(matches) - most} more" if len(matches) > most else '')
+    return f"Unknown link {name!r}. Links that match it: {shown}. Pick one from the list in the form"
+
+
 def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
     """The diagram part of a request: a link by name, or n_strands and crossings (and 1-handles), or a grid diagram.
     With none of them, the default link."""
@@ -284,6 +295,8 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
     if len(given) > 1:
         raise BadRequest(f"Give one diagram: {' or '.join(given)}, not both")
     if n_strands_text is None and (crossings_text or handles_text or num_one_handle_text):
+        if link is not None:
+            raise BadRequest("Give a link by name or a plat (n_strands with crossings), not both")
         raise BadRequest("crossings and 1-handles need n_strands")
 
     link_note = grid_note = link_name = None
@@ -313,7 +326,7 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
     else:
         name = link or DEFAULT_LINK_KEY
         if name not in LINK_NAMES:
-            raise BadRequest(f"Unknown link {name!r}: choose one from the list in the form")
+            raise BadRequest(unknown_link_message(name))
         entry = LINK_NAMES[name]
         n_strands, crossings = entry['n_strands'], list(entry['front_crossings'])
         link_note = f"{name}: {entry['note']}" if entry['note'] else name

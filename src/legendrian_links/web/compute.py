@@ -405,7 +405,8 @@ def comparable_invariants(data: dict[str, Any]) -> dict[str, Any]:
     """The invariants of a summary that do not depend on the diagram, by name: tb and rot of the components, the
     linearized and bilinearized polynomials of each DGA (as sorted lists; augmentation counts depend on the diagram),
     and the ruling polynomials. Two diagrams of the same Legendrian link agree on every one they both have."""
-    output: dict[str, Any] = {'tb, rot': classical_invariants(data)}
+    pairs = sorted((c['tb'], c['rot']) for c in data['diagram']['components'])
+    output: dict[str, Any] = {'tb, rot': '; '.join(f"tb {tb}, rot {rot}" for tb, rot in pairs)}
     for dga in data['dgas']:
         where = f"{dga['name']} over Z/{dga['coeff_mod']}" if dga['coeff_mod'] else f"{dga['name']} over Z"
         if dga.get('lin_polys') is not None and dga.get('n_augs'):

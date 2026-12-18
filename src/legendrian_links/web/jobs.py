@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+import signal
 import threading
 import time
 from collections.abc import Callable
@@ -105,14 +106,38 @@ def set_memory_limit(memory_mb: int) -> bool:
     return True
 
 
+def set_cpu_limit(seconds: float) -> bool:
+    """Stop this process once it has used seconds of CPU time (the system sends SIGXCPU, which ends it). A backstop
+    for the time limit: if the server dies, its computations would otherwise run on with no one to stop them."""
+    try:
+        import resource
+    except ImportError:
+        return False
+    limit = int(seconds) + 1
+    try:
+        _, hard = resource.getrlimit(resource.RLIMIT_CPU)
+        if hard != resource.RLIM_INFINITY and hard < limit:
+            return False
+        resource.setrlimit(resource.RLIMIT_CPU, (limit, hard))
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+# CPU seconds a computation may use, past its time limit on every CPU, before the system stops it (set_cpu_limit)
+CPU_GRACE_SECONDS = 30.0
+
 # What the child sends back when func ran out of memory
 _OUT_OF_MEMORY = '__legendrian_links_out_of_memory__'
 
 
-def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb: int) -> None:
-    """The child process: set the memory limit, then send func(arg) back to the parent."""
+def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb: int, timeout: float = 0) -> None:
+    """The child process: set the memory limit and the CPU backstop, then send func(arg) back to the parent."""
     if memory_mb:
         set_memory_limit(memory_mb)
+    if timeout:
+        # Several threads (numpy's, for instance) can use CPU time faster than the clock runs
+        set_cpu_limit(timeout * (os.cpu_count() or 1) + CPU_GRACE_SECONDS)
     try:
         result: Any = func(arg)
     except MemoryError:
@@ -129,7 +154,7 @@ def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memor
         return func(arg)
     context = mp_context()
     receiver, sender = context.Pipe(duplex=False)
-    process = context.Process(target=_run_child, args=(func, arg, sender, memory_mb), daemon=True)
+    process = context.Process(target=_run_child, args=(func, arg, sender, memory_mb, timeout), daemon=True)
     process.start()
     sender.close()
     try:
@@ -138,6 +163,10 @@ def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memor
         try:
             result = receiver.recv()
         except EOFError:
+            process.join(timeout=1)
+            sigxcpu = getattr(signal, 'SIGXCPU', None)
+            if sigxcpu is not None and process.exitcode == -sigxcpu:
+                raise ComputationTimeout(timeout) from None
             raise ComputationCrashed(
                 f"the computation stopped without a result (exit code {process.exitcode})") from None
         if isinstance(result, str) and result == _OUT_OF_MEMORY:

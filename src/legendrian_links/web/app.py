@@ -384,9 +384,16 @@ def side_args(text: str) -> MultiDict[str, str]:
 def side_of(text: str) -> dict[str, Any]:
     """One side of the compare page: its request, label and result, or why it has none."""
     args = side_args(text)
-    side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None}
+    side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
+                            'added': False}
     try:
         req = request_from(args)
+        if not (req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh or req.lazy_disks):
+            # A side that asks for nothing would compare tb and rot alone: compare LCH and rulings as well
+            args.setlist('auto_dgas', ['lch'])
+            args.setlist('rulings', ['true'])
+            req = request_from(args)
+            side.update(query=query_of(args), added=True)
     except BadRequest as e:
         side.update(status=400, error=str(e), label='')
         return side
@@ -426,8 +433,11 @@ def compare() -> Response:
         reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
     failed = [side['status'] for side in given if side['status'] >= 400]
     status = max(failed) if failed else 202 if computing else 200
+    ignored = sorted({name for name in request.args if name not in ('a', 'b')})
+    notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
+             f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, reference=reference,
-                                   computing=computing, refresh=REFRESH_SECONDS)
+                                   computing=computing, refresh=REFRESH_SECONDS, notes=notes)
     return make_response(page, status)
 
 

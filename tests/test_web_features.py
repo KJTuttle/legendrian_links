@@ -288,6 +288,26 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('Unknown link', html)
 
+    def test_compare_bare_names_and_stray_arguments(self):
+        with app_config():
+            status, html = self.get('/compare?a=m3_1&b=4_1&auto_dgas=lch')
+        self.assertEqual(status, 200)
+        self.assertIn('compares LCH and rulings', html)
+        self.assertIn('ruling polynomial', html)
+        self.assertIn('it ignored auto_dgas', html)
+        self.assertIn('tb 1, rot 0', html)
+
+    def test_unknown_link_suggests_names(self):
+        status, html = self.get('/?link=trefoil')
+        self.assertEqual(status, 400)
+        self.assertIn('Links that match it: m3_1', html)
+        status, html = self.get('/?link=m3_1&crossings=1')
+        self.assertIn('Give a link by name or a plat', html)
+
+    def test_cpu_backstop(self):
+        # The child sets a CPU limit just past its time limit, so it ends even if the server dies
+        self.assertTrue(jobs.run_with_timeout(jobs.set_cpu_limit, 5, 30))
+
     def test_similar(self):
         with app_config():
             self.get('/?link=m3_1&auto_dgas=lch')
