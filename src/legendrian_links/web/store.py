@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS results (
     seconds REAL NOT NULL,
     created REAL NOT NULL,
     last_used REAL NOT NULL,
-    size INTEGER NOT NULL
+    size INTEGER NOT NULL,
+    code TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS results_classical ON results (classical);
 CREATE INDEX IF NOT EXISTS results_last_used ON results (last_used);
@@ -118,6 +119,10 @@ class ResultStore:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with self._connect() as db:
                     db.executescript(SCHEMA)
+                    columns = {row[1] for row in db.execute('PRAGMA table_info(results)')}
+                    if 'code' not in columns:
+                        # A store made before results recorded the code that computed them
+                        db.execute("ALTER TABLE results ADD COLUMN code TEXT NOT NULL DEFAULT ''")
             except (OSError, sqlite3.Error) as e:
                 LOG.warning(f"Cannot use {self.path} for saved results ({e}); results will not be saved")
                 self.path = None
@@ -139,8 +144,9 @@ class ResultStore:
             db.close()
 
     def put(self, key: str, label: str, query: str, html: str, data: dict[str, Any], classical: str,
-            search_text: str, seconds: float) -> None:
-        """Save a result, replacing any under the same key, then remove the oldest results past max_bytes."""
+            search_text: str, seconds: float, code: str = '') -> None:
+        """Save a result, replacing any under the same key, then remove the oldest results past max_bytes. code is
+        the fingerprint of the code that computed it, so lists can leave out results of other code."""
         if self.path is None:
             return
         html_blob, data_blob = _pack(html), _pack(json.dumps(data))
@@ -149,8 +155,9 @@ class ResultStore:
         with self._lock, self._connect() as db:
             db.execute(
                 'INSERT OR REPLACE INTO results (key, label, query, html, data, classical, search_text, seconds, '
-                'created, last_used, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                (key, label, query, html_blob, data_blob, classical, search_text.lower(), seconds, now, now, size))
+                'created, last_used, size, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (key, label, query, html_blob, data_blob, classical, search_text.lower(), seconds, now, now, size,
+                 code))
             self._evict(db)
 
     def _evict(self, db: sqlite3.Connection) -> None:
@@ -179,26 +186,34 @@ class ResultStore:
         result.data = json.loads(_unpack(row[7]))
         return result
 
-    def search(self, words: list[str], limit: int = 20) -> list[SavedResult]:
+    def search(self, words: list[str], limit: int = 20, code: str | None = None) -> list[SavedResult]:
         """Saved results whose label or invariants contain every word (any case), most recently used first; with no
-        words, the most recently used."""
+        words, the most recently used. With code, only results that code computed."""
         if self.path is None:
             return []
-        conditions = ' AND '.join('instr(search_text, ?) > 0' for _ in words) or '1'
+        conditions = ['instr(search_text, ?) > 0' for _ in words]
+        params: list[Any] = [word.lower() for word in words]
+        if code is not None:
+            conditions.append('code = ?')
+            params.append(code)
+        where = ' AND '.join(conditions) or '1'
         with self._connect() as db:
             rows = db.execute(
-                f'SELECT key, label, query, seconds, created, size FROM results WHERE {conditions} '
-                f'ORDER BY last_used DESC LIMIT ?', [word.lower() for word in words] + [limit]).fetchall()
+                f'SELECT key, label, query, seconds, created, size FROM results WHERE {where} '
+                f'ORDER BY last_used DESC LIMIT ?', [*params, limit]).fetchall()
         return [SavedResult(*row) for row in rows]
 
-    def with_classical(self, classical: str, limit: int = 200) -> list[SavedResult]:
-        """Saved results with the given classical invariants (see compute.classical_invariants), with their data."""
+    def with_classical(self, classical: str, limit: int = 200, code: str | None = None) -> list[SavedResult]:
+        """Saved results with the given classical invariants (see compute.classical_invariants), with their data.
+        With code, only results that code computed."""
         if self.path is None:
             return []
+        where, params = ('classical = ? AND code = ?', [classical, code]) if code is not None else \
+            ('classical = ?', [classical])
         with self._connect() as db:
             rows = db.execute(
-                'SELECT key, label, query, seconds, created, size, data FROM results WHERE classical = ? '
-                'ORDER BY last_used DESC LIMIT ?', (classical, limit)).fetchall()
+                f'SELECT key, label, query, seconds, created, size, data FROM results WHERE {where} '
+                f'ORDER BY last_used DESC LIMIT ?', [*params, limit]).fetchall()
         results = []
         for row in rows:
             result = SavedResult(*row[:6])
@@ -206,9 +221,11 @@ class ResultStore:
             results.append(result)
         return results
 
-    def count(self) -> int:
-        """How many results are saved."""
+    def count(self, code: str | None = None) -> int:
+        """How many results are saved (with code, how many that code computed)."""
         if self.path is None:
             return 0
         with self._connect() as db:
-            return int(db.execute('SELECT COUNT(*) FROM results').fetchone()[0])
+            if code is None:
+                return int(db.execute('SELECT COUNT(*) FROM results').fetchone()[0])
+            return int(db.execute('SELECT COUNT(*) FROM results WHERE code = ?', (code,)).fetchone()[0])

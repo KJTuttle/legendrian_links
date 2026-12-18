@@ -3,12 +3,12 @@
 {% block title %}Compare{% for side in sides if side %}{{ ': ' if loop.first else ' and ' }}{{ side['label'] or side['text'] }}{% endfor %}{% endblock %}
 {% block body %}
 <h1>Compare two links</h1>
-<form method="get" action="/compare">
+<form method="get" action="/compare" class="pair">
   <p class="hint">Give each side as a link name, a page's URL, or its URL arguments. Type to search the examples, the
     atlas and results computed before.</p>
-  <label>First <span class="search" data-search="compare"><input type="search" name="a" class="wide" autocomplete="off" value="{{ a_text }}" placeholder="m3_1 or n_strands=4&amp;crossings=1,1,1&amp;auto_dgas=lch"></span></label>
+  <label><span class="side-name">First</span> <span class="search" data-search="compare"><input type="search" name="a" class="wide" autocomplete="off" value="{{ a_text }}" placeholder="m3_1 or n_strands=4&amp;crossings=1,1,1&amp;auto_dgas=lch"></span></label>
   <br>
-  <label>Second <span class="search" data-search="compare"><input type="search" name="b" class="wide" autocomplete="off" value="{{ b_text }}" placeholder="m3_1&amp;mirror=true"></span></label>
+  <label><span class="side-name">Second</span> <span class="search" data-search="compare"><input type="search" name="b" class="wide" autocomplete="off" value="{{ b_text }}" placeholder="m3_1&amp;mirror=true"></span></label>
   <br>
   <button type="submit">Compare</button>
 </form>
@@ -46,7 +46,7 @@
   (another coefficient field, rulings, RSFT) to look further.</p>
 {% endif %}
 <div class="scroll">
-<table>
+<table class="compare">
   <tr><th>Invariant</th><th>First</th><th>Second</th></tr>
   {% for row in rows %}
   <tr{% if row['differ'] %} class="differ"{% endif %}>

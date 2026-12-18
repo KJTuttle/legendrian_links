@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -131,6 +132,26 @@ class TestStore(unittest.TestCase):
         self.assertIsNotNone(store.get('old'))
         self.assertIsNone(store.get('new'))
         self.assertIsNotNone(store.get('newest'))
+
+    def test_lists_leave_out_results_of_other_code(self):
+        store = ResultStore(self.path)
+        store.put('old', 'm3_1', 'link=m3_1', '<p>old</p>', {}, '[[1, 0]]', 'm3_1 lch', 1.0, code='before')
+        store.put('new', 'm3_1', 'link=m3_1', '<p>new</p>', {}, '[[1, 0]]', 'm3_1 lch', 1.0, code='now')
+        self.assertEqual([r.key for r in store.search(['m3_1'], code='now')], ['new'])
+        self.assertEqual([r.key for r in store.with_classical('[[1, 0]]', code='now')], ['new'])
+        self.assertEqual((store.count('now'), store.count()), (1, 2))
+        self.assertEqual(len(store.search(['m3_1'])), 2)
+
+    def test_store_made_before_the_code_column(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute('CREATE TABLE results (key TEXT PRIMARY KEY, label TEXT NOT NULL, query TEXT NOT NULL, '
+                       'html BLOB NOT NULL, data BLOB NOT NULL, classical TEXT NOT NULL, search_text TEXT NOT NULL, '
+                       'seconds REAL NOT NULL, created REAL NOT NULL, last_used REAL NOT NULL, size INTEGER NOT NULL)')
+        db.close()
+        store = ResultStore(self.path)
+        self.assertTrue(store.enabled)
+        self.put(store, 'k1', 'm3_1')
+        self.assertEqual(store.count(''), 1)
 
     def test_disabled_store(self):
         for store in (ResultStore(None), ResultStore('/proc/no/such/folder/results.sqlite3')):
@@ -318,6 +339,15 @@ class TestPages(unittest.TestCase):
         listed = html[html.index('</h1>'):]
         self.assertIn('m3_1 · mirror · LCH', listed)
         self.assertNotIn('4_1 · LCH', listed)
+        # A result of the same link saved by other code is not listed as a match
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            store = APP.config['STORE']
+            store.put('stale', 'm3_1 · LCH', 'link=m3_1&auto_dgas=lch', '<p>old</p>', store.get(
+                request_key(request_of('link=m3_1&auto_dgas=lch'), APP.config['CODE_FINGERPRINT'])).data,
+                '', '', 1.0, code='older code')
+            _, html = self.get('/similar?link=m3_1&auto_dgas=lch')
+        self.assertNotIn('<li>', html[html.index('</h1>'):])
 
     def test_drawing_and_editor(self):
         response = self.client.get('/draw.svg?link=m3_1')
@@ -340,6 +370,17 @@ class TestPages(unittest.TestCase):
         self.assertTrue(buttons)
         self.assertEqual(buttons, disk_ids)
         self.assertIn('class="chord"', html)
+        # The knot table is outside the drawing's scroll box, so the box's scroll bar sits under the drawing
+        drawing_box = html[html.index('<div class="scroll">\n<svg'):]
+        self.assertLess(drawing_box.index('</svg>'), drawing_box.index('</div>'))
+        self.assertNotIn('Knot label', drawing_box[:drawing_box.index('</div>')])
+
+    def test_first_visit_opens_the_form(self):
+        with app_config():
+            _, html = self.get('/')
+            self.assertIn('<details id="form" open>', html)
+            _, html = self.get('/?link=m3_1&auto_dgas=lch')
+            self.assertIn('<details id="form" >', html)
 
 
 if __name__ == '__main__':

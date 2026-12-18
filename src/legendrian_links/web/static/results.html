@@ -20,7 +20,11 @@
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
 {% endif %}
 <div class="scroll">
-{{ svg.diagram(svg_context, disks, chord_marks) }}
+{{ svg.drawing(svg_context, disks, chord_marks) }}
+</div>
+<p>Knots with classical invariants:</p>
+<div class="scroll">
+{{ svg.knot_table(svg_context) }}
 </div>
 </section>
 

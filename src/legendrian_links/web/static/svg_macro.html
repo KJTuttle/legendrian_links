@@ -51,11 +51,7 @@
 </svg>
 {%- endmacro %}
 
-{% macro diagram(ctx, disks=none, chord_marks=none) -%}
-{{ drawing(ctx, disks, chord_marks) }}
-<br><br>
-Knots with classical invariants:
-<br><br>
+{% macro knot_table(ctx) -%}
 <table>
   <tr>
     <th>Knot label</th>
@@ -96,5 +92,12 @@ Linking matrix
   {% endfor %}
 </table>
 {% endif %}
+{%- endmacro %}
 
+{% macro diagram(ctx, disks=none, chord_marks=none) -%}
+{{ drawing(ctx, disks, chord_marks) }}
+<br><br>
+Knots with classical invariants:
+<br><br>
+{{ knot_table(ctx) }}
 {%- endmacro %}

@@ -15,7 +15,7 @@
 </p>
 {% endif %}
 
-<details id="form" {% if results is none and not computing %}open{% endif %}>
+<details id="form" {% if form_open or (results is none and not computing) %}open{% endif %}>
 <summary>Choose a link and what to compute</summary>
 <form method="get" action="/">
   <fieldset>

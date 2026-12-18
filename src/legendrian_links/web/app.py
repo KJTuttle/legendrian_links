@@ -125,7 +125,7 @@ def save_outcome(store: ResultStore, req: LinkRequest, query: str, job: Job) -> 
     outcome = job.result
     if job.error is None and isinstance(outcome, Outcome) and outcome.status == 'ok':
         store.put(job.key, request_label(req), query, outcome.html, outcome.data, classical_invariants(outcome.data),
-                  search_text(req, outcome.data), job.seconds_running())
+                  search_text(req, outcome.data), job.seconds_running(), code=APP.config['CODE_FINGERPRINT'])
 
 
 class PageResult:
@@ -252,6 +252,8 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
         label=request_label(req) if req is not None else '',
         python_code=export.python_code(req) if req is not None else '',
         editable=req is not None and not req.strands_per_handle,
+        # A first visit (no arguments) opens the form, so a new user sees where to start
+        form_open=not args,
         # The results were rendered by the results template, which escapes what it shows
         results=Markup(result.html) if result.html else None,
     )
@@ -293,7 +295,7 @@ def api_search() -> Response:
     store: ResultStore = APP.config['STORE']
     saved = [{'label': item.label, 'query': item.query, 'url': f"/?{item.query}", 'seconds': round(item.seconds, 1),
               'created': time.strftime('%Y-%m-%d %H:%M', time.localtime(item.created))}
-             for item in store.search(words, SEARCH_LIMIT)]
+             for item in store.search(words, SEARCH_LIMIT, code=APP.config['CODE_FINGERPRINT'])]
     return jsonify(saved=saved, links=search_links(words))
 
 
@@ -461,7 +463,7 @@ def similar() -> Response:
     mine = comparable_invariants(result.data)
     own_key = request_key(req, APP.config['CODE_FINGERPRINT'])
     matches = []
-    for item in store.with_classical(classical_invariants(result.data)):
+    for item in store.with_classical(classical_invariants(result.data), code=APP.config['CODE_FINGERPRINT']):
         if item.key == own_key or item.data is None:
             continue
         theirs = comparable_invariants(item.data)
@@ -470,7 +472,7 @@ def similar() -> Response:
             matches.append({'label': item.label, 'query': item.query, 'shared': shared})
     matches.sort(key=lambda m: -len(m['shared']))
     page = SIMILAR_TEMPLATE.render(label=request_label(req), query=query, matches=matches, mine=mine,
-                                   n_saved=store.count(), store_enabled=store.enabled)
+                                   n_saved=store.count(APP.config['CODE_FINGERPRINT']), store_enabled=store.enabled)
     return make_response(page, 200)
 
 

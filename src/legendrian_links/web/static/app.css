@@ -53,6 +53,8 @@ button.chord { font-weight: 600; }
 button.disk-term.on, button.chord.on { background: #ffe2b8; border-color: #c26401; }
 /* Compare */
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; }
+.pair .side-name { display: inline-block; min-width: 4.2rem; }
+table.compare td.formula { white-space: nowrap; }
 .sides img { max-width: 100%; height: auto; border: 1px solid #eee; }
 tr.differ td { background: #fde8e8; }
 td.missing { color: #888; }
