@@ -45,7 +45,7 @@ or `python -m legendrian_links.web.app`.
 
 # Web interface
 
-When you run the web server as above, a URL should appear which you can access from your web browser. Parameters `n_strands` and `crossings` (indicating front crossings) can be added. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
+When you run the web server as above, a URL should appear which you can access from your web browser. The page opens with a form: pick a link from the menu of examples (`data/links.json`) and two-component links of the Legendrian link atlas, or give a plat or a grid diagram, tick what to compute, and press Compute. The form fills in the URL arguments listed below, so a result can be shared or bookmarked by its URL. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` which computes the LCH algebra of the trefoil over the integers. Our convention for signs is given by Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
 
@@ -58,18 +58,20 @@ Here is a screenshot for `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1
 ![image info](./src/legendrian_links/web/static/screenshot.png)
 
 Here is a complete list of url arguments:
+- `link`: The name of a link from the form's menu, such as `m3_1` or an atlas name, in place of `n_strands` and `crossings`. With no link, plat or grid, the page shows `m10_132_nv` with its RSFT DGA.
 - `n_strands`: How many strands of the plat? Must be a positive integer, and even once the strands through 1-handles are left out.
 - `crossings`: Crossings of the plat in the front projection. This will be resolved using Lagrangian resolution.
 - `grid_x` and `grid_o`: A grid diagram in place of `n_strands` and `crossings`. Entry i of each comma separated list is the row of the X (or O) in column i, numbered from 1, with columns counted from the left and rows from the bottom, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. The grid is converted to a plat (see [Grid diagrams](#grid-diagrams) below), and the page says which grid it came from. For example `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3` is the atlas's first diagram of m(3_1).
 - `grid`: A grid diagram as its corners instead, in place of `n_strands` and `crossings`: components separated by `|`, each a list of corners `column,row` in order around the component separated by `;`, with columns from the left and rows from the top, numbered from 0. For example `grid=0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3` is a Hopf link. A JSON list of lists also works.
 - `num_one_handle`: Number of 1-handles, for Legendrians in #^k(S^1xS^2). Defaults to 0 (a plat in R3).
 - `num_strands_per_handle`: Comma separated list of positive integers giving how many strands pass through each 1-handle. Its length must equal `num_one_handle`. See [One handles](#one-handles) below.
-- `mirror`: If True, reverse order of the the front_crossings.
-- `n_copy`: If provided with an integer, will make an n-copy diagram.
-- `orientation_flips`: Comma separated list of True/False. Will change the orientations of the link components. Reversing a component also shifts its Maslov potential by 1, keeping it even on strands oriented left to right and odd on strands oriented right to left. This changes the parity of the gradings of chords between that component and the others.
+- `mirror`: If True, reverse the order of the front crossings.
+- `n_copy`: A positive integer n, to make the n-copy diagram (at most 4).
+- `orientation_flips`: Comma separated list of True/False, one for each component. Will change the orientations of the link components. Reversing a component also shifts its Maslov potential by 1, keeping it even on strands oriented left to right and odd on strands oriented right to left. This changes the parity of the gradings of chords between that component and the others.
 - `lch_signs`: If True, compute LCH DGA over the integers. Only differentials will be displayed and the remaining flags will be ignored.
-- `auto_dgas`: `lch`, `rsft`, or both (`lch,rsft`). Which DGAs should we analyze? Here `rsft` is the planar diagram algebra.
-- `aug_fill_na`: 0 or 1 if used. Use only if there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
+- `auto_dgas`: `lch`, `rsft`, or both (`lch,rsft`, or the argument twice). Which DGAs should we analyze? Here `rsft` is the planar diagram algebra.
+- `coeff_mod`: A prime p up to 97, to count LCH augmentations and compute its linearized homology over Z/p instead of Z/2. The `rsft` DGA stays over Z/2.
+- `aug_fill_na`: 0 to p - 1 if used. Use only if there are many augmentations. Augmentations will always be computed with some variables set to `None` (meaning that they could take on any value, 0 or 1). If `aug_fill_na` is not None, we use this number to fill in these values.
 - `lazy_disks`: If True, only draw the diagram, without computing disks or DGAs.
 - `spec_poly`: If True and `auto_dgas=rsft`, will compute the spectral sequence polynomials associated to bilinearizations as described in [the article](https://arxiv.org/abs/2205.13031).
 - `rsft_algebra`: `commutative` (the default), `cyclic` or `tensor`, the algebra of the `rsft` DGA (see below).
@@ -79,8 +81,17 @@ Here is a complete list of url arguments:
 - `surgery_ch`: If True, add a table of bounds on the contact homology of the Legendrian surgery on the link. See [Surgery contact homology](#surgery-contact-homology) below. Nothing is computed unless this is set.
 - `surgery_max_weight`: The action weight cap for `surgery_ch`. Defaults to 8. Caps above 10 are refused; use the script for those.
 - `surgery_degrees`: The degrees for `surgery_ch`, as a range or a comma separated list, e.g. `0-4` (the default) or `1,3`.
+- `sh`: If True, add a table of the symplectic homology of the domain after Legendrian surgery (`compute_symplectic_homology`, see [Symplectic homology](#symplectic-homology) below).
+- `sh_max_weight`, `sh_degrees`: The weight cap (default 8, at most 10) and degrees (default `0-4`) for `sh`.
+- `sh_handle_model`: `truncation` (the default), `etgu-lekili` or `laurent`, the model of the 1-handles for `sh`.
+- `sh_loop_class`, `sh_conjugacy_class`: With `sh_handle_model=laurent`, compute only one loop class (comma separated integers, one per 1-handle, e.g. `1,0`) or one conjugacy class (a word in the handle letters, e.g. `u0`).
+- `simplify`: If True, cancel pairs of generators before computing `surgery_ch` and `sh`. Faster, with the same answer.
+- `rulings`: If True, add a table of ruling polynomials (`PlatDiagram.ruling_polynomial`, see [Python interface](#python-interface) below). Not available with 1-handles.
+- `ruling_rho`: The gradings of the rulings for `rulings`, comma separated, e.g. `0,1` (the default; 1 means ungraded).
 
-True/false arguments are true when they read `True` (in any case). Arguments that are not numbers where numbers are expected, or 1-handle settings that do not fit the number of strands, get a short error message (HTTP 400) instead of a page.
+True/false arguments are true when they read `True`, `1`, `yes` or `on` and false when they read `False`, `0`, `no` or `off` (in any case); anything else is refused. A bad argument, such as a crossing out of range, a number where a list is expected, or an `orientation_flips` list of the wrong length, gets the form back with the reason (HTTP 400). An argument the page does not read gets a note on the page and is otherwise ignored.
+
+To keep the server responsive, the web app refuses plats with more than 40 strands or 500 crossings (after `n_copy`) and grids larger than 20, and stops a computation after 120 seconds (HTTP 503). Set the environment variable `LEGENDRIAN_WEB_TIMEOUT` to change the time limit, in seconds, or to 0 for none. The computation runs in a separate process, so the Groebner timeout below works in the web app too. Larger computations can be done in Python or with the `legendrian-surgery` command, which have no limits. A script that uses the app object `APP` (for example its test client) must start under `if __name__ == '__main__':`, as for any program that uses `multiprocessing`.
 
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
@@ -96,7 +107,7 @@ The differential counts disks inscribed in the planar diagram `PD(w)` of each wo
 
 The grading of a word is `sum(mu(top x_i) - mu(bottom x_i)) + len(w) - 1`, with `mu` the Maslov potential. It is in `Z` when every rotation number is 0, in `Z/(2 gcd(rot))` otherwise, and in `Z` with `|T_j| = -2 rot_j` when `rsft_h1_coefficients=True`.
 
-Only use the web interface to compute augmentations for links with small numbers of crossings (say, < 30). You can monitor the terminal to see what computations are happening. For small numbers of crossings, computations of bilinearized Poincare polynomials may still take a while. Typically things will take a long time if there are many augmentations, which can be seen in the terminal logs.
+Computing augmentations in the web interface works best for links with small numbers of crossings (say, < 30). You can monitor the terminal to see what computations are happening. For small numbers of crossings, computations of bilinearized Poincare polynomials may still take a while. Typically things will take a long time if there are many augmentations, which can be seen in the terminal logs.
 
 To visualize a plat diagram without computing any holomorphic disks, omit the `auto_dgas` flag. For example `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&lazy_disks=True`. You can visualize links of any size without putting much strain on your computer.
 
@@ -362,7 +373,7 @@ Tests should be added for any new features. It is also helpful to use the web ap
 
 ## Threading and Groebner bases
 
-Groebner basis computations used to search for augmentations can be very heavy and they are skipped if they take too long. This timeout functionality is very difficult to implement when using the web app (for threading reasons). In general, Groebner computations will be skipped whenever `pd.rsft_dga.set_augmentations(...)` or `polynomials.zero_set(...)` are called outside of the main thread, or on a system without POSIX signals (such as Windows). The time limit is `polynomials.GROEBNER_TIMEOUT_DEFAULT` (0.1 seconds), and can be changed with the `groebner_timeout` argument. It only affects speed: when a Groebner basis is skipped, the search splits into cases instead, and finds the same augmentations.
+Groebner basis computations used to search for augmentations can be very heavy and they are skipped if they take too long. The web app runs each computation in the main thread of a separate process, so the timeout works there. In general, Groebner computations will be skipped whenever `pd.rsft_dga.set_augmentations(...)` or `polynomials.zero_set(...)` are called outside of the main thread, or on a system without POSIX signals (such as Windows). The time limit is `polynomials.GROEBNER_TIMEOUT_DEFAULT` (0.1 seconds), and can be changed with the `groebner_timeout` argument. It only affects speed: when a Groebner basis is skipped, the search splits into cases instead, and finds the same augmentations.
 
 ## Logging
 
@@ -408,7 +419,7 @@ I cannot guarantee that this is not a bad idea!
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
-- In the web interface, users can do basic input links, flip components, etc with HTML / javascript input.
+- In the web interface, users could flip components, mirror or move crossings by clicking on the drawing.
 
 ## Cleanup, performance, and testing
 

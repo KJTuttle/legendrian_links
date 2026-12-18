@@ -1,54 +1,153 @@
 <!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legendrian links{% if form["values"]["link"] %}: {{ form["values"]["link"] }}{% endif %}</title>
 <style>
-table, th, td {
-  border:1px solid black;
-}
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.45; color: #1d1d1f;
+         max-width: 72rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0.2rem 0 0.8rem; }
+  h2 { font-size: 1.2rem; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #ddd; padding-bottom: 0.2rem; }
+  table { border-collapse: collapse; margin: 0.4rem 0; }
+  th, td { border: 1px solid #c8c8c8; padding: 0.2rem 0.5rem; text-align: left; vertical-align: top; }
+  th { background: #f3f4f6; }
+  td.diagonal { background: #cdfaee; }
+  td.formula { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
+  .scroll { overflow-x: auto; max-width: 100%; }
+  details { margin: 0.5rem 0; }
+  summary { cursor: pointer; color: #0b57d0; }
+  .error { background: #fde8e8; border: 1px solid #f5a3a3; color: #8a1111; padding: 0.6rem 0.8rem; border-radius: 6px; }
+  .note { background: #fff8db; border: 1px solid #f0d98a; padding: 0.4rem 0.8rem; border-radius: 6px; margin: 0.4rem 0; }
+  .aside { color: #555; }
+  nav.jump { position: sticky; top: 0; background: #fff; padding: 0.4rem 0; border-bottom: 1px solid #eee; z-index: 1; }
+  nav.jump a { margin-right: 0.8rem; }
+  form fieldset { border: 1px solid #ddd; border-radius: 6px; margin: 0.6rem 0; padding: 0.4rem 0.8rem 0.6rem; }
+  form legend { font-weight: 600; }
+  form label { display: inline-block; margin: 0.25rem 1rem 0.25rem 0; }
+  form input[type=text], form input[type=number], form select { font: inherit; padding: 0.15rem 0.3rem; }
+  form input.wide { width: min(36rem, 90vw); }
+  form .hint { color: #666; font-size: 0.9em; }
+  form button { font: inherit; padding: 0.35rem 1.2rem; }
+  #form > summary { font-weight: 600; font-size: 1.05rem; }
 </style>
+</head>
 <body>
-{% if grid_note %}Converted to a plat from {{ grid_note }}.
-<br><br>
-{% endif %}
-Lagrangian resolution of the plat with front crossings {{ front_crossings }}:
-<br><br>
-{% import "svg_macro.html" as svg %}
-{{ svg.diagram(svg_context) }}
-<br><br>
-Chords are labeled by their x-coordinates:
-<br><br>
-<table>
-  <tr>
-    <td></td>{% for chord in chords %}<th>{{ chord["string"] }}</th>{% endfor %}
-  </tr>
-  <tr>
-    <th>From knot</th>{% for chord in chords %}<td>{{ chord["from_knot"] }}</td>{% endfor %}
-  </tr>
-  <tr>
-    <th>To knot</th>{% for chord in chords %}<td>{{ chord["to_knot"] }}</td>{% endfor %}
-  </tr>
-</table>
-<br><br>
-{% import "dga_macro.html" as dga_macro %}
-{% for ctx in dgas %}
-{{ dga_macro.dga(ctx) }}
-{% if not loop.last %}<br><br>{% endif %}
-{% endfor %}
-{% if surgery %}
-<br><br>
-<b>Contact homology after Legendrian surgery</b>, from cyclic words of action weight at most {{ surgery["max_weight"] }}
-(stability checked up to {{ surgery["max_weight"] + surgery["window"] }}).
-<br><br>
-{% if surgery["error"] %}
-Not computed: {{ surgery["error"] }}
-{% else %}
-<table>
-  <tr><th>k</th><th>h_k</th><th>stable</th><th>c_k</th><th>dim CH_k(X)</th></tr>
-  {% for row in surgery["rows"] %}
-  <tr><td>{{ row["k"] }}</td><td>{{ row["h"] }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ row["ch"] }}</td></tr>
-  {% endfor %}
-</table>
-<br>
-The connecting map from CH(B<sup>4</sup>) is bounded, not computed, so a range means its rank is not known.
-{% for warning in surgery["warnings"] %}<br>{{ warning }}{% endfor %}
-{% endif %}
-{% endif %}
+<h1>Legendrian links</h1>
+{% set v = form["values"] %}
+{% set checked = form["checked"] %}
+
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
+
+<details id="form" {% if results is none %}open{% endif %}>
+<summary>Choose a link and what to compute</summary>
+<form method="get" action="/">
+  <fieldset>
+    <legend>Link</legend>
+    <p class="hint">Give one of: a link from the menu, a plat (strands and front crossings), or a grid diagram.
+      With none, the page shows {{ defaults["link"] }}.</p>
+    <label>Example or atlas link
+      <select name="link">
+        <option value="">(none)</option>
+        {% for group in link_menu %}
+        <optgroup label="{{ group['label'] }}">
+          {% for item in group["links"] %}
+          <option value="{{ item['name'] }}" {% if v['link'] == item['name'] %}selected{% endif %}>{{ item["name"] }}{% if item["note"] %}: {{ item["note"] | truncate(70) }}{% endif %}</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    <br>
+    <label>Strands <input type="number" name="n_strands" min="2" max="{{ limits['strands'] }}" step="2" value="{{ v['n_strands'] }}"></label>
+    <label>Front crossings <input type="text" name="crossings" placeholder="1,1,1" value="{{ v['crossings'] }}"></label>
+    <label>Strands per 1-handle <input type="text" name="num_strands_per_handle" placeholder="2,2" value="{{ v['num_strands_per_handle'] }}"></label>
+    <br>
+    <label>Grid diagram <input type="text" class="wide" name="grid" placeholder="[[[1,1],[1,3],...]] vertices, or X and O below" value="{{ v['grid'] }}"></label>
+    <br>
+    <label>Grid X <input type="text" name="grid_x" placeholder="5,4,3,2,1" value="{{ v['grid_x'] }}"></label>
+    <label>Grid O <input type="text" name="grid_o" placeholder="2,1,5,4,3" value="{{ v['grid_o'] }}"></label>
+    <p class="hint">Limits: {{ limits['strands'] }} strands, {{ limits['crossings'] }} crossings (after copies),
+      grids of size {{ limits['grid'] }}.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Changes to the link</legend>
+    <label>Copies <input type="number" name="n_copy" min="1" max="{{ limits['copy'] }}" value="{{ v['n_copy'] }}" placeholder="1"></label>
+    <label><input type="checkbox" name="mirror" value="true" {% if 'mirror' in checked %}checked{% endif %}> Mirror</label>
+    <label>Orientation flips <input type="text" name="orientation_flips" placeholder="true,false" value="{{ v['orientation_flips'] }}"></label>
+    <label><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}> Only draw it (no disks)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>DGAs and augmentations</legend>
+    <label><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}> LCH</label>
+    <label><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}> RSFT</label>
+    <label>LCH coefficients mod p <input type="number" name="coeff_mod" min="2" max="{{ limits['coeff_mod'] }}" placeholder="2" value="{{ v['coeff_mod'] }}"></label>
+    <label>Fill unset augmentation values with <input type="number" name="aug_fill_na" min="0" value="{{ v['aug_fill_na'] }}"></label>
+    <br>
+    <label><input type="checkbox" name="lin_only" value="true" {% if 'lin_only' in checked %}checked{% endif %}> Linearized only</label>
+    <label><input type="checkbox" name="spec_poly" value="true" {% if 'spec_poly' in checked %}checked{% endif %}> Spectral sequence polynomials</label>
+    <label><input type="checkbox" name="lch_signs" value="true" {% if 'lch_signs' in checked %}checked{% endif %}> LCH over Z with signs (no augmentations)</label>
+    <br>
+    <label>RSFT algebra
+      <select name="rsft_algebra">
+        <option value="">(default)</option>
+        {% for name in rsft_algebras %}<option value="{{ name }}" {% if v['rsft_algebra'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><input type="checkbox" name="rsft_h1_coefficients" value="true" {% if 'rsft_h1_coefficients' in checked %}checked{% endif %}> RSFT with H<sub>1</sub> coefficients</label>
+    <label>RSFT partition <input type="text" name="rsft_partition" placeholder="0,1|2" value="{{ v['rsft_partition'] }}"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Rulings</legend>
+    <label><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}> Ruling polynomials</label>
+    <label>for rho in <input type="text" name="ruling_rho" placeholder="{{ defaults['ruling_rho'] }}" value="{{ v['ruling_rho'] }}"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>After Legendrian surgery</legend>
+    <label><input type="checkbox" name="surgery_ch" value="true" {% if 'surgery_ch' in checked %}checked{% endif %}> Contact homology</label>
+    <label>weight at most <input type="number" name="surgery_max_weight" min="1" max="{{ limits['surgery_weight'] }}" placeholder="{{ defaults['surgery_weight'] }}" value="{{ v['surgery_max_weight'] }}"></label>
+    <label>degrees <input type="text" name="surgery_degrees" placeholder="{{ defaults['surgery_degrees'] }}" value="{{ v['surgery_degrees'] }}"></label>
+    <br>
+    <label><input type="checkbox" name="sh" value="true" {% if 'sh' in checked %}checked{% endif %}> Symplectic homology</label>
+    <label>weight at most <input type="number" name="sh_max_weight" min="1" max="{{ limits['sh_weight'] }}" placeholder="{{ defaults['sh_weight'] }}" value="{{ v['sh_max_weight'] }}"></label>
+    <label>degrees <input type="text" name="sh_degrees" placeholder="{{ defaults['sh_degrees'] }}" value="{{ v['sh_degrees'] }}"></label>
+    <label>1-handle model
+      <select name="sh_handle_model">
+        <option value="">(default)</option>
+        {% for name in sh_handle_models %}<option value="{{ name }}" {% if v['sh_handle_model'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>loop class (laurent) <input type="text" name="sh_loop_class" placeholder="1,0" value="{{ v['sh_loop_class'] }}"></label>
+    <label>conjugacy class (laurent) <input type="text" name="sh_conjugacy_class" placeholder="u0" value="{{ v['sh_conjugacy_class'] }}"></label>
+    <br>
+    <label><input type="checkbox" name="simplify" value="true" {% if 'simplify' in checked %}checked{% endif %}> Cancel pairs of generators first (faster)</label>
+    <p class="hint">Weights up to {{ limits['surgery_weight'] }} (contact homology) and {{ limits['sh_weight'] }}
+      (symplectic homology); the legendrian-surgery command has no limit.</p>
+  </fieldset>
+
+  <button type="submit">Compute</button>
+</form>
+</details>
+
+{% if results is not none %}{{ results }}{% endif %}
+
+<script>
+  // Leave empty fields out of the URL, so it only shows what was chosen
+  const linkForm = document.querySelector('#form form');
+  linkForm.addEventListener('submit', () => {
+    for (const field of linkForm.elements) {
+      if (field.name && field.value === '' && field.type !== 'checkbox') field.disabled = true;
+    }
+  });
+  // Turn them back on when the page comes back from the browser's history
+  window.addEventListener('pageshow', () => {
+    for (const field of linkForm.elements) field.disabled = false;
+  });
+</script>
 </body>
+</html>

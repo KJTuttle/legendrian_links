@@ -1,0 +1,235 @@
+"""The web app's checks, limits, form and invariants: bad input gets a 400 with the reason, text from the URL is
+escaped, big or slow requests are stopped, and the page offers the form, the link menu, mod p coefficients,
+rulings, symplectic homology and simplify."""
+import time
+import unittest
+
+from legendrian_links.web import app as web
+from legendrian_links.web.app import APP
+
+
+class TestWebInputChecks(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def get(self, url):
+        response = self.client.get(url)
+        return response.status_code, response.get_data(as_text=True)
+
+    def assert_bad(self, url, reason):
+        status, html = self.get(url)
+        self.assertEqual(status, 400, url)
+        self.assertIn('class="error"', html)
+        self.assertIn(reason, html)
+        # The form comes back so the request can be fixed
+        self.assertIn('<form method="get"', html)
+
+    def test_out_of_range_crossings_get_a_reason(self):
+        self.assert_bad('/?n_strands=4&crossings=9', 'Crossing 9 is out of range')
+        self.assert_bad('/?n_strands=4&crossings=-1', 'out of range')
+
+    def test_bad_counts(self):
+        self.assert_bad('/?n_strands=0', 'n_strands must be at least')
+        self.assert_bad('/?n_strands=3', 'n_strands')
+        self.assert_bad('/?n_strands=4&crossings=1&n_copy=0', 'n_copy must be at least 1')
+        self.assert_bad('/?n_strands=4&crossings=1&n_copy=-1', 'n_copy must be at least 1')
+
+    def test_crossings_need_strands(self):
+        self.assert_bad('/?crossings=1,1,1', 'n_strands')
+
+    def test_only_one_way_to_give_the_link(self):
+        self.assert_bad('/?link=m3_1&n_strands=4&crossings=1,1,1', 'link')
+
+    def test_flags_are_strict(self):
+        status, _ = self.get('/?n_strands=2&crossings=0&mirror=yes')
+        self.assertEqual(status, 200)
+        self.assert_bad('/?n_strands=2&crossings=0&mirror=maybe', "mirror must be true or false")
+
+    def test_orientation_flips_must_match_the_components(self):
+        self.assert_bad('/?n_strands=4&crossings=1,1,1&orientation_flips=true,false',
+                        'orientation_flips gives 2 values, but the link has 1 component')
+        status, _ = self.get('/?n_strands=4&crossings=1,1,1&orientation_flips=true')
+        self.assertEqual(status, 200)
+
+    def test_lazy_disks_cannot_compute_dgas(self):
+        self.assert_bad('/?link=m3_1&lazy_disks=true&auto_dgas=lch', 'lazy_disks')
+
+    def test_unknown_auto_dgas(self):
+        self.assert_bad('/?link=m3_1&auto_dgas=lhc', 'auto_dgas')
+
+    def test_unknown_argument_gets_a_note(self):
+        status, html = self.get('/?n_strands=2&crossings=0&n_strand=4')
+        self.assertEqual(status, 200)
+        self.assertIn('class="note"', html)
+        self.assertIn('n_strand', html)
+
+
+class TestWebEscaping(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def test_url_text_is_escaped_in_errors_and_the_form(self):
+        script = '<script>alert(1)</script>'
+        for url in [f'/?n_strands=3&crossings={script}', f'/?link={script}', f'/?n_strands=4&crossings=1&{script}=1',
+                    f'/?grid_x={script}&grid_o=1']:
+            response = self.client.get(url)
+            html = response.get_data(as_text=True)
+            self.assertNotIn(script, html, url)
+            self.assertIn('&lt;script&gt;', html, url)
+            self.assertEqual(response.mimetype, 'text/html')
+
+
+class TestWebLimits(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def test_size_limits(self):
+        for url in [f'/?n_strands={web.MAX_STRANDS + 2}&lazy_disks=true',
+                    '/?n_strands=4&crossings=' + ','.join(['1'] * (web.MAX_CROSSINGS + 1)) + '&lazy_disks=true',
+                    f'/?n_strands=4&crossings=1&n_copy={web.MAX_COPY + 1}',
+                    # 4 copies of 30 crossings on 20 strands is 16 * 30 + 20 * 6 = 600 crossings
+                    '/?n_strands=20&crossings=' + ','.join(['1'] * 30) + '&n_copy=4&lazy_disks=true']:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 400, url)
+            self.assertIn('at most', response.get_data(as_text=True), url)
+
+    def test_large_but_allowed_drawing(self):
+        response = self.client.get(f'/?n_strands={web.MAX_STRANDS}&crossings=1,2,3&lazy_disks=true')
+        self.assertEqual(response.status_code, 200)
+
+    def test_run_with_timeout(self):
+        self.assertEqual(web.run_with_timeout(abs, -3, 30), 3)
+        self.assertEqual(web.run_with_timeout(abs, -3, 0), 3)
+        start = time.time()
+        with self.assertRaises(web.ComputationTimeout):
+            web.run_with_timeout(time.sleep, 30, 0.5)
+        self.assertLess(time.time() - start, 20)
+
+    def test_timeout_gives_503(self):
+        old = APP.config['COMPUTE_TIMEOUT']
+        APP.config['COMPUTE_TIMEOUT'] = 0.001
+        try:
+            response = self.client.get('/?link=m3_1&auto_dgas=lch')
+        finally:
+            APP.config['COMPUTE_TIMEOUT'] = old
+        self.assertEqual(response.status_code, 503)
+        self.assertIn('stopped after', response.get_data(as_text=True))
+
+    def test_no_time_limit_computes_here(self):
+        old = APP.config['COMPUTE_TIMEOUT']
+        APP.config['COMPUTE_TIMEOUT'] = 0
+        try:
+            response = self.client.get('/?link=m3_1&auto_dgas=lch')
+        finally:
+            APP.config['COMPUTE_TIMEOUT'] = old
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('LCH generators', response.get_data(as_text=True))
+
+
+class TestWebForm(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def test_default_page(self):
+        response = self.client.get('/')
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('<title>Legendrian links', html)
+        self.assertIn('<form method="get"', html)
+        self.assertIn(f'Link {web.DEFAULT_LINK_KEY}', html)
+        self.assertIn('RSFT generators', html)
+        # The RSFT box is ticked, since the default page shows it
+        self.assertRegex(html, r'value="rsft" checked')
+
+    def test_form_keeps_the_values_given(self):
+        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&mirror=true').get_data(as_text=True)
+        self.assertIn('name="crossings" placeholder="1,1,1" value="1,1,1"', html)
+        self.assertRegex(html, r'name="mirror" value="true" checked')
+        self.assertRegex(html, r'value="lch" checked')
+        self.assertNotRegex(html, r'value="rsft" checked')
+
+    def test_two_auto_dgas_boxes(self):
+        """The form sends a ticked LCH box and a ticked RSFT box as two auto_dgas arguments."""
+        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&auto_dgas=rsft').get_data(as_text=True)
+        self.assertIn('LCH generators', html)
+        self.assertIn('RSFT generators', html)
+
+    def test_link_menu(self):
+        html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
+        self.assertIn('Link m3_1', html)
+        self.assertIn('front crossings 1,1,1', html)
+        self.assertIn('<option value="m3_1" selected>', html)
+        atlas_name = next(iter(web.atlas.ATLAS_LINKS))
+        response = self.client.get(f'/?link={atlas_name}&lazy_disks=true')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get('/?link=no_such_link').status_code, 400)
+
+
+class TestWebInvariants(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def test_lch_mod_p(self):
+        """The trefoil has 5 augmentations to Z/2 and 10 to Z/3 (tests/test_dga.py)."""
+        html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
+        self.assertIn('LCH has 5 augmentations', html)
+        html = self.client.get('/?link=m3_1&auto_dgas=lch&coeff_mod=3').get_data(as_text=True)
+        self.assertIn('LCH has 10 augmentations', html)
+        self.assertIn('del (over Z/3Z)', html)
+        self.assertEqual(self.client.get('/?link=m3_1&auto_dgas=lch&coeff_mod=4').status_code, 400)
+        self.assertEqual(self.client.get(f'/?link=m3_1&auto_dgas=lch&coeff_mod={web.MAX_COEFF_MOD + 4}').status_code,
+                         400)
+
+    def test_coeff_mod_without_lch_gets_a_note(self):
+        html = self.client.get('/?link=m3_1&auto_dgas=rsft&coeff_mod=3').get_data(as_text=True)
+        self.assertIn('class="note"', html)
+
+    def test_rulings(self):
+        html = self.client.get('/?link=m3_1&rulings=true&ruling_rho=0,1').get_data(as_text=True)
+        section = html[html.index('id="rulings"'):]
+        self.assertIn('2 + z^2', section)
+        self.assertEqual(self.client.get('/?link=m3_1&rulings=true&ruling_rho=x').status_code, 400)
+        self.assertEqual(self.client.get('/?link=m3_1&rulings=true&ruling_rho=-1').status_code, 400)
+
+    def test_symplectic_homology(self):
+        html = self.client.get('/?link=m3_1&sh=true&sh_max_weight=4&sh_degrees=0-2').get_data(as_text=True)
+        section = html[html.index('id="sh"'):]
+        self.assertIn('Symplectic homology', section)
+        self.assertIn('<th>SH degree 2 &minus; j</th>', section)
+        self.assertEqual(self.client.get('/?link=m3_1&sh=true&sh_max_weight=99').status_code, 400)
+        self.assertEqual(self.client.get('/?link=m3_1&sh=true&sh_handle_model=other').status_code, 400)
+        # The loop and conjugacy classes need the laurent model
+        self.assertEqual(self.client.get('/?link=m3_1&sh=true&sh_loop_class=1').status_code, 400)
+
+    def test_symplectic_homology_by_conjugacy_class(self):
+        """T*T^2 as a plat with two 1-handles (Etgu-Lekili 1703.04515 Fig 9), in the class of the handle u0."""
+        crossings = '3,4,2,3,1,2,0,1,1,3,2,4,3,5,4,6,5,1,3,4,1,0,2,1,3,2,4,3,0,2,1'
+        html = self.client.get(f'/?n_strands=8&crossings={crossings}&num_strands_per_handle=2,2&sh=true'
+                               f'&sh_handle_model=laurent&sh_max_weight=4&sh_conjugacy_class=u0').get_data(as_text=True)
+        section = html[html.index('id="sh"'):]
+        self.assertIn('conjugacy class of', section)
+        self.assertNotIn('Not computed', section)
+        # SH^2 in the class of u0 has rank 1, stable by weight 4
+        self.assertRegex(section, r'<td>0</td>\s*<td>2</td>\s*<td>1</td>\s*<td>yes</td>')
+
+    def test_simplify(self):
+        url = '/?link=m3_1&surgery_ch=true&surgery_max_weight=4'
+        plain = self.client.get(url).get_data(as_text=True)
+        simplified = self.client.get(url + '&simplify=true').get_data(as_text=True)
+        self.assertIn('after cancelling', simplified)
+        self.assertNotIn('after cancelling', plain)
+
+        def rows(html):
+            section = html[html.index('Contact homology after'):]
+            return section[section.index('<table>'):section.index('</table>')]
+        # Cancelling pairs of generators does not change the homology
+        self.assertEqual(rows(plain), rows(simplified))
+
+
+if __name__ == '__main__':
+    unittest.main()
