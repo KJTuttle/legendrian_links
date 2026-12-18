@@ -458,8 +458,8 @@ class Outcome:
 
 
 def compute_results(req: LinkRequest) -> Outcome:
-    """Build the plat and render the results part of the page, with its summary. Never raises, except MemoryError,
-    so it can run in a child process."""
+    """Build the plat and render the results part of the page, with its summary. Never raises, except MemoryError and
+    SystemError (see below), so it can run in a child process."""
     try:
         try:
             pd = build_plat(req)
@@ -478,7 +478,9 @@ def compute_results(req: LinkRequest) -> Outcome:
             sh=get_sh_context(pd, req) if req.sh else None,
         )
         return Outcome('ok', html=RESULTS_TEMPLATE.render(**context), data=results_data(req, context))
-    except MemoryError:
+    except (MemoryError, SystemError):
+        # Past a memory limit, an allocation that fails inside C code (compile, for instance) can show up as a
+        # SystemError rather than a MemoryError; run_with_timeout counts both as running out of memory
         raise
     except Exception as e:
         LOG.error(f"Computation failed for {req}:\n{traceback.format_exc()}")

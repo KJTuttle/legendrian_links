@@ -34,6 +34,11 @@ from legendrian_links.web.store import ResultStore
 MB = 1024 * 1024
 
 
+def fail_like_a_refused_allocation(_):
+    """What CPython can raise when an allocation fails inside C code under a memory limit."""
+    raise SystemError('error return without exception set')
+
+
 @contextlib.contextmanager
 def app_config(**config):
     """Run with these APP.config values, by default a fresh store and fresh jobs, so no saved result or job from
@@ -61,6 +66,9 @@ class TestJobs(unittest.TestCase):
         self.assertLess(time.time() - start, 30)
         # Below the limit the computation runs as usual
         self.assertEqual(len(jobs.run_with_timeout(bytearray, 20 * MB, 60, memory_mb=400)), 20 * MB)
+        # A refused allocation can also show up as a SystemError
+        with self.assertRaises(jobs.ComputationOutOfMemory):
+            jobs.run_with_timeout(fail_like_a_refused_allocation, None, 60, memory_mb=400)
 
     def test_same_key_joins_the_running_job(self):
         runner = jobs.JobRunner(2)

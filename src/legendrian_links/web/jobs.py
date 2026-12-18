@@ -142,6 +142,11 @@ def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb:
         result: Any = func(arg)
     except MemoryError:
         result = _OUT_OF_MEMORY
+    except SystemError:
+        # An allocation refused inside C code can surface as a SystemError ("error return without exception set")
+        if not memory_mb:
+            raise
+        result = _OUT_OF_MEMORY
     connection.send(result)
     connection.close()
 
