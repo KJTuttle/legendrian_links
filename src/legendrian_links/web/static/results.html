@@ -1,0 +1,135 @@
+{% import "svg_macro.html" as svg %}
+{% import "dga_macro.html" as dga_macro %}
+<nav class="jump">Jump to:
+  <a href="#diagram">Diagram</a>
+  <a href="#chords">Chords</a>
+  {% for ctx in dgas %}<a href="#{{ ctx['name'] | lower }}">{{ ctx["name"] }}</a>{% endfor %}
+  {% if rulings %}<a href="#rulings">Rulings</a>{% endif %}
+  {% if surgery %}<a href="#surgery">Surgery</a>{% endif %}
+  {% if sh %}<a href="#sh">Symplectic homology</a>{% endif %}
+</nav>
+
+<section id="diagram">
+<h2>Diagram</h2>
+{% if link_note %}<p>Link {{ link_note.rstrip('.') }}.</p>{% endif %}
+{% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
+<p>Lagrangian resolution of the plat with front crossings {{ front_crossings }}:</p>
+{% if disks and disks["drawn"] and disks["n_disks"] %}
+<p class="hint">Tap a chord below, or a disk in the LCH table, to mark it in the drawing. <button type="button" class="clear-marks">Clear marks</button></p>
+{% elif disks and disks["n_disks"] %}
+<p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
+{% endif %}
+<div class="scroll">
+{{ svg.drawing(svg_context, disks, chord_marks) }}
+</div>
+<p>Knots with classical invariants:</p>
+<div class="scroll">
+{{ svg.knot_table(svg_context) }}
+</div>
+</section>
+
+<section id="chords">
+<h2>Chords</h2>
+<p>Chords are labeled by their x-coordinates.</p>
+<div class="scroll">
+<table>
+  <tr>
+    <td></td>{% for chord in chords %}<th><button type="button" class="chord" data-chord="{{ chord['string'] }}" title="Mark chord {{ chord['string'] }} in the drawing">{{ chord["string"] }}</button></th>{% endfor %}
+  </tr>
+  <tr>
+    <th>From knot</th>{% for chord in chords %}<td>{{ chord["from_knot"] }}</td>{% endfor %}
+  </tr>
+  <tr>
+    <th>To knot</th>{% for chord in chords %}<td>{{ chord["to_knot"] }}</td>{% endfor %}
+  </tr>
+</table>
+</div>
+</section>
+
+{% if lazy_disks %}
+<p class="aside">Only the drawing was made (lazy_disks), so there are no DGAs.</p>
+{% endif %}
+{% for ctx in dgas %}
+<section id="{{ ctx['name'] | lower }}">
+<h2>{{ ctx["name"] }}</h2>
+{{ dga_macro.dga(ctx, disks if ctx["name"] == "LCH" else none) }}
+</section>
+{% endfor %}
+
+{% if rulings %}
+<section id="rulings">
+<h2>Rulings</h2>
+<p>Ruling polynomials, in z, for each grading modulus rho (rho = 1 is ungraded rulings).</p>
+<table>
+  <tr>
+    <th>rho</th>
+    <th>Ruling polynomial</th>
+    <th>Rulings</th>
+  </tr>
+  {% for row in rulings %}
+  <tr>
+    <td>{{ row["rho"] }}</td>
+    {% if row["polynomial"] is not none %}
+    <td>{{ row["polynomial"] | powers }}</td>
+    <td>{{ row["count"] }}</td>
+    {% else %}
+    <td colspan="2">{{ row["reason"] }}</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table>
+</section>
+{% endif %}
+
+{% if surgery %}
+<section id="surgery">
+<h2>Surgery</h2>
+<p><b>Contact homology after Legendrian surgery</b>, from cyclic words of action weight at most {{ surgery["max_weight"] }}
+(stability checked up to {{ surgery["max_weight"] + surgery["window"] }}){% if surgery["simplify"] %}, after cancelling
+pairs of generators{% endif %}.</p>
+{% if surgery["error"] %}
+<p>Not computed: {{ surgery["error"] }}</p>
+{% else %}
+<table>
+  <tr><th>k</th><th>h_k</th><th>stable</th><th>c_k</th><th>dim CH_k(X)</th></tr>
+  {% for row in surgery["rows"] %}
+  <tr><td>{{ row["k"] }}</td><td>{{ row["h"] }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ row["ch"] }}</td></tr>
+  {% endfor %}
+</table>
+<p>The connecting map from CH(B<sup>4</sup>) is bounded, not computed, so a range means its rank is not known.</p>
+{% for warning in surgery["warnings"] %}<p class="aside">{{ warning }}</p>{% endfor %}
+{% endif %}
+</section>
+{% endif %}
+
+{% if sh %}
+<section id="sh">
+<h2>Symplectic homology</h2>
+<p><b>Symplectic homology SH<sup>*</sup>(X) after Legendrian surgery</b>, as LH<sup>Ho</sup><sub>j</sub> = SH<sup>2 &minus; j</sup>(X), from words of action weight at most {{ sh["max_weight"] }}
+(stability checked up to {{ sh["max_weight"] + sh["window"] }}){% if sh["handle_model"] %}, with the
+{{ sh["handle_model"] }} model of the 1-handles{% endif %}{% if sh["loop_class"] %}, in the class of the loop
+{{ sh["loop_class"] }}{% endif %}{% if sh["conjugacy_class"] %}, in the conjugacy class of
+{{ sh["conjugacy_class"] }}{% endif %}{% if sh["simplify"] %}, after cancelling pairs of generators{% endif %}.</p>
+{% if sh["error"] %}
+<p>Not computed: {{ sh["error"] }}</p>
+{% else %}
+<table>
+  <tr>
+    <th>j</th>
+    <th>SH degree 2 &minus; j</th>
+    <th>rank</th>
+    <th>stable</th>
+  </tr>
+  {% for row in sh["rows"] %}
+  <tr>
+    <td>{{ row["j"] }}</td>
+    <td>{{ row["sh_degree"] }}</td>
+    <td>{{ row["rank"] }}</td>
+    <td>{{ row["stable"] }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% for warning in sh["warnings"] %}<p class="aside">{{ warning }}</p>{% endfor %}
+{% endif %}
+</section>
+{% endif %}

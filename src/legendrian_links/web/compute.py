@@ -1,0 +1,606 @@
+"""Computing a page of the web app: build_plat makes the PlatDiagram of a checked request, the get_*_context functions
+collect what the templates show, and compute_results renders the results part of the page and a JSON summary of
+the invariants (Outcome.data) for saved results, search, compare and export. compute_results never raises, so it
+can run in a child process (see jobs.run_with_timeout)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import traceback
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import sympy
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup, escape
+
+import legendrian_links as ll
+from legendrian_links import utils
+from legendrian_links.surgery import compute_surgery_ch, compute_symplectic_homology
+from legendrian_links.web.arguments import SH_WINDOW, SURGERY_WINDOW, BadRequest, LinkRequest, request_label
+
+LOG = utils.get_logger(__name__)
+
+# Templates. Autoescaping is on, so text from the URL, and error messages that quote it, show as text.
+STATIC_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
+JINJA_ENV = Environment(loader=FileSystemLoader(STATIC_PATH), autoescape=select_autoescape(['html', 'svg']))
+
+
+def show_powers(text: Any) -> Markup:
+    """Text with its powers raised, for the page: z^2 and q**-1 show as z<sup>2</sup> and q<sup>-1</sup>. The text is
+    escaped first."""
+    return Markup(re.sub(r'(?:\*\*|\^)\(?(-?\d+)\)?', r'<sup>\1</sup>', str(escape(text))))
+
+
+def show_time(seconds: float) -> str:
+    """A time (seconds since 1970) as local date and time, such as 2026-12-18 17:34."""
+    return time.strftime('%Y-%m-%d %H:%M', time.localtime(seconds))
+
+
+JINJA_ENV.filters['powers'] = show_powers
+JINJA_ENV.filters['datetime'] = show_time
+RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
+
+KNOT_COLORS = [
+    (255, 0, 0),
+    (128, 0, 128),
+    (0, 0, 255),
+    (0, 128, 128),
+    (0, 255, 0),
+    (128, 128, 0)
+]
+
+# The page draws the disks of the LCH differential (tap a term to shade its disk) up to this many disks; past it the
+# page would get too large, so it only lists them.
+MAX_DRAWN_DISKS = 2000
+
+KNOT_ORIENTATIONS_TO_ARROW = {
+    'l': '⏪',
+    'r': '⏩'
+}
+
+
+def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[str, Any]:
+    """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords and the
+    context of each DGA it has (LCH, RSFT)."""
+    chords = [
+        {
+            "string": str(chord),
+            "from_knot": chord.bottom_line_segment.knot_label,
+            "to_knot": chord.top_line_segment.knot_label
+        }
+        for chord in pd.chords]
+    dgas = []
+    if pd.lch_dga is not None:
+        dgas.append(get_dga_context(pd.lch_dga, name="LCH", skip_augs=skip_augs))
+    if pd.rsft_dga is not None:
+        dgas.append(get_dga_context(pd.rsft_dga, name="RSFT", skip_augs=skip_augs))
+    return {
+        'disks': get_disks_context(pd) if not pd.lazy_disks else None,
+        'chord_marks': get_chord_marks(pd),
+        'front_crossings': ','.join([str(c) for c in pd.front_crossings]),
+        'front_crossings_list': list(pd.front_crossings),
+        'n_strands': pd.n_strands,
+        'svg_context': get_diagram_context(pd),
+        'chords': chords,
+        'dgas': dgas
+    }
+
+
+def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) -> dict[str, Any]:
+    """Coordinates for drawing the diagram as SVG, increment pixels per unit with pad pixels of margin. It also
+    gives each of pd.knots a label and a color, in place."""
+    knots = pd.knots
+    for k in range(len(knots)):
+        knots[k]["label"] = k
+        knots[k]["rgb"] = KNOT_COLORS[k % len(KNOT_COLORS)]
+    n_strands = pd.n_strands
+    n_segments = pd.max_x_right
+    height = increment * n_strands + pad
+    width = (increment * n_segments) + pad + increment + 20  # +20 for handle dots
+    line_segments = pd.get_line_segment_array()
+
+    # --- One handle dot logic ---
+    handle_dots = []
+    y_cursor = 0
+    for i, n in enumerate(pd.num_strands_per_handle):
+        for j in range(n):
+            strand_idx = y_cursor + j
+            y = pad + increment * strand_idx
+            # Left dot at x=0
+            handle_dots.append({
+                "x": increment + pad,
+                "y": y,
+                "handle_index": i + 1,  # 1-based for display
+                "side": "left"
+            })
+            # Right dot at x=width
+            handle_dots.append({
+                "x": increment + pad + int(increment * n_segments),
+                "y": y,
+                "handle_index": i + 1,
+                "side": "right"
+            })
+        y_cursor += n
+
+    return {
+        "knots": knots,
+        "knot_labels": list(range(len(knots))),
+        "link_is_connected": pd.link_is_connected,
+        "linking_matrix": pd.linking_matrix,
+        "pad": pad,
+        "increment": increment,
+        "height": height,
+        "width": width,
+        "lines": [
+            {
+                'start_xy': [
+                    increment + pad + int(increment * ls['array'][0][0]), pad + int(increment * ls['array'][0][1])],
+                'end_xy': [
+                    increment + pad + int(increment * ls['array'][1][0]), pad + int(increment * ls['array'][1][1])],
+                'rgb': KNOT_COLORS[ls['knot_label'] % len(KNOT_COLORS)],
+                'label': {
+                    'x': increment + pad + int(increment * (ls['array'][0][0] + ls['array'][1][0]) / 2),
+                    'y': pad + int(increment * (ls['array'][0][1] + ls['array'][1][1]) / 2),
+                    'marker': KNOT_ORIENTATIONS_TO_ARROW[ls['orientation']] if ls['t_label'] else ''
+                },
+            }
+            for ls in line_segments
+        ],
+        'x_labels': [{"label": x, "x": int(increment + increment * x + increment / 2)} for x in range(n_segments)],
+        'y_labels': [{"label": y, "y": int(pad + increment * y + increment / 2)} for y in range(n_strands - 1)],
+        'handle_dots': handle_dots,
+        # Base point of component k, labeled t_k, at the right end (x = 1) of its t-labeled segment
+        'base_points': [
+            {
+                'x': increment + pad + int(increment * ls['array'][1][0]),
+                'y': pad + int(increment * ls['array'][1][1]),
+                'knot_label': ls['knot_label'],
+            }
+            for ls in line_segments if ls['t_label']
+        ],
+    }
+
+
+def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> dict[str, Any]:
+    """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
+    output: dict[str, Any] = {}
+    output["name"] = name
+    output["grading_mod"] = dga.grading_mod
+    output["coeff_mod"] = dga.coeff_mod
+    # A commutative DGA (RSFT with rsft_algebra='commutative') only gets linearized polynomials, for i == j
+    output["commutative"] = dga.commutative
+    # With lin_only only the linearized polynomials are computed, for i == j
+    output["lin_only"] = dga.lin_only
+    generators = [
+        {
+            "symbol": g,
+            "name": str(g),
+            "grading": dga.gradings[g],
+            "del": str(dga.differentials[g]),
+            "tex": tex_expression(dga.differentials[g].expression),
+            "tex_name": tex_symbol_name(str(g)),
+        }
+        for g in dga.symbols
+    ]
+    generators = sorted(generators, key=lambda g: g["name"])
+    output["generators"] = generators
+    # This variable tells us if we should include information about augmentations/bilinearization
+    output["skip_augs"] = skip_augs
+    if not skip_augs:
+        output["lin_poly_list"] = dga.lin_poly_list
+        output["bilin_poly_list"] = dga.bilin_poly_list
+        if dga.augmentations is not None:
+            output["n_augs"] = len(dga.augmentations)
+            output["has_augs"] = len(dga.augmentations) > 0
+            deg_0_gens = [g for g in generators if g["grading"] == 0]
+            output["deg_0_gens"] = deg_0_gens
+            output["augs"] = [{g["name"]: aug[g["symbol"]] for g in deg_0_gens} for aug in dga.augmentations]
+        else:
+            output["n_augs"] = 0
+            output["has_augs"] = False
+            output["deg_0_gens"] = []
+            output["augs"] = []
+        output["bilin_polys"] = dga.bilin_polys or {}
+        output["bilin_polys_dual"] = dga.bilin_polys_dual
+    return output
+
+
+def format_z_polynomial(polynomial: dict[int, int]) -> str:
+    """A ruling polynomial {exponent of z: coefficient} as text, such as '2 + z^2'; '0' when there are no rulings."""
+    terms = []
+    for e, c in sorted(polynomial.items()):
+        if c == 0:
+            continue
+        power = '' if e == 0 else 'z' if e == 1 else f'z^{e}'
+        terms.append(str(c) if not power else power if c == 1 else f'{c}{power}')
+    return ' + '.join(terms) or '0'
+
+
+def get_rulings_context(pd: ll.PlatDiagram, rhos: list[int]) -> list[dict[str, Any]]:
+    """One row for each rho: the rho-graded ruling polynomial and the number of rulings, or why there are none."""
+    rows = []
+    for rho in rhos:
+        try:
+            polynomial = pd.ruling_polynomial(rho=rho)
+        except (ValueError, NotImplementedError) as e:
+            rows.append({'rho': rho, 'polynomial': None, 'reason': str(e)})
+            continue
+        if polynomial is None:
+            reason = (f"not defined, since {rho} does not divide 2r(L)" if rho else
+                      "not defined, since the rotation number is not 0")
+            rows.append({'rho': rho, 'polynomial': None, 'reason': reason})
+        else:
+            rows.append({'rho': rho, 'polynomial': format_z_polynomial(polynomial), 'reason': None,
+                         'count': sum(polynomial.values())})
+    return rows
+
+
+def get_surgery_context(pd: ll.PlatDiagram, max_weight: int, degrees: list[int],
+                        simplify: bool = False) -> dict[str, Any]:
+    """The surgery_ch block of the page: the table from compute_surgery_ch, or the reason it could not run."""
+    output: dict[str, Any] = {"max_weight": max_weight, "window": SURGERY_WINDOW, "simplify": simplify}
+    try:
+        result = compute_surgery_ch(pd, degrees=degrees, max_weight=max_weight, window=SURGERY_WINDOW,
+                                    simplify=simplify)
+    except (ValueError, NotImplementedError, ArithmeticError) as e:
+        output["error"] = str(e)
+        return output
+    rows = []
+    for k in result.degrees:
+        lower, upper = result.ch_bounds[k]
+        rows.append({
+            "k": k,
+            "h": result.h[k],
+            "stable": "yes" if result.h_stable[k] else "no",
+            "c": result.c[k],
+            "ch": str(upper) if lower == upper else f"{lower} to {upper}",
+        })
+    output["rows"] = rows
+    output["warnings"] = result.warnings
+    return output
+
+
+def get_sh_context(pd: ll.PlatDiagram, req: LinkRequest) -> dict[str, Any]:
+    """The sh block of the page: the table from compute_symplectic_homology, or the reason it could not run."""
+    output: dict[str, Any] = {
+        "max_weight": req.sh_max_weight, "window": SH_WINDOW, "simplify": req.simplify,
+        "handle_model": req.sh_handle_model if pd.has_one_handles() else None,
+        "loop_class": req.sh_loop_class, "conjugacy_class": req.sh_conjugacy_class}
+    try:
+        result = compute_symplectic_homology(
+            pd, degrees=req.sh_degrees, max_weight=req.sh_max_weight, window=SH_WINDOW, simplify=req.simplify,
+            handle_model=req.sh_handle_model, loop_class=req.sh_loop_class,
+            conjugacy_class=req.sh_conjugacy_class)
+    except (ValueError, NotImplementedError, ArithmeticError) as e:
+        output["error"] = str(e)
+        return output
+    output["rows"] = [
+        {"j": j, "sh_degree": result.sh_degree[j], "rank": result.h[j],
+         "stable": "yes" if result.h_stable[j] else "no"}
+        for j in result.degrees]
+    output["warnings"] = result.warnings
+    return output
+
+
+def build_plat(req: LinkRequest) -> ll.PlatDiagram:
+    """The PlatDiagram of a request, with the DGAs it asks for. ValueError on arguments the library refuses."""
+    common: dict[str, Any] = {
+        'n_strands': req.n_strands,
+        'front_crossings': req.crossings,
+        'n_copy': req.n_copy,
+        'mirror': req.mirror,
+        'num_one_handle': len(req.strands_per_handle),
+        'num_strands_per_handle': req.strands_per_handle,
+    }
+    if req.orientation_flips is not None:
+        # PlatDiagram reads orientation_flips by component, so check its length on a bare drawing first
+        n_components = len(ll.PlatDiagram(lazy_disks=True, **common).knots)
+        if len(req.orientation_flips) != n_components:
+            raise BadRequest(f"orientation_flips gives {len(req.orientation_flips)} values, but the link has "
+                             f"{n_components} component{'' if n_components == 1 else 's'}")
+    if req.lch_signs:
+        LOG.info("Displaying LCH signs only")
+        pd = ll.PlatDiagram(orientation_flips=req.orientation_flips, lazy_disks=False, lazy_lch=True,
+                            lazy_rsft=True, **common)
+        pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
+        return pd
+    pd = ll.PlatDiagram(
+        orientation_flips=req.orientation_flips,
+        lazy_disks=req.lazy_disks,
+        lazy_lch=True,
+        lazy_rsft=True,
+        aug_fill_na=req.aug_fill_na,
+        spec_poly=req.spec_poly,
+        lin_only=req.lin_only,
+        rsft_algebra=req.rsft_algebra,
+        rsft_h1_coefficients=req.rsft_h1_coefficients,
+        rsft_partition=req.rsft_partition,
+        **common,
+    )
+    if req.lch:
+        pd.set_lch(coeff_mod=req.coeff_mod)
+    if req.rsft:
+        pd.set_rsft()
+    return pd
+
+
+# --- The summary of a computation, for saved results, search, compare and export ---
+
+def jsonable(value: Any) -> Any:
+    """value with every part made plain for JSON: sympy and other objects as text, numpy numbers as numbers, tuples
+    as lists and dict keys as text (a tuple key (i, j) as 'i,j')."""
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.floating):
+        return float(value)
+    if isinstance(value, dict):
+        return {(','.join(map(str, k)) if isinstance(k, tuple) else str(k)): jsonable(v) for k, v in value.items()}
+    if isinstance(value, list | tuple | set | frozenset):
+        items = [jsonable(v) for v in value]
+        return sorted(items, key=str) if isinstance(value, set | frozenset) else items
+    if isinstance(value, sympy.Basic):
+        return str(value)
+    return str(value)
+
+
+def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
+    """The summary of one DGA from its page context."""
+    output: dict[str, Any] = {
+        'name': ctx['name'],
+        'coeff_mod': ctx['coeff_mod'],
+        'grading_mod': ctx['grading_mod'],
+        'generators': [{'name': g['name'], 'grading': g['grading'], 'differential': g['del'], 'tex_name': g['tex_name'],
+                        'tex': g['tex']} for g in ctx['generators']],
+    }
+    if not ctx['skip_augs']:
+        output.update(
+            n_augs=ctx['n_augs'],
+            lin_polys=[str(p) for p in ctx['lin_poly_list'] or []],
+            bilin_polys=(None if ctx['commutative'] or ctx['lin_only']
+                         else [str(p) for p in ctx['bilin_poly_list'] or []]),
+            augmentations=ctx['augs'],
+        )
+    return jsonable(output)  # type: ignore[no-any-return]
+
+
+def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
+    """The summary of a computation: what was asked, the classical invariants, the chords, each DGA and the other
+    invariants. Everything in it is plain JSON."""
+    svg = context['svg_context']
+    data = {
+        'label': request_label(req),
+        'request': {key: value for key, value in vars(req).items() if key != 'notes'},
+        'diagram': {
+            'n_strands': context['n_strands'],
+            'front_crossings': context['front_crossings_list'],
+            'components': [{'tb': knot['tb'], 'rot': knot['rot']} for knot in svg['knots']],
+            'linking_matrix': (None if svg['link_is_connected'] or svg['linking_matrix'] is None else
+                               [[svg['linking_matrix'][(i, j)] for j in svg['knot_labels']]
+                                for i in svg['knot_labels']]),
+        },
+        'chords': [{'name': c['string'], 'from_knot': c['from_knot'], 'to_knot': c['to_knot']}
+                   for c in context['chords']],
+        'dgas': [dga_data(ctx) for ctx in context['dgas']],
+        'rulings': context.get('rulings'),
+        'surgery': context.get('surgery'),
+        'sh': context.get('sh'),
+    }
+    return jsonable(data)  # type: ignore[no-any-return]
+
+
+def classical_invariants(data: dict[str, Any]) -> str:
+    """The number of components and their (tb, rot), in a standard order, as text: results with equal text can be
+    the same link. Used to find saved results that may have the same invariants."""
+    pairs = sorted([c['tb'], c['rot']] for c in data['diagram']['components'])
+    return json.dumps(pairs)
+
+
+def comparable_invariants(data: dict[str, Any]) -> dict[str, Any]:
+    """The invariants of a summary that do not depend on the diagram, by name: tb and rot of the components, the
+    linearized and bilinearized polynomials of each DGA (as sorted lists; augmentation counts depend on the diagram),
+    and the ruling polynomials. Two diagrams of the same Legendrian link agree on every one they both have."""
+    pairs = sorted((c['tb'], c['rot']) for c in data['diagram']['components'])
+    output: dict[str, Any] = {'tb, rot': '; '.join(f"tb {tb}, rot {rot}" for tb, rot in pairs)}
+    for dga in data['dgas']:
+        where = f"{dga['name']} over Z/{dga['coeff_mod']}" if dga['coeff_mod'] else f"{dga['name']} over Z"
+        if dga.get('lin_polys') is not None and dga.get('n_augs'):
+            output[f"{where}: linearized polynomials"] = ', '.join(sorted(dga['lin_polys']))
+        if dga.get('bilin_polys') and dga.get('n_augs'):
+            output[f"{where}: bilinearized polynomials"] = ', '.join(sorted(dga['bilin_polys']))
+        if dga.get('n_augs') == 0 and dga.get('lin_polys') is not None:
+            output[f"{where}: has augmentations"] = 'no'
+    for row in data.get('rulings') or []:
+        output[f"ruling polynomial, rho = {row['rho']}"] = row['polynomial'] or row['reason']
+    return output
+
+
+def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
+    """The surgery and symplectic homology tables by degree. They come from words of bounded action weight, and the
+    bound cuts different diagrams of the same link differently, so they are shown side by side but never taken as
+    proof that two links differ."""
+    output: dict[str, Any] = {}
+    surgery = data.get('surgery') or {}
+    for row in surgery.get('rows', []):
+        output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = (
+            f"{row['ch']} (h_k {row['h']}, stable: {row['stable']})")
+    sh = data.get('sh') or {}
+    where = ', '.join(f"{key} {sh[key]}" for key in ('handle_model', 'loop_class', 'conjugacy_class') if sh.get(key))
+    for row in sh.get('rows', []):
+        output[f"rank SH^{row['sh_degree']} (weight at most {sh['max_weight']}{', ' + where if where else ''})"] = (
+            f"{row['rank']} (stable: {row['stable']})")
+    return output
+
+
+def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
+    """Words a search can match for a saved result: its label, the link's note, tb and rot, and the polynomials."""
+    words = [data['label'], req.link_note or '', req.grid_note or '']
+    words += [f"tb {c['tb']} rot {c['rot']}" for c in data['diagram']['components']]
+    for dga in data['dgas']:
+        words += [dga['name'], f"{dga.get('n_augs', '')} augmentations", *dga.get('lin_polys', [])]
+    words += [row['polynomial'] for row in data.get('rulings') or [] if row['polynomial']]
+    return ' '.join(str(word) for word in words)
+
+
+@dataclass
+class Outcome:
+    """What compute_results returns: status 'ok' with the page's html and its summary data, 'bad' with a message for
+    arguments the library refuses, or 'error' with a message for anything else that went wrong."""
+    status: str
+    html: str = ''
+    message: str = ''
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+def compute_results(req: LinkRequest) -> Outcome:
+    """Build the plat and render the results part of the page, with its summary. Never raises, except MemoryError and
+    SystemError (see below), so it can run in a child process."""
+    try:
+        try:
+            pd = build_plat(req)
+        except ValueError as e:
+            return Outcome('bad', message=str(e) if isinstance(e, BadRequest) else f"Bad link arguments: {e}")
+        context = get_template_context(pd=pd, skip_augs=req.lch_signs)
+        context.update(
+            link_note=req.link_note,
+            grid_note=req.grid_note,
+            lazy_disks=req.lazy_disks,
+            lch_signs=req.lch_signs,
+            max_drawn_disks=MAX_DRAWN_DISKS,
+            rulings=get_rulings_context(pd, req.ruling_rhos) if req.ruling_rhos else None,
+            surgery=(get_surgery_context(pd, req.surgery_max_weight, req.surgery_degrees, req.simplify)
+                     if req.surgery else None),
+            sh=get_sh_context(pd, req) if req.sh else None,
+        )
+        return Outcome('ok', html=RESULTS_TEMPLATE.render(**context), data=results_data(req, context))
+    except (MemoryError, SystemError):
+        # Past a memory limit, an allocation that fails inside C code (compile, for instance) can show up as a
+        # SystemError rather than a MemoryError; run_with_timeout counts both as running out of memory
+        raise
+    except Exception as e:
+        LOG.error(f"Computation failed for {req}:\n{traceback.format_exc()}")
+        return Outcome('error', message=f"{type(e).__name__}: {e}")
+
+
+# --- Drawing disks and chords ---
+
+Point = tuple[float, float]
+
+
+def line_intersection(a: Any, b: Any) -> Point:
+    """Where two line segments of one column cross (LineSegment, from (x_left, y_left) to (x_right, y_right))."""
+    slope_a = a.y_right - a.y_left
+    slope_b = b.y_right - b.y_left
+    if slope_a == slope_b:
+        # Parallel segments only meet at an end; use the midpoint of the column between them
+        return a.x_left + 0.5, (a.y_left + a.y_right + b.y_left + b.y_right) / 4
+    t = (b.y_left - a.y_left) / (slope_a - slope_b)
+    return a.x_left + t, a.y_left + t * slope_a
+
+
+def boundary_path(left: Any, right: Any, other_left: Any, other_right: Any) -> list[Point]:
+    """One side (top or bottom) of a disk in one column, from left to right. left and right are the line segments of
+    that side at the left and right of the column; one is None where the disk has a left or right corner in the
+    column, and the side then starts or ends where the two sides cross. Where left and right differ, the side turns
+    at the crossing of the two segments (an up or down corner)."""
+    if left is not None and right is not None:
+        if left is right:
+            return [(left.x_left, left.y_left), (left.x_right, left.y_right)]
+        corner = line_intersection(left, right)
+        return [(left.x_left, left.y_left), corner, (right.x_right, right.y_right)]
+    if right is not None:
+        return [line_intersection(right, other_right), (right.x_right, right.y_right)]
+    if left is not None:
+        return [(left.x_left, left.y_left), line_intersection(left, other_left)]
+    return []
+
+
+def disk_outline(disk: Any) -> list[list[Point]]:
+    """The disk as polygons in plat coordinates, one for each column it covers: its top side left to right, then its
+    bottom side right to left."""
+    polygons = []
+    for ds in disk.disk_segments:
+        top = boundary_path(ds.top_left_ls, ds.top_right_ls, ds.bottom_left_ls, ds.bottom_right_ls)
+        bottom = boundary_path(ds.bottom_left_ls, ds.bottom_right_ls, ds.top_left_ls, ds.top_right_ls)
+        if top and bottom:
+            polygons.append(top + bottom[::-1])
+    return polygons
+
+
+def svg_path(polygons: list[list[Point]], increment: int, pad: int) -> str:
+    """Polygons in plat coordinates as the d attribute of an SVG path, in the coordinates of get_diagram_context."""
+    parts = []
+    for polygon in polygons:
+        points = [(increment + pad + increment * x, pad + increment * y) for x, y in polygon]
+        parts.append('M' + ' L'.join(f"{x:.1f},{y:.1f}" for x, y in points) + ' Z')
+    return ' '.join(parts)
+
+
+def get_disks_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) -> dict[str, Any]:
+    """The LCH disks for the page: for each disk its outline as an SVG path, and for each LCH generator the disks of
+    its differential, each with its term over Z (sign, t monomial and word of negative chords). Empty when the LCH
+    DGA was not computed; only counts past MAX_DRAWN_DISKS."""
+    if pd.lch_dga is None:
+        return {'drawn': False, 'n_disks': 0, 'paths': [], 'by_generator': {}}
+    lch_disks = [d for d in pd.disks if d.is_lch()]
+    if len(lch_disks) > MAX_DRAWN_DISKS:
+        return {'drawn': False, 'n_disks': len(lch_disks), 'paths': [], 'by_generator': {}}
+    paths = []
+    by_generator: dict[str, list[dict[str, Any]]] = {}
+    for n, disk in enumerate(lch_disks):
+        pos_chord, neg_symbols = pd.get_lch_word(disk)
+        term = pd.get_lch_disk_orientation(disk) * pd.get_lch_disk_t_monomial(disk) * sympy.Mul(*neg_symbols)
+        paths.append(svg_path(disk_outline(disk), increment, pad))
+        name = str(pd.get_lch_generator_from_chord(pos_chord).symbol)
+        by_generator.setdefault(name, []).append({'id': n, 'term': str(term)})
+    return {'drawn': True, 'n_disks': len(lch_disks), 'paths': paths, 'by_generator': by_generator}
+
+
+def get_chord_marks(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) -> list[dict[str, Any]]:
+    """Where each chord is in the drawing (the crossing of its two segments), for highlighting it."""
+    marks = []
+    for chord in pd.chords:
+        x, y = line_intersection(chord.top_line_segment, chord.bottom_line_segment)
+        marks.append({'name': str(chord), 'x': increment + pad + increment * x, 'y': pad + increment * y})
+    return marks
+
+
+# --- Generator names in TeX ---
+
+def tex_symbol_name(name: str) -> str:
+    """A generator's name in TeX: chord {5} as a_{5}, RSFT word {2,4} as a_{2,4}, 1-handle generator C1_3_2_1 as
+    c^{1}_{3,2;1} and t_0 as t_{0}."""
+    if match := re.fullmatch(r'\{([\d,]+)\}', name):
+        return f"a_{{{match.group(1)}}}"
+    if match := re.fullmatch(r'C(\d+)_(\d+)_(\d+)_(\d+)', name):
+        k, i, j, handle = match.groups()
+        return f"c^{{{k}}}_{{{i},{j};{handle}}}"
+    if match := re.fullmatch(r'([tT])_(\d+)', name):
+        return f"{match.group(1)}_{{{match.group(2)}}}"
+    return name
+
+
+def tex_expression(expression: Any) -> str:
+    """A differential as TeX, with the generator names of tex_symbol_name."""
+    if not isinstance(expression, sympy.Basic):
+        return str(expression)
+    names = {symbol: tex_symbol_name(str(symbol)) for symbol in expression.free_symbols}
+    return sympy.latex(expression, symbol_names=names)
+
+
+# --- The diagram alone ---
+
+SVG_TEMPLATE = JINJA_ENV.get_template('diagram.svg')
+
+
+def draw_svg(req: LinkRequest) -> str:
+    """The Lagrangian resolution of the plat of a request as a standalone SVG document, without disks or DGAs."""
+    pd = ll.PlatDiagram(n_strands=req.n_strands, front_crossings=req.crossings, n_copy=req.n_copy, mirror=req.mirror,
+                        num_one_handle=len(req.strands_per_handle), num_strands_per_handle=req.strands_per_handle,
+                        lazy_disks=True, lazy_lch=True, lazy_rsft=True)
+    return SVG_TEMPLATE.render(ctx=get_diagram_context(pd))

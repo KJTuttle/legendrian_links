@@ -1,5 +1,8 @@
-{% macro diagram(ctx) -%}
-<svg height="{{ ctx["height"] }}" width="{{ ctx["width"] }}">
+{% macro drawing(ctx, disks=none, chord_marks=none, standalone=false) -%}
+<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% endif %}class="plat" height="{{ ctx["height"] }}" width="{{ ctx["width"] }}" viewBox="0 0 {{ ctx["width"] }} {{ ctx["height"] }}" font-family="Arial, sans-serif">
+  {% if disks and disks["drawn"] %}
+  <g class="disks">{% for path in disks["paths"] %}<path id="disk-{{ loop.index0 }}" d="{{ path }}" visibility="hidden"/>{% endfor %}</g>
+  {% endif %}
   {% for line in ctx["lines"] %}
   <line
     x1="{{ line['start_xy'][0] }}" y1="{{ line['start_xy'][1] }}" x2="{{ line['end_xy'][0] }}" y2="{{ line['end_xy'][1] }}"
@@ -14,13 +17,16 @@
   <text x="{{ bp.x - 22 }}" y="{{ bp.y + 28 }}" font-size="16" font-family="Arial" font-style="italic">t<tspan
       font-size="11" dy="4">{{ bp.knot_label }}</tspan></text>
   {% endfor %}
+  {% for mark in chord_marks or [] %}
+  <circle class="chord-mark" id="chord-{{ mark.name }}" cx="{{ '%.1f' % mark.x }}" cy="{{ '%.1f' % mark.y }}" r="13" fill="none" visibility="hidden"/>
+  {% endfor %}
   {% for thing in ctx["x_labels"] %}
     <text x="{{ thing['x'] }}" y="{{ ctx["height"] }}">
       {{ thing["label"] }}
     </text>
   {% endfor %}
   {% for thing in ctx["y_labels"] %}
-    <text x="{{ pad }}" y="{{ thing['y'] }}">
+    <text x="{{ ctx['pad'] }}" y="{{ thing['y'] }}">
       {{ thing["label"] }}
     </text>
   {% endfor %}
@@ -43,9 +49,9 @@
   >{{ dot.handle_index }}</text>
   {% endfor %}
 </svg>
-<br><br>
-Knots with classical invariants:
-<br><br>
+{%- endmacro %}
+
+{% macro knot_table(ctx) -%}
 <table>
   <tr>
     <th>Knot label</th>
@@ -86,5 +92,12 @@ Linking matrix
   {% endfor %}
 </table>
 {% endif %}
+{%- endmacro %}
 
+{% macro diagram(ctx, disks=none, chord_marks=none) -%}
+{{ drawing(ctx, disks, chord_marks) }}
+<br><br>
+Knots with classical invariants:
+<br><br>
+{{ knot_table(ctx) }}
 {%- endmacro %}

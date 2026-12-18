@@ -1,399 +1,505 @@
-"""The Flask web app: draws a plat diagram from URL arguments and shows its LCH and RSFT invariants, and optionally
-contact homology after surgery."""
+"""The Flask web app: draws a plat diagram from URL arguments (or the form on the page) and shows its LCH and RSFT
+invariants, its ruling polynomials, and optionally contact homology or symplectic homology after surgery.
+
+A page is made in steps. arguments.parse_request checks every URL argument and collects them in a LinkRequest, or
+raises BadRequest with a message for the user, before anything is computed. If the store holds the result it is shown
+at once. Otherwise compute.compute_results runs in the background (jobs.JobRunner), in a child process with a time
+and memory limit; the page waits a few seconds for it, and after that shows "still computing" and reloads until the
+result is ready. Finished results are saved (store.ResultStore).
+
+Other pages: /api/search (the link search of the form), /compare (two links side by side), /similar (saved results
+with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and /export.json,
+/export.csv, /export.tex.
+
+Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
+server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
+at once, default 2), LEGENDRIAN_WEB_WAIT (seconds a page waits before it shows "still computing", default 4),
+LEGENDRIAN_WEB_STORE and LEGENDRIAN_WEB_STORE_MB (see store.py)."""
 from __future__ import annotations
 
-import json
-import os
+import time
+from collections.abc import Mapping
+from functools import lru_cache, partial
 from typing import Any
+from urllib.parse import parse_qsl, unquote_plus, urlencode
 
-from flask import Flask, make_response, request
-from jinja2 import Environment, FileSystemLoader
+from flask import Flask, Response, jsonify, make_response, request
+from markupsafe import Markup
+from werkzeug.datastructures import MultiDict
 
-import legendrian_links as ll
-from legendrian_links import utils
+from legendrian_links import atlas, utils
 from legendrian_links.data import LINKS
-from legendrian_links.grid_diagrams import GridDiagram
-from legendrian_links.surgery import compute_surgery_ch, parse_degrees
+from legendrian_links.web import export
+from legendrian_links.web.arguments import (
+    DEFAULT_LINK_KEY,
+    DEFAULT_RULING_RHOS,
+    KNOWN_ARGS,
+    LINK_NAMES,
+    MAX_COEFF_MOD,
+    MAX_COPY,
+    MAX_CROSSINGS,
+    MAX_GRID_SIZE,
+    MAX_STRANDS,
+    RSFT_ALGEBRAS,
+    SH_DEFAULT_DEGREES,
+    SH_DEFAULT_MAX_WEIGHT,
+    SH_HANDLE_MODELS,
+    SH_LARGEST_MAX_WEIGHT,
+    SURGERY_DEFAULT_DEGREES,
+    SURGERY_DEFAULT_MAX_WEIGHT,
+    SURGERY_LARGEST_MAX_WEIGHT,
+    TRUE_WORDS,
+    BadRequest,
+    LinkRequest,
+    canonical_args,
+    parse_request,
+    request_key,
+    request_label,
+)
+from legendrian_links.web.compute import (
+    JINJA_ENV,
+    Outcome,
+    classical_invariants,
+    comparable_invariants,
+    compute_results,
+    draw_svg,
+    search_text,
+    truncated_invariants,
+)
+from legendrian_links.web.jobs import (
+    DEFAULT_JOBS,
+    JOBS_ENV,
+    TIMEOUT_ENV,
+    ComputationCrashed,
+    ComputationOutOfMemory,
+    ComputationTimeout,
+    Job,
+    JobRunner,
+    read_memory_mb,
+    read_number_env,
+    read_timeout,
+    run_with_timeout,
+)
+from legendrian_links.web.store import (
+    ResultStore,
+    SavedResult,
+    code_fingerprint,
+    default_store_bytes,
+    default_store_path,
+)
 
 LOG = utils.get_logger(__name__)
 
-# Link resources
-DEFAULT_LINK_KEY = 'm10_132_nv'
+# Names the tests and older code import from here
+__all__ = ['APP', 'DEFAULT_LINK_KEY', 'MAX_COEFF_MOD', 'MAX_COPY', 'MAX_CROSSINGS', 'MAX_STRANDS', 'BadRequest',
+           'ComputationCrashed', 'ComputationOutOfMemory', 'ComputationTimeout', 'LinkRequest', 'atlas',
+           'compute_results', 'parse_request', 'run_with_timeout']
 
-# Static resources
-STATIC_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), 'static')
-JINJA_ENV = Environment(loader=FileSystemLoader(STATIC_PATH))
+WAIT_ENV = 'LEGENDRIAN_WEB_WAIT'
+DEFAULT_WAIT = 4.0
+# The still-computing page reloads itself after this many seconds
+REFRESH_SECONDS = 2
+# Results listed by a search
+SEARCH_LIMIT = 12
+
 INDEX_TEMPLATE = JINJA_ENV.get_template('index.html')
+COMPARE_TEMPLATE = JINJA_ENV.get_template('compare.html')
+SIMILAR_TEMPLATE = JINJA_ENV.get_template('similar.html')
+EDITOR_TEMPLATE = JINJA_ENV.get_template('editor.html')
 
-# App resources
 APP = Flask(__name__)
-
-KNOT_COLORS = [
-    (255, 0, 0),
-    (128, 0, 128),
-    (0, 0, 255),
-    (0, 128, 128),
-    (0, 255, 0),
-    (128, 128, 0)
-]
-# Values of the rsft_algebra argument, as PlatDiagram takes them
-RSFT_ALGEBRAS = ('commutative', 'cyclic', 'tensor')
-
-# Contact homology after Legendrian surgery (surgery_ch=True)
-SURGERY_DEFAULT_MAX_WEIGHT = 8
-SURGERY_LARGEST_MAX_WEIGHT = 10
-SURGERY_DEFAULT_DEGREES = '0-4'
-SURGERY_WINDOW = 2
-
-KNOT_ORIENTATIONS_TO_ARROW = {
-    'l': '⏪',
-    'r': '⏩'
-}
+APP.config.update(
+    COMPUTE_TIMEOUT=read_timeout(),
+    COMPUTE_MEMORY_MB=read_memory_mb(),
+    COMPUTE_WAIT=read_number_env(WAIT_ENV, DEFAULT_WAIT),
+    STORE=ResultStore(default_store_path(), default_store_bytes()),
+    JOBS=JobRunner(int(read_number_env(JOBS_ENV, DEFAULT_JOBS))),
+    CODE_FINGERPRINT=code_fingerprint(),
+)
 
 
-def flag(name: str, default: bool = False) -> bool:
-    """Read a true/false URL argument: 'true' (any case) is True, anything else False, and a missing one default."""
-    value = request.args.get(name)
-    return default if value is None else value.lower() == 'true'
+# --- Computing a request, or finding it saved ---
+
+def save_outcome(store: ResultStore, req: LinkRequest, query: str, job: Job) -> None:
+    """Save a job's result in the store, if it went well (errors are not saved)."""
+    outcome = job.result
+    if job.error is None and isinstance(outcome, Outcome) and outcome.status == 'ok':
+        store.put(job.key, request_label(req), query, outcome.html, outcome.data, classical_invariants(outcome.data),
+                  search_text(req, outcome.data), job.seconds_running(), code=APP.config['CODE_FINGERPRINT'])
 
 
-def parse_grid_vertices(text: str) -> list[list[list[int]]]:
-    """Components of a grid diagram from a URL argument: components separated by '|', vertices 'column,row'
-    separated by ';', e.g. '0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3' (or the same list as JSON)."""
-    text = text.strip()
-    if text.startswith('['):
-        return json.loads(text)
-    return [[[int(x) for x in v.split(',')] for v in comp.split(';') if v.strip()]
-            for comp in text.split('|') if comp.strip()]
+class PageResult:
+    """Where a request stands: saved, finished now (ok or with an error) or still computing. status is the HTTP
+    status of its page: 200 with html and data; 202 while computing (job); 400, 500 or 503 with error."""
+
+    def __init__(self, status: int, html: str = '', data: dict[str, Any] | None = None, error: str = '',
+                 job: Job | None = None, saved: SavedResult | None = None) -> None:
+        self.status = status
+        self.html = html
+        self.data = data
+        self.error = error
+        self.job = job
+        self.saved = saved
 
 
-def grid_from_args() -> tuple[GridDiagram, str] | None:
-    """(GridDiagram, description) from the URL arguments grid, or grid_x and grid_o; None if none is given.
-    Raises ValueError on a bad grid."""
-    grid_text = request.args.get('grid')
-    grid_x, grid_o = request.args.get('grid_x'), request.args.get('grid_o')
-    if grid_text is None and grid_x is None and grid_o is None:
-        return None
-    if grid_text is not None:
-        if grid_x is not None or grid_o is not None:
-            raise ValueError("give grid or grid_x and grid_o, not both")
-        g = GridDiagram(parse_grid_vertices(grid_text))
-        return g, f"the grid diagram with vertices {g.components}"
-    if grid_x is None or grid_o is None:
-        raise ValueError("give both grid_x and grid_o")
-    X = [int(x) for x in grid_x.split(',')]
-    O = [int(x) for x in grid_o.split(',')]
-    return GridDiagram.from_xo(X, O), f"the grid diagram with X = {X} and O = {O}"
+def get_result(req: LinkRequest, query: str, wait: float | None = None) -> PageResult:
+    """The result of a request: from the store, or computed in the background, waiting up to wait seconds (by
+    default APP.config['COMPUTE_WAIT']) for it."""
+    store: ResultStore = APP.config['STORE']
+    jobs: JobRunner = APP.config['JOBS']
+    key = request_key(req, APP.config['CODE_FINGERPRINT'])
+    saved = store.get(key)
+    if saved is not None:
+        return PageResult(200, html=saved.html, data=saved.data, saved=saved)
+    timeout = APP.config['COMPUTE_TIMEOUT']
+    memory_mb = APP.config['COMPUTE_MEMORY_MB']
+    job = jobs.submit(key, compute_results, req, timeout, memory_mb, on_done=partial(save_outcome, store, req, query))
+    if not job.wait(APP.config['COMPUTE_WAIT'] if wait is None else wait):
+        return PageResult(202, job=job)
+    # The page that sees the result takes it; the next request finds it in the store, or computes it again
+    jobs.forget(key)
+    return finished_result(job, timeout, memory_mb)
 
 
-def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[str, Any]:
-    """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords and the
-    context of each DGA it has (LCH, RSFT)."""
-    chords = [
-        {
-            "string": str(chord),
-            "from_knot": chord.bottom_line_segment.knot_label,
-            "to_knot": chord.top_line_segment.knot_label
-        }
-        for chord in pd.chords]
-    dgas = []
-    if pd.lch_dga is not None:
-        dgas.append(get_dga_context(pd.lch_dga, name="LCH", skip_augs=skip_augs))
-    if pd.rsft_dga is not None:
-        dgas.append(get_dga_context(pd.rsft_dga, name="RSFT", skip_augs=skip_augs))
+def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
+    """The PageResult of a finished job."""
+    if isinstance(job.error, ComputationTimeout):
+        return PageResult(503, error=(
+            f"The computation was stopped after {timeout:g} seconds. Try a smaller diagram or fewer invariants, or "
+            f"compute it in Python (see the code below), which has no time limit. The web app's limit is set by "
+            f"the {TIMEOUT_ENV} environment variable."))
+    if isinstance(job.error, ComputationOutOfMemory | MemoryError):
+        return PageResult(503, error=(
+            f"The computation needed more than the {memory_mb} MB of memory the web app allows, and was stopped. "
+            f"Try a smaller diagram or fewer invariants, or compute it in Python (see the code below)."))
+    if job.error is not None:
+        detail = str(job.error) if isinstance(job.error, ComputationCrashed) else repr(job.error)
+        return PageResult(500, error=f"The computation failed: {detail}.")
+    outcome: Outcome = job.result
+    if outcome.status == 'bad':
+        return PageResult(400, error=outcome.message)
+    if outcome.status == 'error':
+        return PageResult(500, error=f"The computation failed with {outcome.message}. The details are in the server "
+                                     f"log.")
+    return PageResult(200, html=outcome.html, data=outcome.data)
+
+
+def computing_state(job: Job) -> dict[str, Any]:
+    """What the still-computing message says about a job."""
+    jobs: JobRunner = APP.config['JOBS']
+    return {'seconds': int(job.seconds_running()), 'ahead': jobs.queue_position(job),
+            'queued': job.state == 'queued', 'limit': APP.config['COMPUTE_TIMEOUT'], 'refresh': REFRESH_SECONDS}
+
+
+def query_of(args: Any) -> str:
+    """The URL arguments of a request in standard form, as a query string."""
+    pairs = args.items(multi=True) if isinstance(args, MultiDict) else args.items()
+    return urlencode(canonical_args(pairs))
+
+
+def unknown_arg_notes(args: Mapping[str, str]) -> list[str]:
+    """A note for each URL argument the page does not read."""
+    return [f"The URL argument {name!r} is not one the page reads, so it was ignored."
+            for name in args if name not in KNOWN_ARGS]
+
+
+def request_from(args: Any) -> LinkRequest:
+    """parse_request for a werkzeug MultiDict of URL arguments (each ticked auto_dgas box is one value)."""
+    return parse_request(args, dga_list=args.getlist('auto_dgas'))
+
+
+# --- The main page ---
+
+def form_state(args: Any) -> dict[str, Any]:
+    """What to fill the form with: the URL arguments as given, read leniently (it never raises)."""
     return {
-        'front_crossings': ','.join([str(c) for c in pd.front_crossings]),
-        'svg_context': get_diagram_context(pd),
-        'chords': chords,
-        'dgas': dgas
+        'values': {name: args.get(name, '') for name in KNOWN_ARGS},
+        'checked': {name for name in KNOWN_ARGS if args.get(name, '').strip().lower() in TRUE_WORDS},
+        # The default page (no arguments) shows the RSFT DGA, so its box starts ticked
+        'dgas': ({name.strip().lower() for text in args.getlist('auto_dgas') for name in text.split(',')}
+                 if args else {'rsft'}),
     }
 
 
-def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) -> dict[str, Any]:
-    """Coordinates for drawing the diagram as SVG, increment pixels per unit with pad pixels of margin. It also
-    gives each of pd.knots a label and a color, in place."""
-    knots = pd.knots
-    for k in range(len(knots)):
-        knots[k]["label"] = k
-        knots[k]["rgb"] = KNOT_COLORS[k % len(KNOT_COLORS)]
-    n_strands = pd.n_strands
-    n_segments = pd.max_x_right
-    height = increment * n_strands + pad
-    width = (increment * n_segments) + pad + increment + 20  # +20 for handle dots
-    line_segments = pd.get_line_segment_array()
-
-    # --- One handle dot logic ---
-    handle_dots = []
-    y_cursor = 0
-    for i, n in enumerate(pd.num_strands_per_handle):
-        for j in range(n):
-            strand_idx = y_cursor + j
-            y = pad + increment * strand_idx
-            # Left dot at x=0
-            handle_dots.append({
-                "x": increment + pad,
-                "y": y,
-                "handle_index": i + 1,  # 1-based for display
-                "side": "left"
-            })
-            # Right dot at x=width
-            handle_dots.append({
-                "x": increment + pad + int(increment * n_segments),
-                "y": y,
-                "handle_index": i + 1,
-                "side": "right"
-            })
-        y_cursor += n
-
-    return {
-        "knots": knots,
-        "knot_labels": list(range(len(knots))),
-        "link_is_connected": pd.link_is_connected,
-        "linking_matrix": pd.linking_matrix,
-        "pad": pad,
-        "increment": increment,
-        "height": height,
-        "width": width,
-        "lines": [
-            {
-                'start_xy': [
-                    increment + pad + int(increment * ls['array'][0][0]), pad + int(increment * ls['array'][0][1])],
-                'end_xy': [
-                    increment + pad + int(increment * ls['array'][1][0]), pad + int(increment * ls['array'][1][1])],
-                'rgb': KNOT_COLORS[ls['knot_label'] % len(KNOT_COLORS)],
-                'label': {
-                    'x': increment + pad + int(increment * (ls['array'][0][0] + ls['array'][1][0]) / 2),
-                    'y': pad + int(increment * (ls['array'][0][1] + ls['array'][1][1]) / 2),
-                    'marker': KNOT_ORIENTATIONS_TO_ARROW[ls['orientation']] if ls['t_label'] else ''
-                },
-            }
-            for ls in line_segments
-        ],
-        'x_labels': [{"label": x, "x": int(increment + increment * x + increment / 2)} for x in range(n_segments)],
-        'y_labels': [{"label": y, "y": int(pad + increment * y + increment / 2)} for y in range(n_strands - 1)],
-        'handle_dots': handle_dots,
-        # Base point of component k, labeled t_k, at the right end (x = 1) of its t-labeled segment
-        'base_points': [
-            {
-                'x': increment + pad + int(increment * ls['array'][1][0]),
-                'y': pad + int(increment * ls['array'][1][1]),
-                'knot_label': ls['knot_label'],
-            }
-            for ls in line_segments if ls['t_label']
-        ],
-    }
+@lru_cache(maxsize=1)
+def link_names_list() -> list[dict[str, str]]:
+    """Every link the form takes by name, with its note: the examples, then the atlas links."""
+    return ([{'name': name, 'note': LINK_NAMES[name]['note']} for name in LINKS] +
+            [{'name': name, 'note': LINK_NAMES[name]['note']} for name in atlas.ATLAS_LINKS])
 
 
-def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> dict[str, Any]:
-    """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
-    output: dict[str, Any] = {}
-    output["name"] = name
-    output["grading_mod"] = dga.grading_mod
-    output["coeff_mod"] = dga.coeff_mod
-    # A commutative DGA (RSFT with rsft_algebra='commutative') only gets linearized polynomials, for i == j
-    output["commutative"] = dga.commutative
-    # With lin_only only the linearized polynomials are computed, for i == j
-    output["lin_only"] = dga.lin_only
-    generators = [
-        {
-            "symbol": g,
-            "name": str(g),
-            "grading": dga.gradings[g],
-            "del": str(dga.differentials[g])
-        }
-        for g in dga.symbols
-    ]
-    generators = sorted(generators, key=lambda g: g["name"])
-    output["generators"] = generators
-    # This variable tells us if we should include information about augmentations/bilinearization
-    output["skip_augs"] = skip_augs
-    if not skip_augs:
-        output["lin_poly_list"] = dga.lin_poly_list
-        output["bilin_poly_list"] = dga.bilin_poly_list
-        if dga.augmentations is not None:
-            output["n_augs"] = len(dga.augmentations)
-            output["has_augs"] = len(dga.augmentations) > 0
-            deg_0_gens = [g for g in generators if g["grading"] == 0]
-            output["deg_0_gens"] = deg_0_gens
-            output["augs"] = [{g["name"]: aug[g["symbol"]] for g in deg_0_gens} for aug in dga.augmentations]
-        else:
-            output["n_augs"] = 0
-            output["has_augs"] = False
-            output["deg_0_gens"] = []
-            output["augs"] = []
-        output["bilin_polys"] = dga.bilin_polys or {}
-        output["bilin_polys_dual"] = dga.bilin_polys_dual
-    return output
-
-
-def get_surgery_context(pd: ll.PlatDiagram, max_weight: int, degrees: list[int]) -> dict[str, Any]:
-    """The surgery_ch block of the page: the table from compute_surgery_ch, or the reason it could not run."""
-    output: dict[str, Any] = {"max_weight": max_weight, "window": SURGERY_WINDOW}
-    try:
-        result = compute_surgery_ch(pd, degrees=degrees, max_weight=max_weight, window=SURGERY_WINDOW)
-    except (ValueError, NotImplementedError, ArithmeticError) as e:
-        output["error"] = str(e)
-        return output
-    rows = []
-    for k in result.degrees:
-        lower, upper = result.ch_bounds[k]
-        rows.append({
-            "k": k,
-            "h": result.h[k],
-            "stable": "yes" if result.h_stable[k] else "no",
-            "c": result.c[k],
-            "ch": str(upper) if lower == upper else f"{lower} to {upper}",
-        })
-    output["rows"] = rows
-    output["warnings"] = result.warnings
-    return output
+def render_page(args: Any, status: int, result: PageResult | None = None, error: str | None = None,
+                notes: list[str] | None = None, req: LinkRequest | None = None) -> Response:
+    """The main page: the form, filled in from args, then an error, notes or the still-computing message, the tools
+    for the result (export, compare, code) and the results."""
+    result = result or PageResult(status, error=error or '')
+    page = INDEX_TEMPLATE.render(
+        form=form_state(args),
+        link_names=link_names_list(),
+        rsft_algebras=RSFT_ALGEBRAS,
+        sh_handle_models=SH_HANDLE_MODELS,
+        limits={'strands': MAX_STRANDS, 'crossings': MAX_CROSSINGS, 'copy': MAX_COPY, 'grid': MAX_GRID_SIZE,
+                'surgery_weight': SURGERY_LARGEST_MAX_WEIGHT, 'sh_weight': SH_LARGEST_MAX_WEIGHT,
+                'coeff_mod': MAX_COEFF_MOD},
+        defaults={'surgery_weight': SURGERY_DEFAULT_MAX_WEIGHT, 'surgery_degrees': SURGERY_DEFAULT_DEGREES,
+                  'sh_weight': SH_DEFAULT_MAX_WEIGHT, 'sh_degrees': SH_DEFAULT_DEGREES,
+                  'ruling_rho': DEFAULT_RULING_RHOS, 'link': DEFAULT_LINK_KEY},
+        error=error or result.error or None,
+        notes=notes or [],
+        computing=computing_state(result.job) if result.job is not None else None,
+        saved=result.saved,
+        query=query_of(args),
+        label=request_label(req) if req is not None else '',
+        python_code=export.python_code(req) if req is not None else '',
+        editable=req is not None and not req.strands_per_handle,
+        # A first visit (no arguments) opens the form, so a new user sees where to start
+        form_open=not args,
+        # The results were rendered by the results template, which escapes what it shows
+        results=Markup(result.html) if result.html else None,
+    )
+    return make_response(page, status)
 
 
 @APP.route('/')
-def home() -> Any:
-    """The main page. Without n_strands it shows the default link; otherwise it builds the plat diagram from the URL
-    arguments (400 on bad ones) and, if surgery_ch is set, the contact homology after surgery."""
-    # Contact homology after surgery: parse and check the flags before any computation
-    surgery = flag('surgery_ch')
-    if surgery:
-        try:
-            surgery_max_weight = int(request.args.get('surgery_max_weight', SURGERY_DEFAULT_MAX_WEIGHT))
-            surgery_degrees = parse_degrees(request.args.get('surgery_degrees', SURGERY_DEFAULT_DEGREES))
-        except ValueError as e:
-            return make_response(f"Bad surgery_max_weight or surgery_degrees: {e}", 400)
-        if not 1 <= surgery_max_weight <= SURGERY_LARGEST_MAX_WEIGHT:
-            return make_response(
-                f"surgery_max_weight={surgery_max_weight} is outside 1 to {SURGERY_LARGEST_MAX_WEIGHT}, the range the "
-                f"web app computes. Use the legendrian-surgery command for larger caps.", 400)
-    n_strands_arg = request.args.get('n_strands')
-    crossings_arg = request.args.get('crossings')
-    # A grid diagram (grid, or grid_x and grid_o) is converted to a plat and replaces n_strands and crossings
-    grid_note = None
+def home() -> Response:
+    """The main page. Without a diagram it shows the default link, otherwise the diagram the URL arguments give. A
+    bad argument gets the form back with the reason (400); a computation still running 202, and one past the time
+    or memory limit 503."""
+    args = request.args
+    notes = unknown_arg_notes(args)
     try:
-        grid = grid_from_args()
-        if grid is not None:
-            grid_plat = grid[0].to_plat()
-    except (ValueError, KeyError, TypeError, RuntimeError) as e:
-        return make_response(f"Bad grid diagram: {e}", 400)
-    if grid is not None:
-        if n_strands_arg is not None or crossings_arg is not None:
-            return make_response("Give a grid diagram or n_strands and crossings, not both", 400)
-        grid_note = grid[1]
-        n_grid, crossings_grid, _ = grid_plat
-        n_strands_arg = str(n_grid)
-        crossings_arg = ','.join(str(c) for c in crossings_grid)
-    if n_strands_arg is not None:
-        try:
-            n_strands = int(n_strands_arg)
-            crossings = [int(x) for x in crossings_arg.split(",")] if crossings_arg else []
-            num_one_handle = int(request.args.get('num_one_handle', 0))
-            handles_arg = request.args.get('num_strands_per_handle')
-            num_strands_per_handle = [int(x) for x in handles_arg.split(',')] if handles_arg else []
-            n_copy = int(request.args.get('n_copy', 1))
-            aug_fill_na_arg = request.args.get('aug_fill_na')
-            aug_fill_na = int(aug_fill_na_arg) if aug_fill_na_arg is not None else None
-        except ValueError as e:
-            return make_response(f"Bad link arguments: {e}", 400)
+        req = request_from(args)
+    except BadRequest as e:
+        return render_page(args, 400, error=str(e), notes=notes)
+    notes += req.notes
+    result = get_result(req, query_of(args))
+    return render_page(args, result.status, result=result, notes=notes, req=req)
 
-        # Validation
-        error = None
-        if num_one_handle != len(num_strands_per_handle):
-            error = "num_one_handle does not match length of num_strands_per_handle"
-        elif sum(num_strands_per_handle) > n_strands:
-            error = "Sum of strands per handle exceeds total number of strands"
-        elif any(x <= 0 for x in num_strands_per_handle):
-            error = "All strands per handle must be positive"
-        elif (n_strands - sum(num_strands_per_handle)) % 2 != 0:
-            error = "Cannot close the remaining strands into a plat"
-        if error is not None:
-            return make_response(error, 400)
 
-        mirror = flag('mirror')
-        # Possibly modify orientations of link components
-        orientation_flips = None
-        orientations = request.args.get('orientation_flips')
-        if orientations is not None:
-            orientation_flips = [x.lower() == 'true' for x in orientations.split(',')]
-        # Display LCH diff with signs? If true, disregard other flags
-        if flag('lch_signs'):
-            LOG.info("Displaying LCH signs only")
-            pd = ll.PlatDiagram(
-                n_strands=n_strands,
-                front_crossings=crossings,
-                n_copy=n_copy,
-                mirror=mirror,
-                orientation_flips=orientation_flips,
-                lazy_disks=False,
-                lazy_lch=True,
-                lazy_rsft=True,
-                aug_fill_na=None,
-                spec_poly=False,
-                num_one_handle=num_one_handle,
-                num_strands_per_handle=num_strands_per_handle
-            )
-            pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
-            template_context = get_template_context(pd=pd, skip_augs=True)
-        else:
-            # Manage computation of algebraic invariants
-            lazy_lch = True
-            lazy_rsft = True
-            auto_dga = request.args.get('auto_dgas')
-            if auto_dga is not None:
-                auto_dgas = auto_dga.lower().split(',')
-                if 'lch' in auto_dgas:
-                    lazy_lch = False
-                if 'rsft' in auto_dgas:
-                    lazy_rsft = False
-            lazy_disks = flag('lazy_disks')
-            spec_poly = flag('spec_poly')
-            lin_only = flag('lin_only')
-            rsft_algebra = request.args.get('rsft_algebra', 'commutative').lower()
-            if rsft_algebra not in RSFT_ALGEBRAS:
-                return make_response(f"rsft_algebra must be one of {', '.join(RSFT_ALGEBRAS)}, not {rsft_algebra}", 400)
-            rsft_h1_coefficients = flag('rsft_h1_coefficients')
-            partition_arg = request.args.get('rsft_partition')
-            try:
-                rsft_partition = ([[int(c) for c in block.split(',')] for block in partition_arg.split('|')]
-                                  if partition_arg else None)
-            except ValueError as e:
-                return make_response(f"Bad rsft_partition: {e}", 400)
-            try:
-                pd = ll.PlatDiagram(
-                    n_strands=n_strands,
-                    front_crossings=crossings,
-                    n_copy=n_copy,
-                    mirror=mirror,
-                    orientation_flips=orientation_flips,
-                    lazy_disks=lazy_disks,
-                    lazy_lch=lazy_lch,
-                    lazy_rsft=lazy_rsft,
-                    aug_fill_na=aug_fill_na,
-                    spec_poly=spec_poly,
-                    lin_only=lin_only,
-                    rsft_algebra=rsft_algebra,
-                    rsft_h1_coefficients=rsft_h1_coefficients,
-                    rsft_partition=rsft_partition,
-                    num_one_handle=num_one_handle,
-                    num_strands_per_handle=num_strands_per_handle
-                )
-            except ValueError as e:
-                return make_response(f"Bad link arguments: {e}", 400)
-            template_context = get_template_context(pd=pd)
+# --- Search ---
+
+def search_links(words: list[str], limit: int = SEARCH_LIMIT) -> list[dict[str, str]]:
+    """Links whose name or note contains every word, names that start with the first word first."""
+    matches = [item for item in link_names_list()
+               if all(word in f"{item['name']} {item['note']}".lower() for word in words)]
+    if words:
+        matches.sort(key=lambda item: not item['name'].lower().startswith(words[0]))
+    return matches[:limit]
+
+
+@APP.route('/api/search')
+def api_search() -> Response:
+    """JSON for the link search: saved results whose label or invariants match the words of q (most recent first),
+    then links by name. Each saved result has its label, its page's URL and when it was computed."""
+    words = request.args.get('q', '').lower().split()[:8]
+    store: ResultStore = APP.config['STORE']
+    saved = [{'label': item.label, 'query': item.query, 'url': f"/?{item.query}", 'seconds': round(item.seconds, 1),
+              'created': time.strftime('%Y-%m-%d %H:%M', time.localtime(item.created))}
+             for item in store.search(words, SEARCH_LIMIT, code=APP.config['CODE_FINGERPRINT'])]
+    return jsonify(saved=saved, links=search_links(words))
+
+
+# --- The drawing alone ---
+
+@lru_cache(maxsize=256)
+def cached_svg(n_strands: int, crossings: tuple[int, ...], handles: tuple[int, ...], n_copy: int,
+               mirror: bool) -> str:
+    """draw_svg for a plat, remembered for the editor and the compare page, which ask for the same drawings again."""
+    return draw_svg(LinkRequest(n_strands=n_strands, crossings=list(crossings), strands_per_handle=list(handles),
+                                n_copy=n_copy, mirror=mirror))
+
+
+@APP.route('/draw.svg')
+def draw() -> Response:
+    """The Lagrangian resolution of the plat of the URL arguments (link, n_strands and crossings, or a grid, with
+    n_copy and mirror), as SVG. Other arguments are ignored."""
+    try:
+        req = request_from(request.args)
+        svg = cached_svg(req.n_strands, tuple(req.crossings), tuple(req.strands_per_handle), req.n_copy, req.mirror)
+    except (BadRequest, ValueError) as e:
+        return make_response(str(e), 400, {'Content-Type': 'text/plain; charset=utf-8'})
+    return make_response(svg, 200, {'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'max-age=3600'})
+
+
+# --- Export ---
+
+def export_response(kind: str) -> Response:
+    """An export of the result of the URL arguments: computed or saved; 202 with a JSON note while it computes."""
+    try:
+        req = request_from(request.args)
+    except BadRequest as e:
+        return make_response(str(e), 400, {'Content-Type': 'text/plain; charset=utf-8'})
+    result = get_result(req, query_of(request.args))
+    if result.status == 202:
+        return make_response(jsonify(status='computing', retry_after=REFRESH_SECONDS), 202,
+                             {'Retry-After': str(REFRESH_SECONDS)})
+    if result.status != 200 or result.data is None:
+        return make_response(result.error, result.status, {'Content-Type': 'text/plain; charset=utf-8'})
+    stem = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in request_label(req))
+    if kind == 'json':
+        body, mimetype = export.to_json(result.data), 'application/json'
+    elif kind == 'csv':
+        body, mimetype = export.to_csv(result.data), 'text/csv'
     else:
-        # Display a default link
-        data = LINKS[DEFAULT_LINK_KEY].copy()
-        data.pop('comment')
-        data['lazy_lch'] = True
-        data['lazy_rsft'] = False
-        pd = ll.PlatDiagram(**data)
-        template_context = get_template_context(pd=pd)
-    template_context['grid_note'] = grid_note
-    if surgery:
-        template_context['surgery'] = get_surgery_context(pd, surgery_max_weight, surgery_degrees)
-    context = INDEX_TEMPLATE.render(**template_context)
-    return make_response(context)
+        body, mimetype = export.to_tex(result.data), 'application/x-tex'
+    return make_response(body, 200, {'Content-Type': f"{mimetype}; charset=utf-8",
+                                     'Content-Disposition': f'inline; filename="{stem}.{kind}"'})
+
+
+@APP.route('/export.json')
+def export_json() -> Response:
+    """The summary of the result as JSON."""
+    return export_response('json')
+
+
+@APP.route('/export.csv')
+def export_csv() -> Response:
+    """The tables of the result as CSV."""
+    return export_response('csv')
+
+
+@APP.route('/export.tex')
+def export_tex() -> Response:
+    """The differentials of the result as LaTeX."""
+    return export_response('tex')
+
+
+# --- Compare and same invariants ---
+
+def side_args(text: str) -> MultiDict[str, str]:
+    """The URL arguments of one side of the compare page, from what its box holds: URL arguments, a page's URL, or
+    a link name (alone or before other arguments, as in m3_1&mirror=true)."""
+    text = text.strip()
+    if '?' in text:
+        text = text.split('?', 1)[1]
+    pairs = []
+    for part in text.split('&'):
+        if not part.strip():
+            continue
+        if '=' in part:
+            pairs += parse_qsl(part, keep_blank_values=True)
+        else:
+            pairs.append(('link', unquote_plus(part.strip())))
+    return MultiDict(pairs)
+
+
+def side_of(text: str) -> dict[str, Any]:
+    """One side of the compare page: its request, label and result, or why it has none."""
+    args = side_args(text)
+    side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
+                            'added': False}
+    try:
+        req = request_from(args)
+        if not (req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh or req.lazy_disks):
+            # A side that asks for nothing would compare tb and rot alone: compare LCH and rulings as well
+            args.setlist('auto_dgas', ['lch'])
+            args.setlist('rulings', ['true'])
+            req = request_from(args)
+            side.update(query=query_of(args), added=True)
+    except BadRequest as e:
+        side.update(status=400, error=str(e), label='')
+        return side
+    result = get_result(req, side['query'])
+    side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
+                computing=computing_state(result.job) if result.job is not None else None)
+    return side
+
+
+def compare_rows(a: dict[str, Any], b: dict[str, Any]) -> list[dict[str, Any]]:
+    """The rows of the compare table: each invariant of the Legendrian link either side has, with both values and
+    whether they differ (only when both sides have it)."""
+    return table_rows(comparable_invariants(a), comparable_invariants(b))
+
+
+def table_rows(first: dict[str, Any], second: dict[str, Any]) -> list[dict[str, Any]]:
+    """Rows for each name in first or second: both values, and whether they differ (when both are given)."""
+    rows = []
+    for name in list(first) + [name for name in second if name not in first]:
+        va, vb = first.get(name), second.get(name)
+        rows.append({'name': name, 'a': va, 'b': vb, 'differ': va is not None and vb is not None and va != vb})
+    return rows
+
+
+@APP.route('/compare')
+def compare() -> Response:
+    """Two links side by side: their drawings and a table of their invariants, with the ones that differ marked.
+    Each side (a and b) is the URL arguments of a page, a page's URL, or a link name."""
+    a_text, b_text = request.args.get('a', ''), request.args.get('b', '')
+    sides = [side_of(text) if text.strip() else None for text in (a_text, b_text)]
+    given = [side for side in sides if side is not None]
+    computing = any(side['status'] == 202 for side in given)
+    a, b = sides
+    rows = reference = None
+    if a is not None and b is not None and a['data'] and b['data']:
+        rows = compare_rows(a['data'], b['data'])
+        reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
+    failed = [side['status'] for side in given if side['status'] >= 400]
+    status = max(failed) if failed else 202 if computing else 200
+    ignored = sorted({name for name in request.args if name not in ('a', 'b')})
+    notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
+             f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
+    page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, reference=reference,
+                                   computing=computing, refresh=REFRESH_SECONDS, notes=notes)
+    return make_response(page, status)
+
+
+@APP.route('/similar')
+def similar() -> Response:
+    """Saved results that agree with the result of the URL arguments on every invariant both have (and have the same
+    tb and rot): candidates for the same Legendrian link, or pairs the computed invariants cannot tell apart."""
+    args = request.args
+    try:
+        req = request_from(args)
+    except BadRequest as e:
+        return make_response(SIMILAR_TEMPLATE.render(error=str(e)), 400)
+    query = query_of(args)
+    result = get_result(req, query)
+    if result.status != 200 or result.data is None:
+        page = SIMILAR_TEMPLATE.render(error=result.error, label=request_label(req), query=query,
+                                       computing=computing_state(result.job) if result.job else None,
+                                       refresh=REFRESH_SECONDS)
+        return make_response(page, result.status)
+    store: ResultStore = APP.config['STORE']
+    mine = comparable_invariants(result.data)
+    own_key = request_key(req, APP.config['CODE_FINGERPRINT'])
+    matches = []
+    for item in store.with_classical(classical_invariants(result.data), code=APP.config['CODE_FINGERPRINT']):
+        if item.key == own_key or item.data is None:
+            continue
+        theirs = comparable_invariants(item.data)
+        shared = [name for name in mine if name in theirs]
+        if all(mine[name] == theirs[name] for name in shared):
+            matches.append({'label': item.label, 'query': item.query, 'shared': shared})
+    matches.sort(key=lambda m: -len(m['shared']))
+    page = SIMILAR_TEMPLATE.render(label=request_label(req), query=query, matches=matches, mine=mine,
+                                   n_saved=store.count(APP.config['CODE_FINGERPRINT']), store_enabled=store.enabled)
+    return make_response(page, 200)
+
+
+# --- The plat editor ---
+
+@APP.route('/editor')
+def editor() -> Response:
+    """Draw a plat by tapping: its front projection, the Lagrangian resolution, and a link to compute it. Starts from
+    the plat of the URL arguments (n_strands and crossings, or a link), if they give one without 1-handles."""
+    args = request.args
+    start: dict[str, Any] = {'n_strands': 4, 'crossings': []}
+    note = ''
+    if args:
+        try:
+            req = request_from(args)
+        except BadRequest as e:
+            note = f"{e}; starting from an empty plat."
+        else:
+            if req.strands_per_handle:
+                note = "The editor draws plats without 1-handles; starting from an empty plat."
+            else:
+                start = {'n_strands': req.n_strands, 'crossings': req.crossings}
+    page = EDITOR_TEMPLATE.render(start=start, note=note, max_strands=MAX_STRANDS, max_crossings=MAX_CROSSINGS)
+    return make_response(page, 200)
 
 
 if __name__ == "__main__":
-    APP.run()
+    # Run the app by its module name, so the child processes find compute_results in legendrian_links.web.compute
+    from legendrian_links.web.app import APP as app
+    app.run()

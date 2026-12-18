@@ -1,0 +1,231 @@
+"""Saved results of the web app, in an SQLite file: each finished computation is kept with its page, a JSON summary
+of its invariants, a label such as 'm3_1 · LCH mod 3 · rulings' and the URL that asks for it. The page shows a saved
+result at once, the link search lists saved results first, and the compare and same-invariants pages read the
+summaries.
+
+Results are keyed by request_key, which includes a fingerprint of the code (see code_fingerprint), so a result saved
+by other code is never shown. Past max_bytes the least recently used results are removed.
+
+The file is LEGENDRIAN_WEB_STORE (default results.sqlite3 in the user's cache folder; 'off' keeps nothing), and its
+size limit LEGENDRIAN_WEB_STORE_MB (default 500)."""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import os
+import sqlite3
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from legendrian_links import utils
+
+LOG = utils.get_logger(__name__)
+
+STORE_ENV = 'LEGENDRIAN_WEB_STORE'
+STORE_MB_ENV = 'LEGENDRIAN_WEB_STORE_MB'
+DEFAULT_STORE_MB = 500
+STORE_OFF_WORDS = ('off', 'none', 'false', '0')
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS results (
+    key TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    query TEXT NOT NULL,
+    html BLOB NOT NULL,
+    data BLOB NOT NULL,
+    classical TEXT NOT NULL,
+    search_text TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    created REAL NOT NULL,
+    last_used REAL NOT NULL,
+    size INTEGER NOT NULL,
+    code TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS results_classical ON results (classical);
+CREATE INDEX IF NOT EXISTS results_last_used ON results (last_used);
+"""
+
+
+def code_fingerprint() -> str:
+    """A hash of the package's Python files and the web app's templates: it changes whenever the code that computes
+    or draws a page changes."""
+    root = Path(__file__).resolve().parent.parent
+    digest = hashlib.sha256()
+    for path in sorted([*root.rglob('*.py'), *(root / 'web' / 'static').glob('*.html')]):
+        digest.update(str(path.relative_to(root)).encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+def default_store_path() -> Path | None:
+    """The store file from LEGENDRIAN_WEB_STORE, or results.sqlite3 in the cache folder; None when it is 'off'."""
+    text = os.environ.get(STORE_ENV, '').strip()
+    if text.lower() in STORE_OFF_WORDS:
+        return None
+    if text:
+        path = Path(text).expanduser()
+        return path / 'results.sqlite3' if path.is_dir() or not path.suffix else path
+    cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
+    return cache / 'legendrian_links' / 'results.sqlite3'
+
+
+def default_store_bytes() -> int:
+    """The store's size limit from LEGENDRIAN_WEB_STORE_MB, in bytes."""
+    text = os.environ.get(STORE_MB_ENV, '').strip()
+    try:
+        return int(float(text) * 1024 * 1024) if text else DEFAULT_STORE_MB * 1024 * 1024
+    except ValueError:
+        LOG.warning(f"{STORE_MB_ENV}={text!r} is not a number; using {DEFAULT_STORE_MB} MB")
+        return DEFAULT_STORE_MB * 1024 * 1024
+
+
+@dataclass
+class SavedResult:
+    """One saved computation. html and data are filled in only by ResultStore.get."""
+    key: str
+    label: str
+    query: str
+    seconds: float
+    created: float
+    size: int
+    html: str = ''
+    data: dict[str, Any] | None = None
+
+
+def _pack(text: str) -> bytes:
+    return gzip.compress(text.encode(), compresslevel=6)
+
+
+def _unpack(blob: bytes) -> str:
+    return gzip.decompress(blob).decode()
+
+
+class ResultStore:
+    """Saved results in an SQLite file at path; with path None nothing is kept (every lookup misses). Safe to use
+    from several threads and processes: each call opens its own connection."""
+
+    def __init__(self, path: str | Path | None, max_bytes: int = DEFAULT_STORE_MB * 1024 * 1024) -> None:
+        self.path = Path(path) if path is not None else None
+        self.max_bytes = max_bytes
+        self._lock = threading.Lock()
+        if self.path is not None:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with self._connect() as db:
+                    db.executescript(SCHEMA)
+                    columns = {row[1] for row in db.execute('PRAGMA table_info(results)')}
+                    if 'code' not in columns:
+                        # A store made before results recorded the code that computed them
+                        db.execute("ALTER TABLE results ADD COLUMN code TEXT NOT NULL DEFAULT ''")
+            except (OSError, sqlite3.Error) as e:
+                LOG.warning(f"Cannot use {self.path} for saved results ({e}); results will not be saved")
+                self.path = None
+
+    @property
+    def enabled(self) -> bool:
+        """Whether results are saved."""
+        return self.path is not None
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        assert self.path is not None
+        db = sqlite3.connect(self.path, timeout=30)
+        try:
+            db.execute('PRAGMA journal_mode=WAL')
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def put(self, key: str, label: str, query: str, html: str, data: dict[str, Any], classical: str,
+            search_text: str, seconds: float, code: str = '') -> None:
+        """Save a result, replacing any under the same key, then remove the oldest results past max_bytes. code is
+        the fingerprint of the code that computed it, so lists can leave out results of other code."""
+        if self.path is None:
+            return
+        html_blob, data_blob = _pack(html), _pack(json.dumps(data))
+        size = len(html_blob) + len(data_blob)
+        now = time.time()
+        with self._lock, self._connect() as db:
+            db.execute(
+                'INSERT OR REPLACE INTO results (key, label, query, html, data, classical, search_text, seconds, '
+                'created, last_used, size, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (key, label, query, html_blob, data_blob, classical, search_text.lower(), seconds, now, now, size,
+                 code))
+            self._evict(db)
+
+    def _evict(self, db: sqlite3.Connection) -> None:
+        """Remove the least recently used results until the total size is at most max_bytes."""
+        total = db.execute('SELECT COALESCE(SUM(size), 0) FROM results').fetchone()[0]
+        if total <= self.max_bytes:
+            return
+        for key, size in db.execute('SELECT key, size FROM results ORDER BY last_used').fetchall():
+            if total <= self.max_bytes:
+                break
+            db.execute('DELETE FROM results WHERE key = ?', (key,))
+            total -= size
+
+    def get(self, key: str) -> SavedResult | None:
+        """The saved result under key, with its page and data, or None."""
+        if self.path is None:
+            return None
+        with self._connect() as db:
+            row = db.execute('SELECT key, label, query, seconds, created, size, html, data FROM results WHERE key = ?',
+                             (key,)).fetchone()
+            if row is None:
+                return None
+            db.execute('UPDATE results SET last_used = ? WHERE key = ?', (time.time(), key))
+        result = SavedResult(*row[:6])
+        result.html = _unpack(row[6])
+        result.data = json.loads(_unpack(row[7]))
+        return result
+
+    def search(self, words: list[str], limit: int = 20, code: str | None = None) -> list[SavedResult]:
+        """Saved results whose label or invariants contain every word (any case), most recently used first; with no
+        words, the most recently used. With code, only results that code computed."""
+        if self.path is None:
+            return []
+        conditions = ['instr(search_text, ?) > 0' for _ in words]
+        params: list[Any] = [word.lower() for word in words]
+        if code is not None:
+            conditions.append('code = ?')
+            params.append(code)
+        where = ' AND '.join(conditions) or '1'
+        with self._connect() as db:
+            rows = db.execute(
+                f'SELECT key, label, query, seconds, created, size FROM results WHERE {where} '
+                f'ORDER BY last_used DESC LIMIT ?', [*params, limit]).fetchall()
+        return [SavedResult(*row) for row in rows]
+
+    def with_classical(self, classical: str, limit: int = 200, code: str | None = None) -> list[SavedResult]:
+        """Saved results with the given classical invariants (see compute.classical_invariants), with their data.
+        With code, only results that code computed."""
+        if self.path is None:
+            return []
+        where, params = ('classical = ? AND code = ?', [classical, code]) if code is not None else \
+            ('classical = ?', [classical])
+        with self._connect() as db:
+            rows = db.execute(
+                f'SELECT key, label, query, seconds, created, size, data FROM results WHERE {where} '
+                f'ORDER BY last_used DESC LIMIT ?', [*params, limit]).fetchall()
+        results = []
+        for row in rows:
+            result = SavedResult(*row[:6])
+            result.data = json.loads(_unpack(row[6]))
+            results.append(result)
+        return results
+
+    def count(self, code: str | None = None) -> int:
+        """How many results are saved (with code, how many that code computed)."""
+        if self.path is None:
+            return 0
+        with self._connect() as db:
+            if code is None:
+                return int(db.execute('SELECT COUNT(*) FROM results').fetchone()[0])
+            return int(db.execute('SELECT COUNT(*) FROM results WHERE code = ?', (code,)).fetchone()[0])
