@@ -1,7 +1,7 @@
 {% macro drawing(ctx, disks=none, chord_marks=none, standalone=false) -%}
 {#- On a page, a small drawing grows to fill the width, up to grow times its size; a large one keeps its size and scrolls #}
 {%- set grow = 1.6 -%}
-<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ ctx['width'] }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" {% endif %}class="plat" height="{{ ctx["height"] }}" width="{{ ctx["width"] }}" viewBox="0 0 {{ ctx["width"] }} {{ ctx["height"] }}" font-family="Arial, sans-serif">
+<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ ctx['width'] }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" {% endif %}class="plat" height="{{ ctx["height"] + ctx["view_top"] }}" width="{{ ctx["width"] }}" viewBox="0 {{ -ctx["view_top"] }} {{ ctx["width"] }} {{ ctx["height"] + ctx["view_top"] }}" font-family="Arial, sans-serif">
   {% if disks and disks["drawn"] %}
   <g class="disks">{% for path in disks["paths"] %}<path id="disk-{{ loop.index0 }}" d="{{ path }}" visibility="hidden"/>{% endfor %}</g>
   {% endif %}
@@ -32,23 +32,11 @@
       {{ thing["label"] }}
     </text>
   {% endfor %}
-  {% for dot in ctx["handle_dots"] %}
-  <circle
-    cx="{{ dot.x }}"
-    cy="{{ dot.y }}"
-    r="8"
-    stroke="black"
-    stroke-width="2"
-    fill="white"
-  />
-  <text
-    x="{{ dot.x + (dot.side == 'left' and -18 or 12) }}"
-    y="{{ dot.y + 5 }}"
-    font-size="16"
-    font-family="Arial"
-    fill="black"
-    text-anchor="{{ dot.side == 'left' and 'end' or 'start' }}"
-  >{{ dot.handle_index }}</text>
+  {% for box in ctx["handle_boxes"] %}
+  <g class="handle-box"><title>1-handle {{ box.handle_index }}, {{ box.side }} end</title>
+  <rect x="{{ box.x }}" y="{{ box.y }}" width="{{ box.width }}" height="{{ box.height }}" rx="5" fill="{{ box.tint }}" stroke="#444" stroke-width="1.5"/>
+  <text x="{{ box.label_x }}" y="{{ box.label_y }}" font-size="14" font-family="Arial" text-anchor="middle" fill="#222">{{ box.handle_index }}</text>
+  </g>
   {% endfor %}
 </svg>
 {%- endmacro %}

@@ -56,7 +56,7 @@ The results page also has:
 - Compare (`/compare`): two links side by side, with the invariants that differ marked. Type each side in the page's boxes as a link name, a page's URL or its URL arguments, such as `4_1&auto_dgas=lch`; a side that asks for nothing to compute compares LCH and rulings. In a URL, each side's `&` must be written `%26`, as in `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`. Surgery and symplectic homology ranks are shown for reference only, since they are truncated computations.
 - Saved links with the same invariants (`/similar`, with the same URL arguments as the results page): the saved results that agree with this one on every invariant both have.
 - A dark mode, used when the browser or computer is set to dark. Drawings stay on a white background.
-- Plat editor (`/editor`): draw a plat by tapping the front projection, then compute it. It starts from the plat of `n_strands` and `crossings`, or `link`, if given. `/draw.svg` takes the same diagram arguments as the results page (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `mirror`) and gives the Lagrangian resolution alone.
+- Plat editor (`/editor`): draw a plat by tapping the front projection, then compute it. It starts from the plat of `n_strands` and `crossings`, or `link`, if given, with `num_strands_per_handle` for 1-handles. Each 1-handle is drawn as a pair of boxes, one at each end, around its strands (in the editor and on the results page). `/draw.svg` takes the same diagram arguments as the results page (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `mirror`) and gives the Lagrangian resolution alone.
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` which computes the LCH algebra of the trefoil over the integers. Our convention for signs is given by Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
 
@@ -140,7 +140,7 @@ Legendrians in #^k(S^1xS^2) are drawn in Gompf standard form: the diagram has `k
 - The remaining `n_strands - sum(num_strands_per_handle)` strands are closed with left and right cusps as usual, so this number must be even.
 - `n_strands` counts all strands, including the 1-handle strands. As usual, `crossings` takes indices from 0 to `n_strands - 2` and may involve 1-handle strands.
 - Strands are matched up in reverse order across each 1-handle: the top strand at the right of a handle comes back as the bottom strand at its left. The Lagrangian resolution inserts a half twist for each 1-handle with more than one strand.
-- In the diagram, dots on the left and right edges mark where strands attach to the 1-handles.
+- In the diagram, each 1-handle is a pair of boxes, one on the left edge and one on the right, around the strands that go through it, with the handle's number inside.
 - tb, rot and the linking matrix are shown as undefined. They are only well defined for null-homologous components, and counting crossings in the diagram does not compute them correctly in general. Since rot is undefined, RSFT uses Z/2 gradings.
 
 For example, `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through a single 1-handle and closes the bottom two with cusps.

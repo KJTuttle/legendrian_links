@@ -12,6 +12,8 @@ th { background: #f3f4f6; }
 td.diagonal { background: #cdfaee; }
 td.formula { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
 .scroll { overflow-x: auto; max-width: 100%; }
+/* Long lists without spaces, such as front crossings, wrap anywhere */
+.wrap { overflow-wrap: anywhere; }
 details { margin: 0.5rem 0; }
 summary { cursor: pointer; color: #0b57d0; }
 .error { background: #fde8e8; border: 1px solid #f5a3a3; color: #8a1111; padding: 0.6rem 0.8rem; border-radius: 6px; }

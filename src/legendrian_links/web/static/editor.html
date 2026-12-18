@@ -4,7 +4,9 @@
 <h1>Plat editor</h1>
 {% if note %}<p class="note">{{ note }}</p>{% endif %}
 <p class="hint">The front projection of a plat: left cusps, then front crossings in order, then right cusps. Tap
-  between two strands to add a crossing there; tap a crossing to remove it.</p>
+  between two strands to add a crossing there; tap a crossing to remove it. 1-handles take the top strands: the
+  strands of a handle enter its box on the right and come out of the matching box on the left at the same heights.
+  Adding a handle puts its strands above the others and keeps the rest of the plat as it is.</p>
 
 <div class="tools">
   <span>Strands <button type="button" id="fewer" aria-label="Two fewer strands">−</button>
@@ -13,6 +15,7 @@
   <button type="button" id="undo">Undo</button>
   <button type="button" id="redo">Redo</button>
   <button type="button" id="clear">Clear</button>
+  <label>Strands per 1-handle <input type="text" id="handles" value="{{ start['handles'] | join(',') }}" placeholder="none, or 2,2" size="10"></label>
   <label>Crossings <input type="text" id="crossings" class="wide" value="{{ start['crossings'] | join(',') }}" placeholder="1,1,1"></label>
 </div>
 <p class="error" id="editor-error" role="alert" hidden></p>
@@ -37,16 +40,22 @@
   const U = 36;  // pixels between strands and between crossings
   const PAD = 18;
   const COLORS = ['rgb(255,0,0)', 'rgb(128,0,128)', 'rgb(0,0,255)', 'rgb(0,128,128)', 'rgb(0,160,0)', 'rgb(128,128,0)'];
+  const TINTS = {{ handle_tints | tojson }};
   const svg = document.getElementById('front');
   const box = document.getElementById('crossings');
+  const handlesBox = document.getElementById('handles');
   const errorBox = document.getElementById('editor-error');
-  let state = {n: {{ start['n_strands'] }}, crossings: {{ start['crossings'] | tojson }}};
+  let state = {n: {{ start['n_strands'] }}, crossings: {{ start['crossings'] | tojson }}, handles: {{ start['handles'] | tojson }}};
   const undo = [];
   const redo = [];
   let drawTimer = null;
 
+  // The 1-handle strands are the top ones, handles[0] of them for the first handle and so on
+  const handleSum = (handles) => handles.reduce((a, b) => a + b, 0);
+
   function query() {
-    return `n_strands=${state.n}` + (state.crossings.length ? `&crossings=${state.crossings.join(',')}` : '');
+    return `n_strands=${state.n}` + (state.crossings.length ? `&crossings=${state.crossings.join(',')}` : '') +
+      (state.handles.length ? `&num_strands_per_handle=${state.handles.join(',')}` : '');
   }
 
   function components() {
@@ -55,9 +64,12 @@
     const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
     const join = (i, j) => { parent[find(i)] = find(j); };
     const at = [...Array(state.n).keys()];  // at[h] = the strand at height h
-    for (let j = 0; j < state.n; j += 2) join(j, j + 1);
+    const top = handleSum(state.handles);
+    for (let j = top; j < state.n; j += 2) join(j, j + 1);
     for (const c of state.crossings) [at[c], at[c + 1]] = [at[c + 1], at[c]];
-    for (let j = 0; j < state.n; j += 2) join(at[j], at[j + 1]);
+    for (let j = top; j < state.n; j += 2) join(at[j], at[j + 1]);
+    // A strand that leaves a 1-handle's box on the right comes back out of its left box at the same height
+    for (let h = 0; h < top; h++) join(at[h], h);
     const label = new Map();
     for (let i = 0; i < state.n; i++) if (!label.has(find(i))) label.set(find(i), label.size);
     return {strandComponent: (i) => label.get(find(i)), count: label.size};
@@ -77,8 +89,13 @@
     const parts = [];
     const at = [...Array(state.n).keys()];
     const x0 = PAD;
+    const top = handleSum(state.handles);
+    // 1-handle strands start at a box on the left instead of a cusp
+    for (let h = 0; h < top; h++) {
+      parts.push(`<path d="M${x0 + U * 0.55},${y(h)} L${x0 + U},${y(h)}" stroke="${color(h)}" />`);
+    }
     // Left cusps
-    for (let j = 0; j < state.n; j += 2) {
+    for (let j = top; j < state.n; j += 2) {
       const mid = (y(j) + y(j + 1)) / 2;
       parts.push(`<path d="M${x0 + U},${y(j)} Q${x0 + U * 0.55},${y(j)} ${x0 + U * 0.15},${mid} Q${x0 + U * 0.55},${y(j + 1)} ${x0 + U},${y(j + 1)}" stroke="${color(j)}" />`);
     }
@@ -96,20 +113,37 @@
       [at[c], at[c + 1]] = [at[c + 1], at[c]];
       parts.push(`<rect class="crossing-hit" data-k="${k}" x="${left + U * 0.15}" y="${y(c) - 4}" width="${U * 0.7}" height="${U + 8}" rx="6"><title>Remove crossing ${c} (number ${k + 1})</title></rect>`);
     });
-    // Right cusps
+    // Right cusps, and the 1-handle strands, which end at a box
     const xr = x0 + (m + 1) * U;
-    for (let j = 0; j < state.n; j += 2) {
+    for (let h = 0; h < top; h++) {
+      parts.push(`<path d="M${xr},${y(h)} L${xr + U * 0.45},${y(h)}" stroke="${color(at[h])}" />`);
+    }
+    const boxes = [];
+    let first = 0;
+    state.handles.forEach((count, i) => {
+      const boxTop = y(first) - 11;
+      const boxHeight = (count - 1) * U + 22;
+      for (const bx of [x0 + U * 0.1, xr + U * 0.45]) {
+        boxes.push(`<g class="handle-box"><title>1-handle ${i + 1}</title><rect x="${bx}" y="${boxTop}" width="${U * 0.45}" height="${boxHeight}" rx="5" fill="${TINTS[i % TINTS.length]}" stroke="#444" stroke-width="1.5" />` +
+          `<text x="${bx + U * 0.225}" y="${boxTop + boxHeight / 2 + 5}" font-size="13" font-family="Arial" text-anchor="middle" fill="#222">${i + 1}</text></g>`);
+      }
+      first += count;
+    });
+    for (let j = top; j < state.n; j += 2) {
       const mid = (y(j) + y(j + 1)) / 2;
       parts.push(`<path d="M${xr},${y(j)} Q${xr + U * 0.45},${y(j)} ${xr + U * 0.85},${mid} Q${xr + U * 0.45},${y(j + 1)} ${xr},${y(j + 1)}" stroke="${color(at[j])}" />`);
     }
     svg.innerHTML = `<rect class="gap" x="0" y="0" width="${width}" height="${height}" />` +
-      `<g fill="none" stroke-width="3">${parts.join('')}</g>`;
+      `<g fill="none" stroke-width="3">${parts.join('')}</g>` + boxes.join('');
     // Crossing hit areas go on top of the strands
     svg.querySelectorAll('.crossing-hit').forEach((r) => svg.appendChild(r));
     box.value = state.crossings.join(',');
+    handlesBox.value = state.handles.join(',');
     document.getElementById('n-strands').textContent = state.n;
+    const k = state.handles.length;
     document.getElementById('summary').textContent =
-      `${state.n} strands, ${m} crossing${m === 1 ? '' : 's'}, ${count} component${count === 1 ? '' : 's'}.`;
+      `${state.n} strands, ${m} crossing${m === 1 ? '' : 's'}, ` +
+      (k ? `${k} 1-handle${k === 1 ? '' : 's'}, ` : '') + `${count} component${count === 1 ? '' : 's'}.`;
     document.getElementById('compute-lch').href = `/?${query()}&auto_dgas=lch`;
     document.getElementById('open-form').href = `/?${query()}`;
     document.getElementById('undo').disabled = !undo.length;
@@ -133,7 +167,7 @@
     if (hit) {
       const crossings = state.crossings.slice();
       crossings.splice(Number(hit.dataset.k), 1);
-      change({n: state.n, crossings});
+      change({...state, crossings});
       return;
     }
     const point = svg.createSVGPoint();
@@ -145,18 +179,18 @@
     if (state.crossings.length >= MAX_CROSSINGS) return change(null, `The web app takes at most ${MAX_CROSSINGS} crossings.`);
     const crossings = state.crossings.slice();
     crossings.splice(position, 0, gap);
-    change({n: state.n, crossings});
+    change({...state, crossings});
   });
 
   document.getElementById('more').addEventListener('click', () => {
     if (state.n + 2 > MAX_STRANDS) return change(null, `The web app draws at most ${MAX_STRANDS} strands.`);
-    change({n: state.n + 2, crossings: state.crossings});
+    change({...state, n: state.n + 2});
   });
   document.getElementById('fewer').addEventListener('click', () => {
-    if (state.n <= 2) return;
+    if (state.n - handleSum(state.handles) < 2 || state.n <= 2) return;
     const used = Math.max(-1, ...state.crossings);
     if (used > state.n - 4) return change(null, `Crossing ${used} needs ${used + 2} strands; remove it first.`);
-    change({n: state.n - 2, crossings: state.crossings});
+    change({...state, n: state.n - 2});
   });
   document.getElementById('undo').addEventListener('click', () => {
     if (!undo.length) return;
@@ -172,7 +206,23 @@
     errorBox.hidden = true;
     draw();
   });
-  document.getElementById('clear').addEventListener('click', () => change({n: state.n, crossings: []}));
+  document.getElementById('clear').addEventListener('click', () => change({...state, crossings: []}));
+  handlesBox.addEventListener('change', () => {
+    const text = handlesBox.value.trim();
+    const parts = text ? text.split(',').map((t) => t.trim()) : [];
+    if (parts.some((t) => !/^[1-9]\d*$/.test(t))) return change(null, 'Strands per 1-handle must be positive whole numbers separated by commas.');
+    const handles = parts.map(Number);
+    // Keep the strands with cusps and their crossings as they are: the handles' strands go on top, so the crossings
+    // move down by the number of strands added
+    const shift = handleSum(handles) - handleSum(state.handles);
+    const n = state.n + shift;
+    if (n < 2) return change(null, 'A plat needs at least 2 strands.');
+    if (n > MAX_STRANDS) return change(null, `The web app draws at most ${MAX_STRANDS} strands.`);
+    const crossings = state.crossings.map((c) => c + shift);
+    const lost = state.crossings.find((c) => c + shift < 0);
+    if (lost !== undefined) return change(null, `Crossing ${lost} uses strands that would go; remove it first.`);
+    change({...state, n, handles, crossings});
+  });
   box.addEventListener('change', () => {
     const text = box.value.trim();
     const crossings = text ? text.split(',').map((t) => t.trim()) : [];
@@ -181,7 +231,7 @@
     const bad = numbers.find((c) => c > state.n - 2);
     if (bad !== undefined) return change(null, `Crossing ${bad} is out of range: with ${state.n} strands, crossings are numbered 0 to ${state.n - 2}.`);
     if (numbers.length > MAX_CROSSINGS) return change(null, `The web app takes at most ${MAX_CROSSINGS} crossings.`);
-    change({n: state.n, crossings: numbers});
+    change({...state, crossings: numbers});
   });
   document.getElementById('lagrangian').addEventListener('error', () => {
     errorBox.textContent = 'The Lagrangian resolution could not be drawn.';

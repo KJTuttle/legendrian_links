@@ -57,6 +57,7 @@ from legendrian_links.web.arguments import (
     request_label,
 )
 from legendrian_links.web.compute import (
+    HANDLE_TINTS,
     JINJA_ENV,
     Outcome,
     classical_invariants,
@@ -253,7 +254,7 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
         query=query_of(args),
         label=request_label(req) if req is not None else '',
         python_code=export.python_code(req) if req is not None else '',
-        editable=req is not None and not req.strands_per_handle,
+        editable=req is not None,
         # A first visit (no arguments) opens the form, so a new user sees where to start
         form_open=not args,
         # The results were rendered by the results template, which escapes what it shows
@@ -487,9 +488,10 @@ def similar() -> Response:
 @APP.route('/editor')
 def editor() -> Response:
     """Draw a plat by tapping: its front projection, the Lagrangian resolution, and a link to compute it. Starts from
-    the plat of the URL arguments (n_strands and crossings, or a link), if they give one without 1-handles."""
+    the plat of the URL arguments (n_strands and crossings, or a link, with num_strands_per_handle), if they give
+    one."""
     args = request.args
-    start: dict[str, Any] = {'n_strands': 4, 'crossings': []}
+    start: dict[str, Any] = {'n_strands': 4, 'crossings': [], 'handles': []}
     note = ''
     if args:
         try:
@@ -497,11 +499,9 @@ def editor() -> Response:
         except BadRequest as e:
             note = f"{e}; starting from an empty plat."
         else:
-            if req.strands_per_handle:
-                note = "The editor draws plats without 1-handles; starting from an empty plat."
-            else:
-                start = {'n_strands': req.n_strands, 'crossings': req.crossings}
-    page = EDITOR_TEMPLATE.render(start=start, note=note, max_strands=MAX_STRANDS, max_crossings=MAX_CROSSINGS)
+            start = {'n_strands': req.n_strands, 'crossings': req.crossings, 'handles': req.strands_per_handle}
+    page = EDITOR_TEMPLATE.render(start=start, note=note, max_strands=MAX_STRANDS, max_crossings=MAX_CROSSINGS,
+                                  handle_tints=HANDLE_TINTS)
     return make_response(page, 200)
 
 

@@ -91,6 +91,12 @@ def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[st
     }
 
 
+# 1-handle boxes in the drawing: their width, how far they reach past the top and bottom strands, and their fills
+HANDLE_BOX_WIDTH = 20
+HANDLE_BOX_MARGIN = 14
+HANDLE_TINTS = ('#dbe7fb', '#fde2c8', '#d9f2e3', '#f3dcf5', '#fbf3c4', '#e3e3e3')
+
+
 def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) -> dict[str, Any]:
     """Coordinates for drawing the diagram as SVG, increment pixels per unit with pad pixels of margin. It also
     gives each of pd.knots a label and a color, in place."""
@@ -101,30 +107,26 @@ def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) 
     n_strands = pd.n_strands
     n_segments = pd.max_x_right
     height = increment * n_strands + pad
-    width = (increment * n_segments) + pad + increment + 20  # +20 for handle dots
+    width = (increment * n_segments) + pad + increment + HANDLE_BOX_WIDTH + 6  # room for the right handle boxes
     line_segments = pd.get_line_segment_array()
 
-    # --- One handle dot logic ---
-    handle_dots = []
+    # --- 1-handles: a box at each end of the diagram around the strands of each handle, with its number ---
+    handle_boxes = []
+    left_x = increment + pad
+    right_x = increment + pad + int(increment * n_segments)
     y_cursor = 0
     for i, n in enumerate(pd.num_strands_per_handle):
-        for j in range(n):
-            strand_idx = y_cursor + j
-            y = pad + increment * strand_idx
-            # Left dot at x=0
-            handle_dots.append({
-                "x": increment + pad,
-                "y": y,
-                "handle_index": i + 1,  # 1-based for display
-                "side": "left"
-            })
-            # Right dot at x=width
-            handle_dots.append({
-                "x": increment + pad + int(increment * n_segments),
-                "y": y,
-                "handle_index": i + 1,
-                "side": "right"
-            })
+        if n:
+            top = pad + increment * y_cursor - HANDLE_BOX_MARGIN
+            box_height = increment * (n - 1) + 2 * HANDLE_BOX_MARGIN
+            for side, x in (('left', left_x - HANDLE_BOX_WIDTH), ('right', right_x)):
+                handle_boxes.append({
+                    "x": x, "y": top, "width": HANDLE_BOX_WIDTH, "height": box_height,
+                    "label_x": x + HANDLE_BOX_WIDTH / 2, "label_y": top + box_height / 2 + 5,
+                    "handle_index": i + 1,  # 1-based for display
+                    "side": side,
+                    "tint": HANDLE_TINTS[i % len(HANDLE_TINTS)],
+                })
         y_cursor += n
 
     return {
@@ -153,7 +155,9 @@ def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) 
         ],
         'x_labels': [{"label": x, "x": int(increment + increment * x + increment / 2)} for x in range(n_segments)],
         'y_labels': [{"label": y, "y": int(pad + increment * y + increment / 2)} for y in range(n_strands - 1)],
-        'handle_dots': handle_dots,
+        'handle_boxes': handle_boxes,
+        # The handle boxes reach past the top strand, so the drawing starts this far above y = 0
+        'view_top': max(0, HANDLE_BOX_MARGIN - pad + 2) if handle_boxes else 0,
         # Base point of component k, labeled t_k, at the right end (x = 1) of its t-labeled segment
         'base_points': [
             {

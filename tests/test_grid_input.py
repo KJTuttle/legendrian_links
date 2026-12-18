@@ -199,13 +199,13 @@ class TestWebGridArguments(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
         self.assertIn('Converted to a plat from the grid diagram with X = [5, 4, 3, 2, 1]', html)
-        self.assertIn('front crossings 1,2,0,2,0,2,1', html)
+        self.assertIn('front crossings <span class="wrap">1,2,0,2,0,2,1</span>', html)
 
     def test_vertex_argument(self):
         for grid in ['0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3', '[[[0,0],[2,0],[2,2],[0,2]],[[1,1],[3,1],[3,3],[1,3]]]']:
             response = self.client.get('/?grid=' + grid)
             self.assertEqual(response.status_code, 200, grid)
-            self.assertIn('front crossings 1,2,0,2,2,1', response.get_data(as_text=True))
+            self.assertIn('front crossings <span class="wrap">1,2,0,2,2,1</span>', response.get_data(as_text=True))
 
     def test_bad_grid_arguments_are_rejected(self):
         for url in ['/?grid_x=1,2,3&grid_o=1,3,2', '/?grid_x=5,4,3,2,1', '/?grid=0,0;1,0', '/?grid=a',
