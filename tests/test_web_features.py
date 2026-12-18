@@ -27,7 +27,13 @@ from legendrian_links.web.arguments import (
     request_key,
     request_label,
 )
-from legendrian_links.web.compute import get_disks_context, show_powers, tex_symbol_name
+from legendrian_links.web.compute import (
+    get_disks_context,
+    looks_like_polynomial,
+    polynomial_key,
+    show_powers,
+    tex_symbol_name,
+)
 from legendrian_links.web.export import python_code
 from legendrian_links.web.store import ResultStore
 
@@ -197,6 +203,8 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(tex_symbol_name('t_0'), 't_{0}')
         self.assertEqual(str(show_powers('2 + z^2 + q**-1')), '2 + z<sup>2</sup> + q<sup>-1</sup>')
         self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
+        self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
+        self.assertEqual(str(show_powers('part_0')), 'part_0')
 
 
 class TestDisks(unittest.TestCase):
@@ -273,6 +281,35 @@ class TestPages(unittest.TestCase):
             self.assertIn('m3_1', [item['name'] for item in found['links']])
             self.assertEqual(json.loads(self.client.get('/api/search?q=no_such_link_at_all').data),
                              {'saved': [], 'links': []})
+
+    def test_search_by_polynomial(self):
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            self.get('/?link=m5_2_1&auto_dgas=lch')
+
+            def saved(q: str) -> list[str]:
+                found = json.loads(self.client.get('/api/search', query_string={'q': q}).data)
+                return sorted(item['label'] for item in found['saved'])
+
+            # A whole polynomial, in any order of terms and with any spacing
+            self.assertEqual(saved('q + 2'), ['m3_1 · LCH'])
+            self.assertEqual(saved('2+q'), ['m3_1 · LCH'])
+            self.assertEqual(saved('q^-2 + q^2 + q'), ['m5_2_1 · LCH'])
+            self.assertEqual(saved('q**2 + q + q**(-2)'), ['m5_2_1 · LCH'])
+            self.assertEqual(saved('q + 3'), [])
+            # A single letter or a name is still a word search
+            self.assertEqual(saved('q'), ['m3_1 · LCH', 'm5_2_1 · LCH'])
+            self.assertEqual(saved('tb 1'), ['m3_1 · LCH', 'm5_2_1 · LCH'])
+
+    def test_polynomial_keys(self):
+        self.assertEqual(polynomial_key('q + 2'), polynomial_key(' 2 +q'))
+        self.assertNotEqual(polynomial_key('q + 2'), polynomial_key('2*q + 1/q'))
+        self.assertEqual(polynomial_key('1 - q'), polynomial_key('-q + 1'))
+        self.assertEqual(polynomial_key('q**(-1) + t'), polynomial_key('t + q^-1'))
+        for text in ('q + 2', 'z^2', 'q**-1 + 1', '1 - q'):
+            self.assertTrue(looks_like_polynomial(text), text)
+        for text in ('q', '2', 'm3_1', 'tb -1', 'trefoil', '5 augmentations', ''):
+            self.assertFalse(looks_like_polynomial(text), text)
 
     def test_exports(self):
         with app_config():
@@ -389,6 +426,46 @@ class TestPages(unittest.TestCase):
             self.assertIn('<details id="form" open>', html)
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
             self.assertIn('<details id="form" >', html)
+
+    def test_summary_at_the_top(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch&rulings=true')
+        summary = html[html.index('<section class="summary"'):]
+        summary = re.sub(r'\s+', ' ', summary[:summary.index('</section>')])
+        self.assertNotIn('Jump to', html)
+        # The summary names the link, so the diagram's section doesn't again
+        self.assertIn('m3_1: Right handed trefoil.', summary)
+        self.assertNotIn('Link m3_1', html)
+        self.assertLess(html.index('<section class="summary"'), html.index('<section id="diagram">'))
+        for section in ('diagram', 'chords', 'lch', 'rulings'):
+            self.assertIn(f'<a href="#{section}">', summary)
+            self.assertIn(f'id="{section}"', html)
+        self.assertIn('tb 1, rot 0.', summary)
+        self.assertIn('5 augmentations. Linearized: q + 2. Bilinearized: 1, q + 2.', summary)
+        self.assertIn('rho 0: 2 + z<sup>2</sup>', summary)
+
+    def test_augmentations_link_to_the_table_of_pairs(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch')
+        pairs = html[html.index('<table class="pairs">'):]
+        pairs = pairs[:pairs.index('</table>')]
+        augs = html[html.index('<table class="augs">'):]
+        augs = augs[:augs.index('</table>')]
+        n = 5
+        self.assertEqual(set(re.findall(r'class="aug" data-aug="(\d+)"', augs)), {str(i) for i in range(n)})
+        # Each augmentation heads one row and one column of the table of pairs
+        self.assertEqual(sorted(re.findall(r'class="aug" data-aug="(\d+)"', pairs)),
+                         sorted(2 * [str(i) for i in range(n)]))
+        self.assertEqual(len(re.findall(r'<td data-i="\d+" data-j="\d+"', pairs)), n * n)
+        self.assertEqual(len(re.findall(r'<tr class="aug-row" data-aug="\d+">', augs)), n)
+
+    def test_small_drawings_grow(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1')
+            # A small drawing grows to fill the page, up to 1.6 times its size, and never shrinks below it
+            self.assertIn('style="width: max(430px, min(100%, 688px)); height: auto"', html)
+            # The drawing alone, as a file, keeps its size
+            self.assertNotIn(b'max(', self.client.get('/draw.svg?link=m3_1').data)
 
 
 if __name__ == '__main__':

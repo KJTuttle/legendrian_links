@@ -99,6 +99,25 @@ function setUpSearch(box) {
 
 document.querySelectorAll('.search[data-search]').forEach(setUpSearch);
 
+// --- Picking augmentations: their rows and columns in the table of pairs, and their rows in the table of augmentations ---
+
+function pickAugmentation(button) {
+  // Each DGA's section has its own tables, so a pick stays in its section
+  const section = button.closest('section') || document;
+  const aug = button.dataset.aug;
+  const on = !button.classList.contains('on');
+  section.querySelectorAll(`button.aug[data-aug="${aug}"]`).forEach((b) => b.classList.toggle('on', on));
+  const picked = new Set(Array.from(section.querySelectorAll('table.augs button.aug.on, table.pairs button.aug.on'),
+                                    (b) => b.dataset.aug));
+  section.querySelectorAll('table.pairs td[data-i]').forEach((cell) => {
+    const i = picked.has(cell.dataset.i);
+    const j = picked.has(cell.dataset.j);
+    cell.classList.toggle('picked', i !== j || (i && j && cell.dataset.i === cell.dataset.j));
+    cell.classList.toggle('picked-both', i && j && cell.dataset.i !== cell.dataset.j);
+  });
+  section.querySelectorAll('tr.aug-row').forEach((row) => row.classList.toggle('picked', picked.has(row.dataset.aug)));
+}
+
 // --- Marking disks and chords in the drawing ---
 
 let backButton = null;
@@ -138,8 +157,12 @@ document.addEventListener('click', (event) => {
     chord.classList.toggle('on', on);
     mark.classList.toggle('on', on);
     if (on) showDrawing(chord);
+  } else if (event.target.closest('button.aug')) {
+    pickAugmentation(event.target.closest('button.aug'));
   } else if (event.target.closest('button.clear-marks')) {
-    document.querySelectorAll('svg.plat .on, button.disk-term.on, button.chord.on').forEach((e) => e.classList.remove('on'));
+    document.querySelectorAll('svg.plat .on, button.disk-term.on, button.chord.on, button.aug.on')
+      .forEach((e) => e.classList.remove('on'));
+    document.querySelectorAll('.picked, .picked-both').forEach((e) => e.classList.remove('picked', 'picked-both'));
   } else if (event.target.closest('button.copy')) {
     const button = event.target.closest('button.copy');
     const source = document.getElementById(button.dataset.copy);

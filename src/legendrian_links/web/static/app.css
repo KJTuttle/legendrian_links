@@ -19,8 +19,9 @@ summary { cursor: pointer; color: #0b57d0; }
 .computing { background: #e8f0fe; border: 1px solid #a8c7fa; padding: 0.6rem 0.8rem; border-radius: 6px; }
 .aside, .hint { color: #555; }
 .hint { font-size: 0.9em; }
-nav.jump { position: sticky; top: 0; background: #fff; padding: 0.4rem 0; border-bottom: 1px solid #eee; z-index: 2; }
-nav.jump a { margin-right: 0.8rem; }
+/* The summary at the top of the results */
+table.summary { margin: 0.8rem 0 0.4rem; }
+table.summary th { white-space: nowrap; }
 form fieldset { border: 1px solid #ddd; border-radius: 6px; margin: 0.6rem 0; padding: 0.4rem 0.8rem 0.6rem; }
 form legend { font-weight: 600; }
 form label { display: inline-block; margin: 0.25rem 1rem 0.25rem 0; }
@@ -64,6 +65,45 @@ td.missing { color: #888; }
 #front .gap:hover { fill: rgba(11, 87, 208, 0.08); }
 #front .crossing-hit { fill: transparent; cursor: pointer; }
 #front .crossing-hit:hover { fill: rgba(200, 30, 30, 0.15); }
+/* Augmentations picked in the table of augmentations, and their rows and columns in the table of pairs */
+button.aug { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85em; padding: 0.05rem 0.35rem;
+             border: 1px solid #c8c8c8; border-radius: 4px; background: #fff; font-weight: 600; }
+button.aug.on { background: #ffe2b8; border-color: #c26401; }
+table.pairs td.picked, tr.aug-row.picked td { background: #fff1dc; }
+table.pairs td.picked-both { background: #ffd08a; }
 @media print {
-  header.top nav, .tools, #form, nav.jump, button.clear-marks { display: none; }
+  header.top nav, .tools, #form, button.clear-marks { display: none; }
+}
+/* Dark mode, when the computer asks for it. Drawings keep a white card, since their lines and labels are drawn for one */
+:root { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  body { color: #e3e3e3; background: #18191b; }
+  a { color: #8ab4f8; }
+  a:visited { color: #c58af9; }
+  h2 { border-bottom-color: #3a3b3e; }
+  header.top { border-bottom-color: #3a3b3e; }
+  th, td { border-color: #4a4b4f; }
+  th { background: #26272a; }
+  td.diagonal { background: #0f4a3d; }
+  summary { color: #8ab4f8; }
+  .error { background: #3d1a1a; border-color: #8a3b3b; color: #f6b8b8; }
+  .note { background: #3a3215; border-color: #7a6a2a; }
+  .computing { background: #172a45; border-color: #33548a; }
+  .aside, .hint { color: #a8a8a8; }
+  form fieldset { border-color: #3a3b3e; }
+  pre.code { background: #222327; border-color: #3a3b3e; }
+  .search-menu { background: #222327; border-color: #4a4b4f; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+  .search-menu li.heading, .search-menu .detail { color: #a8a8a8; }
+  .search-menu li.active, .search-menu li:hover:not(.heading) { background: #26344d; }
+  .search-menu .ready { color: #81c995; }
+  button.disk-term, button.chord, button.aug { background: #26272a; border-color: #4a4b4f; color: inherit; }
+  button.disk-term.on, button.chord.on, button.aug.on { background: #6b4210; border-color: #f0a24a; }
+  table.pairs td.picked, tr.aug-row.picked td { background: #3d2c12; }
+  table.pairs td.picked-both { background: #6b4210; }
+  tr.differ td { background: #3d1a1a; }
+  td.missing { color: #8a8a8a; }
+  input[type=text], input[type=search], input[type=number], select { background: #222327; color: inherit;
+                                                                     border: 1px solid #4a4b4f; border-radius: 3px; }
+  svg.plat, #front, #lagrangian, .sides img { background: #fff; color: #1d1d1f; border-radius: 6px; }
+  #front .gap:hover { fill: rgba(11, 87, 208, 0.12); }
 }

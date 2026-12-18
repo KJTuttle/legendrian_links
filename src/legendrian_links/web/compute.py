@@ -30,9 +30,10 @@ JINJA_ENV = Environment(loader=FileSystemLoader(STATIC_PATH), autoescape=select_
 
 
 def show_powers(text: Any) -> Markup:
-    """Text with its powers raised, for the page: z^2 and q**-1 show as z<sup>2</sup> and q<sup>-1</sup>. The text is
-    escaped first."""
-    return Markup(re.sub(r'(?:\*\*|\^)\(?(-?\d+)\)?', r'<sup>\1</sup>', str(escape(text))))
+    """Text with its powers raised and base point variables lowered, for the page: z^2 and q**-1 show as z<sup>2</sup>
+    and q<sup>-1</sup>, and t_0 as t<sub>0</sub>, as in the drawing. The text is escaped first."""
+    raised = re.sub(r'(?:\*\*|\^)\(?(-?\d+)\)?', r'<sup>\1</sup>', str(escape(text)))
+    return Markup(re.sub(r'\bt_(\d+)', r't<sub>\1</sub>', raised))
 
 
 def show_time(seconds: float) -> str:
@@ -437,13 +438,38 @@ def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
     return output
 
 
+def looks_like_polynomial(text: str) -> bool:
+    """Whether a search is a polynomial, such as q + 2 or z^2 + 1: only numbers, one-letter variables and the signs
+    of a polynomial, with at least one +, - or power between them. Words such as tb -1 are not polynomials."""
+    text = text.strip().lower()
+    return (bool(re.fullmatch(r'[0-9a-z^*+\-/() ]+', text)) and bool(re.search(r'[0-9a-z]', text))
+            and not re.search(r'[a-z]{2}', text)
+            and bool(re.search(r'[0-9a-z)]\s*[+\-]|\^|\*\*', text)))
+
+
+def polynomial_key(text: str) -> str:
+    """A polynomial written the same way whatever the order of its terms, spaces and multiplication signs, so
+    q + 2, 2 + q and 2+q all give [poly 2+q]. Powers are written ^, and a minus sign of an exponent stays with it."""
+    text = re.sub(r'\s+', '', str(text).lower()).replace('**', '^')
+    text = re.sub(r'\^\((-?\d+)\)', r'^\1', text).replace('*', '')
+    # Split before each + or - that starts a term, not one that follows ^ (a negative exponent)
+    terms = [term for term in re.split(r'(?<!\^)(?=[+-])', text) if term not in ('', '+')]
+    terms = sorted(term.removeprefix('+') for term in terms)
+    return '[poly ' + '+'.join(terms) + ']'
+
+
 def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
-    """Words a search can match for a saved result: its label, the link's note, tb and rot, and the polynomials."""
+    """Words a search can match for a saved result: its label, the link's note, tb and rot, and the polynomials, each
+    also written as its polynomial_key so a search for a whole polynomial matches only that polynomial."""
     words = [data['label'], req.link_note or '', req.grid_note or '']
     words += [f"tb {c['tb']} rot {c['rot']}" for c in data['diagram']['components']]
+    polynomials = []
     for dga in data['dgas']:
         words += [dga['name'], f"{dga.get('n_augs', '')} augmentations", *dga.get('lin_polys', [])]
-    words += [row['polynomial'] for row in data.get('rulings') or [] if row['polynomial']]
+        polynomials += [*dga.get('lin_polys', []), *(dga.get('bilin_polys') or [])]
+    rulings = [row['polynomial'] for row in data.get('rulings') or [] if row['polynomial']]
+    words += rulings
+    words += sorted({polynomial_key(p) for p in polynomials + rulings})
     return ' '.join(str(word) for word in words)
 
 
