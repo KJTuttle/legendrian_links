@@ -14,8 +14,13 @@
 {% if link_note %}<p>Link {{ link_note.rstrip('.') }}.</p>{% endif %}
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
 <p>Lagrangian resolution of the plat with front crossings {{ front_crossings }}:</p>
+{% if disks and disks["drawn"] and disks["n_disks"] %}
+<p class="hint">Tap a chord below, or a disk in the LCH table, to mark it in the drawing. <button type="button" class="clear-marks">Clear marks</button></p>
+{% elif disks and disks["n_disks"] %}
+<p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
+{% endif %}
 <div class="scroll">
-{{ svg.diagram(svg_context) }}
+{{ svg.diagram(svg_context, disks, chord_marks) }}
 </div>
 </section>
 
@@ -25,7 +30,7 @@
 <div class="scroll">
 <table>
   <tr>
-    <td></td>{% for chord in chords %}<th>{{ chord["string"] }}</th>{% endfor %}
+    <td></td>{% for chord in chords %}<th><button type="button" class="chord" data-chord="{{ chord['string'] }}" title="Mark chord {{ chord['string'] }} in the drawing">{{ chord["string"] }}</button></th>{% endfor %}
   </tr>
   <tr>
     <th>From knot</th>{% for chord in chords %}<td>{{ chord["from_knot"] }}</td>{% endfor %}
@@ -43,7 +48,7 @@
 {% for ctx in dgas %}
 <section id="{{ ctx['name'] | lower }}">
 <h2>{{ ctx["name"] }}</h2>
-{{ dga_macro.dga(ctx) }}
+{{ dga_macro.dga(ctx, disks if ctx["name"] == "LCH" else none) }}
 </section>
 {% endfor %}
 
@@ -61,7 +66,7 @@
   <tr>
     <td>{{ row["rho"] }}</td>
     {% if row["polynomial"] is not none %}
-    <td>{{ row["polynomial"] }}</td>
+    <td>{{ row["polynomial"] | powers }}</td>
     <td>{{ row["count"] }}</td>
     {% else %}
     <td colspan="2">{{ row["reason"] }}</td>

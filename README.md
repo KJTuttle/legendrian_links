@@ -45,7 +45,15 @@ or `python -m legendrian_links.web.app`.
 
 # Web interface
 
-When you run the web server as above, a URL should appear which you can access from your web browser. The page opens with a form: pick a link from the menu of examples (`data/links.json`) and two-component links of the Legendrian link atlas, or give a plat or a grid diagram, tick what to compute, and press Compute. The form fills in the URL arguments listed below, so a result can be shared or bookmarked by its URL. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
+When you run the web server as above, a URL should appear which you can access from your web browser. The page opens with a form: search for a link by name or description among the examples (`data/links.json`) and two-component links of the Legendrian link atlas, or give a plat or a grid diagram, tick what to compute, and press Compute. The form fills in the URL arguments listed below, so a result can be shared or bookmarked by its URL. The `crossings` parameter gives a plat presentation of the link in the front projection, with crossing indices ranging from 0 to `n_strands` - 2, ordered from left to right.
+
+The results page also has:
+- Clickable disks: tap a disk's term in the LCH table to shade that disk on the drawing, and tap a chord in the chords table to circle it.
+- Saved results: every finished computation is saved, so opening the same URL again shows it at once. The search box offers saved results (by name or invariant) as well as links. A computation that takes more than a few seconds shows a "still computing" page that reloads itself until the result is ready.
+- Export: the invariants as JSON, CSV or LaTeX (`/export.json`, `/export.csv`, `/export.tex` with the same URL arguments), and a box with the Python code that computes the same result with no time limit.
+- Compare (`/compare?a=...&b=...`): two links side by side, with the invariants that differ marked. Each side takes a link name, a page's URL or its URL arguments, such as `m3_1&mirror=true&auto_dgas=lch`. Surgery and symplectic homology ranks are shown for reference only, since they are truncated computations.
+- Saved links with the same invariants (`/similar`): the saved results that agree with this one on every invariant both have.
+- Plat editor (`/editor`): draw a plat by tapping the front projection, then compute it. `/draw.svg` gives the Lagrangian resolution of a plat alone.
 
 Here is a screenshot for `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` which computes the LCH algebra of the trefoil over the integers. Our convention for signs is given by Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
 
@@ -91,7 +99,17 @@ Here is a complete list of url arguments:
 
 True/false arguments are true when they read `True`, `1`, `yes` or `on` and false when they read `False`, `0`, `no` or `off` (in any case); anything else is refused. A bad argument, such as a crossing out of range, a number where a list is expected, or an `orientation_flips` list of the wrong length, gets the form back with the reason (HTTP 400). An argument the page does not read gets a note on the page and is otherwise ignored.
 
-To keep the server responsive, the web app refuses plats with more than 40 strands or 500 crossings (after `n_copy`) and grids larger than 20, and stops a computation after 120 seconds (HTTP 503). Set the environment variable `LEGENDRIAN_WEB_TIMEOUT` to change the time limit, in seconds, or to 0 for none. The computation runs in a separate process, so the Groebner timeout below works in the web app too. Larger computations can be done in Python or with the `legendrian-surgery` command, which have no limits. A script that uses the app object `APP` (for example its test client) must start under `if __name__ == '__main__':`, as for any program that uses `multiprocessing`.
+To keep the server responsive, the web app refuses plats with more than 40 strands or 500 crossings (after `n_copy`) and grids larger than 20, stops a computation after 120 seconds, and stops one that needs more than 1024 MB of memory (HTTP 503 for both). At most 2 computations run at once; others wait their turn. The computation runs in a separate process, so the Groebner timeout below works in the web app too. Larger computations can be done in Python or with the `legendrian-surgery` command, which have no limits. A script that uses the app object `APP` (for example its test client) must start under `if __name__ == '__main__':`, as for any program that uses `multiprocessing`.
+
+These environment variables change the limits and the saved results:
+- `LEGENDRIAN_WEB_TIMEOUT`: the time limit in seconds (default 120; 0 for none, which also computes in the server's own process with no memory limit).
+- `LEGENDRIAN_WEB_MEMORY_MB`: the memory limit in MB (default 1024; 0 for none). Linux enforces it; macOS may not, and Windows has none.
+- `LEGENDRIAN_WEB_JOBS`: how many computations run at once (default 2).
+- `LEGENDRIAN_WEB_WAIT`: how many seconds a page waits for its computation before showing "still computing" (default 4).
+- `LEGENDRIAN_WEB_STORE`: where results are saved: a folder, or `off` to save nothing (default `~/.cache/legendrian_links/results.sqlite3`). Results saved by an older version of the code are not reused.
+- `LEGENDRIAN_WEB_STORE_MB`: how large the saved results may grow before the least recently used are removed (default 500).
+
+The background computations belong to one server process. With several worker processes (as with gunicorn), each runs its own computations, though they share the saved results.
 
 
 If we modify the above URL to `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, we'll see the collections of Poincaré polynomials from the above screenshot modified:
@@ -419,7 +437,7 @@ I cannot guarantee that this is not a bad idea!
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
-- In the web interface, users could flip components, mirror or move crossings by clicking on the drawing.
+- In the web interface, users could flip components or mirror on the drawing, and the plat editor could take 1-handles.
 
 ## Cleanup, performance, and testing
 

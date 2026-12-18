@@ -1882,7 +1882,12 @@ All paths are under `src/legendrian_links/`.
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number (section 6.4). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
-| `web/app.py` | The Flask web app: checks the URL arguments (or the form), builds a `PlatDiagram` in a separate process with a time limit, and renders the diagram and the tables. Its templates are in `web/static/`. |
+| `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
+| `web/arguments.py` | Checks the URL arguments (or the form) and turns them into a `LinkRequest`, with its label and the key it is saved under. |
+| `web/compute.py` | Builds the `PlatDiagram` of a request and renders the diagram and the tables, with the disk outlines for clickable disks, and the summary of the invariants that saved results, compare and export use. |
+| `web/jobs.py` | Runs computations in background threads, each in a separate process with a time limit and a memory limit. |
+| `web/store.py` | The saved results, in an SQLite file. |
+| `web/export.py` | The JSON, CSV and LaTeX exports and the Python code box. |
 | `data/links.json` | Named plats (such as `m3_1`, `4_1`, `polyfillable`, `m10_132_nv`), used by the web app, the scripts and the tests. |
 | `data/atlas_*.json` | The atlas links: their grids, the plats made from them, and their LCH profiles. |
 
@@ -1978,7 +1983,9 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 - augmentations and linearized homology with 1-handles (`test_handle_augmentations.py`);
 - LCH of a sample of Petkova and Schwartz's atlas against the run over all 2,696 of its diagrams
   (`test_petkova_lch.py`);
-- the command-line tools and the web app (`test_cli.py`, `test_web.py`, `test_web_app.py`);
+- the command-line tools and the web app (`test_cli.py`, `test_web.py`, `test_web_app.py`, `test_web_features.py`,
+  which also checks that the disks drawn for each LCH generator add up to its differential over $`\mathbb{Z}`$, and
+  that the Python code box runs);
 - the fast bilinearized homology against the older `ChainComplex` path (`test_dga.py`).
 
 This document is also checked, by `tests/test_docs.py` (see the top).

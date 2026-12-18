@@ -1,11 +1,27 @@
 """The web app's checks, limits, form and invariants: bad input gets a 400 with the reason, text from the URL is
 escaped, big or slow requests are stopped, and the page offers the form, the link menu, mod p coefficients,
 rulings, symplectic homology and simplify."""
+import contextlib
 import time
 import unittest
 
 from legendrian_links.web import app as web
 from legendrian_links.web.app import APP
+from legendrian_links.web.jobs import JobRunner
+from legendrian_links.web.store import ResultStore
+
+
+@contextlib.contextmanager
+def app_config(**config):
+    """Run with these APP.config values, a store that saves nothing and fresh jobs, so a saved result or a job from
+    another test is not reused; then put the old values back."""
+    config = {'STORE': ResultStore(None), 'JOBS': JobRunner(2), **config}
+    old = {key: APP.config[key] for key in config}
+    APP.config.update(config)
+    try:
+        yield
+    finally:
+        APP.config.update(old)
 
 
 class TestWebInputChecks(unittest.TestCase):
@@ -109,22 +125,14 @@ class TestWebLimits(unittest.TestCase):
         self.assertLess(time.time() - start, 20)
 
     def test_timeout_gives_503(self):
-        old = APP.config['COMPUTE_TIMEOUT']
-        APP.config['COMPUTE_TIMEOUT'] = 0.001
-        try:
+        with app_config(COMPUTE_TIMEOUT=0.001):
             response = self.client.get('/?link=m3_1&auto_dgas=lch')
-        finally:
-            APP.config['COMPUTE_TIMEOUT'] = old
         self.assertEqual(response.status_code, 503)
         self.assertIn('stopped after', response.get_data(as_text=True))
 
     def test_no_time_limit_computes_here(self):
-        old = APP.config['COMPUTE_TIMEOUT']
-        APP.config['COMPUTE_TIMEOUT'] = 0
-        try:
+        with app_config(COMPUTE_TIMEOUT=0):
             response = self.client.get('/?link=m3_1&auto_dgas=lch')
-        finally:
-            APP.config['COMPUTE_TIMEOUT'] = old
         self.assertEqual(response.status_code, 200)
         self.assertIn('LCH generators', response.get_data(as_text=True))
 
@@ -162,7 +170,9 @@ class TestWebForm(unittest.TestCase):
         html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
         self.assertIn('Link m3_1', html)
         self.assertIn('front crossings 1,1,1', html)
-        self.assertIn('<option value="m3_1" selected>', html)
+        # The link box keeps the name, and its list offers every link
+        self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')
+        self.assertIn('<option value="m3_1">', html)
         atlas_name = next(iter(web.atlas.ATLAS_LINKS))
         response = self.client.get(f'/?link={atlas_name}&lazy_disks=true')
         self.assertEqual(response.status_code, 200)
@@ -192,7 +202,7 @@ class TestWebInvariants(unittest.TestCase):
     def test_rulings(self):
         html = self.client.get('/?link=m3_1&rulings=true&ruling_rho=0,1').get_data(as_text=True)
         section = html[html.index('id="rulings"'):]
-        self.assertIn('2 + z^2', section)
+        self.assertIn('2 + z<sup>2</sup>', section)
         self.assertEqual(self.client.get('/?link=m3_1&rulings=true&ruling_rho=x').status_code, 400)
         self.assertEqual(self.client.get('/?link=m3_1&rulings=true&ruling_rho=-1').status_code, 400)
 

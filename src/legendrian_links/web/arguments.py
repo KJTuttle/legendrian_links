@@ -1,0 +1,520 @@
+"""Reading the web app's URL arguments: every limit and default, the checks of parse_request, and LinkRequest, which
+holds a checked request. A bad argument raises BadRequest with a message for the user, before anything is computed.
+request_key, request_label and canonical_query name a request for the store of saved results."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from legendrian_links import atlas
+from legendrian_links.data import LINKS
+from legendrian_links.grid_diagrams import GridDiagram
+from legendrian_links.surgery import parse_degrees
+
+# Link resources
+DEFAULT_LINK_KEY = 'm10_132_nv'
+
+# Values of the rsft_algebra argument, as PlatDiagram takes them
+RSFT_ALGEBRAS = ('commutative', 'cyclic', 'tensor')
+# Values of auto_dgas
+DGA_NAMES = ('lch', 'rsft')
+
+# Size limits. Drawing a plat this size takes about a second. The disks and DGAs of a large plat can take much
+# longer, which the time limit covers.
+MAX_STRANDS = 40
+MAX_CROSSINGS = 500
+MAX_COPY = 4
+MAX_GRID_SIZE = 20
+# Augmentations are counted over Z/p for primes p up to this
+MAX_COEFF_MOD = 97
+# Degrees for surgery and symplectic homology: at most MAX_DEGREES of them, each between -MAX_DEGREE and MAX_DEGREE
+MAX_DEGREE = 30
+MAX_DEGREES = 15
+# Ruling polynomials: at most MAX_RULING_RHOS values of rho, each between 0 and MAX_RULING_RHO
+MAX_RULING_RHOS = 4
+MAX_RULING_RHO = 20
+DEFAULT_RULING_RHOS = '0,1'
+
+# Contact homology after Legendrian surgery (surgery_ch=True)
+SURGERY_DEFAULT_MAX_WEIGHT = 8
+SURGERY_LARGEST_MAX_WEIGHT = 10
+SURGERY_DEFAULT_DEGREES = '0-4'
+SURGERY_WINDOW = 2
+
+# Symplectic homology after Legendrian surgery (sh=True)
+SH_DEFAULT_MAX_WEIGHT = 8
+SH_LARGEST_MAX_WEIGHT = 10
+SH_DEFAULT_DEGREES = '0-4'
+SH_WINDOW = 2
+SH_HANDLE_MODELS = ('truncation', 'etgu-lekili', 'laurent')
+
+TRUE_WORDS = ('true', '1', 'yes', 'on')
+FALSE_WORDS = ('false', '0', 'no', 'off')
+
+# Every URL argument the page reads. Any other is reported on the page, since it is most likely misspelled.
+KNOWN_ARGS = (
+    'link', 'n_strands', 'crossings', 'num_one_handle', 'num_strands_per_handle', 'grid', 'grid_x', 'grid_o',
+    'n_copy', 'mirror', 'orientation_flips', 'lazy_disks', 'auto_dgas', 'coeff_mod', 'aug_fill_na', 'lin_only',
+    'spec_poly', 'lch_signs', 'rsft_algebra', 'rsft_h1_coefficients', 'rsft_partition', 'rulings', 'ruling_rho',
+    'surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight', 'sh_degrees', 'sh_handle_model',
+    'sh_loop_class', 'sh_conjugacy_class', 'simplify',
+)
+
+
+class BadRequest(ValueError):
+    """A URL argument the page cannot use. The message is shown to the user."""
+
+
+# --- Reading URL arguments ---
+
+def text_arg(args: Mapping[str, str], name: str) -> str | None:
+    """A URL argument with surrounding spaces removed, or None if it is missing or empty (as the form sends it)."""
+    value = args.get(name)
+    if value is None:
+        return None
+    return value.strip() or None
+
+
+def parse_flag(args: Mapping[str, str], name: str, default: bool = False) -> bool:
+    """A true/false URL argument: true, 1, yes or on, or false, 0, no or off (any case); missing or empty is default."""
+    value = text_arg(args, name)
+    if value is None:
+        return default
+    if value.lower() in TRUE_WORDS:
+        return True
+    if value.lower() in FALSE_WORDS:
+        return False
+    raise BadRequest(f"{name} must be true or false, not {value!r}")
+
+
+def parse_int(text: str, name: str, low: int | None = None, high: int | None = None) -> int:
+    """An integer argument between low and high (inclusive, when given)."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise BadRequest(f"{name} must be a whole number, not {text!r}") from None
+    if low is not None and value < low:
+        raise BadRequest(f"{name} must be at least {low}, not {value}")
+    if high is not None and value > high:
+        raise BadRequest(f"{name} must be at most {high}, not {value}")
+    return value
+
+
+def int_arg(args: Mapping[str, str], name: str, default: int, low: int | None = None,
+            high: int | None = None) -> int:
+    """An integer URL argument, default if it is missing."""
+    text = text_arg(args, name)
+    return default if text is None else parse_int(text, name, low, high)
+
+
+def parse_int_list(text: str, name: str) -> list[int]:
+    """Comma-separated integers, such as '1,1,1'."""
+    parts = [part.strip() for part in text.split(',')]
+    if any(not part for part in parts):
+        raise BadRequest(f"{name} has an empty entry: {text!r}")
+    return [parse_int(part, name) for part in parts]
+
+
+def parse_flag_list(text: str, name: str) -> list[bool]:
+    """Comma-separated true/false values, such as 'true,false'."""
+    values = []
+    for part in text.split(','):
+        word = part.strip().lower()
+        if word not in TRUE_WORDS + FALSE_WORDS:
+            raise BadRequest(f"{name} must give true or false for each component, not {text!r}")
+        values.append(word in TRUE_WORDS)
+    return values
+
+
+def parse_degree_arg(args: Mapping[str, str], name: str, default: str) -> list[int]:
+    """Degrees such as '0-4' or '1,3' (see parse_degrees): at most MAX_DEGREES of them, none beyond MAX_DEGREE."""
+    text = text_arg(args, name) or default
+    # Check the size of the numbers before parse_degrees lists the range
+    if len(text) > 100 or any(int(n) > MAX_DEGREE for n in re.findall(r'\d+', text)):
+        raise BadRequest(f"{name}: degrees must lie between -{MAX_DEGREE} and {MAX_DEGREE}")
+    try:
+        degrees = parse_degrees(text)
+    except ValueError as e:
+        raise BadRequest(f"Bad {name}: {e}") from None
+    if len(degrees) > MAX_DEGREES:
+        raise BadRequest(f"{name} lists {len(degrees)} degrees; the web app computes at most {MAX_DEGREES}")
+    return degrees
+
+
+def parse_grid_vertices(text: str) -> list[list[list[int]]]:
+    """Components of a grid diagram from a URL argument: components separated by '|', vertices 'column,row'
+    separated by ';', e.g. '0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3' (or the same list as JSON)."""
+    text = text.strip()
+    if text.startswith('['):
+        try:
+            components = json.loads(text)
+        except json.JSONDecodeError as e:
+            raise BadRequest(f"grid is not valid JSON: {e}") from None
+        if not (isinstance(components, list) and all(
+                isinstance(comp, list) and all(
+                    isinstance(v, list) and len(v) == 2 and all(type(x) is int for x in v) for v in comp)
+                for comp in components)):
+            raise BadRequest("grid as JSON must be a list of components, each a list of [column, row] pairs")
+        return components
+    components = []
+    for comp in text.split('|'):
+        vertices = []
+        for v in comp.split(';'):
+            if not v.strip():
+                continue
+            coords = v.split(',')
+            if len(coords) != 2:
+                raise BadRequest(f"grid vertex {v.strip()!r} must be two numbers 'column,row'")
+            vertices.append([parse_int(x.strip(), 'grid') for x in coords])
+        if vertices:
+            components.append(vertices)
+    return components
+
+
+def grid_from_args(args: Mapping[str, str]) -> tuple[GridDiagram, str] | None:
+    """(GridDiagram, description) from the URL arguments grid, or grid_x and grid_o; None if none is given.
+    Raises BadRequest on a bad grid."""
+    grid_text = text_arg(args, 'grid')
+    grid_x, grid_o = text_arg(args, 'grid_x'), text_arg(args, 'grid_o')
+    if grid_text is None and grid_x is None and grid_o is None:
+        return None
+    try:
+        if grid_text is not None:
+            if grid_x is not None or grid_o is not None:
+                raise BadRequest("give grid or grid_x and grid_o, not both")
+            components = parse_grid_vertices(grid_text)
+            if any(not 0 <= x < MAX_GRID_SIZE for comp in components for v in comp for x in v):
+                raise BadRequest(f"grid coordinates must lie between 0 and {MAX_GRID_SIZE - 1}")
+            g = GridDiagram(components)
+            return g, f"the grid diagram with vertices {g.components}"
+        if grid_x is None or grid_o is None:
+            raise BadRequest("give both grid_x and grid_o")
+        X = parse_int_list(grid_x, 'grid_x')
+        O = parse_int_list(grid_o, 'grid_o')
+        if max(len(X), len(O)) > MAX_GRID_SIZE:
+            raise BadRequest(f"the web app takes grids of size at most {MAX_GRID_SIZE}")
+        return GridDiagram.from_xo(X, O), f"the grid diagram with X = {X} and O = {O}"
+    except (ValueError, KeyError, TypeError, IndexError, RuntimeError) as e:
+        # BadRequest is a ValueError too
+        raise BadRequest(f"Bad grid diagram: {e}") from None
+
+
+def copied_crossing_count(n_strands: int, n_crossings: int, n_copy: int) -> int:
+    """The number of front crossings of the n_copy-copy of a plat (see PlatDiagram.copy_front_crossings): n_copy^2
+    for each crossing, and n_copy (n_copy - 1) / 2 for each cusp."""
+    return n_copy ** 2 * n_crossings + n_strands * n_copy * (n_copy - 1) // 2
+
+
+def all_link_names() -> dict[str, dict[str, Any]]:
+    """The links the page can show by name: the examples of data/links.json, then the two-component atlas links."""
+    names: dict[str, dict[str, Any]] = {}
+    for key, value in LINKS.items():
+        names[key] = {'n_strands': value['n_strands'], 'front_crossings': value['front_crossings'],
+                      'note': value.get('comment', '').strip()}
+    for key, value in atlas.ATLAS_LINKS.items():
+        names[key] = {'n_strands': value['n_strands'], 'front_crossings': value['front_crossings'],
+                      'note': f"two-component link of the Legendrian link atlas, tb {value['tb']}, rot {value['rot']}"}
+    return names
+
+
+LINK_NAMES = all_link_names()
+
+
+@dataclass
+class LinkRequest:
+    """Everything the URL arguments ask for, checked by parse_request. It holds only plain values, so it can be sent
+    to the child process that runs compute_results."""
+    n_strands: int
+    crossings: list[int]
+    strands_per_handle: list[int] = field(default_factory=list)
+    n_copy: int = 1
+    mirror: bool = False
+    orientation_flips: list[bool] | None = None
+    link_note: str | None = None
+    # The name of the link, when it was given by name (the link argument or the default)
+    link_name: str | None = None
+    grid_note: str | None = None
+    lazy_disks: bool = False
+    lch: bool = False
+    rsft: bool = False
+    coeff_mod: int = 2
+    aug_fill_na: int | None = None
+    lin_only: bool = False
+    spec_poly: bool = False
+    lch_signs: bool = False
+    rsft_algebra: str = 'commutative'
+    rsft_h1_coefficients: bool = False
+    rsft_partition: list[list[int]] | None = None
+    ruling_rhos: list[int] = field(default_factory=list)
+    surgery: bool = False
+    surgery_max_weight: int = SURGERY_DEFAULT_MAX_WEIGHT
+    surgery_degrees: list[int] = field(default_factory=list)
+    sh: bool = False
+    sh_max_weight: int = SH_DEFAULT_MAX_WEIGHT
+    sh_degrees: list[int] = field(default_factory=list)
+    sh_handle_model: str = 'truncation'
+    sh_loop_class: tuple[int, ...] | None = None
+    sh_conjugacy_class: str | None = None
+    simplify: bool = False
+    # Remarks for the page, such as options that do not apply
+    notes: list[str] = field(default_factory=list)
+
+
+def is_prime(p: int) -> bool:
+    """Whether p is a prime number."""
+    return p >= 2 and all(p % d for d in range(2, int(p ** 0.5) + 1))
+
+
+def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
+    """The diagram part of a request: a link by name, or n_strands and crossings (and 1-handles), or a grid diagram.
+    With none of them, the default link."""
+    link = text_arg(args, 'link')
+    n_strands_text = text_arg(args, 'n_strands')
+    crossings_text = text_arg(args, 'crossings')
+    handles_text = text_arg(args, 'num_strands_per_handle')
+    num_one_handle_text = text_arg(args, 'num_one_handle')
+    grid = grid_from_args(args)
+
+    given = [name for name, value in (('link', link), ('n_strands', n_strands_text), ('a grid diagram', grid))
+             if value is not None]
+    if len(given) > 1:
+        raise BadRequest(f"Give one diagram: {' or '.join(given)}, not both")
+    if n_strands_text is None and (crossings_text or handles_text or num_one_handle_text):
+        raise BadRequest("crossings and 1-handles need n_strands")
+
+    link_note = grid_note = link_name = None
+    handles: list[int] = []
+    if grid is not None:
+        grid_note = grid[1]
+        try:
+            n_strands, crossings, _ = grid[0].to_plat()
+        except (ValueError, KeyError, IndexError, RuntimeError) as e:
+            raise BadRequest(f"Bad grid diagram: {e}") from None
+    elif n_strands_text is not None:
+        n_strands = parse_int(n_strands_text, 'n_strands', 1, MAX_STRANDS)
+        crossings = parse_int_list(crossings_text, 'crossings') if crossings_text else []
+        handles = parse_int_list(handles_text, 'num_strands_per_handle') if handles_text else []
+        if num_one_handle_text is not None:
+            num_one_handle = parse_int(num_one_handle_text, 'num_one_handle', 0)
+            if num_one_handle != len(handles):
+                raise BadRequest(f"num_one_handle is {num_one_handle}, but num_strands_per_handle lists "
+                                 f"{len(handles)} handles (num_one_handle can be left out)")
+        if any(x <= 0 for x in handles):
+            raise BadRequest("All strands per handle must be positive")
+        if sum(handles) > n_strands:
+            raise BadRequest(f"The 1-handles take {sum(handles)} strands, more than n_strands = {n_strands}")
+        if (n_strands - sum(handles)) % 2:
+            raise BadRequest(f"The {n_strands - sum(handles)} strands outside the 1-handles cannot be closed into a "
+                             f"plat: n_strands minus the strands through 1-handles must be even")
+    else:
+        name = link or DEFAULT_LINK_KEY
+        if name not in LINK_NAMES:
+            raise BadRequest(f"Unknown link {name!r}: choose one from the list in the form")
+        entry = LINK_NAMES[name]
+        n_strands, crossings = entry['n_strands'], list(entry['front_crossings'])
+        link_note = f"{name}: {entry['note']}" if entry['note'] else name
+        link_name = name
+
+    if n_strands > MAX_STRANDS:
+        raise BadRequest(f"This plat has {n_strands} strands; the web app draws at most {MAX_STRANDS}")
+    bad = [c for c in crossings if not 0 <= c <= n_strands - 2]
+    if bad:
+        raise BadRequest(f"Crossing {bad[0]} is out of range: with {n_strands} strands, crossings are numbered "
+                         f"0 to {n_strands - 2}" if n_strands >= 2 else
+                         f"Crossing {bad[0]} is out of range: a plat with 1 strand has no crossings")
+    if len(crossings) > MAX_CROSSINGS:
+        raise BadRequest(f"This plat has {len(crossings)} crossings; the web app takes at most {MAX_CROSSINGS}")
+    return LinkRequest(n_strands=n_strands, crossings=crossings, strands_per_handle=handles, link_note=link_note,
+                       link_name=link_name, grid_note=grid_note)
+
+
+def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) -> LinkRequest:
+    """Check every URL argument and collect them in a LinkRequest; BadRequest with a message for the user on a bad
+    one. dga_list holds the values of auto_dgas (the form sends one for each ticked box); by default
+    args['auto_dgas']."""
+    req = parse_link_shape(args)
+    no_diagram_given = all(text_arg(args, name) is None for name in ('link', 'n_strands', 'grid', 'grid_x', 'grid_o'))
+
+    # The diagram
+    req.n_copy = int_arg(args, 'n_copy', 1, 1, MAX_COPY)
+    if req.n_copy > 1:
+        if req.n_copy * req.n_strands > MAX_STRANDS:
+            raise BadRequest(f"The {req.n_copy}-copy has {req.n_copy * req.n_strands} strands; the web app draws at "
+                             f"most {MAX_STRANDS}")
+        copied = copied_crossing_count(req.n_strands, len(req.crossings), req.n_copy)
+        if copied > MAX_CROSSINGS:
+            raise BadRequest(f"The {req.n_copy}-copy has {copied} crossings; the web app takes at most "
+                             f"{MAX_CROSSINGS}")
+    req.mirror = parse_flag(args, 'mirror')
+    flips_text = text_arg(args, 'orientation_flips')
+    req.orientation_flips = parse_flag_list(flips_text, 'orientation_flips') if flips_text else None
+    req.lazy_disks = parse_flag(args, 'lazy_disks')
+
+    # The DGAs
+    if dga_list is None:
+        dga_list = [args['auto_dgas']] if args.get('auto_dgas') else []
+    dgas = [name.strip().lower() for text in dga_list for name in text.split(',') if name.strip()]
+    unknown = [name for name in dgas if name not in DGA_NAMES]
+    if unknown:
+        raise BadRequest(f"auto_dgas takes lch and rsft, not {unknown[0]!r}")
+    req.lch = 'lch' in dgas
+    req.rsft = 'rsft' in dgas
+    # The default page shows the RSFT DGA of the default link, unless it is asked for something else
+    default_rsft = no_diagram_given and not dgas
+    req.coeff_mod = int_arg(args, 'coeff_mod', 2, 2, MAX_COEFF_MOD)
+    if not is_prime(req.coeff_mod):
+        raise BadRequest(f"coeff_mod must be a prime, since augmentations are counted over the field Z/p, not "
+                         f"{req.coeff_mod}")
+    fill_text = text_arg(args, 'aug_fill_na')
+    req.aug_fill_na = None if fill_text is None else parse_int(fill_text, 'aug_fill_na', 0, req.coeff_mod - 1)
+    req.lin_only = parse_flag(args, 'lin_only')
+    req.spec_poly = parse_flag(args, 'spec_poly')
+    req.lch_signs = parse_flag(args, 'lch_signs')
+    rsft_algebra = (text_arg(args, 'rsft_algebra') or 'commutative').lower()
+    if rsft_algebra not in RSFT_ALGEBRAS:
+        raise BadRequest(f"rsft_algebra must be one of {', '.join(RSFT_ALGEBRAS)}, not {rsft_algebra!r}")
+    req.rsft_algebra = rsft_algebra
+    req.rsft_h1_coefficients = parse_flag(args, 'rsft_h1_coefficients')
+    partition_text = text_arg(args, 'rsft_partition')
+    if partition_text is not None:
+        try:
+            req.rsft_partition = [parse_int_list(block, 'rsft_partition') for block in partition_text.split('|')]
+        except BadRequest as e:
+            raise BadRequest(f"Bad rsft_partition: {e}") from None
+
+    # Rulings
+    if parse_flag(args, 'rulings'):
+        rhos = parse_int_list(text_arg(args, 'ruling_rho') or DEFAULT_RULING_RHOS, 'ruling_rho')
+        if len(rhos) > MAX_RULING_RHOS:
+            raise BadRequest(f"ruling_rho lists {len(rhos)} values; the web app computes at most {MAX_RULING_RHOS}")
+        if any(not 0 <= rho <= MAX_RULING_RHO for rho in rhos):
+            raise BadRequest(f"ruling_rho values must lie between 0 and {MAX_RULING_RHO}")
+        req.ruling_rhos = sorted(set(rhos))
+
+    # Contact homology and symplectic homology after surgery
+    req.simplify = parse_flag(args, 'simplify')
+    req.surgery = parse_flag(args, 'surgery_ch')
+    if req.surgery:
+        req.surgery_max_weight = int_arg(args, 'surgery_max_weight', SURGERY_DEFAULT_MAX_WEIGHT, 1)
+        if req.surgery_max_weight > SURGERY_LARGEST_MAX_WEIGHT:
+            raise BadRequest(
+                f"surgery_max_weight={req.surgery_max_weight} is outside 1 to {SURGERY_LARGEST_MAX_WEIGHT}, the range "
+                f"the web app computes. Use the legendrian-surgery command for larger caps.")
+        req.surgery_degrees = parse_degree_arg(args, 'surgery_degrees', SURGERY_DEFAULT_DEGREES)
+    req.sh = parse_flag(args, 'sh')
+    if req.sh:
+        req.sh_max_weight = int_arg(args, 'sh_max_weight', SH_DEFAULT_MAX_WEIGHT, 1)
+        if req.sh_max_weight > SH_LARGEST_MAX_WEIGHT:
+            raise BadRequest(
+                f"sh_max_weight={req.sh_max_weight} is outside 1 to {SH_LARGEST_MAX_WEIGHT}, the range the web app "
+                f"computes. Use the legendrian-surgery command with --sh for larger caps.")
+        req.sh_degrees = parse_degree_arg(args, 'sh_degrees', SH_DEFAULT_DEGREES)
+        model = (text_arg(args, 'sh_handle_model') or 'truncation').lower()
+        if model not in SH_HANDLE_MODELS:
+            raise BadRequest(f"sh_handle_model must be one of {', '.join(SH_HANDLE_MODELS)}, not {model!r}")
+        req.sh_handle_model = model
+        loop_text = text_arg(args, 'sh_loop_class')
+        req.sh_loop_class = tuple(parse_int_list(loop_text, 'sh_loop_class')) if loop_text else None
+        req.sh_conjugacy_class = text_arg(args, 'sh_conjugacy_class')
+        if req.sh_conjugacy_class is not None and not re.fullmatch(r"[\w\s^-]{1,100}", req.sh_conjugacy_class):
+            raise BadRequest("sh_conjugacy_class must be a word in the handle letters, such as u0 or u0 u1^-1")
+        if (req.sh_loop_class is not None or req.sh_conjugacy_class is not None) and model != 'laurent':
+            raise BadRequest("sh_loop_class and sh_conjugacy_class need sh_handle_model=laurent")
+        if req.simplify and model == 'laurent' and req.strands_per_handle:
+            req.notes.append("simplify does not apply to the laurent handle model, which cancels chords itself.")
+
+    # Combinations that cannot work
+    if req.lazy_disks:
+        wanted = [name for name, on in (('auto_dgas', bool(dgas)), ('lch_signs', req.lch_signs),
+                                         ('surgery_ch', req.surgery), ('sh', req.sh)) if on]
+        if wanted:
+            raise BadRequest(f"lazy_disks only draws the diagram, so it cannot be used with {', '.join(wanted)}")
+        default_rsft = False
+    req.rsft = req.rsft or default_rsft
+    if req.strands_per_handle and req.ruling_rhos:
+        req.notes.append("Rulings of diagrams with 1-handles are not implemented yet, so none are shown.")
+        req.ruling_rhos = []
+    if req.lch_signs:
+        if dgas or req.coeff_mod != 2:
+            req.notes.append("lch_signs shows only the LCH differentials over Z, so auto_dgas and coeff_mod are "
+                             "ignored.")
+        req.lch = req.rsft = False
+    elif req.coeff_mod != 2 and not req.lch:
+        req.notes.append("coeff_mod only applies to the LCH DGA, which is not computed: add lch to auto_dgas.")
+    elif req.coeff_mod != 2 and req.rsft:
+        req.notes.append("The RSFT DGA is computed over Z/2; coeff_mod only applies to the LCH DGA.")
+    return req
+
+
+# --- Naming a request ---
+
+def request_fields(req: LinkRequest) -> dict[str, Any]:
+    """Every field of a request that changes what is computed or shown, as plain values (the notes are left out)."""
+    fields = asdict(req)
+    del fields['notes']
+    return fields
+
+
+def request_key(req: LinkRequest, fingerprint: str = '') -> str:
+    """A key for the results of a request: equal requests get equal keys. fingerprint names the version of the code,
+    so results saved by older code get other keys and are never shown."""
+    text = json.dumps(request_fields(req), sort_keys=True)
+    return hashlib.sha256(f"{fingerprint}\n{text}".encode()).hexdigest()[:32]
+
+
+def diagram_name(req: LinkRequest, longest: int = 40) -> str:
+    """A short name for the diagram of a request: the link's name, 'grid diagram', or the plat's crossings."""
+    if req.link_name:
+        return req.link_name
+    if req.grid_note:
+        return 'grid diagram'
+    text = f"plat {req.n_strands}: {','.join(map(str, req.crossings))}"
+    if req.strands_per_handle:
+        text += f" handles {','.join(map(str, req.strands_per_handle))}"
+    return text if len(text) <= longest else text[:longest - 1] + '…'
+
+
+def request_label(req: LinkRequest) -> str:
+    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'."""
+    parts = [diagram_name(req)]
+    if req.n_copy > 1:
+        parts.append(f"{req.n_copy}-copy")
+    if req.mirror:
+        parts.append('mirror')
+    if req.lazy_disks:
+        parts.append('drawing only')
+    if req.lch_signs:
+        parts.append('LCH signs')
+    if req.lch:
+        parts.append('LCH' if req.coeff_mod == 2 else f"LCH mod {req.coeff_mod}")
+    if req.rsft:
+        parts.append('RSFT' if req.rsft_algebra == 'commutative' else f"RSFT {req.rsft_algebra}")
+    if req.ruling_rhos:
+        parts.append('rulings')
+    if req.surgery:
+        parts.append('surgery CH')
+    if req.sh:
+        parts.append('SH' if not req.strands_per_handle else f"SH {req.sh_handle_model}")
+    return ' · '.join(parts)
+
+
+def canonical_args(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The URL arguments of a request in a standard form: only the arguments the page reads, without empty ones, in
+    the order of KNOWN_ARGS, with every auto_dgas value in one sorted list. Equal forms give equal pages."""
+    values: dict[str, str] = {}
+    dgas: set[str] = set()
+    for name, value in pairs:
+        value = value.strip()
+        if name not in KNOWN_ARGS or not value:
+            continue
+        if name == 'auto_dgas':
+            dgas.update(part.strip().lower() for part in value.split(',') if part.strip())
+        else:
+            values[name] = value
+    if dgas:
+        values['auto_dgas'] = ','.join(sorted(dgas))
+    return [(name, values[name]) for name in KNOWN_ARGS if name in values]

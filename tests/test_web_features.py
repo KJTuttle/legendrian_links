@@ -1,0 +1,326 @@
+"""The web app's background jobs, memory limit, saved results, search, exports, compare and similar pages, plat
+editor, drawing and disk outlines."""
+import contextlib
+import csv
+import io
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import sympy
+from werkzeug.datastructures import MultiDict
+
+import legendrian_links as ll
+from legendrian_links.web import jobs
+from legendrian_links.web.app import APP, side_args
+from legendrian_links.web.arguments import (
+    LINK_NAMES,
+    LinkRequest,
+    canonical_args,
+    parse_request,
+    request_key,
+    request_label,
+)
+from legendrian_links.web.compute import get_disks_context, show_powers, tex_symbol_name
+from legendrian_links.web.export import python_code
+from legendrian_links.web.store import ResultStore
+
+MB = 1024 * 1024
+
+
+@contextlib.contextmanager
+def app_config(**config):
+    """Run with these APP.config values, by default a fresh store and fresh jobs, so no saved result or job from
+    another test is reused; then put the old values back."""
+    folder = tempfile.mkdtemp(prefix='legendrian-web-test-')
+    config = {'STORE': ResultStore(Path(folder) / 'results.sqlite3'), 'JOBS': jobs.JobRunner(2), **config}
+    old = {key: APP.config[key] for key in config}
+    APP.config.update(config)
+    try:
+        yield
+    finally:
+        APP.config.update(old)
+
+
+def request_of(query: str) -> LinkRequest:
+    return parse_request(MultiDict(re.findall(r'([^&=]+)=([^&]*)', query)))
+
+
+class TestJobs(unittest.TestCase):
+
+    def test_memory_limit(self):
+        start = time.time()
+        with self.assertRaises(jobs.ComputationOutOfMemory):
+            jobs.run_with_timeout(bytearray, 600 * MB, 60, memory_mb=200)
+        self.assertLess(time.time() - start, 30)
+        # Below the limit the computation runs as usual
+        self.assertEqual(len(jobs.run_with_timeout(bytearray, 20 * MB, 60, memory_mb=400)), 20 * MB)
+
+    def test_same_key_joins_the_running_job(self):
+        runner = jobs.JobRunner(2)
+        first = runner.submit('a', time.sleep, 0.3, 0, 0)
+        self.assertIs(runner.submit('a', time.sleep, 0.3, 0, 0), first)
+        self.assertTrue(first.wait(10))
+        self.assertEqual(first.state, 'done')
+        self.assertIsNone(first.error)
+        self.assertGreater(first.seconds_running(), 0.2)
+        runner.forget('a')
+        self.assertIsNone(runner.get('a'))
+
+    def test_jobs_wait_their_turn(self):
+        runner = jobs.JobRunner(1)
+        first = runner.submit('a', time.sleep, 0.5, 0, 0)
+        second = runner.submit('b', time.sleep, 0, 0, 0)
+        third = runner.submit('c', time.sleep, 0, 0, 0)
+        time.sleep(0.1)
+        self.assertEqual(second.state, 'queued')
+        self.assertEqual(runner.queue_position(third), 1)
+        # A job that has not finished is kept
+        runner.forget('b')
+        self.assertIs(runner.get('b'), second)
+        for job in (first, second, third):
+            self.assertTrue(job.wait(10))
+
+    def test_errors_and_on_done(self):
+        runner = jobs.JobRunner(1)
+        seen = []
+        job = runner.submit('bad', int, 'not a number', 0, 0, on_done=seen.append)
+        self.assertTrue(job.wait(10))
+        self.assertIsInstance(job.error, ValueError)
+        self.assertEqual(seen, [job])
+
+
+class TestStore(unittest.TestCase):
+
+    def setUp(self):
+        self.path = Path(tempfile.mkdtemp(prefix='legendrian-store-test-')) / 'results.sqlite3'
+
+    def put(self, store, key, label, classical='[[1, 0]]', html='<p>page</p>'):
+        store.put(key, label, f"link={label}", html, {'label': label}, classical, f"{label} lch", 1.5)
+
+    def test_put_get_search(self):
+        store = ResultStore(self.path)
+        self.assertTrue(store.enabled)
+        self.put(store, 'k1', 'm3_1')
+        self.put(store, 'k2', 'm4_1', classical='[[-3, 0]]')
+        saved = store.get('k1')
+        self.assertEqual((saved.label, saved.html, saved.data), ('m3_1', '<p>page</p>', {'label': 'm3_1'}))
+        self.assertIsNone(store.get('missing'))
+        self.assertEqual([r.label for r in store.search(['M3'])], ['m3_1'])
+        self.assertEqual({r.label for r in store.search(['lch'])}, {'m3_1', 'm4_1'})
+        self.assertEqual(store.search(['m3', 'rsft']), [])
+        self.assertEqual([r.label for r in store.with_classical('[[-3, 0]]')], ['m4_1'])
+        self.assertEqual(store.count(), 2)
+        # Another store on the same file sees the same results
+        self.assertEqual(ResultStore(self.path).count(), 2)
+
+    def test_oldest_results_go_first(self):
+        store = ResultStore(self.path, max_bytes=2500)
+        page = 'x'.join(str(n) for n in range(600))  # about 1 KB after gzip
+        self.put(store, 'old', 'a', html=page)
+        time.sleep(0.01)
+        self.put(store, 'new', 'b', html=page)
+        time.sleep(0.01)
+        store.get('old')  # used last, so kept
+        self.put(store, 'newest', 'c', html=page)
+        self.assertIsNotNone(store.get('old'))
+        self.assertIsNone(store.get('new'))
+        self.assertIsNotNone(store.get('newest'))
+
+    def test_disabled_store(self):
+        for store in (ResultStore(None), ResultStore('/proc/no/such/folder/results.sqlite3')):
+            self.assertFalse(store.enabled)
+            self.put(store, 'k', 'm3_1')
+            self.assertIsNone(store.get('k'))
+            self.assertEqual((store.search([]), store.with_classical('[]'), store.count()), ([], [], 0))
+
+
+class TestArguments(unittest.TestCase):
+
+    def test_canonical_args(self):
+        pairs = [('rulings', 'true'), ('auto_dgas', 'rsft'), ('junk', '1'), ('link', 'm3_1'), ('auto_dgas', 'lch'),
+                 ('n_copy', '')]
+        self.assertEqual(canonical_args(pairs), [('link', 'm3_1'), ('auto_dgas', 'lch,rsft'), ('rulings', 'true')])
+
+    def test_request_key_and_label(self):
+        req = request_of('link=m3_1&auto_dgas=lch&coeff_mod=3&rulings=true')
+        self.assertEqual(request_label(req), 'm3_1 · LCH mod 3 · rulings')
+        self.assertEqual(request_key(req, 'code'), request_key(request_of('rulings=true&coeff_mod=3&auto_dgas=lch&'
+                                                                          'link=m3_1'), 'code'))
+        self.assertNotEqual(request_key(req, 'code'), request_key(req, 'other code'))
+        self.assertNotEqual(request_key(req, 'code'), request_key(request_of('link=m3_1&auto_dgas=lch'), 'code'))
+
+    def test_compare_box(self):
+        self.assertEqual(side_args('m3_1').to_dict(), {'link': 'm3_1'})
+        self.assertEqual(side_args('m3_1&mirror=true').to_dict(), {'link': 'm3_1', 'mirror': 'true'})
+        self.assertEqual(side_args('http://host/?link=4_1&auto_dgas=lch').to_dict(),
+                         {'link': '4_1', 'auto_dgas': 'lch'})
+
+    def test_tex_names_and_powers(self):
+        self.assertEqual(tex_symbol_name('{5}'), 'a_{5}')
+        self.assertEqual(tex_symbol_name('{2,4}'), 'a_{2,4}')
+        self.assertEqual(tex_symbol_name('C1_3_2_1'), 'c^{1}_{3,2;1}')
+        self.assertEqual(tex_symbol_name('t_0'), 't_{0}')
+        self.assertEqual(str(show_powers('2 + z^2 + q**-1')), '2 + z<sup>2</sup> + q<sup>-1</sup>')
+        self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
+
+
+class TestDisks(unittest.TestCase):
+
+    def test_disk_terms_add_up_to_the_differentials(self):
+        for name in ('m3_1', '4_1'):
+            info = LINK_NAMES[name]
+            pd = ll.PlatDiagram(n_strands=info['n_strands'], front_crossings=info['front_crossings'], lazy_lch=True,
+                                lazy_rsft=True)
+            pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
+            context = get_disks_context(pd)
+            self.assertTrue(context['drawn'])
+            self.assertEqual(len(context['paths']), context['n_disks'])
+            symbols = {str(s): s for d in pd.lch_dga.differentials.values()
+                       for s in sympy.sympify(d.expression).free_symbols}
+            for generator, differential in pd.lch_dga.differentials.items():
+                disks = context['by_generator'].get(str(generator), [])
+                for disk in disks:
+                    self.assertTrue(context['paths'][disk['id']].startswith('M'))
+                total = sum((parse_term(disk['term'], symbols) for disk in disks), sympy.Integer(0))
+                self.assertEqual(sympy.expand(total - differential.expression), 0, (name, generator))
+
+
+def parse_term(text: str, symbols: dict) -> sympy.Expr:
+    """A disk's term, with the generator names (such as {3}, which sympy cannot read) put back as the DGA's
+    symbols, which do not commute."""
+    names = {}
+    for n, name in enumerate(sorted(symbols, key=len, reverse=True)):
+        text = text.replace(name, f"X{n}_")
+        names[f"X{n}_"] = symbols[name]
+    stand_ins = {key: sympy.Symbol(key, commutative=symbol.is_commutative) for key, symbol in names.items()}
+    return sympy.sympify(text, locals=stand_ins).subs({stand_ins[key]: names[key] for key in names})
+
+
+class TestPages(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def get(self, url):
+        response = self.client.get(url)
+        return response.status_code, response.get_data(as_text=True)
+
+    def test_still_computing_then_saved(self):
+        with app_config(COMPUTE_WAIT=0):
+            status, html = self.get('/?link=m3_1&auto_dgas=lch')
+            self.assertEqual(status, 202)
+            self.assertIn('http-equiv="refresh"', html)
+            self.assertIn('m3_1 · LCH', html)
+            APP.config['COMPUTE_WAIT'] = 600
+            status, html = self.get('/?link=m3_1&auto_dgas=lch')
+            self.assertEqual(status, 200)
+            self.assertIn('LCH generators', html)
+            # The next page comes from the saved results, whatever order its arguments are in
+            status, html = self.get('/?auto_dgas=lch&link=m3_1')
+            self.assertEqual(status, 200)
+            self.assertIn('Saved result: computed', html)
+
+    def test_out_of_memory_page(self):
+        # m3_1 fits in the memory the process already has, so ask for a larger computation
+        with app_config(COMPUTE_MEMORY_MB=1):
+            status, html = self.get('/?link=m10_132_nv&auto_dgas=lch')
+        self.assertEqual(status, 503)
+        self.assertIn('1 MB of memory', html)
+
+    def test_search(self):
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            found = json.loads(self.client.get('/api/search?q=m3').data)
+            self.assertEqual([item['label'] for item in found['saved']], ['m3_1 · LCH'])
+            self.assertEqual(found['saved'][0]['url'], '/?link=m3_1&auto_dgas=lch')
+            self.assertIn('m3_1', [item['name'] for item in found['links']])
+            found = json.loads(self.client.get('/api/search?q=trefoil').data)
+            self.assertIn('m3_1', [item['name'] for item in found['links']])
+            self.assertEqual(json.loads(self.client.get('/api/search?q=no_such_link_at_all').data),
+                             {'saved': [], 'links': []})
+
+    def test_exports(self):
+        with app_config():
+            data = json.loads(self.client.get('/export.json?link=m3_1&auto_dgas=lch&rulings=true').data)
+            self.assertEqual(data['label'], 'm3_1 · LCH · rulings')
+            self.assertEqual(data['dgas'][0]['lin_polys'], ['q + 2'])
+            rows = list(csv.reader(io.StringIO(self.client.get('/export.csv?link=m3_1&auto_dgas=lch').get_data(
+                as_text=True))))
+            self.assertEqual(rows[0], ['section', 'name', 'degree', 'value'])
+            self.assertGreater(len(rows), 5)
+            tex = self.client.get('/export.tex?link=m3_1&auto_dgas=lch').get_data(as_text=True)
+            self.assertIn(r'\begin{align*}', tex)
+            self.assertIn(r'\partial a_{4}', tex)
+            response = self.client.get('/export.json?n_strands=4&crossings=9')
+            self.assertEqual(response.status_code, 400)
+
+    def test_python_code_runs(self):
+        for query, expected in (('link=m3_1&auto_dgas=lch&rulings=true', 'linearized: [q + 2]'),
+                                ('link=m3_1&lch_signs=true', '{4} -> 1 + {1}/t_0')):
+            code = python_code(request_of(query))
+            done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=300,
+                                  env={'PYTHONPATH': str(Path(__file__).parents[1] / 'src')})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn(expected, done.stdout)
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch')
+        self.assertIn('pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]', html)
+
+    def test_compare(self):
+        with app_config():
+            status, html = self.get('/compare?a=m3_1%26auto_dgas%3Dlch%26rulings%3Dtrue'
+                                    '&b=4_1%26auto_dgas%3Dlch%26rulings%3Dtrue')
+            self.assertEqual(status, 200)
+            self.assertIn('m3_1 · LCH · rulings', html)
+            self.assertIn('4_1 · LCH · rulings', html)
+            self.assertGreaterEqual(html.count('class="differ"'), 3)
+            # The mirror of the trefoil agrees on all of them
+            status, html = self.get('/compare?a=m3_1%26auto_dgas%3Dlch&b=m3_1%26mirror%3Dtrue%26auto_dgas%3Dlch')
+            self.assertEqual(status, 200)
+            self.assertNotIn('class="differ"', html)
+            status, html = self.get('/compare?a=m3_1&b=no_such_link')
+            self.assertEqual(status, 400)
+            self.assertIn('Unknown link', html)
+
+    def test_similar(self):
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            self.get('/?link=m3_1&mirror=true&auto_dgas=lch')
+            self.get('/?link=4_1&auto_dgas=lch')
+            status, html = self.get('/similar?link=m3_1&auto_dgas=lch')
+        self.assertEqual(status, 200)
+        listed = html[html.index('</h1>'):]
+        self.assertIn('m3_1 · mirror · LCH', listed)
+        self.assertNotIn('4_1 · LCH', listed)
+
+    def test_drawing_and_editor(self):
+        response = self.client.get('/draw.svg?link=m3_1')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content_type, 'image/svg+xml; charset=utf-8')
+        self.assertTrue(response.get_data(as_text=True).startswith('<?xml'))
+        self.assertEqual(self.client.get('/draw.svg?n_strands=4&crossings=9').status_code, 400)
+        status, html = self.get('/editor?link=m3_1')
+        self.assertEqual(status, 200)
+        self.assertIn('crossings: [1, 1, 1]', html)
+        status, html = self.get('/editor?n_strands=4&crossings=9')
+        self.assertEqual(status, 200)
+        self.assertIn('starting from an empty plat', html)
+
+    def test_clickable_disks(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch')
+        disk_ids = set(re.findall(r'<path id="disk-(\d+)"', html))
+        buttons = set(re.findall(r'class="disk-term"[^>]*data-disk="(\d+)"', html))
+        self.assertTrue(buttons)
+        self.assertEqual(buttons, disk_ids)
+        self.assertIn('class="chord"', html)
+
+
+if __name__ == '__main__':
+    unittest.main()
