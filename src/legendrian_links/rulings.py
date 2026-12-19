@@ -1,4 +1,4 @@
-"""rho-graded normal rulings and ruling polynomials of plat diagrams in R^3.
+"""rho-graded normal rulings and ruling polynomials of plat diagrams in R^3 and in #^k(S^1 x S^2).
 
 A normal ruling of a front pairs its strands into eyes: the two strands born at a left cusp are partners, the two
 strands that die at a right cusp must be partners, and at a crossing the two strands either pass through each other
@@ -17,35 +17,64 @@ rho-graded augmentations over every finite field (Henry-Rutherford, Theorem 1.1;
 
 For links the polynomial depends on the Maslov potential chosen on each component, through the degrees of mixed
 crossings; it uses the potentials of the PlatDiagram (the ones the LCH gradings use), shifted by maslov_shifts.
+
+With 1-handles the rulings are Leverson's (arXiv:1510.06071, Definition 2.11): the conditions above, and at the two
+ends of the front (x = 0 and x = A, glued through the handles) each handle strand is paired with a strand of the same
+handle, by the same pairing at both ends. A plat puts the handle strands at the top of both ends in the same order, so
+the sweep starts from every such pairing of the handle strands (with the cusp strands below paired as in R^3) and keeps
+the rulings that end where they started. A rho-graded ruling also needs each pair of handle strands to have Maslov
+potentials differing by 1 mod rho, as every pair born at a cusp does (Definition 2.14 of the published version,
+Pacific J. Math. 288 (2017); see _graded_end_pairing). The ruling polynomial is a Legendrian isotopy invariant (Theorem
+1.2), and a rho-graded normal ruling exists if and only if a rho-graded augmentation to a field does (Theorem 1.3); a
+handle with an odd number of strands has neither (Corollary 4.3). henry_rutherford_number is for diagrams in R^3.
 """
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from itertools import product
 from math import gcd
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .front import LineSegment
     from .plat_diagram import PlatDiagram
+
+
+def _component_shifts(pd: PlatDiagram, maslov_shifts: Sequence[int] | None) -> list[int]:
+    """maslov_shifts as a list with one entry per component, all 0 when it is None."""
+    shifts = list(maslov_shifts) if maslov_shifts is not None else [0] * pd.n_components
+    if len(shifts) != pd.n_components:
+        raise ValueError(f"maslov_shifts needs one entry per component ({pd.n_components})")
+    return shifts
+
+
+def _shifted_potential(ls: LineSegment, shifts: Sequence[int]) -> int:
+    """Maslov potential of a line segment, plus the shift of its component."""
+    if ls.knot_label is None or ls.maslov_potential is None:
+        raise RuntimeError("Line segments have no component or Maslov potential yet")
+    return ls.maslov_potential + shifts[ls.knot_label]
 
 
 def crossing_degrees(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None) -> list[int]:
     """Degree of each front crossing, in the order of pd.front_crossings: Maslov potential of the top strand minus
     that of the bottom strand just left of the crossing, which is the LCH grading of its chord. maslov_shifts[j] is
     added to the potential of component j, which changes only the degrees of crossings between components."""
-    shifts = list(maslov_shifts) if maslov_shifts is not None else [0] * pd.n_components
-    if len(shifts) != pd.n_components:
-        raise ValueError(f"maslov_shifts needs one entry per component ({pd.n_components})")
+    shifts = _component_shifts(pd, maslov_shifts)
     degrees: list[int] = []
     for k in range(len(pd.front_crossings)):
         chord = pd.get_chord_from_x(k + 1)
-        top, bottom = chord.top_line_segment, chord.bottom_line_segment
-        if (top.knot_label is None or bottom.knot_label is None
-                or top.maslov_potential is None or bottom.maslov_potential is None):
-            raise RuntimeError("Line segments have no component or Maslov potential yet")
-        degrees.append(top.maslov_potential + shifts[top.knot_label]
-                       - bottom.maslov_potential - shifts[bottom.knot_label])
+        degrees.append(_shifted_potential(chord.top_line_segment, shifts)
+                       - _shifted_potential(chord.bottom_line_segment, shifts))
     return degrees
+
+
+def handle_strand_potentials(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None) -> list[int]:
+    """Maslov potential of each 1-handle strand at the left end (x = 0), from the top, shifted as in crossing_degrees.
+    The potential is the same at both ends of a handle (Leverson, arXiv:1510.06071, Section 2.5 (1))."""
+    shifts = _component_shifts(pd, maslov_shifts)
+    return [_shifted_potential(pd.get_line_segment_by_left_xy(x=0, y=y), shifts)
+            for y in range(sum(pd.num_strands_per_handle))]
 
 
 def grading_period(pd: PlatDiagram) -> int:
@@ -53,19 +82,50 @@ def grading_period(pd: PlatDiagram) -> int:
     return gcd(*(abs(knot['maslov_mismatch']) for knot in pd.knots))
 
 
-def ruling_polynomial_from_front(
-        n_strands: int, front_crossings: Sequence[int], degrees: Sequence[int], rho: int, n_components: int = 1,
-) -> dict[int, int]:
-    """{exponent of z: number of rho-graded normal rulings} for a plat front with the given crossing degrees.
+def _matchings(positions: tuple[int, ...]) -> Iterator[list[tuple[int, int]]]:
+    """Every way to split positions into pairs; none when there is an odd number of them."""
+    if not positions:
+        yield []
+        return
+    first, rest = positions[0], positions[1:]
+    for k, other in enumerate(rest):
+        for matching in _matchings(rest[:k] + rest[k + 1:]):
+            yield [(first, other), *matching]
 
-    Sweeps the front from left to right, keeping the pairing of strand positions and counting rulings by number of
-    switches. The plat closes with cusps pairing positions (0, 1), (2, 3), ... at both ends."""
-    if n_strands % 2:
-        raise ValueError("A plat needs an even number of strands")
-    plat_pairing = tuple(k ^ 1 for k in range(n_strands))  # partner of each position
-    states: dict[tuple[int, ...], Counter[int]] = {plat_pairing: Counter({0: 1})}
+
+def end_pairings(n_strands: int, strands_per_handle: Sequence[int] = ()) -> list[tuple[int, ...]]:
+    """The pairings a normal ruling of a plat can have at its two ends, each as the partner of every position.
+
+    The top sum(strands_per_handle) positions are the handle strands, handle by handle; Leverson's condition (5)
+    (arXiv:1510.06071, Definition 2.11) pairs each with a strand of the same handle, in any way. The cusp strands below
+    are paired (h, h + 1), (h + 2, h + 3), ... as the plat's cusps pair them. Without handles this is the one plat
+    pairing; with a handle of an odd number of strands there is none (Corollary 4.3)."""
+    n_handle_strands = sum(strands_per_handle)
+    if (n_strands - n_handle_strands) % 2:
+        raise ValueError("A plat needs an even number of strands below its 1-handles, to pair off at the cusps")
+    blocks: list[list[list[tuple[int, int]]]] = []
+    offset = 0
+    for n in strands_per_handle:
+        blocks.append(list(_matchings(tuple(range(offset, offset + n)))))
+        offset += n
+    cusp_pairs = [(k, k + 1) for k in range(n_handle_strands, n_strands, 2)]
+    pairings = []
+    for choice in product(*blocks):
+        partner = [0] * n_strands
+        for matching in (*choice, cusp_pairs):
+            for a, b in matching:
+                partner[a], partner[b] = b, a
+        pairings.append(tuple(partner))
+    return pairings
+
+
+def _sweep(start: tuple[int, ...], front_crossings: Sequence[int], degrees: Sequence[int],
+           rho: int) -> dict[tuple[int, ...], Counter[int]]:
+    """{pairing at the right end: number of partial rulings by number of switches} for the rho-graded normal rulings
+    of the front that start with the pairing start at its left end (partner of each position)."""
+    states: dict[tuple[int, ...], Counter[int]] = {start: Counter({0: 1})}
     for i, degree in zip(front_crossings, degrees, strict=True):
-        graded = degree % rho == 0 if rho else degree == 0
+        graded = _is_graded(degree, rho)
         new_states: defaultdict[tuple[int, ...], Counter[int]] = defaultdict(Counter)
         for pairing, counts in states.items():
             a, b = pairing[i], pairing[i + 1]  # partners of the strands at positions i and i + 1
@@ -82,30 +142,70 @@ def ruling_polynomial_from_front(
                 for switches, count in counts.items():
                     new_states[pairing][switches + 1] += count
         states = new_states
-    counts = states.get(plat_pairing, Counter())
-    right_cusps = n_strands // 2
+    return states
+
+
+def _is_graded(degree: int, rho: int) -> bool:
+    """Whether degree is 0 mod rho (rho = 0: whether it is 0)."""
+    return degree % rho == 0 if rho else degree == 0
+
+
+def _graded_end_pairing(pairing: tuple[int, ...], handle_potentials: Sequence[int], rho: int) -> bool:
+    """Whether each pair of handle strands i < j (i on top) has m(i) - m(j) = 1 mod rho, the degree of c^0_{ij} being
+    m(i) - m(j) - 1 = 0 mod rho.
+
+    In R^3 every pair of a ruling has this, from its cusp, and keeps it through graded switches. A pair of handle
+    strands need not meet a cusp, so it is a condition on the ruling: Leverson's rho-graded rulings ask it of every
+    pair (Definition 2.14 in Pacific J. Math. 288 (2017); arXiv:1510.06071v1 grades only the switches). Her proof of
+    Theorem 1.3 needs it: the augmentation made from a ruling sends c^0_{ij} to 1 (Section 5). Without it Theorem 1.3
+    fails: two parallel strands through one handle, oriented the same way, have a ruling and no graded augmentation.
+    For rho = 2 it is Rutherford's condition that pairs reverse the orientation (arXiv:1206.5437, Section 4)."""
+    return all(_is_graded(handle_potentials[i] - handle_potentials[j] - 1, rho)
+               for i, j in enumerate(pairing[:len(handle_potentials)]) if i < j)
+
+
+def ruling_polynomial_from_front(
+        n_strands: int, front_crossings: Sequence[int], degrees: Sequence[int], rho: int, n_components: int = 1,
+        strands_per_handle: Sequence[int] = (), handle_potentials: Sequence[int] = (),
+) -> dict[int, int]:
+    """{exponent of z: number of rho-graded normal rulings} for a plat front with the given crossing degrees.
+
+    Sweeps the front from left to right, keeping the pairing of strand positions and counting rulings by number of
+    switches. The plat closes with cusps pairing the positions below the 1-handle strands (strands_per_handle, the
+    number of strands of each handle from the top) two by two at both ends. With handles, a ruling starts from each
+    pairing in end_pairings that is graded for the Maslov potentials of the handle strands (handle_potentials, from the
+    top; see _graded_end_pairing) and must end with the same one (Leverson, arXiv:1510.06071, Definition 2.11 (5)).
+    That is one sweep for each start, (N - 1)!! of them for a handle of N strands: 1 for 2 strands, 105 for 8."""
+    if len(handle_potentials) != sum(strands_per_handle):
+        raise ValueError("handle_potentials needs one entry per 1-handle strand")
+    counts: Counter[int] = Counter()
+    for start in end_pairings(n_strands, strands_per_handle):
+        if _graded_end_pairing(start, handle_potentials, rho):
+            counts.update(_sweep(start, front_crossings, degrees, rho).get(start, Counter()))
+    right_cusps = (n_strands - sum(strands_per_handle)) // 2
     return {s - right_cusps + n_components: c for s, c in sorted(counts.items()) if c}
 
 
 def ruling_polynomial(
         pd: PlatDiagram, rho: int = 0, maslov_shifts: Sequence[int] | None = None,
 ) -> dict[int, int] | None:
-    """rho-graded ruling polynomial of a plat diagram in R^3, as {exponent of z: coefficient}; {} when there are no
-    rho-graded rulings, None when rho does not divide 2 r(L) (so rho-graded rulings are not defined).
+    """rho-graded ruling polynomial of a plat diagram in R^3 or, with 1-handles, in #^k(S^1 x S^2) (Leverson,
+    arXiv:1510.06071, Definition 2.14), as {exponent of z: coefficient}; {} when there are no rho-graded rulings, None
+    when rho does not divide 2 r(L) (so rho-graded rulings are not defined). With handles, r(L) is Gompf's rotation
+    number (rotation_number_with_handles).
 
     >>> import legendrian_links as ll
     >>> ruling_polynomial(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), rho=0)
     {0: 2, 2: 1}
     """
-    if pd.has_one_handles():
-        raise NotImplementedError("Rulings of diagrams with 1-handles (Leverson, arXiv:1510.06071) are not done yet")
     if rho < 0:
         raise ValueError("rho must be >= 0")
     period = grading_period(pd)
     if (rho == 0 and period != 0) or (rho and period % rho):
         return None
     return ruling_polynomial_from_front(pd.n_strands, pd.front_crossings, crossing_degrees(pd, maslov_shifts), rho,
-                                        n_components=pd.n_components)
+                                        n_components=pd.n_components, strands_per_handle=pd.num_strands_per_handle,
+                                        handle_potentials=handle_strand_potentials(pd, maslov_shifts))
 
 
 def henry_rutherford_number(polynomial: dict[int, int], q: int) -> float:
