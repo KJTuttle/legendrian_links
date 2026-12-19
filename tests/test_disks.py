@@ -14,6 +14,16 @@ class TestDisks(unittest.TestCase):
         cls.handle = ll.PlatDiagram(
             n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2], lazy_lch=True)
 
+    def test_shared_paths_match_the_plain_recursion(self):
+        """compute_paths builds the paths from each vertex once, column by column; it finds the same paths, in the same
+        order, as the plain recursion, on a 2-copy of the trefoil, which has many disks through the same segments."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], n_copy=2, lazy_lch=True)
+        graph = pd.disk_graph
+        plain = [p for i in range(len(graph.vertices)) if graph.vertex_is_initial(i)
+                 for p in graph.compute_paths_from_vertex(i)]
+        self.assertGreater(len(plain), 50)
+        self.assertEqual(graph.compute_paths(), plain)
+
     def test_bad_corner_type(self):
         chord = self.trefoil.disks[0].disk_corners[0].chord
         with self.assertRaisesRegex(ValueError, "not in"):
