@@ -36,6 +36,7 @@ from .cyclic_complex import CyclicComplex
 from .hochschild import HochschildComplex
 from .laurent import HandleLetter, LaurentDGA, LaurentHochschildComplex, UnitPair, cancel_units, loop_classes
 from .necklace import necklace_series, necklace_series_weighted
+from .one_relator import OneRelatorShape, one_relator_prediction, one_relator_shape
 from .quiver_dga import Generator, InvalidDGA, QuiverDGA
 from .weights import NotActionDecreasing, action_weights
 
@@ -52,6 +53,7 @@ __all__ = [
     'LaurentDGA',
     'LaurentHochschildComplex',
     'NotActionDecreasing',
+    'OneRelatorShape',
     'QuiverDGA',
     'SurgeryResult',
     'SymplecticResult',
@@ -70,5 +72,7 @@ __all__ = [
     'loop_classes',
     'necklace_series',
     'necklace_series_weighted',
+    'one_relator_prediction',
+    'one_relator_shape',
     'parse_degrees',
 ]

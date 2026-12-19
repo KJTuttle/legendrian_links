@@ -1870,6 +1870,27 @@ This matches $`H_*(\mathcal{L}\Sigma_2)`$ in those degrees: the contractible com
 $`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops is not seen yet: that
 degree has no basis elements below weight 11, and $`\dim H_2(F_{13}) = 0`$ and the rank from cap 13 to 15 is 0 in it.
 
+**The one-relator prediction.** For these DGAs the answer is also known from group theory, and `surgery/one_relator.py`
+computes it. `one_relator_shape` recognises a cancelled DGA $`B = k[F] * k\langle x \rangle`$ with one component, handle
+letters in degree 0, $`\vert x \vert = 1`$ and $`\partial x = \lambda (A - B)`$ for words $`A, B`$ in the handle letters, and
+takes $`R = AB^{-1}`$, cyclically reduced. When $`R`$ is not a proper power, Lyndon's identity theorem makes the
+presentation complex of $`G = F/\langle\langle R \rangle\rangle`$ aspherical, so $`B \to k[G]`$ ($`x \mapsto 0`$) is a
+quasi-isomorphism and
+
+```math
+HH_j(B)_\gamma = HH_j(k[G])_\gamma = H_j(C_G(\gamma); k),
+```
+
+the group homology of the centraliser of $`\gamma`$. The contractible class gives the homology of the presentation
+complex: $`1, n - e, 1 - e`$ in degrees 0, 1, 2, with $`n`$ handles and $`e = 1`$ when some exponent sum of $`R`$ is nonzero.
+When $`G`$ is free abelian ($`T^*T^2`$) every centraliser is $`\mathbb{Z}^2`$, giving $`1, 2, 1`$. When $`R`$ is $`C'(1/6)`$
+($`T^*\Sigma_g`$, $`g \geq 2`$) the group is torsion-free and hyperbolic, so a nontrivial class has an infinite cyclic
+centraliser, giving $`1, 1`$. `compute_symplectic_homology` with `handle_model='laurent'` puts this in the result's
+`predicted` field and a `predicted` column of `table()`, for a conjugacy class (or a loop class when $`G`$ is abelian),
+and warns where the computed rank differs. For $`T^*\Sigma_2`$ the prediction is $`1, 4, 1`$ for the contractible class,
+so the degree-2 class exists and lies above the caps computed so far. The prediction comes from theorems, not from the
+Hochschild complex, so it checks the computation rather than replacing it.
+
 ## 12. Code architecture
 
 ### 12.1 The modules
@@ -1890,7 +1911,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
-| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
+| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number (section 6.4). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
@@ -1991,7 +2012,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 - the surgery subpackage piece by piece (`test_surgery_*.py`), including the necklace counts and the Connes complex,
   cancellation and certificates (`test_surgery_cancel.py`), and the Hochschild complex against the normalized bar
   complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`), the laurent handle model
-  (`test_surgery_laurent.py`) and conjugacy classes (`test_groups.py`);
+  (`test_surgery_laurent.py`) and conjugacy classes (`test_groups.py`), and the one-relator prediction against the computed ranks (`test_one_relator.py`);
 - augmentations and linearized homology with 1-handles (`test_handle_augmentations.py`);
 - LCH of a sample of Petkova and Schwartz's atlas against the run over all 2,696 of its diagrams
   (`test_petkova_lch.py`);
