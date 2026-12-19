@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import graphlib
 import itertools
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import sympy
@@ -265,19 +265,26 @@ def homology_dimensions(poly: Expr) -> dict[int, int]:
     return {d: n for d, n in dims.items() if n}
 
 
-def homotopy_cardinality(dga: DGA, classes: Sequence[Sequence[int]], linearized_polys: Sequence[Expr]) -> Cardinality:
+def homotopy_cardinality(
+    dga: DGA,
+    classes: Sequence[Sequence[int]],
+    linearized_polys: Sequence[Expr],
+    automorphisms: Callable[[int], int | None] | None = None,
+) -> Cardinality:
     """The homotopy cardinality of the augmentation category Aug_+ over F_q, q = coeff_mod (Ng-Rutherford-Shende-
     Sivek, arXiv:1511.06724, Section 1): the sum over homotopy classes [e] of
 
         q^(dim H^-1 - dim H^-2 + dim H^-3 - ...) / |Aut e|,    H^k = H^k Hom_+(e, e).
 
     Duality in Aug_+ (NRSSZ arXiv:1502.04939) gives dim H^k Hom_+(e, e) = dim LCH^e_{1-k}, the linearized homology in
-    degree 1 - k, and H^0 Hom_+(e, e) is spanned by the unit when dim LCH^e_1 = 1, so then |Aut e| = q - 1. A class with
-    dim LCH^e_1 != 1 needs the product on H^0 Hom_+ (stage 2 of Plan 4), so the value is then None with the reason.
-    This is for a Z-graded DGA (grading_mod 0) of a knot with one base point, where classes are isomorphism classes.
+    degree 1 - k. H^0 Hom_+(e, e) is spanned by the unit when dim LCH^e_1 = 1, so then |Aut e| = q - 1. Otherwise
+    |Aut e| needs the product on H^0 Hom_+ (aug_category.automorphism_count): automorphisms(i) gives it for the
+    augmentation with index i, or None when it cannot, and without it the value is None with the reason. This is for
+    a Z-graded DGA (grading_mod 0) of a knot with one base point, where classes are isomorphism classes.
 
     :param classes: homotopy classes of all the augmentations, as from homotopy_classes
     :param linearized_polys: linearized Poincare polynomial of each augmentation, indexed as in classes
+    :param automorphisms: |Aut e| of the augmentation with this index, for classes with dim LCH^e_1 > 1
     """
     if dga.homology_max_degree is not None or dga.aug_fill_na is not None:
         raise ValueError("The homotopy cardinality needs all the augmentations and their whole linearized homology (no "
@@ -288,9 +295,11 @@ def homotopy_cardinality(dga: DGA, classes: Sequence[Sequence[int]], linearized_
     total = sympy.Integer(0)
     for members in classes:
         dims = homology_dimensions(linearized_polys[members[0]])
-        if dims.get(1, 0) != 1:
-            return Cardinality(None, f"augmentation {members[0]} has dim LCH_1 = {dims.get(1, 0)}, so |Aut| needs the "
-                                     f"product on H^0 Hom_+ (stage 2 of Plan 4)")
+        dim_1 = dims.get(1, 0)
+        count = q - 1 if dim_1 == 1 else automorphisms(members[0]) if dim_1 > 1 and automorphisms else None
+        if count is None:
+            return Cardinality(None, f"augmentation {members[0]} has dim LCH_1 = {dim_1}, so |Aut| needs the product "
+                                     f"on H^0 Hom_+ (aug_category.automorphism_count), which gave no count")
         exponent = sum((-1) ** d * n for d, n in dims.items() if d >= 2)
-        total += q ** exponent / (q - 1)
+        total += q ** exponent / count
     return Cardinality(total, "")

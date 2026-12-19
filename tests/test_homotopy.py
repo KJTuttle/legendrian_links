@@ -168,7 +168,8 @@ class TestHandExamples(unittest.TestCase):
     def test_m8_21(self):
         """m(8_21) over F_2: 16 augmentations in 10 homotopy classes, as Ng-Rutherford-Shende-Sivek say. chi* = 3, and
         q^(-chi*/2) (q - 1)^-1 #Aug = 4 sqrt 2 is their Equation (1). The 4 augmentations with LCH = 2q + 4 + 1/q have
-        dim LCH_1 = 2, so the homotopy cardinality waits on stage 2, but the two NRSS formulas agree."""
+        dim LCH_1 = 2, so their |Aut| comes from the augmentation category (aug_category), and all three NRSS sides
+        agree."""
         pd = ll.PlatDiagram(n_strands=LINKS['m8_21']['n_strands'], front_crossings=LINKS['m8_21']['front_crossings'],
                             lazy_lch=True)
         pd.set_lch(coeff_mod=2, lazy_bilin=True)
@@ -178,11 +179,10 @@ class TestHandExamples(unittest.TestCase):
         chi_star = rulings.shifted_euler_characteristic(list(dga.gradings.values()))
         self.assertEqual(chi_star, 3)
         self.assertEqual(sympy.Integer(2) ** sympy.Rational(-chi_star, 2) * 16, 4 * sympy.sqrt(2))
-        check = rulings.nrss_check(pd)
-        self.assertIsNone(check.cardinality.value)
-        self.assertIn('dim LCH_1 = 2', check.cardinality.reason)
-        self.assertIsNone(check.agrees())
-        self.assertEqual(check.from_count, check.from_rulings)
+        cardinality = dga.homotopy_cardinality()
+        self.assertIsNone(cardinality.value)
+        self.assertIn('dim LCH_1 = 2', cardinality.reason)
+        self.assertTrue(rulings.nrss_check(pd).agrees())
 
     def test_m9_45(self):
         """NRSS's m(9_45): 5 homotopy classes over F_2 (M9_45_2 above)."""
@@ -324,20 +324,20 @@ class TestNRSS(unittest.TestCase):
 
     def test_ng_atlas_and_links_json(self):
         """Ng-Rutherford-Shende-Sivek's identities on the knots with rot 0 in NG_ATLAS and links.json, over F_2 and
-        F_3: the two formulas always agree, and the homotopy cardinality agrees with them whenever every class has
-        dim LCH_1 = 1."""
+        F_3: the three sides always agree. Classes with dim LCH_1 > 1 take |Aut| from the augmentation category
+        (aug_category); the DGA alone, without it, leaves their cardinality as None."""
         plats = [(n, c) for _, n, c, _ in NG_ATLAS] + [(LINKS[k]['n_strands'], LINKS[k]['front_crossings'])
                                                          for k in ('m3_1', '4_1', '6_1', 'm5_2_1', 'm6_1_2')]
-        n_compared = 0
+        n_needing_aut = 0
         for (n_strands, crossings), q in itertools.product(plats, (2, 3)):
             pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, lazy_lch=True)
             if pd.n_components != 1 or pd.knots[0]['rot'] != 0:
                 continue
             pd.set_lch(coeff_mod=q, lazy_bilin=True)
             check = rulings.nrss_check(pd)
-            self.assertNotEqual(check.agrees(), False, (crossings, q, check))
-            n_compared += check.agrees() is True
-        self.assertGreater(n_compared, 4)
+            self.assertTrue(check.agrees(), (crossings, q, check))
+            n_needing_aut += pd.lch_dga.homotopy_cardinality().value is None
+        self.assertGreater(n_needing_aut, 3)
 
     def test_m9_45_over_f3(self):
         """NRSS's m(9_45) over F_3: 90 augmentations in 10 classes."""

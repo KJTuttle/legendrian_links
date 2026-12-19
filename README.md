@@ -32,7 +32,7 @@ or `python -m legendrian_links.web.app`.
 
 - `src/legendrian_links/`: the package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and RSFT methods of `PlatDiagram` are in `lch.py` and `rsft.py`, and `pda.py` computes the planar diagram algebra differential.
 - `src/legendrian_links/grid_diagrams.py`: grid diagrams and their conversion to plats. `atlas.py` holds the two-component links of Chongchitmate and Ng's atlas.
-- `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`) and homotopy of augmentations (`homotopy.py`).
+- `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), homotopy of augmentations (`homotopy.py`) and the augmentation category (`aug_category.py`).
 - `src/legendrian_links/polynomials.py`: zero sets of polynomial systems over finite fields.
 - `src/legendrian_links/rulings.py`: rho-graded normal rulings and ruling polynomials of plats, with or without 1-handles (`PlatDiagram.ruling_polynomial(rho)`), which say whether rho-graded augmentations exist, and for plats in R^3 how many there are over each F_q (Henry–Rutherford).
 - `src/legendrian_links/surgery/`: contact homology after Legendrian surgery and symplectic homology (see [Surgery contact homology](#surgery-contact-homology)).
@@ -275,7 +275,7 @@ P(q) = \sum dim(H_{k})q^{k}.
 
 To count the linearized homology of every augmentation over Z/2 without expanding the augmentations, use `DGA.linearized_poincare_counts()`: it returns `{Poincare polynomial: number of augmentations}` (the polynomials are those of `bilin_poincare_poly(aug, aug)`, and the counts add up to `n_augs`). It handles 64 augmentations per machine word and skips free generators that enter no entry of the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`). The ungraded lists of the Petkova–Schwartz atlas grids were computed this way.
 
-Homotopy of augmentations is in `algebra/homotopy.py` (see docs/code_explanation.md, section 6.5). `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over Z/p (`homotopy.homotopy` returns the homotopy), and `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes. `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's formula for the homotopy cardinality of the augmentation category of a knot:
+Homotopy of augmentations is in `algebra/homotopy.py` (see docs/code_explanation.md, section 6.5). `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over Z/p (`homotopy.homotopy` returns the homotopy), and `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes. The augmentation category itself (Hom_+ with m_1 and m_2, after Ng–Rutherford–Shende–Sivek–Zaslow, Proposition 4.26) is in `algebra/aug_category.py` (section 6.6): `aug_category.automorphism_count` gives |Aut e|. `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's formula for the homotopy cardinality of the augmentation category of a knot:
 ```python
 >>> from legendrian_links import rulings
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)

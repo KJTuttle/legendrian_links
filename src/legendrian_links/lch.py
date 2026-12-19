@@ -12,6 +12,8 @@ import sympy
 from sympy import Expr
 
 from . import algebra, utils
+from .algebra import aug_category
+from .algebra.aug_category import BasePointedDGA
 from .algebra.linear import prod
 from .generators import HandleGenerator, LCHGenerator
 
@@ -52,6 +54,7 @@ class LCHMixin:
         handle_max_degree: int
         aug_fill_na: int | None
         lin_only: bool
+        lch_dga: algebra.DGA | None
 
         def has_one_handles(self) -> bool: ...
         def get_line_segment_by_left_xy(self, x: int, y: float) -> LineSegment: ...
@@ -215,11 +218,16 @@ class LCHMixin:
                     output[ls.knot_label] += 1 if ls.orientation == direction else -1
         return output
 
+    @staticmethod
+    def _positive_corner_index(boundary: list[tuple[str, Any]]) -> int:
+        """The position of the positive corner of an LCH disk in its counterclockwise boundary."""
+        return next(k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+')
+
     def get_lch_word(self, disk: Disk) -> tuple[Chord, list[Symbol]] | tuple[Chord, list[Any]]:
         """Return (positive chord, list of negative generator symbols in counterclockwise order) for an LCH disk.
         C0 symbols appear in the word where the disk meets a 1-handle."""
         boundary = disk.get_ccw_boundary()
-        pos_index = next(k for k, (kind, item) in enumerate(boundary) if kind == 'corner' and item.pos_neg == '+')
+        pos_index = self._positive_corner_index(boundary)
         pos_chord = boundary[pos_index][1].chord
         neg_symbols = []
         for kind, item in boundary[pos_index + 1:] + boundary[:pos_index]:
@@ -228,6 +236,43 @@ class LCHMixin:
             else:
                 neg_symbols.append(self.get_handle_generator(0, *self._c0_label_of_disk_end(item)).symbol)
         return pos_chord, neg_symbols
+
+    def lch_base_pointed_dga(self, coeff_mod: int, grading_mod: int = 0) -> BasePointedDGA:
+        """The LCH DGA of a knot with its base point letter t^{+-1} kept in place in each word, over Z/coeff_mod and
+        with gradings mod grading_mod (which must make |t| = -2 rot zero): the semi-free DGA (NRSSZ arXiv:1502.04939,
+        Definition 3.1) from which aug_category builds the augmentation category (their Proposition 4.26). lch_dga
+        treats t as a commuting coefficient and so forgets where a disk passes the base point, which the n-copies
+        depend on. Generators are numbered in the order of lch_dga.gradings, so DGA.augmentation_values lists an
+        augmentation's values.
+
+        The base point sits at x = 1 on a segment in column 0 (_set_t_variables), so a disk passes it at its left
+        end. Disk.disk_corners starts right after the left end (bottom corners left to right, then top corners right to
+        left), so in the word read from the positive corner the base point comes after the corners that follow the
+        positive corner in that list: len(boundary) - pos_index - 1 letters."""
+        if self.has_one_handles() or self.n_components != 1:
+            raise ValueError("The augmentation category is built here for knots in R^3 (one base point, no 1-handles)")
+        t_degree = -2 * self.knots[0]['rot']
+        if (t_degree % grading_mod if grading_mod else t_degree) != 0:
+            raise ValueError(f"The base point has degree -2 rot = {t_degree}, which must be 0 mod grading_mod "
+                             f"{grading_mod} here")
+        if self.lch_dga is None:
+            raise ValueError("Build the LCH DGA (set_lch) first: its generators number the base-pointed DGA's")
+        position = {g.symbol: i for i, g in enumerate(self.lch_generators)}
+        differentials: list[list[tuple[int, tuple[int, ...]]]] = [[] for _ in self.lch_generators]
+        for disk in self.disks:
+            if not disk.is_lch():
+                continue
+            pos_chord, neg_symbols = self.get_lch_word(disk)
+            word = [position[s] for s in neg_symbols]
+            seam = len(disk.get_ccw_boundary()) - self._positive_corner_index(disk.get_ccw_boundary()) - 1
+            (exponent,) = self.get_disk_base_point_exponents(disk)
+            t_letters = [aug_category.T] * exponent if exponent > 0 else [aug_category.T_INV] * -exponent
+            g = position[self.get_lch_generator_from_chord(pos_chord).symbol]
+            coefficient = self.get_lch_disk_orientation(disk) % coeff_mod
+            differentials[g].append((coefficient, tuple(word[:seam] + t_letters + word[seam:])))
+        gradings = tuple(int(g.grading) % grading_mod if grading_mod else int(g.grading) for g in self.lch_generators)
+        return BasePointedDGA(gradings=gradings, differentials=tuple(tuple(terms) for terms in differentials),
+                              coeff_mod=coeff_mod, grading_mod=grading_mod)
 
     @utils.log_start_stop
     def _set_lch_dga(
