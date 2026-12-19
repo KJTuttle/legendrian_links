@@ -116,7 +116,6 @@ class DGA(DGBase):
         self.n_augs: int | None = None
         self.n_augs_compressed: int | None = None
         self.bilin_polys: dict[tuple[int, int], Expr] = {}
-        self.bilin_polys_dual: dict[tuple[int, int], Expr] = {}
         self.lin_poly_list: list[Expr] | None = None
         self.bilin_poly_list: list[Expr] | None = None
         self.homotopy_classes: list[list[int]] | None = None

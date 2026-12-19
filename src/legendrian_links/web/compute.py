@@ -213,7 +213,6 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
             output["deg_0_gens"] = []
             output["augs"] = []
         output["bilin_polys"] = dga.bilin_polys or {}
-        output["bilin_polys_dual"] = dga.bilin_polys_dual
     return output
 
 

@@ -893,7 +893,12 @@ code records each homology as a Poincaré polynomial $`P(q) = \sum_k \dim H_k \,
 `DGA.bilin_poincare_poly(ε_1, ε_2)` computes the bilinearized homology of one pair of augmentations, and
 `dga.set_all_bilin()` does it for every ordered pair and stores the results in `dga.bilin_polys`, `dga.lin_poly_list`
 (the distinct linearized polynomials) and `dga.bilin_poly_list` (the distinct bilinearized ones). With
-`coeff_mod=p` the ranks are computed over $`\mathbb{Z}/p`$. For the Hopf link, the only augmentation is 0, so the
+`coeff_mod=p` the ranks are computed over $`\mathbb{Z}/p`$. There is no separate table for the dual (cohomology)
+complex: over a field, the dual of each bilinearized complex has the same ranks degree by degree, so its polynomials
+would repeat `dga.bilin_polys`, which already has both orders $`(\varepsilon_1, \varepsilon_2)`$ and
+$`(\varepsilon_2, \varepsilon_1)`$. (Over $`\mathbb{Z}`$ the dual moves torsion from $`H_{k-1}`$ to $`H^k`$ but keeps the
+ranks; the code finds augmentations only over $`\mathbb{Z}/p`$.) An unused `DGA.bilin_polys_dual` was removed in
+December 2026. For the Hopf link, the only augmentation is 0, so the
 linearized differential is 0 and the homology is the whole chain complex, with one generator in degree $`-1`$ and
 three in degree 1:
 
@@ -2178,7 +2183,7 @@ long computation spends its time.
 - **Speed.** The disk search recomputes paths (section 4.3). Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
-- **Unimplemented methods.** `DGA.bilin_polys_dual` is never filled in. The homotopy cardinality needs
+- **Unimplemented methods.** The homotopy cardinality needs
   $`|\mathrm{Aut}\,\varepsilon|`$ from the product on $`H^0\,\mathrm{Hom}_+`$ when $`\dim LCH_1 > 1`$ (section 6.5).
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
   $`x_H`$ of each generator, built so that an augmentation of it is two augmentations of the original DGA (on the

@@ -459,7 +459,6 @@ I cannot guarantee that this is not a bad idea!
 
 - dga.py test cases needed for more polynomials.
 - Recheck with the fixed cylinder: runs made before December 2026 suggested that m4_1 and m6_1_2, which have linearized homology in negative degree, have no interesting higher augmentations on the cylinder.
-- `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
 - Review relationships between data structures.
 
 ## Data sets

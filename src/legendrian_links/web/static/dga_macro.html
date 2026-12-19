@@ -32,7 +32,6 @@
 </table>
 </div>
 </details>
-{# The dual table is left out until DGA.bilin_polys_dual is filled in (it is never computed yet) #}
 <p>{{ ctx["name"] }} has {{ ctx["n_augs"] }} augmentations{% if ctx["deg_0_gens"] %}, given by their values on the
   degree 0 generators{% endif %}.</p>
 <details {% if ctx["n_augs"] <= fold_rows %}open{% endif %}>
