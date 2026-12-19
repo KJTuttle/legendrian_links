@@ -470,7 +470,9 @@ def compute_symplectic_homology(
         'u0 u1^-1', '1' for contractible loops). It refines loop_class: for X = T*Sigma_g with g >= 2 every H_1 class
         holds infinitely many conjugacy classes. pi_1(X) needs a conjugacy algorithm (free, free abelian, or C'(1/6)
         small cancellation, see groups.py)
-    :return: SymplecticResult
+    :return: SymplecticResult; with handle_model='laurent', its predicted field holds the ranks one_relator.py
+        predicts from group homology when the DGA has one chord with d x = +-(A - B) and the class's centraliser is
+        known, and a warning lists the degrees where the computed rank differs
     """
     if handle_model == 'laurent':
         return _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value,

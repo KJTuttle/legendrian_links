@@ -8,9 +8,10 @@ every handle letter in degree 0, |x| = 1 and
 
 (Etgu-Lekili, arXiv:1703.04515, Lemma 18). Write R for the cyclically reduced word A B^-1 and G = F / <<R>>. When R is
 not a proper power, Lyndon's identity theorem (R. Lyndon, "Cohomology theory of groups with a single defining relation",
-Ann. of Math. 52, 1950) says the presentation complex of G is aspherical and the relation module is free on R - 1. Then
-the map B -> k[G], x -> 0, u -> u, is a quasi-isomorphism: B is the free resolution of k[G] that the presentation
-gives. So HH(B) = HH(k[G]), and HH(k[G]) splits by conjugacy class gamma of G, with
+Ann. of Math. 52, 1950) says the presentation complex of G is aspherical and the relation module is a free
+Z[G]-module on the class of R. Then the map B -> k[G], x -> 0, u -> u, is a quasi-isomorphism: B is the free
+resolution of k[G] that the presentation gives. So HH(B) = HH(k[G]), and HH(k[G]) splits by conjugacy class gamma
+of G, with
 
     HH_j(k[G])_gamma = H_j(C_G(gamma); k),
 
@@ -230,14 +231,14 @@ def marked_chord_sum(chain: dict[tuple, Any], chord: int = 0) -> Any:
     any weight: in d of a basis element, an element marked at x only comes from the last term of d(hat(x u)), which
     replaces one x of u by A - B, so it comes in pairs with opposite coefficients. (The rotation term gives checked
     elements, and marking the letters of d x marks handle letters.) So a cycle on which it is nonzero is not a boundary
-    in any F_W: its class is nonzero at every cap."""
+    in any F_W: its class is nonzero at every cap at or above its weight."""
     return sum(c for e, c in chain.items() if e[0] == 'h' and e[1][0] == chord)
 
 
 def contractible_class_cycle(cx: LaurentHochschildComplex) -> dict[tuple, int] | None:
-    """An explicit degree-2 cycle of the contractible class whose class is nonzero at every cap (marked_chord_sum is
-    nonzero on it), or None if cx's DGA lacks the one-relator shape, cx keeps another class, or the search below
-    finds none.
+    """An explicit degree-2 cycle of the contractible class whose class is nonzero at every cap at or above its weight
+    (marked_chord_sum is nonzero on it), or None if cx's DGA lacks the one-relator shape, cx keeps another class, or
+    the search below finds none.
 
     The candidates come from the cyclic word x B^-1 x A^-1 and its variants with one x replaced by A or B: their
     rotations as checked words, and each rotation marked at its first letter as a hatted word (an inverse letter u^-1

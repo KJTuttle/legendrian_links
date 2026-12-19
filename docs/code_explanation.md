@@ -1859,8 +1859,9 @@ search: a partial word whose image cannot reach the target conjugacy class withi
 Any quotient gives the same answer; a larger nonabelian one prunes more. Each kind of basis word has its own search:
 the checked words, and for each marked letter the hatted words that start with it. So the degree, loop-class and
 quotient tests all see the whole word, marker included, with that word's own weight budget, and the exact conjugacy
-test runs on each closed word as it is found. The search still visits every reduced word that passes these tests, and
-their number grows by about 7 for each unit of weight on $`T^*\Sigma_2`$, so time, not memory, limits the cap there.
+test runs on each closed word as it is found. The search still visits every reduced word that passes these tests. On $`T^*\Sigma_2`$ the degree-2 basis of the
+contractible class grows by a factor of about 7 for every 2 units of weight (74 elements at cap 13, 522 at 15, 3,698 at
+17), and the search time with it, so time, not memory, limits the cap there.
 
 **Results.** `surface_plat(g)` in `tests/test_surgery_laurent.py` builds $`T^*\Sigma_g`$ as $`g`$ stacked copies of the
 $`T^*T^2`$ knot joined by Legendrian connected sum, through $`2g`$ handles, as in Etgü–Lekili §4.1. After `cancel_units`
@@ -2100,7 +2101,9 @@ long computation spends its time.
 - **Symplectic homology.** The Hochschild differential uses signs that differ from those printed by Bourgeois, Ekholm
   and Eliashberg (theirs give $`\partial^2 \neq 0`$ here); the ones used are checked by $`\partial^2 = 0`$ and against the
   bar complex. The Hopf link's ranks match Etgü and Lekili's (section 11.6) in degrees 0 to 6; degrees 7 and 8 reach
-  the predicted 2 at cap 30 but are not yet stable there.
+  the predicted 2 at cap 30 but are not yet stable there. A rank that is stable at 0 can still hide a class born above
+  the cap: the degree-2 class of $`T^*\Sigma_2`$ is a stable 0 from cap 9 to cap 17 and is born at weight 18 to 22
+  (section 11.8).
 - **Rulings.** Ruling polynomials are only computed in $`\mathbb{R}^3`$; diagrams with 1-handles (Leverson,
   [arXiv:1510.06071](https://arxiv.org/abs/1510.06071)) raise `NotImplementedError`. For links, comparing them with the
   default augmentation counts needs every choice of $`t_j`$, not only $`t_j = -1`$ (section 6.4).
