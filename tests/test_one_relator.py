@@ -2,6 +2,7 @@
 plan): the group homology of the centraliser, compared with the Hochschild computation."""
 import logging
 import unittest
+from dataclasses import replace
 
 from legendrian_links.surgery import (
     HandleLetter,
@@ -13,7 +14,7 @@ from legendrian_links.surgery import (
     one_relator_shape,
 )
 from legendrian_links.surgery.groups import FreeAbelianGroup, SmallCancellationGroup
-from legendrian_links.surgery.one_relator import handle_word, is_proper_power
+from legendrian_links.surgery.one_relator import generates_free_group, handle_word, is_proper_power
 from legendrian_links.surgery.quiver_dga import Generator
 from surgery_examples import HOPF
 from test_surgery_laurent import surface_plat, t_star_t2
@@ -34,8 +35,9 @@ class TestShape(unittest.TestCase):
         """The T*T^2 plat cancels to d x = u0 u1 - u1 u0: G = Z^2, and every class gives H_*(T^2) = 1, 2, 1."""
         ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(t_star_t2()))
         shape = one_relator_shape(ldga)
-        self.assertIsInstance(shape.group, FreeAbelianGroup)
+        self.assertIsInstance(shape.letter_group, FreeAbelianGroup)
         self.assertEqual(len(shape.relator), 4)
+        self.assertTrue(shape.labels_match)
         for word in ((), (ldga.n_chords,), (ldga.n_chords, ldga.n_chords + 2)):
             self.assertEqual(one_relator_prediction(ldga, word), {0: 1, 1: 2, 2: 1}, word)
 
@@ -44,13 +46,47 @@ class TestShape(unittest.TestCase):
         the free loop space; a nonempty word that is trivial in G is the contractible class."""
         ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))
         shape = one_relator_shape(ldga)
-        self.assertIsInstance(shape.group, SmallCancellationGroup)
+        self.assertIsInstance(shape.letter_group, SmallCancellationGroup)
         self.assertEqual(len(shape.relator), 8)
+        self.assertTrue(shape.labels_match)
         self.assertEqual(one_relator_prediction(ldga), {0: 1, 1: 4, 2: 1})
         self.assertEqual(one_relator_prediction(ldga, (ldga.n_chords,)), {0: 1, 1: 1})
         (_, a), (_, b) = ldga.differential[0]
         self.assertEqual(one_relator_prediction(ldga, a + ldga.invert_word(b)), {0: 1, 1: 4, 2: 1})
         self.assertEqual(handle_word(ldga, a + ldga.invert_word(a)), ())
+
+    def test_class_word_with_the_chord(self):
+        """A class word may name the chord: its class is that of its label in pi_1(X), as the complex decides it. The
+        chord x has the label of A, so x A^-1 is contractible."""
+        ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))
+        (_, a), _ = ldga.differential[0]
+        self.assertEqual(one_relator_prediction(ldga, (0,) + ldga.invert_word(a)), {0: 1, 1: 4, 2: 1})
+        self.assertEqual(one_relator_prediction(ldga, (0,)), {0: 1, 1: 1})
+        # without labels only handle letters can name a class
+        plain = replace(ldga, labels=None)
+        self.assertEqual(one_relator_prediction(plain, (ldga.n_chords,)), {0: 1, 1: 1})
+        self.assertIsNone(one_relator_prediction(plain, (0,)))
+        with self.assertRaises(ValueError):
+            handle_word(ldga, (0,))
+
+    def test_labels_must_match(self):
+        """When the handle letters' labels do not give an automorphism of the free group, the classes the complex keeps
+        need not be the presentation's, so there is no prediction."""
+        ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))
+        labels = list(ldga.labels)
+        n = ldga.n_chords
+        labels[n], labels[n + 1] = labels[n + 2], labels[n + 3]  # u0 gets u1's label
+        broken = replace(ldga, labels=tuple(labels))
+        self.assertFalse(one_relator_shape(broken).labels_match)
+        self.assertIsNone(one_relator_prediction(broken))
+
+    def test_generates_free_group(self):
+        self.assertTrue(generates_free_group([(1,), (1, 2, -1)], 2))
+        self.assertTrue(generates_free_group([(1,), (1, 1, 2)], 2))
+        self.assertTrue(generates_free_group([(2, 1), (1,), (3,)], 3))
+        self.assertFalse(generates_free_group([(1, 1), (2,)], 2))
+        self.assertFalse(generates_free_group([(1, 2, -1, -2), (2,)], 2))
+        self.assertFalse(generates_free_group([(1,)], 2))
 
     def test_exponent_sums(self):
         """d x = u0 - 1 kills u0: G is trivial, with homology 1, 0, 0, which the exponent sum of R accounts for."""
@@ -79,7 +115,7 @@ class TestShape(unittest.TestCase):
         contractible class, but not the others."""
         ldga = one_chord([(1, (1, 3, 3)), (-1, ())], n_handles=2)  # R = u0 u1^2, not C'(1/6)
         shape = one_relator_shape(ldga)
-        self.assertIsNone(shape.group)
+        self.assertIsNone(shape.letter_group)
         self.assertEqual(one_relator_prediction(ldga), {0: 1, 1: 1, 2: 0})
         self.assertIsNone(one_relator_prediction(ldga, (1,)))
 

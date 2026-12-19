@@ -1887,7 +1887,9 @@ When $`G`$ is free abelian ($`T^*T^2`$) every centraliser is $`\mathbb{Z}^2`$, g
 ($`T^*\Sigma_g`$, $`g \geq 2`$) the group is torsion-free and hyperbolic, so a nontrivial class has an infinite cyclic
 centraliser, giving $`1, 1`$. `compute_symplectic_homology` with `handle_model='laurent'` puts this in the result's
 `predicted` field and a `predicted` column of `table()`, for a conjugacy class (or a loop class when $`G`$ is abelian),
-and warns where the computed rank differs. For $`T^*\Sigma_2`$ the prediction is $`1, 4, 1`$ for the contractible class,
+and warns where the computed rank differs. The complex sorts words by their labels in $`\pi_1(X)`$, so the prediction
+is made only when $`u_h \mapsto \mathrm{label}(u_h)`$ is an automorphism of the free group (checked by Stallings folding)
+that sends $`R`$ to a conjugate of $`\pi_1(X)`$'s relator; the ranks are over $`\mathbb{Q}`$. For $`T^*\Sigma_2`$ the prediction is $`1, 4, 1`$ for the contractible class,
 so the degree-2 class exists and lies above the caps computed so far. The prediction comes from theorems, not from the
 Hochschild complex, so it checks the computation rather than replacing it.
 
@@ -2012,7 +2014,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 - the surgery subpackage piece by piece (`test_surgery_*.py`), including the necklace counts and the Connes complex,
   cancellation and certificates (`test_surgery_cancel.py`), and the Hochschild complex against the normalized bar
   complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`), the laurent handle model
-  (`test_surgery_laurent.py`) and conjugacy classes (`test_groups.py`), and the one-relator prediction against the computed ranks (`test_one_relator.py`);
+  (`test_surgery_laurent.py`), conjugacy classes (`test_groups.py`) and the one-relator prediction against the
+  computed ranks (`test_one_relator.py`);
 - augmentations and linearized homology with 1-handles (`test_handle_augmentations.py`);
 - LCH of a sample of Petkova and Schwartz's atlas against the run over all 2,696 of its diagrams
   (`test_petkova_lch.py`);

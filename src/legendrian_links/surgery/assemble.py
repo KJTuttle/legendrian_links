@@ -27,7 +27,7 @@ from .groups import FreeAbelianGroup
 from .hochschild import HochschildComplex
 from .laurent import LaurentDGA, LaurentHochschildComplex, cancel_units
 from .necklace import necklace_series, necklace_series_weighted
-from .one_relator import handle_word, one_relator_shape
+from .one_relator import one_relator_prediction, one_relator_shape
 from .quiver_dga import QuiverDGA
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, FilteredRanks
 from .weights import action_weights
@@ -382,7 +382,7 @@ class SymplecticResult:
     handle_model: str | None = None  # for diagrams with 1-handles: 'truncation', 'etgu-lekili' or 'laurent'
     loop_class: tuple | None = None  # with handle_model='laurent', the loop class in Z^{handles} computed (None: all)
     conjugacy_class: str | None = None  # with handle_model='laurent', the class of pi_1(X) computed, as a word
-    predicted: dict | None = None  # {j: rank} from group homology for a one-relator DGA (one_relator.py), or None
+    predicted: dict | None = None  # {j: rank over Q} from group homology for a one-relator DGA (one_relator.py)
 
     def table(self) -> str:
         """One row per requested degree: j, the SH degree 2 - j, the rank, whether it looks stable, and the predicted
@@ -596,15 +596,13 @@ def _one_relator_prediction(
     """The ranks one_relator.py predicts in each requested degree, for the class that cx keeps, or None. A conjugacy
     class has a prediction when its centraliser is known; a loop class only when pi_1 is abelian, where loop classes
     are conjugacy classes; all classes together never (there are infinitely many)."""
-    shape = one_relator_shape(ldga)
-    if shape is None:
-        return None
     if cx.target is not None:
-        ranks = shape.class_ranks(handle_word(ldga, cx.target_word))
-    elif cx.loop_class is not None and isinstance(shape.group, FreeAbelianGroup):
-        ranks = shape.class_ranks(())
+        ranks = one_relator_prediction(ldga, cx.target_word)
     else:
-        return None
+        shape = one_relator_shape(ldga)
+        if shape is None or cx.loop_class is None or not isinstance(shape.letter_group, FreeAbelianGroup):
+            return None
+        ranks = one_relator_prediction(ldga, ())
     return None if ranks is None else {j: ranks.get(j, 0) for j in degrees}
 
 
@@ -621,8 +619,8 @@ def _prediction_warning(
     listed = ', '.join(f"{j} (computed {h[j]}, predicted {predicted[j]}{', stable' if h_stable[j] else ''})"
                        for j in differ)
     return [f"{'degree' if len(differ) == 1 else 'degrees'} {listed} differ from the one-relator prediction (group "
-            "homology of the centraliser, one_relator.py). A larger cap may reach it; a difference that persists "
-            "after the class's weight is passed would mean an error."]
+            "homology of the centraliser over Q, one_relator.py). A larger cap may reach it; a difference that "
+            "persists after the class's weight is passed would mean an error."]
 
 
 _HANDLE_NAME = re.compile(r'C(\d+)_\d+_\d+_\d+')
