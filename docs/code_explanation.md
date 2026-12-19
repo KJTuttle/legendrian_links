@@ -1867,8 +1867,9 @@ $`T^*T^2`$ knot joined by Legendrian connected sum, through $`2g`$ handles, as i
 it has one chord, whose differential is a genus-$`g`$ surface relator (their Lemma 18). For $`g = 2`$ the contractible
 class gives 1 and $`2g = 4`$ in degrees 0 and 1, and the classes of `u0` and `u0 u1` give 1, 1, all stable by cap 6.
 This matches $`H_*(\mathcal{L}\Sigma_2)`$ in those degrees: the contractible component is homotopy equivalent to
-$`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops is not seen yet: that
-degree has no basis elements below weight 11, and $`\dim H_2(F_{13}) = 0`$ and the rank from cap 13 to 15 is 0 in it.
+$`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops lies above the caps
+that the full search reaches: that degree has no cycle at all up to weight 17 (3,698 basis elements). It is found
+directly instead, as the next paragraphs explain: an explicit cycle of weight 22, so the class is born at weight 18 to 22.
 
 **The one-relator prediction.** For these DGAs the answer is also known from group theory, and `surgery/one_relator.py`
 computes it. `one_relator_shape` recognises a cancelled DGA $`B = k[F] * k\langle x \rangle`$ with one component, handle
@@ -1890,8 +1891,23 @@ centraliser, giving $`1, 1`$. `compute_symplectic_homology` with `handle_model='
 and warns where the computed rank differs. The complex sorts words by their labels in $`\pi_1(X)`$, so the prediction
 is made only when $`u_h \mapsto \mathrm{label}(u_h)`$ is an automorphism of the free group (checked by Stallings folding)
 that sends $`R`$ to a conjugate of $`\pi_1(X)`$'s relator; the ranks are over $`\mathbb{Q}`$. For $`T^*\Sigma_2`$ the prediction is $`1, 4, 1`$ for the contractible class,
-so the degree-2 class exists and lies above the caps computed so far. The prediction comes from theorems, not from the
-Hochschild complex, so it checks the computation rather than replacing it.
+so the degree-2 class exists. The prediction comes from theorems, not from the Hochschild complex, so it checks the
+computation rather than replacing it.
+
+**The degree-2 class as an explicit cycle.** For the one-relator shape, `marked_chord_sum` (the sum of the coefficients
+of the elements marked at $`x`$) vanishes on every boundary, in every class and at every weight: an element marked at
+$`x`$ only appears in $`\partial(\widehat{x u})`$, through $`\partial u`$, which replaces one $`x`$ of $`u`$ by $`A - B`$ and so
+gives such elements in pairs with opposite coefficients. A cycle on which it is nonzero is therefore not a boundary in
+any $`F_W`$. `contractible_class_cycle` looks for such a cycle among the elements built from the cyclic word
+$`x B^{-1} x A^{-1}`$ and its variants with one $`x`$ replaced by $`A`$ or $`B`$ (rotations, checked or marked at their
+first letter), solving $`\partial z = 0`$ exactly on their span. On $`T^*T^2`$ it gives a 4-term cycle of weight 10, where
+the full computation also finds the class. On $`T^*\Sigma_2`$ it gives an 8-term cycle of weight 22,
+
+```math
+z = -\widehat{x\, B^{-1}} + (x B^{-1} x A^{-1} \text{ and two rotations of it})^{\vee} + \text{four elements marked at handle letters},
+```
+
+which confirms the predicted class in the complex itself, in a second, far smaller computation.
 
 ## 12. Code architecture
 

@@ -2,14 +2,18 @@
 plan): the group homology of the centraliser, compared with the Hochschild computation."""
 import logging
 import unittest
+from collections import defaultdict
 from dataclasses import replace
 
 from legendrian_links.surgery import (
     HandleLetter,
     LaurentDGA,
+    LaurentHochschildComplex,
     QuiverDGA,
     cancel_units,
     compute_symplectic_homology,
+    contractible_class_cycle,
+    marked_chord_sum,
     one_relator_prediction,
     one_relator_shape,
 )
@@ -124,6 +128,52 @@ class TestShape(unittest.TestCase):
         self.assertTrue(is_proper_power((1, 1, 1)))
         self.assertFalse(is_proper_power((1, 2, 1)))
         self.assertFalse(is_proper_power((1,)))
+
+
+class TestContractibleCycle(unittest.TestCase):
+    """The degree-2 class of the contractible loops as an explicit cycle, certified by marked_chord_sum."""
+
+    def test_marked_chord_sum_vanishes_on_boundaries(self):
+        t2, _ = cancel_units(LaurentDGA.from_plat_diagram(t_star_t2()))
+        for cls in ((0, 0), (1, 0), (1, 1), (2, -1)):
+            cx = LaurentHochschildComplex(t2, loop_class=cls)
+            for k in (2, 3, 4):
+                for e in cx.basis(k, 9):
+                    self.assertEqual(marked_chord_sum(cx.compute_boundary(e)), 0, (cls, k, cx.show(e)))
+        sigma, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))
+        for word in ('1', 'u0', 'u0 u1'):
+            cx = LaurentHochschildComplex(sigma, conjugacy_class=word)
+            for k in (2, 3):
+                for e in cx.basis(k, 11):
+                    self.assertEqual(marked_chord_sum(cx.compute_boundary(e)), 0, (word, k, cx.show(e)))
+
+    def check_cycle(self, cx, weight, terms):
+        z = contractible_class_cycle(cx)
+        self.assertIsNotNone(z)
+        self.assertEqual((max(cx.weight(e) for e in z), len(z)), (weight, terms))
+        total = defaultdict(int)
+        for e, c in z.items():
+            self.assertEqual(cx.degree(e), 2)
+            for f, v in cx.compute_boundary(e).items():
+                total[f] += c * v
+        self.assertFalse(any(total.values()), 'd z != 0')
+        self.assertNotEqual(marked_chord_sum(z), 0)
+
+    def test_t_star_t2(self):
+        """A 4-term cycle of weight 10; the full computation finds the class at the same weight."""
+        ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(t_star_t2()))
+        self.check_cycle(LaurentHochschildComplex(ldga, loop_class=(0, 0)), 10, 4)
+
+    def test_t_star_sigma_2(self):
+        """An 8-term cycle of weight 22: the class Lyndon's theorem predicts, above every cap computed in full (the
+        contractible class has no degree-2 cycle at all up to weight 17)."""
+        ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))
+        self.check_cycle(LaurentHochschildComplex(ldga, conjugacy_class='1'), 22, 8)
+        self.assertIsNone(contractible_class_cycle(LaurentHochschildComplex(ldga, conjugacy_class='u0')))
+
+    def test_needs_the_shape(self):
+        ldga = LaurentDGA.from_quiver_dga(QuiverDGA.from_terms(*HOPF))
+        self.assertIsNone(contractible_class_cycle(LaurentHochschildComplex(ldga)))
 
 
 class TestAgainstComputation(unittest.TestCase):

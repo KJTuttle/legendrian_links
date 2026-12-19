@@ -38,8 +38,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import comb
-from typing import TYPE_CHECKING
+from math import comb, gcd
+from typing import TYPE_CHECKING, Any
 
 from .groups import (
     FreeAbelianGroup,
@@ -50,9 +50,10 @@ from .groups import (
     least_rotation,
     presented_group,
 )
+from .sparse_rank import SparseMatrix, reduce_with_chains
 
 if TYPE_CHECKING:
-    from legendrian_links.surgery.laurent import LaurentDGA
+    from legendrian_links.surgery.laurent import LaurentDGA, LaurentHochschildComplex
 
 
 @dataclass(frozen=True)
@@ -220,3 +221,62 @@ def one_relator_prediction(
     if any(ldga.is_chord(c) for c in word):
         return None
     return centraliser_ranks(shape.letter_group, shape.relator, shape.n_handles, handle_word(ldga, word))
+
+
+def marked_chord_sum(chain: dict[tuple, Any], chord: int = 0) -> Any:
+    """The sum of the coefficients of the hatted elements of a chain whose marked letter is `chord`.
+
+    For the one-relator shape this vanishes on every boundary of the laurent Hochschild complex, in any class and at
+    any weight: in d of a basis element, an element marked at x only comes from the last term of d(hat(x u)), which
+    replaces one x of u by A - B, so it comes in pairs with opposite coefficients. (The rotation term gives checked
+    elements, and marking the letters of d x marks handle letters.) So a cycle on which it is nonzero is not a boundary
+    in any F_W: its class is nonzero at every cap."""
+    return sum(c for e, c in chain.items() if e[0] == 'h' and e[1][0] == chord)
+
+
+def contractible_class_cycle(cx: LaurentHochschildComplex) -> dict[tuple, int] | None:
+    """An explicit degree-2 cycle of the contractible class whose class is nonzero at every cap (marked_chord_sum is
+    nonzero on it), or None if cx's DGA lacks the one-relator shape, cx keeps another class, or the search below
+    finds none.
+
+    The candidates come from the cyclic word x B^-1 x A^-1 and its variants with one x replaced by A or B: their
+    rotations as checked words, and each rotation marked at its first letter as a hatted word (an inverse letter u^-1
+    through mark(u^-1) = -u^-1 du u^-1). The cycles in their span are found exactly over Q, and the one of least weight
+    (then fewest terms) with a nonzero marked_chord_sum is returned with integer coefficients. On T*T^2 this gives a
+    4-term cycle of weight 10, and on T*Sigma_2 an 8-term cycle of weight 22, above caps the full search reaches."""
+    ldga = cx.ldga
+    shape = one_relator_shape(ldga)
+    if shape is None or (cx.loop_class is not None and any(cx.loop_class)):
+        return None
+    if cx.target is not None and not cx.target_trivial:
+        return None
+    (_, a), (_, b) = ldga.differential[shape.chord]
+    x, a_inv, b_inv = (shape.chord,), ldga.invert_word(a), ldga.invert_word(b)
+    variants = {x + b_inv + x + a_inv, a + b_inv + x + a_inv, b + b_inv + x + a_inv, x + b_inv + a + a_inv,
+                x + b_inv + b + a_inv}
+    words = {ldga.reduce(v[k:] + v[:k]) for v in variants for k in range(len(v))}
+    candidates: set[tuple] = set()
+    for word in filter(None, words):
+        candidates.add(('c', word))
+        for k in range(len(word)):
+            m, rest = word[k], word[k + 1:] + word[:k]
+            if ldga.is_inverse_letter(m):
+                u = ldga.inverse(m)
+                assert u is not None  # an inverse letter has a handle letter
+                candidates.add(('h', (u,) + ldga.reduce((m,) + rest + (m,))))
+            else:
+                candidates.add(('h', (m,) + ldga.reduce(rest)))
+    basis = sorted(e for e in candidates if cx.degree(e) == 2 and cx._in_class(e[1]))
+    rows: dict[tuple, int] = {}
+    columns = [{rows.setdefault(f, len(rows)): v for f, v in cx.compute_boundary(e).items()} for e in basis]
+    leads, chains = reduce_with_chains(SparseMatrix(columns, len(rows)), 0)
+    cycles = [{basis[j]: c for j, c in chain.items()} for lead, chain in zip(leads, chains, strict=True)
+              if lead is None]
+    found = [z for z in cycles if marked_chord_sum(z, shape.chord)]
+    if not found:
+        return None
+    z = min(found, key=lambda z: (max(cx.weight(e) for e in z), len(z)))
+    scale = 1
+    for c in z.values():
+        scale = scale * c.denominator // gcd(scale, c.denominator)
+    return {e: int(c * scale) for e, c in z.items() if c}
