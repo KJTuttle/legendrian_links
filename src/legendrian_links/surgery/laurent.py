@@ -934,11 +934,9 @@ class LaurentHochschildComplex(FilteredComplex):
         """The basis element of a closed product word (already reduced): the empty word is the empty loop."""
         return ('c', word) if word else (('t', top) if self.include_tau else None)
 
-    def boundary(self, element: tuple) -> dict[tuple, int]:
-        """The differential of a basis element as {basis element: integer coefficient} (cached); see the class
-        docstring."""
-        if element in self._boundary:
-            return self._boundary[element]
+    def compute_boundary(self, element: tuple) -> dict[tuple, int]:
+        """The differential of a basis element as {basis element: integer coefficient}, not cached (boundary() caches
+        it); see the class docstring."""
         L = self.ldga
         out: defaultdict[tuple, int] = defaultdict(int)
         kind = element[0]
@@ -980,8 +978,7 @@ class LaurentHochschildComplex(FilteredComplex):
                 sign = _sign(L.degree(m) + 1)
                 for w, v in L.apply_differential(u).items():
                     out[('h', (m,) + w)] += sign * v
-        self._boundary[element] = {e: v for e, v in out.items() if v}
-        return self._boundary[element]
+        return {e: v for e, v in out.items() if v}
 
     def show(self, element: tuple) -> str:
         """A readable form of a basis element: 't0' for an empty loop, and a word with '^' before a marked

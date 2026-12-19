@@ -143,10 +143,8 @@ class HochschildComplex(FilteredComplex):
         before, after = word[:i - 1], word[i - 1:]
         return _sign(self.dga.word_degree(before) * self.dga.word_degree(after)), after + before
 
-    def boundary(self, element: Any) -> Any:
-        """d(element) as {element: nonzero integer coefficient}."""
-        if element in self._boundary:
-            return self._boundary[element]
+    def compute_boundary(self, element: Any) -> Any:
+        """d(element) as {element: nonzero integer coefficient}, not cached (boundary() caches it)."""
         dga = self.dga
         out: defaultdict[Any, int] = defaultdict(int)
         kind = element[0]
@@ -179,8 +177,7 @@ class HochschildComplex(FilteredComplex):
                 sign = _sign(dga.generators[c].degree + 1)
                 for w, v in dga.apply_differential(u).items():
                     out[('h', (c,) + w)] += sign * v
-        self._boundary[element] = {e: v for e, v in out.items() if v}
-        return self._boundary[element]
+        return {e: v for e, v in out.items() if v}
 
     def show(self, element: tuple[Any, ...]) -> str:
         """A readable name: 't0', or the word's generator names with the marked letter hatted."""

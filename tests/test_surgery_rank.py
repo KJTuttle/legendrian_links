@@ -7,6 +7,7 @@ import sympy
 from sympy.polys.matrices import DomainMatrix
 
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
+from legendrian_links.surgery.hochschild import HochschildComplex
 from legendrian_links.surgery.sparse_rank import (
     DEFAULT_PRIMES,
     FilteredRanks,
@@ -131,12 +132,19 @@ class TestRanks(unittest.TestCase):
 
     def test_filtered_ranks_edge_cases(self):
         """F_cap is zero below weight 1; big_cap below cap is refused; equal caps give dim H_k(F_cap); and each
-        matrix is built and eliminated once, though persistence reads it at several caps."""
+        differential is reduced once per cap it is first needed at, though persistence reads it at several caps."""
         cx = CyclicComplex(converted('trefoil')[1])
-        built = []
-        build = cx.matrix
-        cx.matrix = lambda degree, cap: built.append((degree, cap)) or build(degree, cap)
         ranks = FilteredRanks(cx)
+        built = []
+        reduce = ranks._reduction
+
+        def counting(degree, cap):
+            before = ranks._reductions.get(degree)
+            result = reduce(degree, cap)
+            if result is not before:
+                built.append((degree, result.cap))
+            return result
+        ranks._reduction = counting
         self.assertEqual(ranks.persistence(1, 0, 4).value, 0)
         self.assertEqual(ranks.persistence(1, -3, 4).value, 0)
         with self.assertRaises(ValueError):
@@ -147,6 +155,36 @@ class TestRanks(unittest.TestCase):
         ranks.rank_d(1, 4)
         self.assertEqual(len(built), len(set(built)))
         self.assertIn((1, 4), built)
+
+    def test_prepare_clears_and_keeps_ranks(self):
+        """Reducing from the top degree down lets d_{k+1} clear columns of d_k. The ranks, and whether they are
+        certified, are the same as when each differential is reduced alone, at every pair of caps."""
+        for name, certify in (('hopf', 2000), ('figure_eight', 2000), ('figure_eight', 20)):
+            lazy = FilteredRanks(HochschildComplex(converted(name)[1]), certify_below=certify)
+            prepared = FilteredRanks(HochschildComplex(converted(name)[1]), certify_below=certify)
+            cleared = []
+            find = prepared._cleared
+
+            def counting(degree, columns):
+                out = find(degree, columns)
+                cleared.append(sum(map(len, out[0])))
+                return out
+            prepared._cleared = counting
+            prepared.prepare(dict.fromkeys(range(-1, 4), 7))
+            self.assertGreater(sum(cleared), 0, name)
+            for k in range(-1, 3):
+                for cap, big in ((3, 7), (5, 7), (7, 7), (2, 4)):
+                    with self.subTest(name=name, certify=certify, k=k, cap=cap, big=big):
+                        self.assertEqual(prepared.persistence(k, cap, big), lazy.persistence(k, cap, big))
+                        self.assertEqual(prepared.rank_d(k, cap), lazy.rank_d(k, cap))
+
+    def test_boundary_term_outside_the_basis(self):
+        """A complex whose boundary leaves its own basis is reported, not silently miscounted."""
+        cx = HochschildComplex(converted('hopf')[1])
+        basis = cx.basis
+        cx.basis = lambda degree, cap: tuple(e for e in basis(degree, cap) if degree != 0 or e[0] != 'c')
+        with self.assertRaisesRegex(KeyError, 'not in basis'):
+            FilteredRanks(cx).rank_d(1, 6)
 
     def test_restrict_rows(self):
         m = SparseMatrix([{0: 1, 2: 5}, {1: -2}, {}], 3, ['a', 'b', 'c'])

@@ -48,15 +48,13 @@ class CyclicComplex(FilteredComplex):
                 self._basis[key] = cyclic_words(self.dga, self.weights, degree, max_weight)
         return self._basis[key]
 
-    def boundary(self, rep: tuple[int, ...]) -> Any:
-        """d_cyc of the class of rep, as {rep: nonzero integer coefficient}."""
-        if rep not in self._boundary:
-            out: defaultdict[tuple[int, ...], int] = defaultdict(int)
-            for word, coeff in self.dga.apply_differential(rep).items():
-                if not word:
-                    continue
-                sign, target = canonical(self.dga, word)
-                if sign:
-                    out[target] += sign * coeff
-            self._boundary[rep] = {r: v for r, v in out.items() if v}
-        return self._boundary[rep]
+    def compute_boundary(self, rep: tuple[int, ...]) -> Any:
+        """d_cyc of the class of rep, as {rep: nonzero integer coefficient}, not cached (boundary() caches it)."""
+        out: defaultdict[tuple[int, ...], int] = defaultdict(int)
+        for word, coeff in self.dga.apply_differential(rep).items():
+            if not word:
+                continue
+            sign, target = canonical(self.dga, word)
+            if sign:
+                out[target] += sign * coeff
+        return {r: v for r, v in out.items() if v}

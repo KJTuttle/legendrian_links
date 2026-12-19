@@ -162,6 +162,11 @@ def _persistence_ranks(
     :param ranks: a FilteredRanks of cx
     """
     big = max_weight + window
+    # Reduce each differential once, from the top degree down so that each one clears the next (FilteredRanks): d_k
+    # is needed at max_weight + window when it is the d_{j+1} of a needed degree j, and otherwise at max_weight.
+    caps = dict.fromkeys(needed, max_weight)
+    caps.update({k + 1: big for k in needed})
+    ranks.prepare(caps)
     h: dict[int, int] = {}
     h_stable: dict[int, bool] = {}
     h_ranks: dict[int, tuple[int, int | None, int]] = {}
@@ -321,7 +326,14 @@ def growth_profile(
     dga, weights, _ = _simplified(dga, simplify)
     if factor < 1:
         raise ValueError("factor must be at least 1")
+    degrees = list(degrees)
     ranks = FilteredRanks(CyclicComplex(dga, weights), primes, certify_below)
+    if caps:
+        # One reduction per differential at the largest caps serves every smaller cap.
+        top = max(caps)
+        prepared = dict.fromkeys(degrees, top)
+        prepared.update({k + 1: int(factor * top) for k in degrees})
+        ranks.prepare(prepared)
     return {cap: sum(ranks.persistence(k, cap, int(factor * cap)).value for k in degrees) for cap in sorted(caps)}
 
 
