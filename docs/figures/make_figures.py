@@ -374,6 +374,7 @@ def fig_pipeline():
     body += arrow(330, 141, 150, 219)
     body += arrow(360, 141, 360, 219)
     body += arrow(390, 141, 590, 219)
+    body += text(520, 166, 'integer LCH DGA', size=11, fill=MUTED, halo=True)
     body += arrow(150, 271, 225, 334)
     body += arrow(350, 271, 265, 334)
     body += arrow(590, 271, 515, 334)
@@ -435,6 +436,40 @@ def fig_plat_anatomy():
                  'chords {x} are named by their column x; t0 is the base point, arrows the orientation',
                  size=12, fill=MUTED)
     write('plat_anatomy.svg', svg_document(ox2 + 56 * width_cols + 40, oy + sy * 3.75 + 40, body))
+
+
+def fig_polyfillable():
+    """polyfillable.svg: the front and resolved diagram of the polyfillable link (6 strands, crossings 3,1,2,2,1,3,3),
+    the running example of the planar diagram algebra."""
+    poly = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3])
+    body = ''
+    f1 = Frame(30, 70, 46, 40)
+    body += text(30 + 46 * 4.5, 25, 'Front: crossings 3,1,2,2,1,3,3', size=15, weight='bold')
+    body += draw_front(6, [3, 1, 2, 2, 1, 3, 3], f1)
+    ox = 30 + 46 * 9 + 60
+    f2 = Frame(ox, 70, 46, 40)
+    body += text(ox + 46 * poly.max_x_right / 2, 25, 'Resolved diagram, chords {1} to {10}', size=15, weight='bold')
+    body += column_guides(poly, f2, top=-0.5, bottom=5.4, labels=False)
+    body += draw_resolved(poly, f2, chord_label_side=lambda c: 'below' if c.y >= 2 else 'above')
+    write('polyfillable.svg', svg_document(ox + 46 * poly.max_x_right + 40, 70 + 40 * 5.6, body))
+
+
+def fig_trefoil_potentials():
+    """trefoil_potentials.svg: the Maslov potential of every line segment of the trefoil's resolved diagram, after
+    parity normalization, with the base point."""
+    trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+    body = ''
+    f = Frame(40, 70, 80, 62)
+    body += text(40 + 80 * trefoil.max_x_right / 2, 25, 'Maslov potentials of the trefoil', size=15, weight='bold')
+    body += column_guides(trefoil, f, top=-0.5, bottom=3.4)
+    body += draw_resolved(trefoil, f, chord_labels=False)
+    for ls in trefoil.line_segments:
+        if ls.maslov_potential is None:
+            continue
+        x, y = f.p(point_at(ls_bezier(ls), 0.25))
+        body += (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="10" fill="white" stroke="{MUTED}" stroke-width="1"/>\n')
+        body += text(x, y, str(ls.maslov_potential), size=12, weight='bold')
+    write('trefoil_potentials.svg', svg_document(40 + 80 * trefoil.max_x_right + 40, 70 + 62 * 3.6, body))
 
 
 def fig_hopf_front_and_resolution():
@@ -761,6 +796,8 @@ def main():
     fig_unknot3_inscription()
     fig_spectral_sequence()
     fig_plat_anatomy()
+    fig_polyfillable()
+    fig_trefoil_potentials()
 
 
 if __name__ == '__main__':

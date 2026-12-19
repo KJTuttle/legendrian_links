@@ -32,6 +32,7 @@
 <line x1="330" y1="141" x2="150" y2="219" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
 <line x1="360" y1="141" x2="360" y2="219" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
 <line x1="390" y1="141" x2="590" y2="219" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="520.0" y="166.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">integer LCH DGA</text>
 <line x1="150" y1="271" x2="225" y2="334" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
 <line x1="350" y1="271" x2="265" y2="334" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
 <line x1="590" y1="271" x2="515" y2="334" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
