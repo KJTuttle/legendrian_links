@@ -234,7 +234,7 @@ def get_rulings_context(pd: ll.PlatDiagram, rhos: list[int]) -> list[dict[str, A
     for rho in rhos:
         try:
             polynomial = pd.ruling_polynomial(rho=rho)
-        except (ValueError, NotImplementedError) as e:
+        except ValueError as e:
             rows.append({'rho': rho, 'polynomial': None, 'reason': str(e)})
             continue
         if polynomial is None:

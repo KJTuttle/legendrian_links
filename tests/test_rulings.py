@@ -7,6 +7,9 @@ import random
 import unittest
 from collections import Counter
 from fractions import Fraction
+from math import comb
+
+import pytest
 
 import legendrian_links as ll
 from legendrian_links import algebra, atlas, rulings
@@ -62,6 +65,112 @@ def brute_force_ruling_polynomial(pd, rho):
         if ok and partner == plat_pairs:
             counts[sum(switches) - n // 2 + pd.n_components] += 1
     return dict(sorted(counts.items()))
+
+
+def handle_plat(n_strands, front_crossings, handles, **kwargs):
+    """A plat whose top sum(handles) strands go through 1-handles, handles[k] strands through the k-th."""
+    return plat(n_strands, front_crossings, num_one_handle=len(handles), num_strands_per_handle=handles, **kwargs)
+
+
+def handle_end_pairings(n_strands, handles):
+    """Leverson's Definition 2.11 (1) and (5), read directly: every fixed-point-free involution of the handle
+    positions that keeps each strand in its handle, with the cusp strands below paired as the plat's cusps pair them."""
+    h = sum(handles)
+    handle_of = [k for k, n in enumerate(handles) for _ in range(n)]
+    cusps = tuple(h + ((k - h) ^ 1) for k in range(h, n_strands))
+    return [p + cusps for p in itertools.permutations(range(h))
+            if all(p[p[i]] == i != p[i] and handle_of[p[i]] == handle_of[i] for i in range(h))]
+
+
+def brute_force_handle_rulings(pd, rho):
+    """Leverson's normal rulings (arXiv:1510.06071, Definition 2.11) of a plat with 1-handles, as (start pairing,
+    indices of the switched crossings), by a depth-first search over every choice of switches from every start.
+
+    sigma_m is sigma_{m-1} conjugated by the transposition of the crossing's positions, or the same when the crossing
+    is switched (3); the crossing strands are never partners (3); a switch is graded and meets one of the three
+    inequalities of (4); the ruling ends with the pairing it started with (Remark 2.12). Graded also asks that paired
+    handle strands i < j have |c^0_ij| = 0 mod rho (rulings._graded_end_pairing). Degrees are the LCH gradings."""
+    if pd.lch_dga is None:
+        pd.set_lch(lazy_augs=True, lazy_bilin=True)
+    degree = {g.x: g.grading for g in pd.lch_generators}
+    c0_degree = {(i, j): g.grading for (p, i, j, _), g in pd.handle_generators.items() if p == 0}
+    graded = (lambda d: d % rho == 0) if rho else (lambda d: d == 0)
+    crossings = pd.front_crossings
+    found = []
+
+    def search(k, sigma, switched, start):
+        if k == len(crossings):
+            if sigma == start:
+                found.append((start, tuple(switched)))
+            return
+        low, high = crossings[k], crossings[k] + 1
+        if sigma[low] == high:
+            return
+        swap = {low: high, high: low}
+        search(k + 1, tuple(swap.get(sigma[swap.get(i, i)], sigma[swap.get(i, i)]) for i in range(len(sigma))),
+               switched, start)
+        a, b = sigma[low], sigma[high]
+        if graded(degree[k + 1]) and (b < a < low or (a < low and high < b) or high < b < a):
+            search(k + 1, sigma, [*switched, k], start)
+
+    for start in handle_end_pairings(pd.n_strands, pd.num_strands_per_handle):
+        if all(graded(c0_degree[(i, j)]) for i, j in enumerate(start[:sum(pd.num_strands_per_handle)]) if i < j):
+            search(0, start, [], start)
+    return found
+
+
+def polynomial_of(found, pd):
+    """The ruling polynomial, in the convention of rulings.py, of the rulings brute_force_handle_rulings found."""
+    right_cusps = (pd.n_strands - sum(pd.num_strands_per_handle)) // 2
+    return dict(sorted(Counter(len(s) - right_cusps + pd.n_components for _, s in found).items()))
+
+
+def random_handle_plats(seed, count, max_crossings=10, handle_choices=((2,), (2,), (4,), (2, 2), (3,), (1, 1), (2, 4))):
+    """Random small plats with 1-handles: (n_strands, front_crossings, handles, orientation_flips)."""
+    rng = random.Random(seed)
+    output = []
+    for _ in range(count):
+        handles = list(rng.choice(handle_choices))
+        n = sum(handles) + rng.choice([0, 2, 2, 4])
+        front_crossings = [rng.randrange(n - 1) for _ in range(rng.randrange(1, max_crossings + 1))]
+        output.append((n, front_crossings, handles, [rng.random() < 0.5 for _ in range(n)]))
+    return output
+
+
+def leverson_example_2_5(**kwargs):
+    """Leverson's Example 2.5 (Figure 6), a 3-component link in #^2(S^1 x S^2) whose handles have 4 and 2 strands,
+    redrawn as a plat. Her front has one left and one right cusp near the top, at positions 1, 2 and 0, 1 of 8. The
+    plat starts with its cusp at the bottom and moves it up past the five strands above (two crossings each, a
+    Legendrian Reidemeister II move), then has her eight crossings in order, then moves her right cusp down to the
+    bottom past six strands."""
+    up = [c for p in (5, 4, 3, 2, 1) for c in (p, p + 1)]
+    figure_6 = [0, 2, 0, 1, 5, 4, 6, 5]  # a1-a4 by the cusps, then a6-a9 between strands 3, 4 and 1bar, 2bar
+    down = [c for p in range(6) for c in (p + 1, p)]
+    return handle_plat(8, up + figure_6 + down, [4, 2], **kwargs)
+
+
+# Leverson's Maslov potentials m(1), ..., m(4), m(1bar), m(2bar) of Example 2.5, from those of leverson_example_2_5
+LEVERSON_POTENTIALS = [2, 1, 0, -1, 0, -1]
+LEVERSON_SHIFTS = [2, 0, -1]
+
+
+def gompf_4(n_strands, front_crossings, handles):
+    """Gompf move 4 (Leverson, Figure 9) on the cusp just below the last handle: its two strands go through the
+    handle instead, and the cusp moves to the right end of the handle, which as a plat is a left cusp at the bottom
+    whose strands cross up past the strands that end at right cusps."""
+    rise = [c for p in range(n_strands - 1, sum(handles) - 1, -1) for c in (p, p + 1)]
+    return n_strands + 2, front_crossings + rise, handles[:-1] + [handles[-1] + 2]
+
+
+def gompf_6(n_strands, front_crossings, handles):
+    """Gompf move 6 (Figure 9) for the cusp just below the last handle, as two plats: the cusp above the handle
+    strands with its lower strand crossing down past them (moved there from the bottom by Reidemeister II moves), and
+    the cusp below them with its upper strand crossing up past them."""
+    h, k = sum(handles), handles[-1]
+    up = [c for p in range(h - 1, h - k - 1, -1) for c in (p, p + 1)]
+    above = up + list(range(h - k + 1, h + 1)) + front_crossings
+    below = list(range(h - 1, h - k - 1, -1)) + front_crossings
+    return above, below
 
 
 def random_plats(seed, count, max_crossings=9):
@@ -150,6 +259,14 @@ def power_of(q, x):
     return k if x == 1 else None
 
 
+def count_exponent(polynomial, count, q):
+    """(k, d) with count^2 = q^k T^2, or (None, d): count = q^((K - d)/2) T with T = sum c (q - 1)^e q^((d - e)/2), d
+    the top exponent of the (nonzero) ruling polynomial, K = k + d."""
+    d = max(polynomial)
+    total = sum(c * (q - 1) ** e * q ** ((d - e) // 2) for e, c in polynomial.items())
+    return power_of(q, Fraction(count ** 2, total ** 2)), d
+
+
 class TestRulingPolynomial(unittest.TestCase):
 
     def test_hand_examples(self):
@@ -181,10 +298,16 @@ class TestRulingPolynomial(unittest.TestCase):
         self.assertEqual(union.n_components, 2)
         self.assertEqual(union.ruling_polynomial(0), {0: 2, 2: 1})
 
-    def test_one_handles_not_done(self):
-        pd = ll.PlatDiagram(n_strands=2, front_crossings=[], num_strands_per_handle=[2])
-        with self.assertRaises(NotImplementedError):
-            pd.ruling_polynomial(1)
+    def test_one_handle_alone(self):
+        """Two strands through a handle, nothing else: two circles, paired with each other and no switches, so z^2 (1 in
+        Leverson's convention). Z-graded only when the upper potential is one more than the lower."""
+        pd = handle_plat(2, [], [2])
+        self.assertEqual(pd.n_components, 2)
+        self.assertEqual(pd.ruling_polynomial(1), {2: 1})
+        potentials = rulings.handle_strand_potentials(pd)
+        for shift in range(-2, 3):
+            expected = {2: 1} if potentials[0] + shift - potentials[1] == 1 else {}
+            self.assertEqual(pd.ruling_polynomial(0, maslov_shifts=[shift, 0]), expected, f"shift {shift}")
 
     def test_matches_brute_force(self):
         """The sweep agrees with a search over every choice of switches, on knots and links, at every grading."""
@@ -251,11 +374,250 @@ class TestHenryRutherford(unittest.TestCase):
                     if not polynomial:
                         self.assertEqual(count, 0, name)
                         continue
-                    # count = q^((K - d)/2) T with T = sum c (q - 1)^e q^((d - e)/2), d the top exponent
-                    d = max(polynomial)
-                    total = sum(c * (q - 1) ** e * q ** ((d - e) // 2) for e, c in polynomial.items())
-                    k = power_of(q, Fraction(count ** 2, total ** 2))
+                    k, d = count_exponent(polynomial, count, q)
                     self.assertIsNotNone(k, f"{name}: {count} augmentations, {polynomial}")
                     if rho in (0, 1):
                         self.assertEqual(k + d, chi_star(gradings) + pd.n_components, name)
                     self.assertGreater(rulings.henry_rutherford_number(polynomial, q), 0, name)
+
+
+class TestRulingsWithHandles(unittest.TestCase):
+    """Leverson's normal rulings of links in #^k(S^1 x S^2) (arXiv:1510.06071, Section 2.7), checked against a direct
+    search, her Example 2.5, Corollary 4.3 and invariance under Legendrian isotopy (Theorem 1.2)."""
+
+    def test_end_pairings(self):
+        self.assertEqual(rulings.end_pairings(4), [(1, 0, 3, 2)])
+        self.assertEqual(rulings.end_pairings(6, [4]), [(1, 0, 3, 2, 5, 4), (2, 3, 0, 1, 5, 4), (3, 2, 1, 0, 5, 4)])
+        self.assertEqual(rulings.end_pairings(4, [2, 2]), [(1, 0, 3, 2)])
+        for n, handles in [(4, [2]), (6, [4]), (8, [2, 4]), (8, [6]), (10, [4, 4])]:
+            self.assertEqual(sorted(rulings.end_pairings(n, handles)), sorted(handle_end_pairings(n, handles)))
+        with self.assertRaises(ValueError):
+            rulings.end_pairings(5, [2])
+
+    def test_matches_brute_force(self):
+        """The sweep agrees with a direct search over every choice of switches and start, at every grading."""
+        cases = random_handle_plats(seed=17, count=300)
+        with_rulings = 0
+        for n, front_crossings, handles, flips in cases:
+            pd = handle_plat(n, front_crossings, handles, orientation_flips=flips)
+            for rho in rhos(pd):
+                polynomial = pd.ruling_polynomial(rho)
+                self.assertEqual(polynomial, polynomial_of(brute_force_handle_rulings(pd, rho), pd),
+                                 f"{n} strands, {front_crossings}, handles {handles}, flips {flips}, rho = {rho}")
+                with_rulings += bool(polynomial)
+        self.assertGreater(with_rulings, 30)  # the comparison is not only of empty polynomials
+
+    def test_leverson_example_2_5(self):
+        pd = leverson_example_2_5()
+        self.assertEqual(pd.n_components, 3)
+        self.assertEqual([pd.rotation_number_with_handles(k) for k in range(3)], [0, 0, 0])
+        self.assertEqual(rulings.handle_strand_potentials(pd, LEVERSON_SHIFTS), LEVERSON_POTENTIALS)
+        # her degrees: |a1| = |a2| = |a3| = 0, |a4| = 1 by the cusps; |a6| = -1, |a7| = |a8| = 0, |a9| = 1
+        self.assertEqual(rulings.crossing_degrees(pd, LEVERSON_SHIFTS)[10:18], [0, 0, 0, 1, -1, 0, 0, 1])
+        # Example 2.15 (2.17 when published): z^-1 + z in her convention, j = switches - right cusps; ours adds
+        # the 3 components
+        for rho in (0, 1, 2, 3):
+            self.assertEqual(pd.ruling_polynomial(rho, LEVERSON_SHIFTS), {2: 1, 4: 1}, f"rho = {rho}")
+        # Figure 8: both rulings pair 1 with 2, 3 with 4 and 1bar with 2bar at the handles; one has no switches and
+        # the other switches at two of her crossings by the cusps (positions 10-13 of the plat word)
+        oriented = leverson_example_2_5(orientation_flips=[False, True, False])  # these potentials make it Z-graded
+        self.assertEqual(oriented.ruling_polynomial(0), {2: 1, 4: 1})
+        found = sorted(brute_force_handle_rulings(oriented, 0), key=lambda r: len(r[1]))
+        self.assertEqual([start for start, _ in found], [(1, 0, 3, 2, 5, 4, 7, 6)] * 2)
+        self.assertEqual(found[0][1], ())
+        self.assertEqual(len(found[1][1]), 2)
+        self.assertTrue(set(found[1][1]) <= set(range(10, 14)))
+
+    def test_odd_handles_have_no_rulings(self):
+        """Corollary 4.3: a handle with an odd number of strands has no augmentations, so no rulings."""
+        for n, front_crossings, handles, flips in random_handle_plats(seed=19, count=40,
+                                                                      handle_choices=((3,), (1, 1), (2, 3), (5,))):
+            pd = handle_plat(n, front_crossings, handles, orientation_flips=flips)
+            for rho in rhos(pd):
+                self.assertEqual(pd.ruling_polynomial(rho), {}, f"{front_crossings}, handles {handles}")
+
+    def test_cotangent_bundles(self):
+        """The T*T^2 knot (Etgu-Lekili, arXiv:1703.04515, Fig. 9) and its genus-2 sum: one ruling each, in every
+        grading, so their symplectic homology is not zero (Leverson, Corollary 1.4)."""
+        from test_surgery_laurent import surface_plat, t_star_t2
+        t2 = t_star_t2()
+        self.assertEqual(polynomial_of(brute_force_handle_rulings(t2, 0), t2), {2: 1})
+        for pd, expected in [(t2, {2: 1}), (surface_plat(2), {4: 1})]:
+            for rho in (0, 1, 2, 3):
+                self.assertEqual(pd.ruling_polynomial(rho), expected, f"{pd.num_strands_per_handle}, rho = {rho}")
+
+    def polynomials(self, pd, rho):
+        """The rho-graded ruling polynomial for a knot. For a link, the set of its polynomials over the Maslov
+        potentials: they depend only on how far apart the potentials of the components are, and are the same once
+        those are farther apart than the degrees in the diagram, so shifts of all but the first component in [-4, 4]
+        give every one for these small diagrams. Links of more than 3 components are compared at rho = 1 only."""
+        if pd.n_components == 1:
+            return pd.ruling_polynomial(rho)
+        if pd.n_components > 3:
+            return pd.ruling_polynomial(1)
+        shifts = itertools.product(range(-4, 5), repeat=pd.n_components - 1)
+        return {str(pd.ruling_polynomial(rho, maslov_shifts=[0, *shift])) for shift in shifts}
+
+    def assert_same_polynomials(self, pd, moved, name):
+        self.assertEqual(pd.n_components, moved.n_components, name)
+        for rho in rhos(pd):
+            self.assertEqual(self.polynomials(pd, rho), self.polynomials(moved, rho), f"{name}, rho = {rho}")
+
+    def test_invariant_under_isotopy(self):
+        """Theorem 1.2: Gompf moves 4, 5 and 6 (Figure 9), Legendrian Reidemeister I and III moves of the cusp
+        strands, and both together."""
+        rng = random.Random(23)
+        cases = random_handle_plats(seed=29, count=60, handle_choices=((2,), (4,), (2, 2), (2, 4)))
+        for n, front_crossings, handles, flips in cases:
+            pd = handle_plat(n, front_crossings, handles, orientation_flips=flips)
+            name = f"{n} strands, {front_crossings}, handles {handles}"
+            # Gompf 5: a crossing of two strands of the last handle, next to the handle at the left or at the right
+            i = sum(handles) - 2
+            # orientation_flips is per component; plats with more strands ignore the extra entries
+            flips = flips + [False] * 4
+            self.assert_same_polynomials(handle_plat(n, [i] + front_crossings, handles, orientation_flips=flips),
+                                         handle_plat(n, front_crossings + [i], handles, orientation_flips=flips),
+                                         f"Gompf 5, {name}")
+            if n == sum(handles):
+                continue  # the moves below need a cusp
+            moved = handle_plat(*gompf_4(n, front_crossings, handles), orientation_flips=flips)
+            self.assert_same_polynomials(pd, moved, f"Gompf 4, {name}")
+            above, below = gompf_6(n, front_crossings, handles)
+            self.assert_same_polynomials(handle_plat(n, above, handles, orientation_flips=flips),
+                                         handle_plat(n, below, handles, orientation_flips=flips), f"Gompf 6, {name}")
+            for at_start in (True, False):
+                self.assert_same_polynomials(
+                    pd, handle_plat(*kinked(n, front_crossings, at_start), handles, orientation_flips=flips),
+                    f"kink, {name}")
+            # Reidemeister III: i, i + 1, i <-> i + 1, i, i + 1, here on new strands below, after a kink
+            n2, kinked_crossings = kinked(n, front_crossings, at_start=False)
+            j = rng.randrange(len(kinked_crossings) + 1)
+            braid = handle_plat(n2 + 2, kinked_crossings[:j] + [n2 - 2, n2 - 1, n2 - 2] + kinked_crossings[j:],
+                                handles, orientation_flips=flips)
+            braided = handle_plat(n2 + 2, kinked_crossings[:j] + [n2 - 1, n2 - 2, n2 - 1] + kinked_crossings[j:],
+                                  handles, orientation_flips=flips)
+            self.assert_same_polynomials(braid, braided, f"Reidemeister III, {name}")
+
+
+class TestHandleRulingsAndAugmentations(unittest.TestCase):
+    """Leverson's Theorem 1.3: a Z-graded augmentation to a field exists if and only if a Z-graded normal ruling
+    does. Our augmentation search with handles is exact for existence (it keeps every generator of degree 0 and 1)."""
+
+    def assert_rulings_iff_augmentations(self, cases):
+        """Checks every case with rot 0; returns how many have Z-graded rulings."""
+        n_with = 0
+        for name, pd in cases:
+            if rulings.grading_period(pd):
+                continue
+            has_ruling = bool(pd.ruling_polynomial(0))
+            n_with += has_ruling
+            for q in (2, 3):
+                count, _ = augmentation_count(pd, q, 0)
+                self.assertEqual(count > 0, has_ruling, f"{name}, q = {q}: {count} augmentations")
+        return n_with
+
+    def test_examples(self):
+        from test_handle_augmentations import EXAMPLES
+        from test_surgery_laurent import t_star_t2
+        cases = [(str(e), handle_plat(n, fc, hs, orientation_flips=fl)) for e in EXAMPLES for n, fc, hs, fl in [e]]
+        # with these orientations Example 2.5 has rulings, with the default ones it has none
+        cases += [(f"Example 2.5, flips {flips}", leverson_example_2_5(orientation_flips=flips))
+                  for flips in ([False, True, False], [False, False, False])]
+        cases.append(('T*T^2', t_star_t2()))
+        self.assertEqual(self.assert_rulings_iff_augmentations(cases), len(EXAMPLES) + 2)
+
+    @pytest.mark.slow
+    def test_random_plats(self):
+        """Example 2.5 with every orientation, and random plats with rot 0, as many with Z-graded rulings as
+        without."""
+        cases = [(f"Example 2.5, flips {flips}", leverson_example_2_5(orientation_flips=list(flips)))
+                 for flips in itertools.product([False, True], repeat=3)]
+        wanted = {True: 15, False: 15}
+        for c in random_handle_plats(seed=31, count=2000, max_crossings=8):
+            pd = handle_plat(c[0], c[1], c[2], orientation_flips=c[3])
+            if rulings.grading_period(pd) == 0 and wanted[has := bool(pd.ruling_polynomial(0))]:
+                wanted[has] -= 1
+                cases.append((str(c), pd))
+        self.assertEqual(wanted, {True: 0, False: 0})
+        self.assertGreaterEqual(self.assert_rulings_iff_augmentations(cases), 15)
+
+
+def partitions(n, largest=None):
+    """The partitions of n, each as a tuple in decreasing order."""
+    if n == 0:
+        yield ()
+        return
+    for first in range(min(n, largest or n), 0, -1):
+        for rest in partitions(n - first, first):
+            yield (first, *rest)
+
+
+def matrices(row_sums, column_sums):
+    """Every matrix of nonnegative integers with these row and column sums, as a list of rows."""
+    if not row_sums:
+        if not any(column_sums):
+            yield []
+        return
+    for row in itertools.product(*(range(c + 1) for c in column_sums)):
+        if sum(row) == row_sums[0]:
+            for rest in matrices(row_sums[1:], [c - v for c, v in zip(column_sums, row, strict=True)]):
+                yield [list(row), *rest]
+
+
+def rutherford_polynomial(lam, mu):
+    """Rutherford's 2-graded ruling polynomial of A_lambda A_-mu in S^1 x S^2 (arXiv:1206.5437, Theorem 4.6):
+    z^(2lk - l - k) sum over matrices (b_ij) with row sums lambda and column sums mu of prod <b_ij>, with
+    <m> = sum_{k < m} C(m + k, 2k + 1) z^(2k) and <0> = z^-2, in his convention j = switches - right cusps."""
+    def bracket(m):
+        return Counter({-2: 1}) if m == 0 else Counter({2 * k: comb(m + k, 2 * k + 1) for k in range(m)})
+
+    def times(p, q):
+        product = Counter()
+        for (e, c), (f, d) in itertools.product(p.items(), q.items()):
+            product[e + f] += c * d
+        return product
+
+    total = Counter()
+    for matrix in matrices(list(lam), list(mu)):
+        term = Counter({0: 1})
+        for b in itertools.chain(*matrix):
+            term = times(term, bracket(b))
+        total.update(term)
+    shift = 2 * len(lam) * len(mu) - len(lam) - len(mu)
+    return {e + shift: c for e, c in sorted(total.items()) if c}
+
+
+def rutherford_plat(lam, mu):
+    """A_lambda A_-mu as a plat through one handle: A_m is the closure of the braid sigma_1 ... sigma_{m-1} on m
+    strands through the handle, oriented left to right, A_-m the same reversed, and products are stacked."""
+    blocks = [*lam, *mu]
+    n = sum(blocks)
+    starts = [sum(blocks[:i]) for i in range(len(blocks))]
+    front_crossings = [c for start, m in zip(starts, blocks, strict=True) for c in range(start, start + m - 1)]
+    pd = handle_plat(n, front_crossings, [n])
+    flips = [False] * pd.n_components
+    for start in starts[len(lam):]:
+        flips[pd.get_line_segment_by_left_xy(x=0, y=start).knot_label] = True
+    return handle_plat(n, front_crossings, [n], orientation_flips=flips)
+
+
+class TestRutherfordS1xS2(unittest.TestCase):
+    """Rutherford's 2-graded rulings of Legendrian links in S^1 x S^2 (arXiv:1206.5437, Section 4): pairs reverse the
+    orientation, which for rho = 2 is the pair condition of rulings._graded_end_pairing. With one handle Leverson's
+    condition (5) always holds, so the two definitions agree."""
+
+    def test_examples_4_7(self):
+        self.assertEqual(rutherford_polynomial((1,), (1,)), {0: 1})
+        self.assertEqual(rutherford_polynomial((2,), (2,)), {0: 2, 2: 1})
+        self.assertEqual(rutherford_polynomial((1, 1), (2,)), {1: 1})
+
+    def test_theorem_4_6(self):
+        """Every A_lambda A_-mu with |lambda| + |mu| <= 7; ours has the extra z^(components)."""
+        for a, b in itertools.product(range(1, 7), repeat=2):
+            if a + b > 7:
+                continue
+            for lam, mu in itertools.product(partitions(a), partitions(b)):
+                pd = rutherford_plat(lam, mu)
+                self.assertEqual(pd.n_components, len(lam) + len(mu))
+                expected = {e + pd.n_components: c for e, c in rutherford_polynomial(lam, mu).items()}
+                self.assertEqual(pd.ruling_polynomial(2), expected, f"lambda = {lam}, mu = {mu}")

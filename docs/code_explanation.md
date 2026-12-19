@@ -813,8 +813,35 @@ be $`2`$, as section 7.3 finds. The search of section 6.3 agrees:
 count lets each $`\varepsilon(t_j)`$ be any unit, while the default DGA fixes $`t_j = -1`$ (section 6.2). For knots the
 two agree, but for links the default can find fewer. `tests/test_rulings.py` compares the two counts over
 $`\mathbb{F}_2`$ and $`\mathbb{F}_3`$, where every unit is $`\pm 1`$, after adding up the augmentations over every choice
-$`t_j = \pm 1`$. Rulings of diagrams with 1-handles
-are not implemented yet (`ruling_polynomial` raises `NotImplementedError`).
+$`t_j = \pm 1`$.
+
+**Rulings with 1-handles.** For a link in $`\#^k(S^1 \times S^2)`$ (section 8) the rulings are
+[Leverson's](https://arxiv.org/abs/1510.06071) (Definition 2.11): the conditions above, and at the two ends of the
+front, which the handles glue together, each handle strand is paired with a strand of the same handle, by the same
+pairing at both ends. A plat has its handle strands at the top of both ends, in the same order, so `rulings.py` starts
+the sweep from every such pairing of the handle strands (the cusp strands below paired as usual) and keeps the rulings
+that end where they started. A pair of handle strands need not meet a cusp, so being $`\rho`$-graded also asks that the
+upper strand of each pair have Maslov potential one more than the lower one, mod $`\rho`$, as every pair born at a cusp
+does. The published version of her paper (Pacific J. Math. 288 (2017), Definition 2.14) asks this of every pair; the
+arXiv version grades only the switches. Her proof of Theorem 1.3 needs it: the augmentation she builds from a ruling
+sends $`c^0_{ij}`$ to 1 for each pair $`i < j`$, and $`|c^0_{ij}| = m(i) - m(j) - 1`$. Without it two parallel strands
+through one handle would have a graded ruling and no graded augmentation:
+
+```pycon
+>>> two_circles = ll.PlatDiagram(n_strands=2, front_crossings=[], num_one_handle=1, num_strands_per_handle=[2])
+>>> two_circles.ruling_polynomial(rho=1), two_circles.ruling_polynomial(rho=0)
+({2: 1}, {})
+>>> two_circles.ruling_polynomial(rho=0, maslov_shifts=[1, 0])
+{2: 1}
+
+```
+
+With handles the ruling polynomial is still a Legendrian isotopy invariant (Theorem 1.2), and a $`\rho`$-graded ruling
+exists exactly when a $`\rho`$-graded augmentation to a field does (Theorem 1.3); a handle with an odd number of strands
+has neither (Corollary 4.3). Her Example 2.5 (Figure 6), redrawn as a plat in `tests/test_rulings.py`, gives the
+$`z^{-1} + z`$ of her Example 2.15 (2.17 when published) as $`z^2 + z^4`$ (three components). The tests also check [Rutherford's](https://arxiv.org/abs/1206.5437)
+2-graded ruling polynomials of the links $`A_\lambda A_{-\mu}`$ in $`S^1 \times S^2`$ (Theorem 4.6), for every
+$`|\lambda| + |\mu| \leq 7`$.
 
 ## 7. Linearized and bilinearized homology
 
@@ -1936,7 +1963,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
-| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number (section 6.4). |
+| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, and Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
 | `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
@@ -2029,7 +2056,9 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 - ruling polynomials (section 6.4) against hand counts, a brute force search over every choice of switches, the
   polynomials in Chongchitmate and Ng's atlas, Etnyre, Ng and Vértesi's count for twist knots, invariance under front
   Reidemeister I moves and under reflecting the front left to right, and
-  the number of augmentations the DGA code finds, as Henry and Rutherford predict (`test_rulings.py`);
+  the number of augmentations the DGA code finds, as Henry and Rutherford predict; with 1-handles, against a direct
+  search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations
+  exist (`test_rulings.py`);
 - structural identities: $`\partial^2 = 0`$ on every link that builds quickly, gradings of differentials, Euler
   characteristics, and the agreement of the RSFT grading formula with the grading from capping paths;
 - invariance checks, comparing different diagrams of the same link;
@@ -2109,9 +2138,8 @@ long computation spends its time.
   the predicted 2 at cap 30 but are not yet stable there. A rank that is stable at 0 can still hide a class born above
   the cap: the degree-2 class of $`T^*\Sigma_2`$ is a stable 0 from cap 9 to cap 17 and is born at weight 18 to 22
   (section 11.8).
-- **Rulings.** Ruling polynomials are only computed in $`\mathbb{R}^3`$; diagrams with 1-handles (Leverson,
-  [arXiv:1510.06071](https://arxiv.org/abs/1510.06071)) raise `NotImplementedError`. For links, comparing them with the
-  default augmentation counts needs every choice of $`t_j`$, not only $`t_j = -1`$ (section 6.4).
+- **Rulings.** For links, comparing ruling polynomials with the default augmentation counts needs every choice of
+  $`t_j`$, not only $`t_j = -1`$ (section 6.4).
 - **Grids.** Plats made from grids are usually larger than plats drawn by hand, which makes the disk and augmentation
   searches slower.
 - **Speed.** The disk search recomputes paths (section 4.3). Augmentation counts can be astronomically large, and

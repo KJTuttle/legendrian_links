@@ -448,9 +448,6 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
             raise BadRequest(f"lazy_disks only draws the diagram, so it cannot be used with {', '.join(wanted)}")
         default_rsft = False
     req.rsft = req.rsft or default_rsft
-    if req.strands_per_handle and req.ruling_rhos:
-        req.notes.append("Rulings of diagrams with 1-handles are not implemented yet, so none are shown.")
-        req.ruling_rhos = []
     if req.lch_signs:
         if dgas or req.coeff_mod != 2:
             req.notes.append("lch_signs shows only the LCH differentials over Z, so auto_dgas and coeff_mod are "

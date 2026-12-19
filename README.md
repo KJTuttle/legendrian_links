@@ -34,7 +34,7 @@ or `python -m legendrian_links.web.app`.
 - `src/legendrian_links/grid_diagrams.py`: grid diagrams and their conversion to plats. `atlas.py` holds the two-component links of Chongchitmate and Ng's atlas.
 - `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`) and the `DGA` class (`dga.py`).
 - `src/legendrian_links/polynomials.py`: zero sets of polynomial systems over finite fields.
-- `src/legendrian_links/rulings.py`: rho-graded normal rulings and ruling polynomials of plats in R^3 (`PlatDiagram.ruling_polynomial(rho)`), which say whether rho-graded augmentations exist and how many there are over each F_q (Henry–Rutherford).
+- `src/legendrian_links/rulings.py`: rho-graded normal rulings and ruling polynomials of plats, with or without 1-handles (`PlatDiagram.ruling_polynomial(rho)`), which say whether rho-graded augmentations exist, and for plats in R^3 how many there are over each F_q (Henry–Rutherford).
 - `src/legendrian_links/surgery/`: contact homology after Legendrian surgery and symplectic homology (see [Surgery contact homology](#surgery-contact-homology)).
 - `src/legendrian_links/data/links.json`: the table of links shown in the web app.
 - `src/legendrian_links/web/`: the Flask app and its templates.
@@ -98,7 +98,7 @@ Here is a complete list of url arguments:
 - `sh_handle_model`: `truncation` (the default), `etgu-lekili` or `laurent`, the model of the 1-handles for `sh`.
 - `sh_loop_class`, `sh_conjugacy_class`: With `sh_handle_model=laurent`, compute only one loop class (comma separated integers, one per 1-handle, e.g. `1,0`) or one conjugacy class (a word in the handle letters, e.g. `u0`).
 - `simplify`: If True, cancel pairs of generators before computing `surgery_ch` and `sh`. Faster, with the same answer.
-- `rulings`: If True, add a table of ruling polynomials (`PlatDiagram.ruling_polynomial`, see [Python interface](#python-interface) below). Not available with 1-handles.
+- `rulings`: If True, add a table of ruling polynomials (`PlatDiagram.ruling_polynomial`, see [Python interface](#python-interface) below).
 - `ruling_rho`: The gradings of the rulings for `rulings`, comma separated, e.g. `0,1` (the default; 1 means ungraded).
 
 True/false arguments are true when they read `True`, `1`, `yes` or `on` and false when they read `False`, `0`, `no` or `off` (in any case); anything else is refused. A bad argument, such as a crossing out of range, a number where a list is expected, or an `orientation_flips` list of the wrong length, gets the form back with the reason (HTTP 400). An argument the page does not read gets a note on the page and is otherwise ignored.
@@ -245,7 +245,7 @@ To get the rho-graded ruling polynomial, {power of z: number of rulings}, with t
 >>> ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]).ruling_polynomial(rho=0)
 {0: 2, 2: 1}
 ```
-It is `None` when rho does not divide 2 rot. It takes milliseconds, so it is a quick test for whether rho-graded augmentations exist. For links it depends on the Maslov potential of each component; `maslov_shifts` shifts them (see `rulings.py`). Diagrams with 1-handles are not done yet.
+It is `None` when rho does not divide 2 rot. It takes milliseconds, so it is a quick test for whether rho-graded augmentations exist. For links it depends on the Maslov potential of each component; `maslov_shifts` shifts them (see `rulings.py`). With 1-handles the rulings are Leverson's (Pacific J. Math. 288 (2017), arXiv:1510.06071, Definitions 2.11 and 2.14; see docs/code_explanation.md, section 6.4).
 
 To get the Baues-Lemaire cylinder of a DGA:
 ```

@@ -206,6 +206,14 @@ class TestWebInvariants(unittest.TestCase):
         self.assertEqual(self.client.get('/?link=m3_1&rulings=true&ruling_rho=x').status_code, 400)
         self.assertEqual(self.client.get('/?link=m3_1&rulings=true&ruling_rho=-1').status_code, 400)
 
+    def test_rulings_with_handles(self):
+        """T*T^2 (Etgu-Lekili 1703.04515 Fig 9) has one ruling in each grading."""
+        crossings = '3,4,2,3,1,2,0,1,1,3,2,4,3,5,4,6,5,1,3,4,1,0,2,1,3,2,4,3,0,2,1'
+        html = self.client.get(f'/?n_strands=8&crossings={crossings}&num_strands_per_handle=2,2&rulings=true'
+                               f'&ruling_rho=0,1').get_data(as_text=True)
+        section = html[html.index('id="rulings"'):]
+        self.assertEqual(section.count('z<sup>2</sup>'), 2)
+
     def test_symplectic_homology(self):
         html = self.client.get('/?link=m3_1&sh=true&sh_max_weight=4&sh_degrees=0-2').get_data(as_text=True)
         section = html[html.index('id="sh"'):]
