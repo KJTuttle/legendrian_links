@@ -69,6 +69,10 @@ def lane_ranks(matrix: np.ndarray) -> np.ndarray:
     """
     n_cols, n_rows, n_words = matrix.shape
     ranks = np.zeros((n_words, 64), dtype=np.int64)
+    # Columns and rows that are zero in every lane change no rank
+    nonzero = matrix.any(axis=2)
+    matrix = matrix[nonzero.any(axis=1)][:, nonzero.any(axis=0)]
+    n_cols, n_rows = matrix.shape[:2]
     if n_cols == 0 or n_rows == 0:
         return ranks.reshape(-1)
     m = matrix.copy()
@@ -83,12 +87,16 @@ def lane_ranks(matrix: np.ndarray) -> np.ndarray:
             found |= pick
         if not found.any():
             continue
-        pivot = np.bitwise_xor.reduce(m & chosen[:, None, :], axis=0)  # the pivot column of each lane, (n_rows, W)
-        used |= chosen
-        # Clear row j from the other unused columns of the lanes that have a pivot
-        clear = m[:, j, :] & found[None, :] & ~used
-        m ^= pivot[None, :, :] & clear[:, None, :]
         ranks += ((found[:, None] >> _SHIFTS) & np.uint64(1)).astype(np.int64)
+        if j + 1 == n_rows:
+            break
+        # The pivot column of each lane, on the rows not processed yet
+        rest = m[:, j + 1:, :]
+        pivot = np.bitwise_xor.reduce(rest & chosen[:, None, :], axis=0)
+        used |= chosen
+        # Clear row j from the other unused columns of the lanes that have a pivot; rows <= j are never read again
+        clear = m[:, j, :] & found[None, :] & ~used
+        rest ^= pivot[None, :, :] & clear[:, None, :]
     return ranks.reshape(-1)
 
 
