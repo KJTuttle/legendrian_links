@@ -639,3 +639,21 @@ def test_finest_partition_is_the_default():
     pd.set_rsft_partition([[0, 1]])
     with pytest.raises(ValueError, match="Partitions other than the finest"):
         pd.set_rsft(lazy_augs=True, lazy_bilin=True, method='legacy')
+
+
+# A trefoil-like plat through one 1-handle (also in test_one_handles.py), in #^1(S^1 x S^2)
+HANDLE_ARGS = {'n_strands': 4, 'front_crossings': [1, 1, 1], 'num_one_handle': 1, 'num_strands_per_handle': [2]}
+
+
+def test_one_handles_are_refused():
+    """No published construction defines RSFT for links in #^k(S^1 x S^2), so set_rsft refuses them rather than
+    return a DGA that misses the disks through the handles."""
+    pd = ll.PlatDiagram(**HANDLE_ARGS)
+    with pytest.raises(NotImplementedError, match=r"not defined for links in #\^k\(S\^1 x S\^2\)"):
+        pd.set_rsft(lazy_augs=True, lazy_bilin=True)
+    assert pd.rsft_dga is None
+    with pytest.raises(NotImplementedError, match="1-handles"):
+        ll.PlatDiagram(**HANDLE_ARGS, lazy_rsft=False)
+    # LCH of the same diagram still builds
+    pd.set_lch(lazy_augs=True, lazy_bilin=True)
+    assert pd.lch_dga is not None

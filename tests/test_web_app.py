@@ -199,6 +199,16 @@ class TestWebInvariants(unittest.TestCase):
         html = self.client.get('/?link=m3_1&auto_dgas=rsft&coeff_mod=3').get_data(as_text=True)
         self.assertIn('class="note"', html)
 
+    def test_rsft_with_handles_gets_a_note(self):
+        """RSFT is not defined with 1-handles: the page says so in a note and still shows LCH."""
+        response = self.client.get('/?n_strands=4&crossings=1,1,1&num_strands_per_handle=2&auto_dgas=lch'
+                                   '&auto_dgas=rsft')
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(html, r'<p class="note">RSFT is not defined for links in #\^k\(S\^1 x S\^2\)')
+        self.assertIn('LCH generators', html)
+        self.assertNotIn('RSFT generators', html)
+
     def test_rulings(self):
         html = self.client.get('/?link=m3_1&rulings=true&ruling_rho=0,1').get_data(as_text=True)
         section = html[html.index('id="rulings"'):]

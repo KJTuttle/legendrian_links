@@ -134,6 +134,13 @@ class DiskExtension:
 
 RSFT_METHODS = ('pda', 'legacy')
 
+# Why set_rsft refuses diagrams with 1-handles. Avdek's planar diagram algebra (arXiv:2205.13031) is defined for
+# contactizations R x W, and #^k(S^1 x S^2) is not one; Ekholm and Ng (arXiv:1307.8436) treat 1-handles only for LCH,
+# whose disks have one positive corner. The web app shows this message as a note.
+RSFT_ONE_HANDLES_MESSAGE = (
+    "RSFT is not defined for links in #^k(S^1 x S^2) (plats with 1-handles): no published construction covers disks "
+    "through a 1-handle. LCH, augmentations, rulings and symplectic homology do take 1-handles.")
+
 
 class RSFTMixin:
     """RSFT methods of PlatDiagram. They use the diagram's chords, knots, capping paths and disks.
@@ -160,6 +167,7 @@ class RSFTMixin:
         def get_capping_path(self, start_chord: Chord, end_chord: Chord) -> CappingPath: ...
         def _ensure_capping_paths(self) -> None: ...
         def get_disk_base_point_exponents(self, disk: Disk) -> list[int]: ...
+        def has_one_handles(self) -> bool: ...
 
     @overload
     def get_rsft_generator_from_word(
@@ -233,16 +241,17 @@ class RSFTMixin:
             self.composable_admissible_words = None
         self.rsft_partition = partition
 
+    def _check_rsft_is_defined(self) -> None:
+        """NotImplementedError for a diagram with 1-handles, where RSFT is not defined (RSFT_ONE_HANDLES_MESSAGE)."""
+        if self.has_one_handles():
+            raise NotImplementedError(RSFT_ONE_HANDLES_MESSAGE)
+
     def _set_rsft_grading_mod(self, h1_coefficients: bool = False) -> None:
         """Gradings of words come from Maslov potentials (see rsft_word_grading), which jump by -2 rot_j at the
         base point of component j. So they are well defined in Z/(2 gcd of the rotation numbers), which is Z when
-        every rot is 0, and in Z when the T_j variables of F[H1] coefficients carry the jumps (|T_j| = -2 rot_j).
-        With 1-handles rot is undefined, and we fall back to Z/2 gradings."""
-        if any(k['rot'] is None for k in self.knots):
-            if h1_coefficients:
-                raise NotImplementedError("F[H1] coefficients for RSFT are not implemented with 1-handles")
-            self.rsft_grading_mod = 2
-        elif h1_coefficients:
+        every rot is 0, and in Z when the T_j variables of F[H1] coefficients carry the jumps (|T_j| = -2 rot_j)."""
+        self._check_rsft_is_defined()
+        if h1_coefficients:
             self.rsft_grading_mod = 0
         else:
             self.rsft_grading_mod = 2 * math.gcd(*[abs(k['rot']) for k in self.knots])
@@ -278,24 +287,19 @@ class RSFTMixin:
 
     @utils.log_start_stop
     def _set_rsft_generators(self) -> None:
-        """Cyclic words among the composable admissible words, graded by rsft_word_grading mod rsft_grading_mod, or
-        by chord signs mod 2 when there are 1-handles."""
+        """Cyclic words among the composable admissible words, graded by rsft_word_grading mod rsft_grading_mod."""
         if getattr(self, "rsft_grading_mod", None) is None:
             self._set_rsft_grading_mod()
-        use_potentials = all(k['rot'] is not None for k in self.knots)
         assert self.composable_admissible_words is not None  # set by set_rsft before the generators
-        generators = []
-        for words in self.composable_admissible_words:
-            for w in words:
-                if self.rsft_composable(w[-1], w[0]):
-                    grading = self.rsft_word_grading(w) if use_potentials else None
-                    generators.append(RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, grading=grading))
-        self.rsft_generators = generators
+        self.rsft_generators = [
+            RSFTGenerator(word=w, grading_mod=self.rsft_grading_mod, grading=self.rsft_word_grading(w))
+            for words in self.composable_admissible_words for w in words if self.rsft_composable(w[-1], w[0])]
         self._rsft_generators_by_word = {tuple(g.word): g for g in self.rsft_generators}
 
     def rsft_capping_path_grading(self, generator: RSFTGenerator) -> Expr:
         """Grading of a word from capping paths along the orientation (the original definition), in Z. Only
         meaningful when every rotation number is 0; kept to check rsft_word_grading."""
+        self._check_rsft_is_defined()
         self._ensure_capping_paths()
         w = generator.word
         capping_paths = [self.get_capping_path(w[i], w[(i + 1) % len(w)]) for i in range(len(w))]

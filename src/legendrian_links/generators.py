@@ -82,7 +82,7 @@ class HandleGenerator:
 
 class RSFTGenerator:
     """A word of chords. Its grading is either given (as computed from Maslov potentials by RSFTMixin, reduced mod
-    grading_mod, which can be any even number or 0) or computed from capping paths (Z) or chord signs (Z/2)."""
+    grading_mod, which can be any even number or 0) or computed from capping paths (Z, grading_mod 0)."""
 
     def __init__(
         self,
@@ -103,7 +103,6 @@ class RSFTGenerator:
                 raise ValueError(f"RSFT generator graded by Z/{grading_mod}Z: need 0 or an even modulus")
             self.grading = grading % grading_mod if grading_mod else grading
         else:
-            graded_by_valid_or_except(grading_mod)
             self._validate_capping_paths()
             self._set_grading()
         self._set_knot_labels()
@@ -114,18 +113,19 @@ class RSFTGenerator:
         return "{" + ",".join([str(chord.x) for chord in self.word]) + "}"
 
     def _validate_capping_paths(self) -> None:
-        if self.grading_mod == 0:
-            if self.capping_paths is None:
-                raise ValueError("Z graded RSFT generators need capping paths.")
-            if len(self.capping_paths) != len(self.word):
-                raise ValueError(f"len(capping_paths) = {len(self.capping_paths)} != len(word) = {len(self.word)}")
+        """Without a given grading, the grading comes from capping paths, one per letter, and is in Z."""
+        if self.grading_mod != 0:
+            raise ValueError(f"An RSFT generator graded by Z/{self.grading_mod}Z needs its grading given; capping "
+                             "paths give a Z grading (grading_mod=0)")
+        if self.capping_paths is None:
+            raise ValueError("Z graded RSFT generators need capping paths.")
+        if len(self.capping_paths) != len(self.word):
+            raise ValueError(f"len(capping_paths) = {len(self.capping_paths)} != len(word) = {len(self.word)}")
 
     def _set_grading(self) -> None:
-        if self.grading_mod == 0:
-            assert self.capping_paths is not None  # checked by _validate_capping_paths
-            self.grading = -1 + HALF*len(self.word) + sum([path.rotation_number for path in self.capping_paths])
-        else:
-            self.grading = (-1 + len(self.word) + len([chord for chord in self.word if chord.sign == -1])) % 2
+        """The grading from capping paths: -1 + len(word) / 2 + the sum of their rotation numbers."""
+        assert self.capping_paths is not None  # checked by _validate_capping_paths
+        self.grading = -1 + HALF*len(self.word) + sum([path.rotation_number for path in self.capping_paths])
 
     def _set_knot_labels(self) -> None:
         knot_labels = []
