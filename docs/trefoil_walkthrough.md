@@ -270,8 +270,9 @@ upper strand of a cusp has potential one more than the lower strand.
 The code computes it in three moves:
 
 1. **Walk.** Start at the base point of each component with potential 0. Walk around the component, adding or
-   subtracting 1 at each cusp passed. (At a right cusp the rule looks reversed in the code, because resolution
-   swaps the two strands at the extra crossing.)
+   subtracting 1 at each cusp passed. (Each segment keeps the potential of the front strand it comes from. At a
+   right cusp the loop's crossing swaps the two branches, so in the last column the upper branch carries the smaller
+   potential, and the rule looks reversed in the code.)
 2. **Check the closing.** Back at the start, the potential is off by `maslov_mismatch`, which is `-2 rot`. For the
    trefoil `rot = 0`, so the walk closes up.
 3. **Fix the parity.** `_normalize_maslov_parity` shifts a whole component by 1 if needed, so that the potential is
@@ -306,7 +307,12 @@ column `x = 4` reads 0, -1, -1, -2 from top to bottom, as printed above.
 * **Output:** `pd.disks`, 10 disks, of which 8 count for LCH
 
 This is the geometric heart of the program. A rigid holomorphic disk in the Lagrangian projection is an immersed
-polygon whose corners are at crossings. At each corner the disk covers one of the four quadrants of the crossing.
+polygon whose corners are convex corners at crossings: at each corner the disk covers exactly one of the four
+quadrants. LCH counts the disks with exactly one positive corner; RSFT also counts those with two, such as disks 6
+and 7 below.
+
+(Despite its name, `set_disks_and_gradings` computes no gradings: it once also built the capping paths, which RSFT
+gradings use, and these are now built only when needed.)
 
 ### Corner types
 
@@ -314,21 +320,23 @@ A corner is **positive** when the disk covers the left or right quadrant, and **
 or lower one. In `disks.py` each corner is named by the direction in which it *points*
 (`DiskCorner.CORNER_TYPES`).
 
-| Letter | Corner points | The disk… | Reeb sign |
-|---|---|---|---|
-| `'l'` | left | starts at the crossing | `+` |
-| `'r'` | right | ends at the crossing | `+` |
-| `'d'` | down | passes above the crossing, which is a corner of its bottom boundary | `-` |
-| `'u'` | up | passes below the crossing, which is a corner of its top boundary | `-` |
+| Letter | Corner points | The disk… | Quadrant covered | Reeb sign |
+|---|---|---|---|---|
+| `'l'` | left | starts at the crossing | right | `+` |
+| `'r'` | right | ends at the crossing | left | `+` |
+| `'d'` | down | passes above the crossing, which is a corner of its bottom boundary | upper | `-` |
+| `'u'` | up | passes below the crossing, which is a corner of its top boundary | lower | `-` |
 
 <!-- FIGURE: a corner-type key. One crossing drawn four times (or once with four shaded quadrants), each showing the
 disk region, the letter l/r/u/d, the direction the corner points, and the Reeb sign. Put it right here, next to
-this table. Data: this table, plus which quadrant each letter covers (still to be confirmed by the author). -->
+this table. Data: this table, including its quadrant column. -->
 
 ### How the code finds the disks
 
-Plat diagrams make these disks easy to list, because a disk crosses the diagram from left to right one column at a
-time. The code uses four functions.
+Plat diagrams make these disks easy to list, because each disk is swept out from left to right by vertical
+segments: along its boundary, $`x`$ has one minimum (at a left cusp or an `'l'` corner) and one maximum (at a right
+cusp or an `'r'` corner), as for any immersed holomorphic disk (Ng, section 2.3; Avdek). So the search below finds
+every disk. The code uses four functions.
 
 1. **`_set_composable_pairs`** lists the ordered pairs of chords that can be joined end to end: the first chord
    ends (at its top) on the component where the second starts (at its bottom). LCH does not use it; the RSFT part
@@ -374,8 +382,10 @@ strand, corner), disk_graph.edges, and the vertex path of each disk. -->
 
 ### The 10 disks
 
-`Disk._set_disk_corners` lists each disk's corners in counterclockwise order around its boundary, as the printout
-shows.
+`Disk._set_disk_corners` lists each disk's corners counterclockwise starting from its left end: the `'l'` and `'d'`
+corners from left to right along the bottom, then the `'u'` and `'r'` corners from right to left along the top.
+Counterclockwise here means as the figures are drawn, which is the standard orientation of the $`(x, y)`$ plane in
+Etnyre and Ng (it is clockwise in the code's coordinates, where $`y`$ grows downwards).
 
 ```pycon
 >>> for k, d in enumerate(pd.disks):
@@ -460,6 +470,10 @@ Three functions supply the parts.
     for the `'l'` and `'u'` corners if both point left; `+1` otherwise.
 
   At `{1}`, `{2}` and `{3}` both strands point left, so `'u'` corners there have sign `-1`.
+
+  After parity normalization, the two strands point the same way exactly when the crossing has even degree, so this
+  is the rule of Etnyre and Ng's Figure 4: at an odd crossing every sign is `+1`, and at an even crossing the two
+  corners on the left of the under-strand (read along its orientation) have sign `-1`.
 * **The power of `t`.** `get_lch_disk_t_monomial` returns `t_j^n`. Here `n` counts how often the counterclockwise
   boundary of the disk passes the base point of component `j`: `+1` each time it passes along the knot's
   orientation, `-1` each time against it.
@@ -523,8 +537,19 @@ The options `lazy_augs` and `lazy_bilin` stop the DGA from searching for augment
 
 The products keep their order: `{1}*{2}*{3}` and `{3}*{2}*{1}` are different, because the DGA is non-commutative.
 
+In Etnyre and Ng's Example 3.6 the same knot has generators $`a_1, \dots, a_5`$:
+
+| Code | `{4}` | `{5}` | `{3}` | `{2}` | `{1}` |
+|---|---|---|---|---|---|
+| Etnyre–Ng | $`a_1`$ | $`a_2`$ | $`a_3`$ | $`a_4`$ | $`a_5`$ |
+
+Their base point is elsewhere; replacing `{1}`, `{2}`, `{3}` by $`t a_5`$, $`t^{-1} a_4`$, $`t a_3`$ turns the
+differential above into theirs.
+
 `check_d_squared` applies the Leibniz rule (`DGA.apply_differential`) to each `d(g)`. Here $`d^2 = 0`$ holds
-trivially, since the degree-0 generators have zero differential.
+trivially, since the degree-0 generators have zero differential. For a real check, try the figure eight knot
+`PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 1, 1])` over the integers: $`d\{6\} \neq 0`$, and in
+$`d(d\{6\})`$ two terms cancel only because of the signs.
 
 ## Step 8: Specializing t and choosing coefficients
 
@@ -543,8 +568,9 @@ The last thing `_set_lch_dga` does is build a `DGA` (`algebra/dga.py`) with
 `specialized_differentials`. Augmentations and (bi)linearized homology use the specialized copy.
 
 **Why `t = -1`?** An augmentation is defined on `t` too. Leverson
-([arXiv:1403.4982](https://arxiv.org/abs/1403.4982), Theorem 3.1) proved that a $`\mathbb{Z}`$-graded augmentation
-of a knot to a field must send `t` to `-1`. Mod 2, `-1 = 1`, so the choice matters for every coefficient ring
+([arXiv:1403.4982](https://arxiv.org/abs/1403.4982), Theorem 1.1, stated precisely as Theorem 3.1) proved that an
+augmentation of a knot to a field that is graded mod an even $`\rho`$, in particular a $`\mathbb{Z}`$-graded one, must
+send `t` to `-1`. Mod 2, `-1 = 1`, so the choice matters for every coefficient ring
 other than $`\mathbb{Z}/2`$, the integers included. [Over Z/3](#the-same-computation-over-z3) shows what goes wrong
 at `t = 1`.
 
@@ -878,7 +904,7 @@ building a DGA from the same differentials with `coefficient_subs={t_0: 1}`:
    `PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 1, 1])`, with tb = -3. Repeat
    [the short version](#the-short-version) and [Over Z/3](#the-same-computation-over-z3) for it. Over Z/2 the code
    finds 2 augmentations, each with linearized polynomial `2q + 1/q`. How many generators does its LCH DGA have in
-   each degree?
+   each degree? Compare with `2q + 1/q`: what are the ranks of the differential?
 
 ## Summary: inputs and outputs of each step
 

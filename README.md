@@ -381,7 +381,7 @@ Bilinearized homology and the rest then work as usual. With very many, `fill_na`
 {0: 2, 2: 1}
 ```
 
-- It is `None` when rho does not divide 2 rot.
+- It is `None` when rho does not divide 2 rot of every component.
 - It takes milliseconds: a quick test for whether rho-graded augmentations exist, and for plats in $\mathbb{R}^3$ how many over each $\mathbb{F}_q$ (Henry–Rutherford).
 - It works with or without 1-handles (`src/legendrian_links/rulings.py`); with 1-handles the rulings are Leverson's (Pacific J. Math. 288 (2017), arXiv:1510.06071, Definitions 2.11 and 2.14; docs/code_explanation.md, section 6.4).
 - For links it depends on the Maslov potential of each component; `maslov_shifts` shifts them (see `rulings.py`).
@@ -436,7 +436,7 @@ The cylinder needs a DGA over $\mathbb{Z}/2$, such as the one in [Many augmentat
 
 **How the conversion works.** Rotating the grid 45 degrees counterclockwise gives a front: northwest corners become left cusps, southeast corners right cusps, and the vertical segment is in front at each crossing. Legendrian Reidemeister II moves then push the cusps to the far left and right, each adding two crossings, so the plat is usually larger than a hand-drawn one. The conversion checks the plat's tb and linking numbers against the grid's.
 
-**Petkova–Schwartz atlas.** Grids from the Petkova–Schwartz atlas of arc index 10 (github.com/ipetkova/LegendrianAtlas, `layer1.csv`) use the other convention: northeast and southwest corners become cusps, with columns and rows numbered from 0 and rows from the bottom. Read them with the columns reversed, `PlatDiagram.from_grid(X=X[::-1], O=O[::-1], one_based=False)`, which gives the same Legendrian and the tb and r listed in the atlas; see `tests/test_petkova_atlas.py`.
+**Petkova–Schwartz atlas.** Grids from the Petkova–Schwartz atlas of arc index 10 (github.com/ipetkova/LegendrianAtlas, `layer1.csv`) use the other convention: northeast and southwest corners become cusps, with columns and rows numbered from 0 and rows from the bottom. Read them with the columns reversed, `PlatDiagram.from_grid(X=X[::-1], O=O[::-1], one_based=False)`, which gives the same Legendrian: the grid (`pd.grid_diagram`) has the tb and signed r listed in the atlas, and the plat the same tb and |r|, since it orients each component its own way; see `tests/test_petkova_atlas.py`.
 
 ## Poincaré polynomials and spectral sequences
 
@@ -637,7 +637,7 @@ Over the integers, a disk's sign is the product of the orientation signs of its 
 
 - `h_k` is the dimension over $\mathbb{Q}$ of the degree `k` homology of LH^cyc, from cyclic words of chords up to an action weight cap `W`. Words of weight at most `W` span a subcomplex F_W, and `h_k` is the rank of H_k(F_W) -> H_k(F_{W+window}), which drops classes that survive only because the words killing them are above the cap.
 - `c_k` is the dimension of CH_k($B^4$): 1 in each odd degree `k >= 3`, else 0. These are Bourgeois, Ekholm and Eliashberg's degrees, the Conley–Zehnder index of a Reeb orbit (their section 2.1 and footnote 2). The orbits of $S^3$ have CZ = 3, 5, 7, ..., which the more common grading CZ + n - 3 puts in degrees 2, 4, 6, ....
-- δ counts holomorphic cylinders and is not computed, so the result gives
+- δ maps CH_{k+1}($B^4$) to H_k(LH^cyc), counts holomorphic disks with one interior positive puncture at an orbit of $S^3$, and is not computed, so the result gives
 
   $$h_k + c_k - \min(c_{k+1}, h_k) - \min(c_k, h_{k-1}) \le \dim CH_k(X) \le h_k + c_k,$$
 
@@ -700,7 +700,7 @@ Related tools:
   - A certificate proves that every homology class of the DGA at that component is zero, as for a stabilized knot; finding none proves nothing.
   - With a certificate at every component the DGA is acyclic, so its Hochschild homology (symplectic homology, below) vanishes. LH^cyc need not, since it leaves out the empty word (the twice stabilized unknot still has h_1 = h_3 = 1).
   - `check_certificate` recomputes `d x`.
-- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc, and `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). The weights are within constant factors of the true action, so the type of growth is meaningful, but these are estimates from a few caps. For the tb = -1 unknot r(W) = W / 2, degree 1.
+- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc, and `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). Weights and true actions are within constant factors of each other on every word, so for the rank into the full homology (McLean's growth rate) the type of growth does not depend on the weights; for the window W -> 2W used here that is an expectation, not a proof, and these are estimates from a few caps. For the tb = -1 unknot r(W) = W / 2, degree 1.
 
 # Symplectic homology
 
@@ -875,7 +875,7 @@ Every function carries type hints. The GitHub checks run `mypy` on every push (l
 - RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles, and Ng's LSFT. These are Phases 6 to 8 of the RSFT coding plan. No published construction defines RSFT for links in $\#^k(S^1\times S^2)$: Avdek's planar diagram algebra is for contactizations R x W, and Ekholm and Ng treat 1-handles only for LCH (hence the [`NotImplementedError`](#what-is-and-is-not-computed)).
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
-  - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
+  - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`. The code does not check `d^2 = 0` before computing (bi)linearized homology: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5).
 - In the web interface, users could flip components or mirror on the drawing, and the plat editor could take 1-handles.
 
 ## Cleanup, performance, and testing
