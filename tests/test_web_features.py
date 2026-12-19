@@ -407,6 +407,29 @@ class TestPages(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('starting from an empty plat', html)
 
+    def test_one_handles_as_boxes(self):
+        crossings = '3,4,2,3,1,2,0,1,1,3,2,4,3,5,4,6,5,1,3,4,1,0,2,1,3,2,4,3,0,2,1'
+        plat = f'n_strands=8&crossings={crossings}&num_strands_per_handle=2,2'
+        with app_config():
+            _, html = self.get(f'/?{plat}&lazy_disks=true')
+            # Each handle has a box at each end, with its number, and the drawing starts above y = 0 to fit them
+            self.assertEqual(html.count('<g class="handle-box">'), 4)
+            self.assertEqual(len(re.findall(r'<title>1-handle 2, (left|right) end</title>', html)), 2)
+            self.assertIn('viewBox="0 -6 ', html)
+            self.assertIn('tb and rot are left undefined with 1-handles.', html)
+            # The plat can be opened in the editor, which draws the handles too
+            self.assertRegex(html, r'<a href="/editor\?[^"]*num_strands_per_handle=2%2C2')
+            status, html = self.get(f'/editor?{plat}')
+            self.assertEqual(status, 200)
+            self.assertIn('handles: [2, 2]', html)
+            self.assertNotIn('class="note"', html)
+            # A plat without handles has no boxes and starts at y = 0
+            _, html = self.get('/?link=m3_1')
+            self.assertNotIn('handle-box', html)
+            self.assertIn('viewBox="0 0 ', html)
+        svg = self.client.get(f'/draw.svg?{plat}').get_data(as_text=True)
+        self.assertEqual(svg.count('<g class="handle-box">'), 4)
+
     def test_clickable_disks(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
@@ -416,9 +439,25 @@ class TestPages(unittest.TestCase):
         self.assertEqual(buttons, disk_ids)
         self.assertIn('class="chord"', html)
         # The knot table is outside the drawing's scroll box, so the box's scroll bar sits under the drawing
-        drawing_box = html[html.index('<div class="scroll">\n<svg'):]
+        drawing_box = html[html.index('<div class="scroll drawing-box">\n<svg'):]
         self.assertLess(drawing_box.index('</svg>'), drawing_box.index('</div>'))
         self.assertNotIn('Knot label', drawing_box[:drawing_box.index('</div>')])
+
+    def test_wide_drawing_options(self):
+        with app_config():
+            _, html = self.get('/?link=m3_1&auto_dgas=lch')
+        # The two boxes the page's script reads, the box it wraps into rows, and what it needs from the drawing
+        for part in ('id="wrap-rows"', 'id="fit-width"', '<div class="drawing-rows" hidden>', '<g class="y-labels">',
+                     'class="label-backdrop"', 'data-left="60" data-increment="50" data-columns="7"'):
+            self.assertIn(part, html)
+        # Each disk and chord mark says what it marks, so a copy of it in a row can be found too
+        self.assertEqual(set(re.findall(r'<path id="disk-(\d+)" data-mark="disk-(\d+)"', html)),
+                         {(i, i) for i in re.findall(r'<path id="disk-(\d+)"', html)})
+        self.assertIn('data-mark="chord-1"', html)
+        # The drawing alone, as a file, has none of this
+        svg = self.client.get('/draw.svg?link=m3_1').get_data(as_text=True)
+        self.assertNotIn('data-columns', svg)
+        self.assertNotIn('label-backdrop', svg)
 
     def test_first_visit_opens_the_form(self):
         with app_config():
@@ -463,7 +502,7 @@ class TestPages(unittest.TestCase):
         with app_config():
             _, html = self.get('/?link=m3_1')
             # A small drawing grows to fill the page, up to 1.6 times its size, and never shrinks below it
-            self.assertIn('style="width: max(430px, min(100%, 688px)); height: auto"', html)
+            self.assertIn('style="width: max(436px, min(100%, 698px)); height: auto"', html)
             # The drawing alone, as a file, keeps its size
             self.assertNotIn(b'max(', self.client.get('/draw.svg?link=m3_1').data)
 

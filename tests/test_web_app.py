@@ -169,7 +169,7 @@ class TestWebForm(unittest.TestCase):
     def test_link_menu(self):
         html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
         self.assertIn('<td>m3_1: Right handed trefoil.', html)
-        self.assertIn('front crossings 1,1,1', html)
+        self.assertIn('front crossings <span class="wrap">1,1,1</span>', html)
         # The link box keeps the name, and its list offers every link
         self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')
         self.assertIn('<option value="m3_1">', html)

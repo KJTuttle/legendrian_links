@@ -11,10 +11,11 @@
     <th><a href="#diagram">Diagram</a></th>
     <td>{% if link_note %}{{ link_note.rstrip('.') }}. {% endif %}{{ n_strands }} strands, {{ front_crossings_list | length }}
       crossings, {{ svg_context["knots"] | length }} component{% if svg_context["knots"] | length != 1 %}s{% endif %}.
+      {% if svg_context["handle_boxes"] %}tb and rot are left undefined with 1-handles.{% else %}
       {% for knot in svg_context["knots"][:show_at_most] -%}
       {% if svg_context["knots"] | length > 1 %}Knot {{ knot["label"] }}: {% endif %}tb {{ knot["tb"] if knot["tb"] is not none else "undefined" }},
       rot {{ knot["rot"] if knot["rot"] is not none else "undefined" }}{% if not loop.last %}; {% else %}.{% endif %}
-      {%- endfor %}{% if svg_context["knots"] | length > show_at_most %} Other knots are in the table below.{% endif %}</td>
+      {%- endfor %}{% if svg_context["knots"] | length > show_at_most %} Other knots are in the table below.{% endif %}{% endif %}</td>
   </tr>
   <tr>
     <th><a href="#chords">Chords</a></th>
@@ -56,15 +57,19 @@
 <section id="diagram">
 <h2>Diagram</h2>
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
-<p>Lagrangian resolution of the plat with front crossings {{ front_crossings }}:</p>
+<p>Lagrangian resolution of the plat with front crossings <span class="wrap">{{ front_crossings }}</span>:</p>
 {% if disks and disks["drawn"] and disks["n_disks"] %}
 <p class="hint">Tap a chord below, or a disk in the LCH table, to mark it in the drawing. <button type="button" class="clear-marks">Clear marks</button></p>
 {% elif disks and disks["n_disks"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
 {% endif %}
-<div class="scroll">
+<p class="hint drawing-options">For a drawing wider than the page:
+  <label><input type="checkbox" id="wrap-rows"> Wrap into rows</label>
+  <label><input type="checkbox" id="fit-width"> Fit to page width</label></p>
+<div class="scroll drawing-box">
 {{ svg.drawing(svg_context, disks, chord_marks) }}
 </div>
+<div class="drawing-rows" hidden></div>
 <p>Knots with classical invariants:</p>
 <div class="scroll">
 {{ svg.knot_table(svg_context) }}

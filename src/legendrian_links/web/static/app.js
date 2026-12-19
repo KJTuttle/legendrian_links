@@ -122,13 +122,14 @@ function pickAugmentation(button) {
 
 let backButton = null;
 
-function showDrawing(from) {
-  // Bring the drawing into view, with a button back to where the tap was
-  const drawing = document.querySelector('svg.plat');
-  if (!drawing) return;
-  const box = drawing.getBoundingClientRect();
+function showDrawing(from, marks) {
+  // Bring the mark into view (the first copy that shows, when the drawing is wrapped into rows), with a button back
+  // to where the tap was
+  const shown = Array.from(marks).find((m) => m.closest('svg').getBoundingClientRect().width > 0);
+  if (!shown) return;
+  const box = shown.getBoundingClientRect();
   if (box.bottom > 0 && box.top < window.innerHeight) return;
-  drawing.scrollIntoView({behavior: 'smooth', block: 'center'});
+  shown.closest('svg').scrollIntoView({behavior: 'smooth', block: 'center'});
   if (!backButton) {
     backButton = document.createElement('button');
     backButton.type = 'button';
@@ -144,19 +145,20 @@ document.addEventListener('click', (event) => {
   const term = event.target.closest('button.disk-term');
   const chord = event.target.closest('button.chord');
   if (term) {
-    const disk = document.getElementById('disk-' + term.dataset.disk);
-    if (!disk) return;
+    // A disk has a copy in each row when the drawing is wrapped into rows
+    const disks = document.querySelectorAll(`[data-mark="disk-${term.dataset.disk}"]`);
+    if (!disks.length) return;
     const on = !term.classList.contains('on');
     document.querySelectorAll(`button.disk-term[data-disk="${term.dataset.disk}"]`).forEach((b) => b.classList.toggle('on', on));
-    disk.classList.toggle('on', on);
-    if (on) showDrawing(term);
+    disks.forEach((d) => d.classList.toggle('on', on));
+    if (on) showDrawing(term, disks);
   } else if (chord) {
-    const mark = document.getElementById('chord-' + chord.dataset.chord);
-    if (!mark) return;
+    const marks = document.querySelectorAll(`[data-mark="chord-${chord.dataset.chord}"]`);
+    if (!marks.length) return;
     const on = !chord.classList.contains('on');
     chord.classList.toggle('on', on);
-    mark.classList.toggle('on', on);
-    if (on) showDrawing(chord);
+    marks.forEach((m) => m.classList.toggle('on', on));
+    if (on) showDrawing(chord, marks);
   } else if (event.target.closest('button.aug')) {
     pickAugmentation(event.target.closest('button.aug'));
   } else if (event.target.closest('button.clear-marks')) {
@@ -174,3 +176,77 @@ document.addEventListener('click', (event) => {
     }
   }
 });
+
+// --- Wide drawings: wrapped into rows or fit to the page width, as the two boxes above the drawing say, with the
+// strand numbers kept in view while the drawing scrolls ---
+
+function setUpDrawing(box) {
+  const svg = box.querySelector('svg.plat');
+  const rows = box.parentElement.querySelector('.drawing-rows');
+  const wrapBox = document.getElementById('wrap-rows');
+  const fitBox = document.getElementById('fit-width');
+  if (!svg || !rows || !wrapBox || !fitBox) return;
+  const pageStyle = svg.getAttribute('style') || '';
+  const [, viewY, viewWidth, viewHeight] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+  const left = Number(svg.dataset.left);
+  const step = Number(svg.dataset.increment);
+  const columns = Number(svg.dataset.columns);
+  const labels = svg.querySelector('g.y-labels');
+  // The choices stay for the next page
+  wrapBox.checked = localStorage.getItem('drawing-wrap') === '1';
+  fitBox.checked = localStorage.getItem('drawing-fit') === '1';
+
+  function pinLabels() {
+    // Move the strand numbers by as much as the drawing has scrolled, in the drawing's own units
+    if (!labels) return;
+    const width = svg.getBoundingClientRect().width;
+    labels.setAttribute('transform', width ? `translate(${box.scrollLeft * viewWidth / width},0)` : '');
+  }
+
+  function layout() {
+    const room = box.parentElement.clientWidth;
+    rows.textContent = '';
+    // Columns that fit in a row at the drawing's own size, after the strand numbers and the 1-handle boxes. The rows
+    // share the columns evenly, so the last row is never a short stub
+    const fits = Math.max(4, Math.floor((room - left - 30) / step));
+    const perRow = Math.ceil(columns / Math.ceil(columns / fits));
+    if (wrapBox.checked && fits < columns) {
+      for (let start = 0; start < columns; start += perRow) {
+        const end = Math.min(columns, start + perRow);
+        // Each row starts one column-width before its first column, where its strand numbers go
+        const x0 = step * start;
+        const x1 = end === columns ? viewWidth : left + step * end;
+        const row = svg.cloneNode(true);
+        row.removeAttribute('style');
+        row.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+        row.setAttribute('viewBox', `${x0} ${viewY} ${x1 - x0} ${viewHeight}`);
+        row.setAttribute('width', x1 - x0);
+        row.setAttribute('height', viewHeight);
+        const rowLabels = row.querySelector('g.y-labels');
+        if (rowLabels) {
+          rowLabels.setAttribute('transform', `translate(${x0},0)`);
+          const backdrop = rowLabels.querySelector('.label-backdrop');
+          if (backdrop && start > 0) { backdrop.setAttribute('width', left); }
+        }
+        rows.appendChild(row);
+      }
+      box.hidden = true;
+      rows.hidden = false;
+    } else {
+      box.hidden = false;
+      rows.hidden = true;
+      const tooWide = Number(svg.getAttribute('width')) > room;
+      svg.setAttribute('style', fitBox.checked && tooWide ? 'width: 100%; height: auto' : pageStyle);
+    }
+    pinLabels();
+  }
+
+  wrapBox.addEventListener('change', () => { localStorage.setItem('drawing-wrap', wrapBox.checked ? '1' : '0'); layout(); });
+  fitBox.addEventListener('change', () => { localStorage.setItem('drawing-fit', fitBox.checked ? '1' : '0'); layout(); });
+  box.addEventListener('scroll', pinLabels);
+  let timer = null;
+  window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(layout, 150); });
+  layout();
+}
+
+document.querySelectorAll('.drawing-box').forEach(setUpDrawing);
