@@ -893,7 +893,12 @@ code records each homology as a Poincaré polynomial $`P(q) = \sum_k \dim H_k \,
 `DGA.bilin_poincare_poly(ε_1, ε_2)` computes the bilinearized homology of one pair of augmentations, and
 `dga.set_all_bilin()` does it for every ordered pair and stores the results in `dga.bilin_polys`, `dga.lin_poly_list`
 (the distinct linearized polynomials) and `dga.bilin_poly_list` (the distinct bilinearized ones). With
-`coeff_mod=p` the ranks are computed over $`\mathbb{Z}/p`$. For the Hopf link, the only augmentation is 0, so the
+`coeff_mod=p` the ranks are computed over $`\mathbb{Z}/p`$. There is no separate table for the dual (cohomology)
+complex: over a field, the dual of each bilinearized complex has the same ranks degree by degree, so its polynomials
+would repeat `dga.bilin_polys`, which already has both orders $`(\varepsilon_1, \varepsilon_2)`$ and
+$`(\varepsilon_2, \varepsilon_1)`$. (Over $`\mathbb{Z}`$ the dual moves torsion from $`H_{k-1}`$ to $`H^k`$ but keeps the
+ranks; the code finds augmentations only over $`\mathbb{Z}/p`$.) An unused `DGA.bilin_polys_dual` was removed in
+December 2026. For the Hopf link, the only augmentation is 0, so the
 linearized differential is 0 and the homology is the whole chain complex, with one generator in degree $`-1`$ and
 three in degree 1:
 
@@ -1131,7 +1136,8 @@ with $`\mu`$ the Maslov potential, which is Avdek's formula in the code's conven
 when every rotation number is 0. Otherwise the potential jumps at the base points, and the degree is only defined
 modulo $`2\gcd(\mathrm{rot})`$. With `rsft_h1_coefficients=True`, the code uses coefficients in $`\mathbb{F}[H_1]`$, with one variable
 $`T_j`$ of degree $`-2\,\mathrm{rot}_j`$ for each component (counted at the same base points as the $`t_j`$ of LCH), and the grading
-is in $`\mathbb{Z}`$ again. With 1-handles, the RSFT code does not use Gompf's rotation number (section 8), and grades words mod 2.
+is in $`\mathbb{Z}`$ again. With 1-handles, `set_rsft` raises `NotImplementedError`: no published construction defines RSFT for links in
+$`\#^k(S^1 \times S^2)`$ (section 14).
 
 **Filtration.** The *filtration level* of a word is its length. Section 10 explains what it is used for.
 
@@ -2152,8 +2158,9 @@ long computation spends its time.
 - **RSFT in the tensor algebra.** With the current ordering of output words $`\partial^2 \neq 0`$ in the tensor algebra on
   some links; whether another ordering fixes this, and so which algebra the code should use, is open (section 9.5). The commutative algebra is the default for now.
 - **RSFT coefficients.** RSFT is computed mod 2 only. Integer coefficients need orientation signs for disks with
-  several positive corners, which need theoretical work. 1-handles with $`\mathbb{F}[H_1]`$ coefficients (which need theory
-  for how disks through a handle inscribe) and Ng's Legendrian RSFT are not implemented. Partitions coarser than the
+  several positive corners, which need theoretical work. Ng's Legendrian RSFT is not implemented. RSFT with 1-handles is
+  refused (`NotImplementedError`): Avdek's planar diagram algebra (arXiv:2205.13031) is defined for contactizations
+  $`\mathbb{R} \times W`$, which $`\#^k(S^1 \times S^2)`$ is not, and Ekholm and Ng (arXiv:1307.8436) treat 1-handles only for LCH. Partitions coarser than the
   finest use the Maslov potentials of the components as they are for the grading.
 - **Augmentations of links.** By default only augmentations with every $`t_j = -1`$ are found; `t_values='all'` tries every choice of units, one DGA each, so bilinearized homology only pairs augmentations with the same $`t`$ values (section 6.2).
 - **1-handles.** Augmentations and (bi)linearized homology work with 1-handles in the $`\mathbb{Z}`$ graded truncated model,
@@ -2176,12 +2183,12 @@ long computation spends its time.
 - **Speed.** The disk search recomputes paths (section 4.3). Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
-- **Unimplemented methods.** `DGA.bilin_polys_dual` is never filled in. The homotopy cardinality needs
+- **Unimplemented methods.** The homotopy cardinality needs
   $`|\mathrm{Aut}\,\varepsilon|`$ from the product on $`H^0\,\mathrm{Hom}_+`$ when $`\dim LCH_1 > 1`$ (section 6.5).
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
   $`x_H`$ of each generator, built so that an augmentation of it is two augmentations of the original DGA (on the
   $`x_L`$ and on the $`x_R`$) together with a homotopy between them (on the $`x_H`$). It inserts no Koszul signs, so
-  $`\partial^2 = 0`$ is only guaranteed mod 2.
+  $`\partial^2 = 0`$ holds only mod 2, and it raises `NotImplementedError` unless `coeff_mod=2`.
 
 ## 15. References
 

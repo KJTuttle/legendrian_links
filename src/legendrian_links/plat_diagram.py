@@ -393,6 +393,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         partition: list[list[int]] | str | None = 'default',
     ) -> None:
         """Build self.rsft_dga. The steps are in rsft.py. Arguments left as None take the values given to __init__.
+        NotImplementedError for a diagram with 1-handles, where RSFT is not defined (see rsft.RSFT_ONE_HANDLES_MESSAGE).
 
         :param method: 'pda' (inscription into planar diagrams, pda.py) or 'legacy' (the original disk extensions).
         :param rsft_algebra: 'tensor', 'commutative' or 'cyclic'.
@@ -400,6 +401,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         :param partition: A partition of the components (see rsft_partition of __init__); None for the finest. Left
             out, it keeps the current one.
         """
+        self._check_rsft_is_defined()
         if isinstance(partition, str):
             if partition != 'default':
                 raise ValueError("partition must be a list of lists of components, None or 'default', "

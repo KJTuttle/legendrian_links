@@ -13,6 +13,7 @@ from typing import Any
 from legendrian_links import atlas
 from legendrian_links.data import LINKS
 from legendrian_links.grid_diagrams import GridDiagram
+from legendrian_links.rsft import RSFT_ONE_HANDLES_MESSAGE
 from legendrian_links.surgery import parse_degrees
 
 # Link resources
@@ -448,6 +449,10 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
             raise BadRequest(f"lazy_disks only draws the diagram, so it cannot be used with {', '.join(wanted)}")
         default_rsft = False
     req.rsft = req.rsft or default_rsft
+    if req.rsft and req.strands_per_handle and not req.lch_signs:
+        # PlatDiagram.set_rsft refuses 1-handles; say why here and still compute the rest
+        req.notes.append(RSFT_ONE_HANDLES_MESSAGE)
+        req.rsft = False
     if req.lch_signs:
         if dgas or req.coeff_mod != 2:
             req.notes.append("lch_signs shows only the LCH differentials over Z, so auto_dgas and coeff_mod are "

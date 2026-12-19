@@ -166,23 +166,39 @@ class DiskSegmentGraph:
         for i, j in self.edges:
             self._outgoing.setdefault(i, []).append(j)
 
-    def compute_paths_from_vertex(self, i: int) -> list[Any]:
+    def _outgoing_vertices(self, i: int) -> list[int]:
+        """The vertices j with an edge i -> j, in the order of self.edges."""
+        outgoing = getattr(self, '_outgoing', None)
+        return outgoing.get(i, []) if outgoing is not None else [e[1] for e in self.edges if e[0] == i]
+
+    def compute_paths_from_vertex(self, i: int) -> list[list[int]]:
         """All paths of vertex indices from vertex i to a terminal vertex. A path that gets stuck is dropped."""
         if self.vertex_is_terminal(i):
             return [[i]]
-        outgoing = getattr(self, '_outgoing', None)
-        outgoing_vertices = outgoing.get(i, []) if outgoing is not None else [e[1] for e in self.edges if e[0] == i]
-        return [[i] + p for v in outgoing_vertices for p in self.compute_paths_from_vertex(v)]
+        return [[i] + p for v in self._outgoing_vertices(i) for p in self.compute_paths_from_vertex(v)]
 
-    def compute_paths(self) -> list[Any]:
-        """All paths from an initial vertex to a terminal vertex; each one is a disk."""
-        # TODO: The recursion recomputes the paths from a vertex every time it is reached. Memoizing them, or a
-        # dynamic programming pass from right to left, would be faster for diagrams with very many disks.
-        paths = []
-        for i in range(len(self.vertices)):
-            if self.vertex_is_initial(i):
-                paths += self.compute_paths_from_vertex(i)
-        return paths
+    def compute_paths(self) -> list[list[int]]:
+        """All paths from an initial vertex to a terminal vertex; each one is a disk. The same paths, in the same
+        order, as compute_paths_from_vertex for each initial vertex in turn, but found column by column from the right:
+        the paths from each vertex are built once from those of the next column (edges only go one column to the
+        right), and a column's paths are dropped once the column to its left is done."""
+        columns: dict[int, list[int]] = {}
+        for i, v in enumerate(self.vertices):
+            columns.setdefault(v.x, []).append(i)
+        paths_from: dict[int, list[list[int]]] = {}
+        from_initial: dict[int, list[list[int]]] = {}
+        for x in sorted(columns, reverse=True):
+            for i in columns[x]:
+                if self.vertex_is_terminal(i):
+                    paths = [[i]]
+                else:
+                    paths = [[i] + p for v in self._outgoing_vertices(i) for p in paths_from.get(v, [])]
+                paths_from[i] = paths
+                if self.vertex_is_initial(i):
+                    from_initial[i] = paths
+            for i in columns.get(x + 1, []):
+                del paths_from[i]
+        return [p for i in sorted(from_initial) for p in from_initial[i]]
 
     def path_to_disk(self, index_path: list[int]) -> Disk:
         """The Disk made of the vertices along a path of vertex indices."""

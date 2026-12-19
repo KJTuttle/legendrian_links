@@ -142,7 +142,7 @@ Legendrians in #^k(S^1xS^2) are drawn in Gompf standard form: the diagram has `k
 - `n_strands` counts all strands, including the 1-handle strands. As usual, `crossings` takes indices from 0 to `n_strands - 2` and may involve 1-handle strands.
 - Strands are matched up in reverse order across each 1-handle: the top strand at the right of a handle comes back as the bottom strand at its left. The Lagrangian resolution inserts a half twist for each 1-handle with more than one strand.
 - In the diagram, each 1-handle is a pair of boxes, one on the left edge and one on the right, around the strands that go through it, with the handle's number inside.
-- tb, rot and the linking matrix are shown as undefined. They are only well defined for null-homologous components, and counting crossings in the diagram does not compute them correctly in general. Since rot is undefined, RSFT uses Z/2 gradings.
+- tb, rot and the linking matrix are shown as undefined. They are only well defined for null-homologous components, and counting crossings in the diagram does not compute them correctly in general. RSFT is not computed with 1-handles: `set_rsft` raises `NotImplementedError`, and the web page shows a note instead.
 
 For example, `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through a single 1-handle and closes the bottom two with cusps.
 
@@ -251,7 +251,7 @@ To get the Baues-Lemaire cylinder of a DGA:
 ```
 >>> cyl = pd.lch_dga.get_cylinder()
 ```
-Each generator `x` gets copies `xL` and `xR` in the same degree and `xH` one degree higher, with `d(xH) = xR - xL + ...` (see the docstring of `DGA.get_cylinder`). No Koszul signs are inserted, so `d^2 = 0` is only guaranteed mod 2. Until December 2026 `d(xL)` and `d(xR)` were wrong (each monomial was added once per factor, so even-length monomials dropped out mod 2); results computed with the cylinder before then should be redone.
+Each generator `x` gets copies `xL` and `xR` in the same degree and `xH` one degree higher, with `d(xH) = xR - xL + ...` (see the docstring of `DGA.get_cylinder`). No Koszul signs are inserted, so `d^2 = 0` holds only mod 2, and `get_cylinder` raises `NotImplementedError` for a DGA with `coeff_mod` other than 2. Until December 2026 `d(xL)` and `d(xR)` were wrong (each monomial was added once per factor, so even-length monomials dropped out mod 2); results computed with the cylinder before then should be redone.
 
 ## Grid diagrams
 
@@ -449,7 +449,7 @@ I cannot guarantee that this is not a bad idea!
 - Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
-- RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles with `F[H1]` coefficients, and Ng's LSFT. These are Phases 6 to 8 of the RSFT coding plan. With 1-handles RSFT words are graded mod 2, and how disks through a handle inscribe needs theory first.
+- RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles, and Ng's LSFT. These are Phases 6 to 8 of the RSFT coding plan. No published construction defines RSFT for links in #^k(S^1 x S^2): Avdek's planar diagram algebra is for contactizations R x W, and Ekholm and Ng treat 1-handles only for LCH. So `set_rsft` raises `NotImplementedError` on a plat with 1-handles, and the web app shows a note instead of the RSFT DGA.
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`). The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
@@ -459,7 +459,6 @@ I cannot guarantee that this is not a bad idea!
 
 - dga.py test cases needed for more polynomials.
 - Recheck with the fixed cylinder: runs made before December 2026 suggested that m4_1 and m6_1_2, which have linearized homology in negative degree, have no interesting higher augmentations on the cylinder.
-- `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
 - Review relationships between data structures.
 
 ## Data sets

@@ -7,6 +7,7 @@ import sympy
 import legendrian_links as ll
 from helpers import apply_differential, at_t, comparable_list_of_dicts as comparable, mod_2, term_degree
 from legendrian_links import algebra
+from legendrian_links.data import LINKS
 
 
 class TestDGA(unittest.TestCase):
@@ -59,9 +60,10 @@ class TestDGA(unittest.TestCase):
             self.assertEqual(dga.augmentations, at_minus_1.augmentations)
             self.assertEqual(dga.bilin_poly_list, at_minus_1.bilin_poly_list)
             self.assertEqual(specialized(1).n_augs, 5 if coeff_mod == 2 else 0)
-            cylinder = dga.get_cylinder(lazy_augs=True, lazy_bilin=True)
-            self.assertFalse(any(d.expression.free_symbols & set(pd.t_symbols)
-                                 for d in cylinder.differentials.values()))
+            if coeff_mod == 2:  # the cylinder is only built mod 2 (test_cylinder_needs_coeff_mod_2)
+                cylinder = dga.get_cylinder(lazy_augs=True, lazy_bilin=True)
+                self.assertFalse(any(d.expression.free_symbols & set(pd.t_symbols)
+                                     for d in cylinder.differentials.values()))
 
     def test_bilin_poincare_poly_matches_chain_complex(self):
         """DGA.bilin_poincare_poly (word lists and sparse ranks) gives the same polynomial as a ChainComplex built from
@@ -163,6 +165,18 @@ class TestDGA(unittest.TestCase):
             0)
         self.assertEqual(cyl.gradings[s['xH']], 2)
         self.assertEqual(cyl.check_d_squared(), [])
+
+    def test_cylinder_needs_coeff_mod_2(self):
+        """The cylinder has no Koszul signs, so d^2 = 0 only mod 2: it is refused over Z and Z/p for odd p, and
+        d^2 = 0 holds mod 2 on the cylinders of atlas knots."""
+        for name in ['m3_1', '4_1', '6_1', 'K9_46']:
+            pd = ll.PlatDiagram(n_strands=LINKS[name]['n_strands'], front_crossings=LINKS[name]['front_crossings'])
+            for coeff_mod in (0, 3, 5):
+                pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=coeff_mod)
+                with self.assertRaisesRegex(NotImplementedError, "only mod 2"):
+                    pd.lch_dga.get_cylinder(lazy_augs=True, lazy_bilin=True)
+            pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=2)
+            self.assertEqual(pd.lch_dga.get_cylinder(lazy_augs=True, lazy_bilin=True).check_d_squared(), [], name)
 
     def test_leibniz_signs_and_degree(self):
         a, b, c, e = sympy.symbols('a b c e', commutative=False)
