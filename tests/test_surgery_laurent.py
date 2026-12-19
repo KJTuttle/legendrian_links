@@ -377,6 +377,38 @@ class TestConjugacyClasses(unittest.TestCase):
             self.assertEqual(result.h, expected, word)
             self.assertTrue(all(result.h_stable.values()), word)
 
+    def test_class_filter_matches_filtering_afterwards(self):
+        """The class tests inside the word search keep exactly the words that filtering the unsplit basis keeps, and
+        the split ranks add up to the unsplit ones."""
+        ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(t_star_t2(), split_classes=True))
+        full, cap = LaurentHochschildComplex(ldga), 5
+        zero = (0, 0)
+        for k in range(3):
+            by_class = defaultdict(list)
+            for e in full.basis(k, cap):
+                by_class[zero if e[0] == 't' else ldga.word_class(e[1])].append(e)
+            total = FilteredRanks(full, certify_below=0).homology(k, cap).value
+            split = 0
+            for cls, elements in by_class.items():
+                cx = LaurentHochschildComplex(ldga, loop_class=cls)
+                with self.subTest(k=k, cls=cls):
+                    self.assertEqual(cx.basis(k, cap), tuple(elements))
+                split += FilteredRanks(cx, certify_below=0).homology(k, cap).value
+            self.assertEqual(split, total, k)
+
+        sigma, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2), split_classes=True))
+        full = LaurentHochschildComplex(sigma)
+        for word in ('1', 'u0'):
+            cx = LaurentHochschildComplex(sigma, conjugacy_class=word)
+            target = sigma.word_label(cx.target_word)
+            for k in range(3):
+                kept = tuple(e for e in full.basis(k, 5)
+                             if sigma.group.is_conjugate(() if e[0] == 't' else sigma.word_label(e[1]), target))
+                with self.subTest(word=word, k=k):
+                    self.assertEqual(cx.basis(k, 5), kept)
+                    # a smaller cap filters the cached search, and gives what a fresh search gives
+                    self.assertEqual(cx.basis(k, 3), LaurentHochschildComplex(sigma, conjugacy_class=word).basis(k, 3))
+
     def test_needs_labels(self):
         with self.assertRaisesRegex(ValueError, 'labels'):
             LaurentHochschildComplex(LaurentDGA.from_quiver_dga(QuiverDGA.from_terms(*UNKNOT)),
