@@ -472,6 +472,31 @@ def fig_trefoil_potentials():
     write('trefoil_potentials.svg', svg_document(40 + 80 * trefoil.max_x_right + 40, 70 + 62 * 3.6, body))
 
 
+def fig_trefoil_all_disks():
+    """trefoil_all_disks.svg (trefoil walkthrough): all 10 disks of the trefoil, in the order of pd.disks, with
+    their positive and negative corners. Disks with two positive corners are not counted by LCH."""
+    trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+    body = ''
+    sx, sy = 40, 30
+    panel_w = sx * trefoil.max_x_right + 30
+    panel_h = sy * 3.8 + 50
+    for k, disk in enumerate(trefoil.disks):
+        row, col = divmod(k, 2)
+        ox, oy = 20 + col * (panel_w + 20), 50 + row * panel_h
+        f = Frame(ox, oy, sx, sy)
+        pos = ''.join(f'{{{dc.chord.x}}}' for dc in disk.disk_corners if dc.pos_neg == '+')
+        neg = ''.join(f'{{{dc.chord.x}}}' for dc in disk.disk_corners if dc.pos_neg == '-') or '1'
+        title = f'Disk {k}: {pos} → {neg}' if disk.is_lch() else f'Disk {k}: positive corners {pos}, not in LCH'
+        body += text(ox + sx * trefoil.max_x_right / 2, oy - 28, title, size=12, weight='bold',
+                     fill=INK if disk.is_lch() else MUTED)
+        body += draw_disk_fill(disk, f, DISK_FILLS[k % len(DISK_FILLS)])
+        body += draw_resolved(trefoil, f, arrows=False, base_points=True, label_size=10, stroke=2.2,
+                              chord_label_side=lambda c: 'below' if c.y >= 1 else 'above')
+        body += draw_disk(disk, f, signs=True)
+    rows = (len(trefoil.disks) + 1) // 2
+    write('trefoil_all_disks.svg', svg_document(20 + 2 * (panel_w + 20), 50 + rows * panel_h, body))
+
+
 def fig_hopf_front_and_resolution():
     """hopf_front_and_resolution.svg: the Hopf link's front and its Lagrangian resolution."""
     hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
@@ -798,6 +823,7 @@ def main():
     fig_plat_anatomy()
     fig_polyfillable()
     fig_trefoil_potentials()
+    fig_trefoil_all_disks()
 
 
 if __name__ == '__main__':
