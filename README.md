@@ -123,23 +123,17 @@ The first two take the results page's URL arguments.
 
 `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` computes the LCH algebra of the trefoil over the integers (see [Signs](#signs) and [t variables](#t-variables)).
 
-![Web results page for the trefoil with lch_signs=True: the Lagrangian resolution, the classical invariants, the chords table and the LCH generators with their gradings and integer differentials](./src/legendrian_links/web/static/screenshot_trefoil_signs.png)
-
-*Screenshot from an earlier version of the app; the current page also shows the `t_j` in the differentials and a dot labeled `t_j` at the base point.*
+![Web results page for the trefoil with lch_signs=True: the summary, the Lagrangian resolution with the base point t0, the classical invariants, the chords table and the LCH generators with their gradings and integer differentials, which carry powers of t0](./src/legendrian_links/web/static/screenshot_trefoil_signs.png)
 
 ### Example: a polyfillable link with the planar diagram algebra
 
 `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft` gives the polyfillable link:
 
-![Web results page for a two-component polyfillable link with auto_dgas=rsft: the drawing, classical invariants, linking matrix, chords, Poincaré polynomials of the RSFT augmentations, the 3 augmentations and the RSFT generators with their differentials](./src/legendrian_links/web/static/screenshot.png)
-
-*Screenshot from an earlier version of the app; the current page writes the Poincaré variable as `q`, and in the commutative and cyclic algebras shows only the linearized polynomials ("Bilinearized: not computed").*
+![Web results page for the two-component polyfillable link with auto_dgas=rsft: the summary, the drawing with base points t0 and t1, the classical invariants, the linking matrix, the chords, the linearized polynomial 2*q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative) and the augmentations](./src/legendrian_links/web/static/screenshot.png)
 
 Adding `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, changes the Poincaré polynomials to spectral sequence polynomials (see [Poincaré polynomials and spectral sequences](#poincaré-polynomials-and-spectral-sequences)):
 
-![The Poincaré polynomials section of the same page with spec_poly=True](./src/legendrian_links/web/static/spec_poly_screenshot.png)
-
-*Screenshot from an earlier version of the app; the current page writes the variables as `r`, `p` and `q`.*
+![The RSFT section of the same page with spec_poly=True: the spectral sequence polynomial 2*p*q*r + 2*p*q + 2*p*r + 2*p of each augmentation](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
 ### Drawing without computing
 
@@ -560,6 +554,8 @@ Legendrians in $\#^k(S^1\times S^2)$ are drawn in Gompf standard form with `k = 
 - Each handle is drawn as a pair of boxes, on the left and right edges, around its strands, with its number inside, counted from 1 (handle 0 of the generators `C0_i_j_0` is box 1).
 
 Example: `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through one 1-handle and closes the bottom two with cusps.
+
+![The drawing for this example: the boxes of handle 1 at the left and right edges around strands 0 and 1, the base points t0 and t1 of the two components, the crossing at column 4 from the half twist, and the bottom two strands closed by cusps; tb and rot are shown as undefined](./src/legendrian_links/web/static/screenshot_one_handle.png)
 
 ### What is and is not computed
 
