@@ -1859,16 +1859,56 @@ search: a partial word whose image cannot reach the target conjugacy class withi
 Any quotient gives the same answer; a larger nonabelian one prunes more. Each kind of basis word has its own search:
 the checked words, and for each marked letter the hatted words that start with it. So the degree, loop-class and
 quotient tests all see the whole word, marker included, with that word's own weight budget, and the exact conjugacy
-test runs on each closed word as it is found. The search still visits every reduced word that passes these tests, and
-their number grows by about 7 for each unit of weight on $`T^*\Sigma_2`$, so time, not memory, limits the cap there.
+test runs on each closed word as it is found. The search still visits every reduced word that passes these tests. On $`T^*\Sigma_2`$ the degree-2 basis of the
+contractible class grows by a factor of about 7 for every 2 units of weight (74 elements at cap 13, 522 at 15, 3,698 at
+17), and the search time with it, so time, not memory, limits the cap there.
 
 **Results.** `surface_plat(g)` in `tests/test_surgery_laurent.py` builds $`T^*\Sigma_g`$ as $`g`$ stacked copies of the
 $`T^*T^2`$ knot joined by Legendrian connected sum, through $`2g`$ handles, as in Etgü–Lekili §4.1. After `cancel_units`
 it has one chord, whose differential is a genus-$`g`$ surface relator (their Lemma 18). For $`g = 2`$ the contractible
 class gives 1 and $`2g = 4`$ in degrees 0 and 1, and the classes of `u0` and `u0 u1` give 1, 1, all stable by cap 6.
 This matches $`H_*(\mathcal{L}\Sigma_2)`$ in those degrees: the contractible component is homotopy equivalent to
-$`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops is not seen yet: that
-degree has no basis elements below weight 11, and $`\dim H_2(F_{13}) = 0`$ and the rank from cap 13 to 15 is 0 in it.
+$`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops lies above the caps
+that the full search reaches: that degree has no cycle at all up to weight 17 (3,698 basis elements). It is found
+directly instead, as the next paragraphs explain: an explicit cycle of weight 22, so the class is born at weight 18 to 22.
+
+**The one-relator prediction.** For these DGAs the answer is also known from group theory, and `surgery/one_relator.py`
+computes it. `one_relator_shape` recognises a cancelled DGA $`B = k[F] * k\langle x \rangle`$ with one component, handle
+letters in degree 0, $`\vert x \vert = 1`$ and $`\partial x = \lambda (A - B)`$ for words $`A, B`$ in the handle letters, and
+takes $`R = AB^{-1}`$, cyclically reduced. When $`R`$ is not a proper power, Lyndon's identity theorem makes the
+presentation complex of $`G = F/\langle\langle R \rangle\rangle`$ aspherical, so $`B \to k[G]`$ ($`x \mapsto 0`$) is a
+quasi-isomorphism and
+
+```math
+HH_j(B)_\gamma = HH_j(k[G])_\gamma = H_j(C_G(\gamma); k),
+```
+
+the group homology of the centraliser of $`\gamma`$. The contractible class gives the homology of the presentation
+complex: $`1, n - e, 1 - e`$ in degrees 0, 1, 2, with $`n`$ handles and $`e = 1`$ when some exponent sum of $`R`$ is nonzero.
+When $`G`$ is free abelian ($`T^*T^2`$) every centraliser is $`\mathbb{Z}^2`$, giving $`1, 2, 1`$. When $`R`$ is $`C'(1/6)`$
+($`T^*\Sigma_g`$, $`g \geq 2`$) the group is torsion-free and hyperbolic, so a nontrivial class has an infinite cyclic
+centraliser, giving $`1, 1`$. `compute_symplectic_homology` with `handle_model='laurent'` puts this in the result's
+`predicted` field and a `predicted` column of `table()`, for a conjugacy class (or a loop class when $`G`$ is abelian),
+and warns where the computed rank differs. The complex sorts words by their labels in $`\pi_1(X)`$, so the prediction
+is made only when $`u_h \mapsto \mathrm{label}(u_h)`$ is an automorphism of the free group (checked by Stallings folding)
+that sends $`R`$ to a conjugate of $`\pi_1(X)`$'s relator; the ranks are over $`\mathbb{Q}`$. For $`T^*\Sigma_2`$ the prediction is $`1, 4, 1`$ for the contractible class,
+so the degree-2 class exists. The prediction comes from theorems, not from the Hochschild complex, so it checks the
+computation rather than replacing it.
+
+**The degree-2 class as an explicit cycle.** For the one-relator shape, `marked_chord_sum` (the sum of the coefficients
+of the elements marked at $`x`$) vanishes on every boundary, in every class and at every weight: an element marked at
+$`x`$ only appears in $`\partial(\widehat{x u})`$, through $`\partial u`$, which replaces one $`x`$ of $`u`$ by $`A - B`$ and so
+gives such elements in pairs with opposite coefficients. A cycle on which it is nonzero is therefore not a boundary in
+any $`F_W`$. `contractible_class_cycle` looks for such a cycle among the elements built from the cyclic word
+$`x B^{-1} x A^{-1}`$ and its variants with one $`x`$ replaced by $`A`$ or $`B`$ (rotations, checked or marked at their
+first letter), solving $`\partial z = 0`$ exactly on their span. On $`T^*T^2`$ it gives a 4-term cycle of weight 10, where
+the full computation also finds the class. On $`T^*\Sigma_2`$ it gives an 8-term cycle of weight 22,
+
+```math
+z = -\widehat{x\, B^{-1}} + (x B^{-1} x A^{-1} \text{ and two rotations of it})^{\vee} + \text{four elements marked at handle letters},
+```
+
+which confirms the predicted class in the complex itself, in a second, far smaller computation.
 
 ## 12. Code architecture
 
@@ -1890,7 +1930,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
-| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
+| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats in $`\mathbb{R}^3`$, and Henry–Rutherford's augmentation number (section 6.4). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
@@ -1991,7 +2031,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 - the surgery subpackage piece by piece (`test_surgery_*.py`), including the necklace counts and the Connes complex,
   cancellation and certificates (`test_surgery_cancel.py`), and the Hochschild complex against the normalized bar
   complex, the unknot, the stabilized unknot and 1-handles (`test_surgery_hochschild.py`), the laurent handle model
-  (`test_surgery_laurent.py`) and conjugacy classes (`test_groups.py`);
+  (`test_surgery_laurent.py`), conjugacy classes (`test_groups.py`) and the one-relator prediction against the
+  computed ranks (`test_one_relator.py`);
 - augmentations and linearized homology with 1-handles (`test_handle_augmentations.py`);
 - LCH of a sample of Petkova and Schwartz's atlas against the run over all 2,696 of its diagrams
   (`test_petkova_lch.py`);
@@ -2060,7 +2101,9 @@ long computation spends its time.
 - **Symplectic homology.** The Hochschild differential uses signs that differ from those printed by Bourgeois, Ekholm
   and Eliashberg (theirs give $`\partial^2 \neq 0`$ here); the ones used are checked by $`\partial^2 = 0`$ and against the
   bar complex. The Hopf link's ranks match Etgü and Lekili's (section 11.6) in degrees 0 to 6; degrees 7 and 8 reach
-  the predicted 2 at cap 30 but are not yet stable there.
+  the predicted 2 at cap 30 but are not yet stable there. A rank that is stable at 0 can still hide a class born above
+  the cap: the degree-2 class of $`T^*\Sigma_2`$ is a stable 0 from cap 9 to cap 17 and is born at weight 18 to 22
+  (section 11.8).
 - **Rulings.** Ruling polynomials are only computed in $`\mathbb{R}^3`$; diagrams with 1-handles (Leverson,
   [arXiv:1510.06071](https://arxiv.org/abs/1510.06071)) raise `NotImplementedError`. For links, comparing them with the
   default augmentation counts needs every choice of $`t_j`$, not only $`t_j = -1`$ (section 6.4).

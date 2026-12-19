@@ -23,9 +23,11 @@ from typing import TYPE_CHECKING, Any
 
 from .cancel import cancel
 from .cyclic_complex import CyclicComplex
+from .groups import FreeAbelianGroup
 from .hochschild import HochschildComplex
 from .laurent import LaurentDGA, LaurentHochschildComplex, cancel_units
 from .necklace import necklace_series, necklace_series_weighted
+from .one_relator import one_relator_prediction, one_relator_shape
 from .quiver_dga import QuiverDGA
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, FilteredRanks
 from .weights import action_weights
@@ -380,17 +382,20 @@ class SymplecticResult:
     handle_model: str | None = None  # for diagrams with 1-handles: 'truncation', 'etgu-lekili' or 'laurent'
     loop_class: tuple | None = None  # with handle_model='laurent', the loop class in Z^{handles} computed (None: all)
     conjugacy_class: str | None = None  # with handle_model='laurent', the class of pi_1(X) computed, as a word
+    predicted: dict | None = None  # {j: rank over Q} from group homology for a one-relator DGA (one_relator.py)
 
     def table(self) -> str:
-        """One row per requested degree: j, the SH degree 2 - j, the rank and whether it looks stable."""
-        header = f"{'j':>3}  {'SH^':>4}  {'rank':>5}  {'stable':>6}"
+        """One row per requested degree: j, the SH degree 2 - j, the rank, whether it looks stable, and the predicted
+        rank when there is one."""
+        header = f"{'j':>3}  {'SH^':>4}  {'rank':>5}  {'stable':>6}" + (f"  {'predicted':>9}" if self.predicted else '')
         lines = [f"Hochschild complex, action weight <= {self.max_weight}"
                  + (f" (rank from weight {self.max_weight} to {self.max_weight + self.window}, stability checked "
                     f"against {self.max_weight - self.window} to {self.max_weight})" if self.window else ""),
                  header, '-' * len(header)]
         for j in self.degrees:
             stable = ('yes' if self.h_stable[j] else 'no') if self.window else '-'
-            lines.append(f"{j:>3}  {self.sh_degree[j]:>4}  {self.h[j]:>5}  {stable:>6}")
+            lines.append(f"{j:>3}  {self.sh_degree[j]:>4}  {self.h[j]:>5}  {stable:>6}"
+                         + (f"  {self.predicted[j]:>9}" if self.predicted else ''))
         lines += self.warnings
         return '\n'.join(lines)
 
@@ -414,6 +419,7 @@ class SymplecticResult:
             'handle_model': self.handle_model,
             'loop_class': list(self.loop_class) if self.loop_class is not None else None,
             'conjugacy_class': self.conjugacy_class,
+            'predicted': {str(k): v for k, v in sorted(self.predicted.items())} if self.predicted else None,
         }
 
 
@@ -464,7 +470,9 @@ def compute_symplectic_homology(
         'u0 u1^-1', '1' for contractible loops). It refines loop_class: for X = T*Sigma_g with g >= 2 every H_1 class
         holds infinitely many conjugacy classes. pi_1(X) needs a conjugacy algorithm (free, free abelian, or C'(1/6)
         small cancellation, see groups.py)
-    :return: SymplecticResult
+    :return: SymplecticResult; with handle_model='laurent', its predicted field holds the ranks one_relator.py
+        predicts from group homology when the DGA has one chord with d x = +-(A - B) and the class's centraliser is
+        known, and a warning lists the degrees where the computed rank differs
     """
     if handle_model == 'laurent':
         return _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value,
@@ -561,6 +569,8 @@ def _laurent_symplectic_homology(
         warnings.append("window = 0: ranks are dim H_j(F_W), which overcounts near the cap, and stability was not "
                         "checked.")
     warnings += _uncertified_warning(degrees, certified, primes)
+    predicted = _one_relator_prediction(ldga, cx, degrees)
+    warnings += _prediction_warning(degrees, h, h_stable, predicted)
     conventions = {
         't': t_value if not isinstance(source, (QuiverDGA, LaurentDGA)) else 'as given',
         'grading': 'LH^Ho_j = SH^{2-j}(X) (cohomological, Seidel and Etgu-Lekili); = H_j(LQ) for X = T*Q',
@@ -579,7 +589,40 @@ def _laurent_symplectic_homology(
         weights=dict(zip(names, cx.weights, strict=True)), conventions=conventions, warnings=tuple(warnings),
         cancelled=tuple((pair.a, pair.b) for pair in pairs), handle_model='laurent',
         loop_class=cx.loop_class, conjugacy_class=(' '.join(ldga.name(c) for c in cx.target_word) or '1')
-        if cx.target is not None else None)
+        if cx.target is not None else None, predicted=predicted)
+
+
+def _one_relator_prediction(
+    ldga: LaurentDGA, cx: LaurentHochschildComplex, degrees: tuple[int, ...]
+) -> dict[int, int] | None:
+    """The ranks one_relator.py predicts in each requested degree, for the class that cx keeps, or None. A conjugacy
+    class has a prediction when its centraliser is known; a loop class only when pi_1 is abelian, where loop classes
+    are conjugacy classes; all classes together never (there are infinitely many)."""
+    if cx.target is not None:
+        ranks = one_relator_prediction(ldga, cx.target_word)
+    else:
+        shape = one_relator_shape(ldga)
+        if shape is None or cx.loop_class is None or not isinstance(shape.letter_group, FreeAbelianGroup):
+            return None
+        ranks = one_relator_prediction(ldga, ())
+    return None if ranks is None else {j: ranks.get(j, 0) for j in degrees}
+
+
+def _prediction_warning(
+    degrees: tuple[int, ...], h: dict[int, int], h_stable: dict[int, bool], predicted: dict[int, int] | None
+) -> list[str]:
+    """A warning listing the degrees whose rank differs from the one-relator prediction. Stability is only evidence:
+    a class born above the cap looks stable at zero, so a stable difference is either that or an error to look into."""
+    if predicted is None:
+        return []
+    differ = [j for j in degrees if h[j] != predicted[j]]
+    if not differ:
+        return []
+    listed = ', '.join(f"{j} (computed {h[j]}, predicted {predicted[j]}{', stable' if h_stable[j] else ''})"
+                       for j in differ)
+    return [f"{'degree' if len(differ) == 1 else 'degrees'} {listed} differ from the one-relator prediction (group "
+            "homology of the centraliser over Q, one_relator.py). A larger cap may reach it; a difference that "
+            "persists after the class's weight is passed would mean an error."]
 
 
 _HANDLE_NAME = re.compile(r'C(\d+)_\d+_\d+_\d+')

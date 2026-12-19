@@ -122,9 +122,9 @@ space.
 |---|---|---|---|
 | T*S^2 (tb −1 unknot) | 1 in every degree j ≥ 0 | 1, 1, 1, ... | `tests/test_surgery_hochschild.py` |
 | B^4 (stabilized unknot) | 0 | 0 | `tests/test_surgery_hochschild.py` |
-| A_2 Milnor fibre (Hopf link) | 2 in degrees 0, 1, 2 (Etgü–Lekili, arXiv:1502.07922, Cor. 42) | 2, 2, 2 at caps 6 to 10 | `TestValues.test_hopf` in `tests/test_surgery_hochschild.py` |
+| A_2 Milnor fibre (Hopf link) | 2 in every degree j ≥ 0 (Etgü–Lekili, arXiv:1502.07922, Cor. 42) | 2, 2, 2 in degrees 0 to 2 at caps 6 to 10; 2 in degrees 0 to 6, stable, at cap 30 | `TestValues.test_hopf` and `test_hopf_higher_degrees` (slow, degrees 0 to 4 at cap 20) in `tests/test_surgery_hochschild.py` |
 | T*T^2 (Etgü–Lekili, arXiv:1703.04515, Fig. 9) | 1, 2, 1 in every loop class | 1, 2, 1 in 5 classes at weight 10 to 14 | `TestTStarT2` (slow) in `tests/test_surgery_laurent.py` |
-| T*Σ_2 (Etgü–Lekili §4.1) | contractible loops 1, 4, 1; other classes 1, 1 | contractible loops 1, 4 and the class of u0 1, 1, stable by cap 6; the degree 2 class of contractible loops is not seen by cap 9 | `TestConjugacyClasses` in `tests/test_surgery_laurent.py` |
+| T*Σ_2 (Etgü–Lekili §4.1) | contractible loops 1, 4, 1; other classes 1, 1 | contractible loops 1, 4 and the class of u0 1, 1, stable by cap 6; the degree 2 class of contractible loops as an explicit cycle of weight 22 (no degree 2 cycle up to weight 17), and 1, 4, 1 predicted from group homology | `TestConjugacyClasses` in `tests/test_surgery_laurent.py`, `tests/test_one_relator.py` |
 
 The T*T^2 and T*Σ_2 answers need `handle_model='laurent'`, which turns each 2-strand handle into an invertible
 letter (docs/code_explanation.md, section 11.7). With the default model the contractible-loop SH^0 class of T*T^2
