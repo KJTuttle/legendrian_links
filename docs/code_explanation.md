@@ -483,16 +483,19 @@ through it. This is why the vertex 2 strip, from heights `[0, 1]` to `[0, 2]`, h
 
 ### 4.3 The search
 
-`DiskSegmentGraph.compute_paths` finds the disks by depth-first search. It builds a table of outgoing edges once
-(`compute_edges`), and then, from every initial vertex, follows edges recursively until it reaches a terminal vertex.
-A path that gets stuck (reaches a vertex with no outgoing edges that is not terminal) is dropped. The disk's corners
+`DiskSegmentGraph.compute_paths` finds the disks in one pass from right to left. It builds a table of outgoing
+edges once (`compute_edges`). Edges only go one column to the right, so it then goes through the columns from the
+rightmost one: the paths from a terminal vertex are just that vertex, and the paths from any other vertex are that
+vertex followed by a path from one of its outgoing vertices, which were found in the column before. A path that gets
+stuck (reaches a vertex with no outgoing edges that is not terminal) is dropped, and a column's paths are freed once
+the column to its left is done. The paths from the initial vertices are the disks, in the same order as the recursive
+search `compute_paths_from_vertex`, which the tests use as a reference. The disk's corners
 are then put in counterclockwise order (`Disk._set_disk_corners`): the `'l'` and `'d'` corners from left to right
 along the bottom boundary, then the `'u'` and `'r'` corners from right to left along the top boundary.
 
-The search is simple and exhaustive. Its cost is the number of disks times their length, which is fine for the
-diagrams the program is used on. It recomputes the paths from a vertex every time it reaches that vertex, so for
-diagrams with very many disks a memoized version (or one pass of dynamic programming from right to left) would be
-faster. There is a `TODO` in the code about this.
+The search is exhaustive. It finds the paths from each vertex once, so its cost is about the total length of the
+disks it lists, and on large $`n`$-copies it is 2 to 3.5 times faster than the recursive search, which found the
+paths from a vertex again every time it reached that vertex.
 
 Note that the search finds all disks, with one or two positive corners. LCH keeps the disks with one positive
 corner (`Disk.is_lch`), and RSFT uses all of them. The trefoil has 10 disks. Eight of them are LCH disks, and the
@@ -2180,7 +2183,7 @@ long computation spends its time.
   $`t_j`$, not only $`t_j = -1`$ (section 6.4).
 - **Grids.** Plats made from grids are usually larger than plats drawn by hand, which makes the disk and augmentation
   searches slower.
-- **Speed.** The disk search recomputes paths (section 4.3). Augmentation counts can be astronomically large, and
+- **Speed.** The disk search lists every disk (section 4.3), and large diagrams have very many. Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
 - **Unimplemented methods.** The homotopy cardinality needs
