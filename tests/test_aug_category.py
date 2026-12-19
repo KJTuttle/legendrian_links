@@ -13,6 +13,7 @@ import sympy
 
 import legendrian_links as ll
 from aug_category_reference import MCopy, reference_m1_columns, reference_m2_coefficients
+from legendrian_links import rulings
 from legendrian_links.algebra import aug_category as ac, homotopy
 from legendrian_links.data import LINKS
 from test_grid_input import NG_PLATS
@@ -115,7 +116,7 @@ class TestWorkedExamples(unittest.TestCase):
 
     def test_m9_45(self):
         """Ng-Rutherford-Shende-Sivek's m(9_45) over F_2: five classes, with |Aut| = 1, 1, 1, 2, 2 (so the groupoid
-        cardinality is 4)."""
+        cardinality is 4), and their Theorem 1 holds."""
         pd = ll.PlatDiagram(n_strands=M9_45_2[0], front_crossings=M9_45_2[1], lazy_lch=True)
         pd.set_lch(coeff_mod=2, lazy_bilin=True)
         dga = pd.lch_dga
@@ -124,6 +125,7 @@ class TestWorkedExamples(unittest.TestCase):
         automorphisms = sorted(ac.automorphism_count(base, ac.augmentation_from_dga(base, dga, dga.augmentations[c[0]]))
                                for c in dga.homotopy_classes)
         self.assertEqual(automorphisms, [1, 1, 1, 2, 2])
+        self.assertTrue(rulings.nrss_check(pd).agrees())
 
 
 class TestStructure(unittest.TestCase):
