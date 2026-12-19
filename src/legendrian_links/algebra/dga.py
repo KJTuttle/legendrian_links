@@ -466,6 +466,18 @@ class DGA(DGBase):
                                                            max_degree=self.homology_max_degree)
         return self._bilinearized_layout.poincare_poly(columns)
 
+    def linearized_poincare_counts(self, lane_bits: int | None = None) -> dict[Expr, int]:
+        """{linearized homology Poincare polynomial: number of augmentations with it} over all augmentations, over
+        Z/2, without expanding the compressed augmentations (see algebra/bitsliced.py). The polynomials are the ones
+        bilin_poincare_poly(aug, aug) gives, and the counts add up to n_augs.
+
+        :param lane_bits: at most 2^lane_bits augmentations are handled at once (default bitsliced.LANE_BITS_DEFAULT)
+        """
+        from . import bitsliced
+        if lane_bits is None:
+            lane_bits = bitsliced.LANE_BITS_DEFAULT
+        return bitsliced.linearized_poincare_polys(self, lane_bits=lane_bits)
+
     def bilin_spectral_poly(self, aug_1: dict[Symbol, Expr], aug_2: dict[Symbol, Expr]) -> Expr:
         """The spectral sequence Poincare polynomial of the bilinearized complex for aug_1 (left factors) and aug_2
         (right factors), filtered by self.filtration_levels. It equals SpectralSequence(self.gradings,

@@ -664,10 +664,15 @@ does the following.
    constant, and some coefficient $`a_i`$ is invertible mod $`p`$, solve it for that variable:
    $`x_i = -a_i^{-1} \bigl(r + \textstyle\sum_{j \neq i} a_j x_j\bigr)`$. Record this substitution and repeat steps 1 to 3 until nothing changes.
    (A polynomial such as $`x + y^2`$ is not solved this way, even though it is linear in $`x`$.)
-4. **Simplify with a Groebner basis.** Replace the polynomials by a Groebner basis of the ideal they generate, if
-   that basis is not larger. This can reveal new affine equations, so go back to step 1 if anything changed. The
-   computation is given 0.1 seconds (`GROEBNER_TIMEOUT_DEFAULT`). If it takes longer it is abandoned, which only
-   costs speed: the search then splits into cases instead and finds the same solutions.
+4. **Simplify.** At the first node of a search (`groebner_mode='root'`, the default), replace the polynomials by a
+   Groebner basis of the ideal they generate, if that basis is not larger. The computation is given 0.1 seconds
+   (`GROEBNER_TIMEOUT_DEFAULT`); if it takes longer it is abandoned. At every node, and at the first when the Groebner
+   basis changes nothing, `linear_reduce_polys` row reduces the polynomials as vectors of coefficients, eliminating
+   the monomials of highest degree first, so that any combination of them with constant coefficients that is affine
+   shows up. Either can reveal new affine equations, so go back to step 1 if anything changed. Both only change speed:
+   the search splits into cases anyway and finds the same solutions. `groebner_mode='every'` tries a Groebner basis at
+   every node (the behaviour before December 19, 2026), which on the Petkova-Schwartz grids was 3 to 15 times slower,
+   because about 80% of those bases came back unchanged or larger; `'never'` skips them.
 5. **Mark free variables.** A variable that no longer appears in any polynomial can take any value. Instead of
    splitting into $`p`$ cases, it is marked as free (the value `None`).
 6. **Branch.** If polynomials are left, pick the unset variable that appears in the most terms of the remaining
