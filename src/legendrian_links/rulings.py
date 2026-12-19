@@ -34,9 +34,15 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator, Sequence
 from itertools import product
 from math import gcd
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
+
+import sympy
 
 if TYPE_CHECKING:
+    from sympy.core.expr import Expr
+
+    from .algebra.dga import DGA
+    from .algebra.homotopy import Cardinality
     from .front import LineSegment
     from .plat_diagram import PlatDiagram
 
@@ -222,3 +228,59 @@ def henry_rutherford_number(polynomial: dict[int, int], q: int) -> float:
     z = q ** 0.5 - q ** -0.5
     top = max(polynomial)
     return sum(c * z ** e for e, c in polynomial.items()) * q ** (-top / 2)
+
+
+def shifted_euler_characteristic(gradings: Sequence[int]) -> int:
+    """chi* = sum_{i >= 0} (-1)^i r_i + sum_{i < 0} (-1)^(i+1) r_i, r_i the number of generators of degree i
+    (Ng-Sabloff arXiv:math/0503168; Ng-Rutherford-Shende-Sivek arXiv:1511.06724, Section 1). Unknot: -1, right
+    trefoil: 1."""
+    return sum((-1) ** i if i >= 0 else (-1) ** (i + 1) for i in gradings)
+
+
+class NRSSCheck(NamedTuple):
+    """The three sides of Ng-Rutherford-Shende-Sivek's count for a Legendrian knot over F_q (arXiv:1511.06724,
+    Theorem 1 and Corollary 2), as exact sympy numbers; they agree by those results."""
+    cardinality: Cardinality   # the homotopy cardinality, from the homotopy classes (homotopy.homotopy_cardinality)
+    from_count: Expr           # q^((tb - chi*)/2) (q - 1)^-1 #Aug (Theorem 1)
+    from_rulings: Expr         # q^(tb/2) R(q^(1/2) - q^(-1/2)) with R in NRSS's normalization (Corollary 2)
+
+    def agrees(self) -> bool | None:
+        """Whether the three sides are equal; None when the homotopy cardinality could not be computed."""
+        if sympy.simplify(self.from_count - self.from_rulings) != 0:
+            return False
+        if self.cardinality.value is None:
+            return None
+        return sympy.simplify(self.cardinality.value - self.from_count) == 0
+
+
+def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
+    """Compute both sides of Ng-Rutherford-Shende-Sivek's formula for the homotopy cardinality of the augmentation
+    category of a knot with rotation number 0 over F_q, q = dga.coeff_mod:
+
+        sum over homotopy classes = q^((tb - chi*)/2) (q - 1)^-1 #Aug = q^(tb/2) R(q^(1/2) - q^(-1/2)).
+
+    #Aug counts the Z-graded augmentations with epsilon(t) = -1, as the DGA code does; with that count the formula gives
+    1/(q - 1) for the unknot and NRSS's 4 sqrt(2) q^(tb/2) for m(8_21) (their Equation (1)). NRSS's ruling polynomial is
+    sum z^(-chi(R)) with chi(R) = #right cusps - #switches, which is z^-1 times this module's.
+
+    :param dga: the Z-graded LCH DGA of pd with its augmentations decompressed (default pd.lch_dga)
+    """
+    if pd.has_one_handles() or pd.n_components != 1:
+        raise ValueError("nrss_check is for knots in R^3; for links the classes are not the isomorphism classes of "
+                         "Aug_+ (one base point per component)")
+    if pd.knots[0]['rot'] != 0:
+        raise ValueError(f"nrss_check needs rotation number 0 (Z-graded augmentations), not {pd.knots[0]['rot']}")
+    dga = pd.lch_dga if dga is None else dga
+    if dga is None or dga.grading_mod or dga.n_augs is None or dga.aug_fill_na is not None:
+        raise ValueError("nrss_check needs the Z-graded LCH DGA with all its augmentations (no aug_fill_na)")
+    q = sympy.Integer(dga.coeff_mod)
+    tb = pd.knots[0]['tb']
+    chi_star = shifted_euler_characteristic(list(dga.gradings.values()))
+    polynomial = ruling_polynomial(pd, rho=0)
+    assert polynomial is not None   # rot = 0, so Z-graded rulings are defined
+    z = sympy.sqrt(q) - 1 / sympy.sqrt(q)
+    return NRSSCheck(
+        cardinality=dga.homotopy_cardinality(),
+        from_count=q ** sympy.Rational(tb - chi_star, 2) * dga.n_augs / (q - 1),
+        from_rulings=q ** sympy.Rational(tb, 2) * sum(c * z ** (e - 1) for e, c in polynomial.items()),
+    )
