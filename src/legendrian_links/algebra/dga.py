@@ -10,7 +10,7 @@ import sympy
 from .. import polynomials, utils
 from . import homotopy
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
-from .linear import Differential, prod
+from .linear import Differential, prod, word_factors
 
 if TYPE_CHECKING:
     from sympy.core.expr import Expr
@@ -30,20 +30,6 @@ class _Unpickler(pickle.Unpickler):
     def find_class(self, module: str, name: str) -> Any:
         """Map the old module names to their current homes before looking up the class."""
         return super().find_class(self.OLD_MODULES.get(module, module), name)
-
-
-def _word_factors(monom: Expr) -> list[Any]:
-    """Return the generators of a non-commutative monomial in order, with powers written out:
-    x**2*y -> [x, x, y]. The constant monomial 1 gives []."""
-    if monom == 1:
-        return []
-    factors = []
-    for arg in (monom.args if monom.is_Mul else (monom,)):
-        if arg.is_Pow:
-            factors.extend([arg.base] * int(arg.exp))
-        else:
-            factors.append(arg)
-    return factors
 
 
 def _word_value(values: list[int], word: tuple[int, ...]) -> int:
@@ -253,7 +239,7 @@ class DGA(DGBase):
             diff_h = symbols_r[k] - symbols_l[k]
             if not poly.is_number:
                 for monom, coeff in dict(poly.as_coefficients_dict()).items():
-                    factors = _word_factors(monom)
+                    factors = word_factors(monom)
                     for i in range(len(factors)):
                         factor_1 = prod([symbols_l[s] for s in factors[:i]])
                         factor_2 = prod([symbols_r[s] for s in factors[i + 1:]])
@@ -375,7 +361,7 @@ class DGA(DGBase):
                 for monom, coeff in sympy.sympify(d.expression).as_coefficients_dict().items():
                     if monom == 1:
                         continue
-                    word = tuple(_word_factors(monom))
+                    word = tuple(word_factors(monom))
                     if any(s not in self.gradings for s in word) or not coeff.is_Integer:
                         raise ValueError(f"The term {coeff * monom} of the differential of {g} is not an integer "
                                          f"times a word in the generators")

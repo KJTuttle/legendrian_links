@@ -292,6 +292,23 @@ class TestLinearHelpers(unittest.TestCase):
         self.assertTrue(np.array_equal(linear.one_hot_array(1, 2), [0, 1]))
         self.assertTrue(np.array_equal(linear.one_hot_array(3, 5), [0, 0, 0, 1, 0]))
 
+    def test_bilinearize_squared_letters(self):
+        """sympy writes x*x as x**2; bilinearize reads it as the word x x, so each copy of x is the linear letter once,
+        with e_1 on the letters to its left and e_2 on those to its right."""
+        x, y = sympy.symbols('x y', commutative=False)
+        e_1, e_2 = {x: 2, y: 3}, {x: 5, y: 7}
+        d = linear.Differential(x * x * y + 4 * x**2, coeff_mod=0)
+        self.assertEqual(
+            sympy.expand(d.bilinearize(e_1, e_2).expression),
+            # x x y: (x) e_2(x) e_2(y) + e_1(x) (x) e_2(y) + e_1(x) e_1(x) (y); 4 x x: 4 (x) e_2(x) + 4 e_1(x) (x)
+            sympy.expand(35 * x + 14 * x + 4 * y + 20 * x + 8 * x))
+        # A commuting coefficient is not a letter
+        t = sympy.Symbol('t')
+        self.assertEqual(sympy.expand(linear.Differential(t**2 * x * y, coeff_mod=0).bilinearize(e_1, e_2).expression),
+                         sympy.expand(7 * t**2 * x + 2 * t**2 * y))
+        with self.assertRaisesRegex(ValueError, "positive integers"):
+            linear.word_factors(x**-1 * y)
+
 
 if __name__ == '__main__':
     unittest.main()

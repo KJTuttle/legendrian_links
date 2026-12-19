@@ -31,6 +31,22 @@ def prod(array: list[Any]) -> Any:
     return output
 
 
+def word_factors(monom: Expr) -> list[Any]:
+    """Return the generators of a non-commutative monomial in order, with powers written out:
+    x**2*y -> [x, x, y]. The constant monomial 1 gives []. ValueError on a power that is not a positive integer."""
+    if monom == 1:
+        return []
+    factors = []
+    for arg in (monom.args if monom.is_Mul else (monom,)):
+        if arg.is_Pow:
+            if not (arg.exp.is_Integer and arg.exp > 0):
+                raise ValueError(f"{arg} in {monom} is not a word in the generators: powers must be positive integers")
+            factors.extend([arg.base] * int(arg.exp))
+        else:
+            factors.append(arg)
+    return factors
+
+
 def num_inverse(n: Expr | int64 | int, coeff_mod: int) -> Expr | int:
     """The inverse of n: an exact rational over Q (coeff_mod=0), otherwise the inverse mod coeff_mod."""
     if coeff_mod == 0:
@@ -81,7 +97,9 @@ class Differential:
         return self.bilinearize(subs, subs)
 
     def bilinearize(self, subs_1: dict[Symbol, Expr | int], subs_2: dict[Symbol, Expr | int]) -> Differential:
-        """Return bilinearized differential using substitutions"""
+        """The bilinearized differential: each monomial x_1 ... x_n becomes the sum over i of
+        subs_1(x_1 ... x_(i-1)) x_i subs_2(x_(i+1) ... x_n), with powers read as repeated letters (x**2 = x x).
+        Commuting factors (coefficient symbols such as t) are part of the coefficient, not letters."""
         poly = sympy.sympify(self.expression)
         output = 0
         if not poly.is_number:
@@ -89,18 +107,15 @@ class Differential:
             coeff_dict = dict(poly.as_coefficients_dict())
             output_summands = []
             for monom, coeff in coeff_dict.items():
-                if monom.is_symbol:
-                    output_summands.append(coeff * monom)
-                elif not monom.is_number:
-                    args = monom.args
-                    # TODO: The reason that this works is because in the app an x^**2 term can never appear
-                    # in a differential. This method is not applicable in abstract algebraic settings :(
-                    for i in range(len(args)):
-                        factor_1 = prod([subs_1.get(s, s) for s in args[:i]])
-                        linear_term = args[i]
-                        factor_2 = prod([subs_2.get(s, s) for s in args[i+1:]])
-                        summand = coeff * factor_1 * linear_term * factor_2
-                        output_summands.append(summand)
+                if monom.is_number:
+                    continue
+                commuting, non_commuting = monom.args_cnc()
+                coeff *= prod(commuting)
+                args = word_factors(prod(non_commuting))
+                for i in range(len(args)):
+                    factor_1 = prod([subs_1.get(s, s) for s in args[:i]])
+                    factor_2 = prod([subs_2.get(s, s) for s in args[i+1:]])
+                    output_summands.append(coeff * factor_1 * args[i] * factor_2)
             output = sum(output_summands)
         return Differential(expression=output, coeff_mod=self.coeff_mod)
 
