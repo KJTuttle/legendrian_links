@@ -19,11 +19,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 
-import pymupdf  # noqa: E402
-import weasyprint  # noqa: E402
-from weasyprint.urls import URLFetcherResponse  # noqa: E402
+import pymupdf
+import weasyprint
+from weasyprint.urls import URLFetcherResponse
 
-from legendrian_links.web.app import APP  # noqa: E402
+from legendrian_links.web.app import APP
 
 STATIC = os.path.join(ROOT, 'src', 'legendrian_links', 'web', 'static')
 WIDTH_PX = 1100
