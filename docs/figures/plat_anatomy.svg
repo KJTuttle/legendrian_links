@@ -25,7 +25,7 @@
 <text x="305.0" y="292.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">(between strands 1 and 2), read from left to right</text>
 <text x="181.0" y="50.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">left cusps</text>
 <text x="429.0" y="50.0" font-size="11" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">right cusps</text>
-<text x="786.0" y="28.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Resolved diagram (x, y): what the page draws</text>
+<text x="786.0" y="28.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Resolved diagram (x, y): chords and base point</text>
 <line x1="590.0" y1="54.0" x2="590.0" y2="256.8" stroke="#cccccc" stroke-dasharray="4 4"/>
 <line x1="646.0" y1="54.0" x2="646.0" y2="256.8" stroke="#cccccc" stroke-dasharray="4 4"/>
 <line x1="702.0" y1="54.0" x2="702.0" y2="256.8" stroke="#cccccc" stroke-dasharray="4 4"/>

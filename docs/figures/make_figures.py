@@ -428,7 +428,7 @@ def fig_plat_anatomy():
     ox2 = ox1 + sx * 5 + 130
     f2 = Frame(ox2, oy, 56, sy)
     width_cols = trefoil.max_x_right
-    body += text(ox2 + 56 * width_cols / 2, 28, 'Resolved diagram (x, y): what the page draws', size=15,
+    body += text(ox2 + 56 * width_cols / 2, 28, 'Resolved diagram (x, y): chords and base point', size=15,
                  weight='bold')
     body += column_guides(trefoil, f2, top=-0.5, bottom=3.4)
     body += draw_resolved(trefoil, f2, chord_label_side=lambda c: 'below' if c.y >= 1 else 'above')
@@ -469,7 +469,7 @@ def fig_trefoil_potentials():
         x, y = f.p(point_at(ls_bezier(ls), 0.25))
         body += (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="10" fill="white" stroke="{MUTED}" stroke-width="1"/>\n')
         body += text(x, y, str(ls.maslov_potential), size=12, weight='bold')
-    write('trefoil_potentials.svg', svg_document(40 + 80 * trefoil.max_x_right + 40, 70 + 62 * 3.6, body))
+    write('trefoil_potentials.svg', svg_document(40 + 80 * trefoil.max_x_right + 40, 70 + 62 * 3.4 + 30, body))
 
 
 def fig_trefoil_all_disks():
