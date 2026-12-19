@@ -990,7 +990,7 @@ class SolutionSearchNode:
                     modified = True
                     self.counter.update([self.EVENT_AFFINE_SUB])
                     break
-            # TODO: If coeff_mod=2 and p_exp=1 + x_1*...*x_k, then all x_k=1.
+            # The F_2 shortcut (1 + x_1*...*x_k = 0 forces every x_i = 1) was tried and dropped: no speedup.
         if modified:
             polys_copy = [v for i, v in enumerate(self.polys) if i not in del_indices]
             self.polys = polys_copy

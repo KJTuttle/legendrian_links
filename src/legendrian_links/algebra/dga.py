@@ -13,6 +13,8 @@ from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod, word_factors
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sympy.core.expr import Expr
     from sympy.core.symbol import Symbol
 
@@ -557,9 +559,9 @@ class DGA(DGBase):
         self.n_homotopy_classes = len(self.homotopy_classes)
         LOG.info(f"Found {self.n_homotopy_classes} homotopy classes of {len(self.augmentations)} augmentations")
 
-    def homotopy_cardinality(self) -> homotopy.Cardinality:
+    def homotopy_cardinality(self, automorphisms: Callable[[int], int | None] | None = None) -> homotopy.Cardinality:
         """The homotopy cardinality of the augmentation category over F_q, q = coeff_mod, or None with the reason
-        (homotopy.homotopy_cardinality). Sets the homotopy classes first if needed."""
+        (homotopy.homotopy_cardinality, which explains automorphisms). Sets the homotopy classes first if needed."""
         if self.homotopy_classes is None:
             self.set_homotopy_classes()
         assert self.augmentations is not None and self.homotopy_classes is not None
@@ -567,7 +569,7 @@ class DGA(DGBase):
             self.bilin_polys[(i, i)] if self.bilin_polys and (i, i) in self.bilin_polys and not self.spec_poly
             else self.bilin_poincare_poly(aug, aug)
             for i, aug in enumerate(self.augmentations)]
-        return homotopy.homotopy_cardinality(self, self.homotopy_classes, linearized)
+        return homotopy.homotopy_cardinality(self, self.homotopy_classes, linearized, automorphisms)
 
     @utils.log_start_stop
     def set_aug_data(self) -> None:

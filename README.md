@@ -392,6 +392,7 @@ In `algebra/homotopy.py` (docs/code_explanation.md, section 6.5):
 
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
+- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$ and $m_2$, after Ng–Rutherford–Shende–Sivek–Zaslow, Proposition 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6); `aug_category.automorphism_count` gives $|\mathrm{Aut}\,\varepsilon|$.
 - `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's formula for the homotopy cardinality of the augmentation category of a knot:
 
 ```pycon
@@ -815,7 +816,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/` | The package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and PDA methods of `PlatDiagram` are in `lch.py` and `rsft.py`; `pda.py` computes the PDA differential. |
 | `src/legendrian_links/grid_diagrams.py` | Grid diagrams and their conversion to plats. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
-| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`) and homotopy of augmentations (`homotopy.py`). |
+| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), homotopy of augmentations (`homotopy.py`) and the augmentation category (`aug_category.py`). |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |

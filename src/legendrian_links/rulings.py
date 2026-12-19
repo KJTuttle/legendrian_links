@@ -38,6 +38,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import sympy
 
+from .algebra import aug_category
+
 if TYPE_CHECKING:
     from sympy.core.expr import Expr
 
@@ -260,7 +262,8 @@ def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
         sum over homotopy classes = q^((tb - chi*)/2) (q - 1)^-1 #Aug = q^(tb/2) R(q^(1/2) - q^(-1/2)).
 
     #Aug counts the Z-graded augmentations with epsilon(t) = -1, as the DGA code does; with that count the formula gives
-    1/(q - 1) for the unknot and NRSS's 4 sqrt(2) q^(tb/2) for m(8_21) (their Equation (1)). NRSS's ruling polynomial is
+    1/(q - 1) for the unknot and NRSS's 4 sqrt(2) q^(tb/2) for m(8_21) (their Equation (1)). |Aut e| of a class with
+    dim LCH^e_1 > 1 comes from the augmentation category (aug_category.automorphism_count). NRSS's ruling polynomial is
     sum z^(-chi(R)) with chi(R) = #right cusps - #switches, which is z^-1 times this module's.
 
     :param dga: the Z-graded LCH DGA of pd with its augmentations decompressed (default pd.lch_dga)
@@ -279,8 +282,20 @@ def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
     polynomial = ruling_polynomial(pd, rho=0)
     assert polynomial is not None   # rot = 0, so Z-graded rulings are defined
     z = sympy.sqrt(q) - 1 / sympy.sqrt(q)
+    bases: list[aug_category.BasePointedDGA] = []    # built when a class first needs |Aut|
+
+    def automorphisms(i: int) -> int | None:
+        assert dga is not None and dga.augmentations is not None   # set by homotopy_cardinality
+        if not bases:
+            bases.append(pd.lch_base_pointed_dga(dga.coeff_mod))
+        augmentation = aug_category.augmentation_from_dga(bases[0], dga, dga.augmentations[i])
+        try:
+            return aug_category.automorphism_count(bases[0], augmentation)
+        except aug_category.TooManyElements:
+            return None
+
     return NRSSCheck(
-        cardinality=dga.homotopy_cardinality(),
+        cardinality=dga.homotopy_cardinality(automorphisms),
         from_count=q ** sympy.Rational(tb - chi_star, 2) * dga.n_augs / (q - 1),
         from_rulings=q ** sympy.Rational(tb, 2) * sum(c * z ** (e - 1) for e, c in polynomial.items()),
     )
