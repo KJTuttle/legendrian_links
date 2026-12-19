@@ -272,6 +272,8 @@ The classes `ChainComplex` and `SpectralSequence` both have `poincare_poly()` me
 ```latex
 P(q) = \sum dim(H_{k})q^{k}.
 ```
+
+To count the linearized homology of every augmentation over Z/2 without expanding the augmentations, use `DGA.linearized_poincare_counts()`: it returns `{Poincare polynomial: number of augmentations}` (the polynomials are those of `bilin_poincare_poly(aug, aug)`, and the counts add up to `n_augs`). It handles 64 augmentations per machine word and skips free generators that enter no entry of the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`). The ungraded lists of the Petkova–Schwartz atlas grids were computed this way.
 For a spectral sequence, we set
 ```latex
 P^{spec}(r, p, q) = \sum dim(E^{page}_{filt, deg})r^{page - 1}p^{filt}q^{deg}
@@ -397,7 +399,7 @@ Tests should be added for any new features. It is also helpful to use the web ap
 
 ## Threading and Groebner bases
 
-Groebner basis computations used to search for augmentations can be very heavy and they are skipped if they take too long. The web app runs each computation in the main thread of a separate process, so the timeout works there. In general, Groebner computations will be skipped whenever `pd.rsft_dga.set_augmentations(...)` or `polynomials.zero_set(...)` are called outside of the main thread, or on a system without POSIX signals (such as Windows). The time limit is `polynomials.GROEBNER_TIMEOUT_DEFAULT` (0.1 seconds), and can be changed with the `groebner_timeout` argument. It only affects speed: when a Groebner basis is skipped, the search splits into cases instead, and finds the same augmentations.
+Groebner basis computations used to search for augmentations can be very heavy and they are skipped if they take too long. The web app runs each computation in the main thread of a separate process, so the timeout works there. In general, Groebner computations will be skipped whenever `pd.rsft_dga.set_augmentations(...)` or `polynomials.zero_set(...)` are called outside of the main thread, or on a system without POSIX signals (such as Windows). The time limit is `polynomials.GROEBNER_TIMEOUT_DEFAULT` (0.1 seconds), and can be changed with the `groebner_timeout` argument. By default a Groebner basis is only tried at the first node of each search (`groebner_mode='root'`; `'every'` tries one at every node, `'never'` at none), and every node runs a cheap linear reduction instead (`polynomials.linear_reduce_polys`). It only affects speed: when a Groebner basis is skipped, the search splits into cases instead, and finds the same augmentations.
 
 ## Logging
 
