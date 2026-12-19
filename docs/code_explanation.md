@@ -1491,9 +1491,15 @@ rotating it changes its sign. `CyclicComplex` then gives the differential on cyc
 The empty word is not part of the cyclic complex, so the term $`1`$ of $`\partial\{4\}`$ is dropped, and the boundary of `{4}`
 in the cyclic complex is $`-\{1\} - \{3\} - \{1\}\{2\}\{3\}`$.
 
-`compute_surgery_ch` puts the pieces together. For each degree it builds the boundary matrices as sparse integer
-matrices, computes their ranks modulo two large primes, and, for matrices with at most 2,000 columns, checks the
-rank exactly over $`\mathbb{Q}`$ by fraction-free elimination (`surgery/sparse_rank.py`). Before computing anything it checks the
+`compute_surgery_ch` puts the pieces together. For each degree it reduces the boundary map column by column, modulo
+two large primes, and, for maps with at most 2,000 columns, also exactly over $`\mathbb{Q}`$ by fraction-free
+elimination (`FilteredRanks` in `surgery/sparse_rank.py`). The columns come one at a time from the complex's
+`compute_boundary` and are never stored as a matrix; only the leading row of each reduced column is kept, which gives
+the rank at every smaller cap and with the rows below any weight set to zero. The degrees are reduced from the top down,
+so that the pivots of $`\partial_{k+1}`$ skip columns of $`\partial_k`$ that would reduce to zero (the "clearing" of Chen and
+Kerber, *Persistent homology computation with a twist*, 2011): a reduced column of $`\partial_{k+1}`$ led by row $`j`$ is
+a cycle whose largest element is $`j`$, so column $`j`$ of $`\partial_k`$ depends on the columns before it. The ranks do not
+change, and the columns skipped are the ones that cost the most. Before computing anything it checks the
 number of cyclic words in each degree against a generating function for necklaces (`surgery/necklace.py`), which
 catches mistakes in the enumeration. A separate model of cyclic homology, the `(b, B)` complex of Connes
 (`surgery/connes.py`), is used in the tests to check the results on small cases.
@@ -1739,7 +1745,8 @@ lower is 0. The
 twice stabilized unknot gives 0 in every degree, as its certificate in section 11.5 predicts. The Hopf link, whose
 surgery is the $`A_2`$ Milnor fiber, gives ranks 2, 2, 2 in degrees $`j = 0, 1, 2`$, as Etgü and Lekili
 (arXiv:1502.07922, Corollary 42) predict: over a field of characteristic 0, $`SH^*`$ of the $`A_n`$ Milnor fiber has rank
-$`n`$ in each degree $`* \leq 2`$. Degrees $`j \geq 3`$ need larger caps.
+$`n`$ in each degree $`* \leq 2`$. Degrees $`j = 3, 4`$ give 2 and 2 too, stable from cap 20 with window 6 (2 seconds), and
+degrees 5 and 6 are 2 and stable at cap 30 (21 minutes, 2 GB). There degrees 7 and 8 also give 2, not yet stable.
 
 **1-handles.** For a link in $`\#^k (S^1 \times S^2)`$, attaching the 2-handles to $`\natural^k (S^1 \times B^3)`$ gives
 $`X`$, and since the subcritical part has $`SH = 0`$, still $`SH(X) = HH(\mathcal{A})`$, with $`\mathcal{A}`$ the full DGA
@@ -1849,14 +1856,19 @@ class is the product of its labels, up to conjugacy, and the word of each whole 
 
 **Pruning.** A homomorphism onto a group of permutations (`FiniteQuotient`, found by a random search) prunes the word
 search: a partial word whose image cannot reach the target conjugacy class within the remaining weight is dropped.
-Any quotient gives the same answer; a larger nonabelian one prunes more.
+Any quotient gives the same answer; a larger nonabelian one prunes more. Each kind of basis word has its own search:
+the checked words, and for each marked letter the hatted words that start with it. So the degree, loop-class and
+quotient tests all see the whole word, marker included, with that word's own weight budget, and the exact conjugacy
+test runs on each closed word as it is found. The search still visits every reduced word that passes these tests, and
+their number grows by about 7 for each unit of weight on $`T^*\Sigma_2`$, so time, not memory, limits the cap there.
 
 **Results.** `surface_plat(g)` in `tests/test_surgery_laurent.py` builds $`T^*\Sigma_g`$ as $`g`$ stacked copies of the
 $`T^*T^2`$ knot joined by Legendrian connected sum, through $`2g`$ handles, as in Etgü–Lekili §4.1. After `cancel_units`
 it has one chord, whose differential is a genus-$`g`$ surface relator (their Lemma 18). For $`g = 2`$ the contractible
 class gives 1 and $`2g = 4`$ in degrees 0 and 1, and the classes of `u0` and `u0 u1` give 1, 1, all stable by cap 6.
 This matches $`H_*(\mathcal{L}\Sigma_2)`$ in those degrees: the contractible component is homotopy equivalent to
-$`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops was not seen by cap 9.
+$`\Sigma_2`$ and every other component to a circle. The degree-2 class of the contractible loops is not seen yet: that
+degree has no basis elements below weight 11, and $`\dim H_2(F_{13}) = 0`$ and the rank from cap 13 to 15 is 0 in it.
 
 ## 12. Code architecture
 
@@ -2047,8 +2059,8 @@ long computation spends its time.
   are estimates. A DGA after cancellation is quasi-isomorphic to the original but is not meant for augmentations.
 - **Symplectic homology.** The Hochschild differential uses signs that differ from those printed by Bourgeois, Ekholm
   and Eliashberg (theirs give $`\partial^2 \neq 0`$ here); the ones used are checked by $`\partial^2 = 0`$ and against the
-  bar complex. The Hopf link's ranks in degrees 0, 1 and 2 match Etgü and Lekili's (section 11.6); higher degrees need
-  larger caps than have been run.
+  bar complex. The Hopf link's ranks match Etgü and Lekili's (section 11.6) in degrees 0 to 6; degrees 7 and 8 reach
+  the predicted 2 at cap 30 but are not yet stable there.
 - **Rulings.** Ruling polynomials are only computed in $`\mathbb{R}^3`$; diagrams with 1-handles (Leverson,
   [arXiv:1510.06071](https://arxiv.org/abs/1510.06071)) raise `NotImplementedError`. For links, comparing them with the
   default augmentation counts needs every choice of $`t_j`$, not only $`t_j = -1`$ (section 6.4).

@@ -2,9 +2,10 @@
 ranks of a weight-filtered complex."""
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
+from array import array
+from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import KeysView
+from collections.abc import Iterator, KeysView
 from dataclasses import dataclass, field
 from fractions import Fraction
 from math import gcd
@@ -46,11 +47,25 @@ class SparseMatrix:
 
 class FilteredComplex:
     """The matrices of a weight-filtered complex, for subclasses with basis(degree, max_weight) (a list of elements)
-    and boundary(element) ({element: nonzero integer coefficient}). CyclicComplex and HochschildComplex are two."""
+    and compute_boundary(element) ({element: nonzero integer coefficient}). CyclicComplex, HochschildComplex and
+    LaurentHochschildComplex are three.
+
+    boundary(element) is compute_boundary cached, for callers that need an element's boundary more than once (such as
+    check_d_squared). FilteredRanks needs each boundary once, so it calls compute_boundary and the cache stays small."""
+
+    _boundary: dict[Any, Any]
 
     if TYPE_CHECKING:
         def basis(self, degree: int, max_weight: int) -> Any: ...
-        def boundary(self, element: Any) -> Any: ...
+        def compute_boundary(self, element: Any) -> Any: ...
+
+    def boundary(self, element: Any) -> Any:
+        """d(element) as {element: nonzero integer coefficient}, cached."""
+        try:
+            return self._boundary[element]
+        except KeyError:
+            out = self._boundary[element] = self.compute_boundary(element)
+            return out
 
     def matrix(self, degree: int, max_weight: int, row_index: Any = None) -> SparseMatrix:
         """The matrix of the differential on basis(degree, max_weight). Rows are numbered as their elements first
@@ -111,9 +126,9 @@ def _pivot_rows_mod_p(matrix: SparseMatrix, p: int) -> KeysView[int]:
     return pivots.keys()
 
 
-def _add_column_mod_p(pivots: dict[int, dict[int, int]], column: dict[int, int], p: int) -> None:
+def _add_column_mod_p(pivots: dict[int, dict[int, int]], column: dict[int, int], p: int) -> int:
     """Reduce one column modulo p against pivots ({leading row: pivot column}, changed in place) and keep it as a new
-    pivot if it does not reduce to zero."""
+    pivot if it does not reduce to zero. Returns the new pivot's leading row, or -1 when the column reduces to zero."""
     col = {i: v % p for i, v in column.items() if v % p}
     while col:
         lead = max(col)
@@ -121,7 +136,7 @@ def _add_column_mod_p(pivots: dict[int, dict[int, int]], column: dict[int, int],
         if pivot is None:
             inv = pow(col[lead], p - 2, p)
             pivots[lead] = {i: (v * inv) % p for i, v in col.items()}
-            return
+            return lead
         f = col[lead]
         for i, v in pivot.items():
             x = (col.get(i, 0) - f * v) % p
@@ -129,6 +144,7 @@ def _add_column_mod_p(pivots: dict[int, dict[int, int]], column: dict[int, int],
                 col[i] = x
             else:
                 col.pop(i, None)
+    return -1
 
 
 def rank_mod_p(matrix: SparseMatrix, p: int) -> int:
@@ -148,16 +164,17 @@ def _pivot_rows_exact(matrix: SparseMatrix) -> KeysView[int]:
     return pivots.keys()
 
 
-def _add_column_exact(pivots: dict[int, dict[int, int]], column: dict[int, int]) -> None:
+def _add_column_exact(pivots: dict[int, dict[int, int]], column: dict[int, int]) -> int:
     """Reduce one column over Q, without fractions, against pivots ({leading row: pivot column}, changed in place) and
-    keep it as a new pivot if it does not reduce to zero."""
+    keep it as a new pivot if it does not reduce to zero. Returns the new pivot's leading row, or -1 when the column
+    reduces to zero."""
     col = {i: v for i, v in column.items() if v}
     while col:
         lead = max(col)
         pivot = pivots.get(lead)
         if pivot is None:
             pivots[lead] = col
-            return
+            return lead
         a, b = pivot[lead], col[lead]
         g = gcd(a, b)
         a, b = a // g, b // g
@@ -174,6 +191,7 @@ def _add_column_exact(pivots: dict[int, dict[int, int]], column: dict[int, int])
             if content == 1:
                 break
         col = {i: v // content for i, v in new.items()} if content > 1 else new
+    return -1
 
 
 def pivot_rows_by_prefix(matrix: SparseMatrix, ends: list[int], p: int = 0) -> list[list[Any]]:
@@ -263,70 +281,172 @@ def rank_q(
     return RankResult(value, False)
 
 
+@dataclass
+class _Reduction:
+    """The column reduction of one differential d_k on F_cap, as FilteredRanks keeps it: only the leading row of each
+    reduced column, so the reduced columns themselves are dropped once the pass ends.
+
+    rows and columns are basis(k - 1, cap) and basis(k, cap), each sorted by weight; leads[t][j] is the leading row of
+    column j reduced modulo the t-th prime (-1 when it reduces to zero), and exact_leads the same over Q for the first
+    len(exact_leads) columns. tops[j] is the largest row of a nonzero entry of column j before reduction (-1 for a zero
+    column), which tells when a restriction of the matrix is zero."""
+    cap: int
+    rows: tuple[Any, ...]
+    row_weights: list[int]
+    col_weights: list[int]
+    leads: list[array[int]]
+    exact_leads: array[int]
+    tops: array[int]
+
+
 class FilteredRanks:
     """Homology and persistence ranks of a weight-filtered complex, caching the eliminations they share.
 
-    The complex `cx` needs basis(degree, cap), matrix(degree, cap) (whose row_labels name the target basis elements)
-    and weight(element), with every differential lowering the weight, so that F_W, spanned by the basis elements of
-    weight <= W, is a subcomplex. CyclicComplex and HochschildComplex are two. Every rank is a RankResult over Q, see
-    rank_q.
+    The complex `cx` needs basis(degree, cap) and weight(element), with every differential lowering the weight, so that
+    F_W, spanned by the basis elements of weight <= W, is a subcomplex, and its basis in each degree at a cap W the
+    elements of weight <= W of the basis at any larger cap. The differential comes from cx.compute_boundary(element)
+    (FilteredComplex: CyclicComplex, HochschildComplex and LaurentHochschildComplex are three) or, for any other
+    complex, from cx.matrix(degree, cap), whose row_labels name the target basis elements. Every rank is a RankResult
+    over Q, see rank_q.
 
-    Each matrix is eliminated once per prime, with its rows numbered in order of weight, and only the leading rows of
-    its pivots are kept. The rank of the matrix with the rows of weight <= W set to zero is then the number of pivots
-    led by a row of weight > W (see _pivot_rows_mod_p), so one elimination gives that rank for every W.
+    Each differential d_k is reduced once per prime, column by column with the columns and rows in order of weight,
+    and only the leading row of each reduced column is kept. Column reduction of a prefix of the columns does not
+    depend on the later columns, and the rank of the first n columns with the rows of weight <= W set to zero is the
+    number of their pivots led by a row of weight > W (see _pivot_rows_mod_p). So one reduction at the largest cap
+    gives the rank for every smaller cap and every W.
+
+    The columns are fed in one at a time from compute_boundary and never stored as a matrix, so memory holds the reduced
+    pivots and one integer per column. Reductions are done from the top degree down where prepare() is told the caps:
+    then the pivots of d_{k+1} clear columns of d_k before they are reduced (the clearing of Chen and Kerber,
+    "Persistent homology computation with a twist", 2011). A reduced column of d_{k+1} led by row j is a cycle whose
+    largest basis element is j, so column j of d_k is a combination of the columns before it and reduces to zero; it is
+    skipped. Clearing leaves every leading row as it was, so the ranks are unchanged, and it skips exactly the columns
+    that cost the most to reduce.
     """
 
     def __init__(
         self,
-        cx: HochschildComplex | CyclicComplex | LaurentHochschildComplex,
+        cx: HochschildComplex | CyclicComplex | LaurentHochschildComplex | Any,
         primes: tuple[int, int] = DEFAULT_PRIMES,
         certify_below: int = DEFAULT_CERTIFY_BELOW,
     ) -> None:
         self.cx = cx
         self.primes = primes
         self.certify_below = certify_below
-        self._pivots: dict[tuple[int, int], tuple[list[Any], list[list[Any]], list[Any] | None]] = {}
+        self._reductions: dict[int, _Reduction] = {}
+        self._orders: dict[tuple[int, int], tuple[tuple[Any, ...], list[int]]] = {}
 
-    def matrix(self, degree: int, cap: int) -> SparseMatrix:
-        """The differential out of degree `degree` on F_cap, with its rows numbered in order of weight (ties in order
-        of first appearance)."""
+    def prepare(self, caps: dict[int, int]) -> None:
+        """Reduce each d_k at the cap caps[k] (unless it is already reduced at a cap at least that big), from the top
+        degree down, so that each reduction is cleared by the one above it. Queries at caps up to caps[k] then reuse
+        these reductions."""
+        for degree in sorted(caps, reverse=True):
+            self._reduction(degree, caps[degree])
+
+    def _order(self, degree: int, cap: int) -> tuple[tuple[Any, ...], list[int]]:
+        """(basis(degree, cap) sorted by weight, the weights in that order), cached for the reductions that share it."""
+        key = (degree, cap)
+        if key not in self._orders:
+            weight = self.cx.weight
+            basis = self.cx.basis(degree, cap)
+            pairs = sorted((weight(e), i) for i, e in enumerate(basis))
+            self._orders[key] = (tuple(basis[i] for _, i in pairs), [w for w, _ in pairs])
+        return self._orders[key]
+
+    def _boundaries(self, degree: int, cap: int, columns: tuple[Any, ...]) -> Iterator[dict[Any, int]]:
+        """d(element) for each element of `columns` in turn, as {element: integer coefficient}."""
+        compute = getattr(self.cx, 'compute_boundary', None)
+        if compute is not None:
+            return (compute(e) for e in columns)
         m = self.cx.matrix(degree, cap)
         labels = m.row_labels
-        assert labels is not None  # FilteredComplex.matrix labels the rows
-        order = sorted(range(m.n_rows), key=lambda i: self.cx.weight(labels[i]))
-        new_row = [0] * m.n_rows
-        for new, old in enumerate(order):
-            new_row[old] = new
-        return SparseMatrix([{new_row[i]: v for i, v in col.items()} for col in m.columns], m.n_rows,
-                            [labels[i] for i in order])
+        assert labels is not None  # FilteredRanks needs the row labels of cx.matrix
+        by_element = {e: {labels[i]: v for i, v in col.items()}
+                      for e, col in zip(self.cx.basis(degree, cap), m.columns, strict=True)}
+        return (by_element[e] for e in columns)
 
-    def _eliminated(
-        self, degree: int, cap: int
-    ) -> tuple[list[Any], list[list[Any]], list[Any] | None]:
-        """(row weights in order, sorted pivot rows for each prime, sorted pivot rows over Q or None) for
-        matrix(degree, cap). The exact elimination is done when the matrix has at most certify_below columns."""
-        key = (degree, cap)
-        if key not in self._pivots:
-            m = self.matrix(degree, cap)
-            assert m.row_labels is not None
-            row_weights = [self.cx.weight(r) for r in m.row_labels]
-            mod_p = [sorted(_pivot_rows_mod_p(m, p)) for p in self.primes]
-            exact = None
-            if m.n_columns <= self.certify_below or not self.primes:
-                exact = sorted(_pivot_rows_exact(m))
-            self._pivots[key] = (row_weights, mod_p, exact)
-        return self._pivots[key]
+    def _cleared(self, degree: int, columns: tuple[Any, ...]) -> tuple[list[set[int]], set[int]]:
+        """The columns of d_degree known to reduce to zero, for each prime and over Q: the leading rows of the reduction
+        of d_{degree + 1} that index these columns. Its rows and these columns are both a degree's basis sorted by
+        weight, at two caps, so one begins the other; the leads are used only where that is checked."""
+        above = self._reductions.get(degree + 1)
+        n = min(len(columns), len(above.rows)) if above is not None else 0
+        if above is None or above.rows[:n] != columns[:n]:
+            return [set() for _ in self.primes], set()
+        return ([{j for j in leads if 0 <= j < n} for leads in above.leads],
+                {j for j in above.exact_leads if 0 <= j < n})
+
+    def _columns(
+        self, degree: int, cap: int, columns: tuple[Any, ...], rows: tuple[Any, ...]
+    ) -> Iterator[dict[int, int]]:
+        """The columns of d_degree on `columns`, one at a time, as {row index: integer entry} with the rows numbered
+        as in `rows`. Raises ValueError for a boundary term outside `rows`, which means the weights do not filter the
+        complex (some differential does not lower the weight)."""
+        row_index = {e: i for i, e in enumerate(rows)}
+        for element, boundary in zip(columns, self._boundaries(degree, cap, columns), strict=True):
+            try:
+                yield {row_index[target]: v for target, v in boundary.items()}
+            except KeyError as e:
+                raise ValueError(f"the boundary of {element} has the term {e.args[0]}, which is not in basis("
+                                 f"{degree - 1}, {cap}); the weights do not make the differential lower the weight") \
+                    from None
+
+    def _exact_prefix(self, degree: int, reduction: _Reduction) -> None:
+        """Reduce the first certify_below columns of d_degree exactly over Q, for a reduction done without it because it
+        has more columns than that. Only queries with at most certify_below columns need it, so it is done for the
+        first of them."""
+        columns = self._order(degree, reduction.cap)[0][:self.certify_below]
+        _, cleared = self._cleared(degree, columns)
+        pivots: dict[int, dict[int, int]] = {}
+        leads = array('q')
+        for j, column in enumerate(self._columns(degree, reduction.cap, columns, reduction.rows)):
+            leads.append(-1 if j in cleared else _add_column_exact(pivots, column))
+        reduction.exact_leads = leads
+
+    def _reduction(self, degree: int, cap: int) -> _Reduction:
+        """The reduction of d_degree at `cap` or at a larger cap already done."""
+        done = self._reductions.get(degree)
+        if done is not None and done.cap >= cap:
+            return done
+        columns, col_weights = self._order(degree, cap)
+        rows, row_weights = self._order(degree - 1, cap)
+        cleared, cleared_exact = self._cleared(degree, columns)
+        # The exact pass runs here only when every query on this map can be certified; a larger map gets its first
+        # certify_below columns reduced exactly when a query first needs them (_exact_prefix).
+        exact = not self.primes or len(columns) <= self.certify_below
+        pivots: list[dict[int, dict[int, int]]] = [{} for _ in self.primes]
+        exact_pivots: dict[int, dict[int, int]] = {}
+        leads = [array('q') for _ in self.primes]
+        exact_leads = array('q')
+        tops = array('q')
+        for j, column in enumerate(self._columns(degree, cap, columns, rows)):
+            tops.append(max(column, default=-1))
+            for t, p in enumerate(self.primes):
+                leads[t].append(-1 if j in cleared[t] else _add_column_mod_p(pivots[t], column, p))
+            if exact:
+                exact_leads.append(-1 if j in cleared_exact else _add_column_exact(exact_pivots, column))
+        reduction = _Reduction(cap, rows, row_weights, col_weights, leads, exact_leads, tops)
+        self._reductions[degree] = reduction
+        # Only the reductions at the largest caps are kept, and orders no reduction uses are dropped.
+        in_use = {key for k, r in self._reductions.items() for key in ((k, r.cap), (k - 1, r.cap))}
+        self._orders = {key: v for key, v in self._orders.items() if key in in_use}
+        return reduction
 
     def _rank_above(self, degree: int, cap: int, weight: int | None = None) -> RankResult:
-        """The rank over Q of matrix(degree, cap) with every row of weight <= `weight` set to zero (no row, when
-        `weight` is None), as a RankResult: the largest value over the primes, certified as in rank_q."""
-        row_weights, mod_p, exact = self._eliminated(degree, cap)
-        split = 0 if weight is None else bisect_right(row_weights, weight)
-        if split == len(row_weights):
-            return RankResult(0, True)
-        value = max(len(rows) - bisect_left(rows, split) for rows in mod_p) if mod_p else None
-        if exact is not None:
-            exact_value = len(exact) - bisect_left(exact, split)
+        """The rank over Q of d_degree on F_cap with every row of weight <= `weight` set to zero (no row, when
+        `weight` is None), as a RankResult: the largest value over the primes, certified as in rank_q (exactly over
+        Q when d_degree on F_cap has at most certify_below columns)."""
+        r = self._reduction(degree, cap)
+        n = bisect_right(r.col_weights, cap)
+        split = 0 if weight is None else bisect_right(r.row_weights, weight)
+        if max(r.tops[:n], default=-1) < split:
+            return RankResult(0, True)  # the restricted matrix is zero
+        if self.primes and len(r.exact_leads) < n <= self.certify_below:
+            self._exact_prefix(degree, r)
+        values = [sum(1 for lead in leads[:n] if lead >= split) for leads in r.leads]
+        value = max(values) if values else None
+        if n <= len(r.exact_leads):
+            exact_value = sum(1 for lead in r.exact_leads[:n] if lead >= split)
             if value is not None and exact_value != value:
                 raise ArithmeticError(f"rank over Q is {exact_value} but modulo {self.primes} it is {value}")
             return RankResult(exact_value, True)
@@ -334,7 +454,7 @@ class FilteredRanks:
         return RankResult(value, False)
 
     def rank_d(self, degree: int, cap: int) -> RankResult:
-        """The rank of matrix(degree, cap), as a RankResult."""
+        """The rank of the differential out of degree `degree` on F_cap, as a RankResult."""
         return self._rank_above(degree, cap)
 
     def homology(self, degree: int, cap: int) -> RankResult:

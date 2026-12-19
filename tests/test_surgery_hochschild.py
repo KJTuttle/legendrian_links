@@ -3,6 +3,8 @@
 import logging
 import unittest
 
+import pytest
+
 import legendrian_links as ll
 from legendrian_links.surgery import (
     HochschildComplex,
@@ -144,13 +146,22 @@ class TestValues(unittest.TestCase):
         self.assertEqual([fr.persistence(k, 10, 20).value for k in range(-1, 12)], [0] * 13)
 
     def test_hopf(self):
-        """The A_2 Milnor fiber. Computed values (the plan's prototype), not yet compared with a published table."""
+        """The A_2 Milnor fiber: rank 2 in degrees 0, 1, 2 (Etgu-Lekili, arXiv:1502.07922, Corollary 42); degrees 3
+        and 4 only start to appear by cap 12 (test_hopf_higher_degrees has them settled)."""
         fr = ranks(HOPF)
         for cap in (6, 8, 10):
             self.assertEqual({k: fr.persistence(k, cap, 20).value for k in range(-2, 6)},
                              {-2: 0, -1: 0, 0: 2, 1: 2, 2: 2, 3: 0, 4: 0, 5: 0}, cap)
         self.assertEqual({k: fr.persistence(k, 12, 20).value for k in range(-2, 6)},
                          {-2: 0, -1: 0, 0: 2, 1: 2, 2: 2, 3: 1, 4: 1, 5: 0})
+
+    @pytest.mark.slow
+    def test_hopf_higher_degrees(self):
+        """Etgu-Lekili (arXiv:1502.07922, Corollary 42): SH^* of the A_2 Milnor fiber has rank 2 in every degree
+        * <= 2, that is LH^Ho_j has rank 2 for every j >= 0. Degrees 3 and 4 settle by cap 20 (window 6)."""
+        result = compute_symplectic_homology(QuiverDGA.from_terms(*HOPF), range(-1, 5), 20, window=6)
+        self.assertEqual(result.h, {-1: 0, 0: 2, 1: 2, 2: 2, 3: 2, 4: 2})
+        self.assertTrue(all(result.h_stable.values()))
 
     def test_cancelling_pair_keeps_ranks(self):
         """HH is a quasi-isomorphism invariant: the Hopf DGA with a cancelling pair added, and after cancelling."""

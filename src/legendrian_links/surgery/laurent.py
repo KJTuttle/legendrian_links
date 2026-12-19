@@ -773,7 +773,7 @@ class LaurentHochschildComplex(FilteredComplex):
             raise ValueError("every letter needs weight >= 1")
         self.include_tau = (include_tau and (loop_class is None or not any(loop_class))
                             and (self.target is None or self.target_trivial))
-        self._words: dict[Any, list[tuple[tuple[int, ...], int, int]]] = {}
+        self._words: dict[tuple[int | None, int], tuple[int, list[tuple[tuple[int, ...], int]]]] = {}
         self._basis: dict[Any, tuple[Any, ...]] = {}
         self._boundary: dict[Any, dict[tuple, int]] = {}
 
@@ -787,8 +787,10 @@ class LaurentHochschildComplex(FilteredComplex):
             return 0
         return self.ldga.word_degree(element[1]) + (1 if element[0] == 'h' else 0)
 
-    def _in_class(self, word: Sequence[int]) -> bool:
-        if self.loop_class is not None and self.ldga.word_class(word) != self.loop_class:
+    def _in_class(self, word: Sequence[int], cls: tuple[int, ...] | None = None) -> bool:
+        """Whether a closed word lies in the loop class and the conjugacy class kept (if any). cls, when given, is the
+        word's loop class, already known."""
+        if self.loop_class is not None and (cls if cls is not None else self.ldga.word_class(word)) != self.loop_class:
             return False
         if self.target is None:
             return True
@@ -802,12 +804,22 @@ class LaurentHochschildComplex(FilteredComplex):
             self._conjugate[key] = found
         return found
 
-    def _search(self, max_weight: int, low: int, high: int) -> list[tuple[tuple[int, ...], int, int]]:
-        """Reduced composable words (the empty one excluded) of weight <= max_weight and degree in [low, high], as a
-        list of (word, degree, weight), extending one letter at a time with degree-reach pruning."""
-        key = (max_weight, low, high)
-        if key in self._words:
-            return self._words[key]
+    def _search(self, marker: int | None, degree: int, max_weight: int) -> list[tuple[tuple[int, ...], int]]:
+        """The words of the basis elements of `degree` and weight <= max_weight of one kind, as (word, weight): the
+        checked words ('c') when marker is None, otherwise the words of the hatted elements ('h') marked by `marker`,
+        which start with it. Only closed words in the class kept (_in_class) are returned.
+
+        Words are extended one letter at a time, and a partial word is dropped as soon as its degree cannot reach
+        `degree` within the weight left (degree reach), its loop class cannot reach the target class (each letter
+        moves it by at most `slope` per unit of weight, in the L1 norm), or its image in a finite quotient Q of pi_1
+        cannot be completed to the target's conjugacy class by letters of the weight left (composability ignored). A
+        hatted word is searched with its marker in front, so all three tests see the whole word and its own budget.
+        The letter after the marker may be the marker's inverse, since the marker stands for du, not u; the rest of
+        the word is reduced. Results are cached, and a search at a smaller cap filters a cached one."""
+        key = (marker, degree)
+        cached = self._words.get(key)
+        if cached is not None and cached[0] >= max_weight:
+            return cached[1] if cached[0] == max_weight else [(w, wt) for w, wt in cached[1] if wt <= max_weight]
         L = self.ldga
         n = L.n_letters
         weights, degrees = self.weights, [L.degree(c) for c in range(n)]
@@ -816,20 +828,18 @@ class LaurentHochschildComplex(FilteredComplex):
         for r in range(1, max_weight + 1):
             rise[r] = max([rise[r - 1]] + [d + rise[r - w] for w, d in letters if w <= r])
             fall[r] = max([fall[r - 1]] + [-d + fall[r - w] for w, d in letters if w <= r])
-        followers = [[b for b in range(n) if L.composable(a, b) and L.inverse(a) != b] for a in range(n)]
+        ends = [L.ends(c) for c in range(n)]
+        followers = [[b for b in range(n) if ends[a][1] == ends[b][0] and L.inverse(a) != b] for a in range(n)]
 
-        # Class pruning: each letter moves the class by at most `slope` (in the L1 norm) per unit of weight, so a word
-        # of weight w can only extend to the target class if its class is within slope * (max_weight - w) of it. The
-        # same bound holds for the words after a marked letter, whose target is shifted by the marker's class.
         target = self.loop_class
         if target is not None:
             classes = [L.letter_class(c) for c in range(n)]
             slope_num, slope_den = max(((sum(map(abs, classes[c])), weights[c]) for c in range(n)),
                                        key=lambda t: t[0] / t[1], default=(0, 1))
 
-        def reachable(weight: int, degree: int, cls: Any) -> bool:
+        def reachable(weight: int, deg: int, cls: Any) -> bool:
             r = max_weight - weight
-            if not (degree + rise[r] >= low and degree - fall[r] <= high):
+            if not deg - fall[r] <= degree <= deg + rise[r]:
                 return False
             if target is None:
                 return True
@@ -838,10 +848,6 @@ class LaurentHochschildComplex(FilteredComplex):
         zero = tuple(0 for _ in L.handles)
         add = (lambda cls, c: tuple(a + b for a, b in zip(cls, classes[c], strict=True))) if target is not None else \
             (lambda cls, c: zero)
-
-        # Conjugacy pruning: a word whose image in a finite quotient Q of pi_1 cannot be completed to the target's
-        # conjugacy class by letters of total weight <= the weight left is dropped. Composability is ignored, and the
-        # class of a closed word is rotation invariant, so the same holds for the words after a marked letter.
         table = self._quotient_table(max_weight)
         good: list[frozenset[Any]] | None = None
         if table is not None:
@@ -853,23 +859,35 @@ class LaurentHochschildComplex(FilteredComplex):
 
         def allowed(weight: int, q: Any) -> bool:
             return good is None or q in good[max_weight - weight]
-        out: list[tuple[tuple[int, ...], int, int]] = []
-        stack: list[tuple[tuple[int, ...], int, int, Any, Any]] = []
-        for c in range(n):
-            cls, q = add(zero, c), step(identity, c)
-            if weights[c] <= max_weight and reachable(weights[c], degrees[c], cls) and allowed(weights[c], q):
-                stack.append(((c,), weights[c], degrees[c], cls, q))
+
+        # A stack entry: (word, weight, degree, loop class, image in Q, letters allowed next).
+        stack: list[tuple[tuple[int, ...], int, int, Any, Any, list[int]]] = []
+        if marker is None:
+            starts = [(c, followers[c]) for c in range(n)]
+            shift = 0
+        else:
+            starts = [(marker, [b for b in range(n) if ends[marker][1] == ends[b][0]])]
+            shift = 1  # the mark raises the degree by one
+        for c, after in starts:
+            cls, q, w, deg = add(zero, c), step(identity, c), weights[c], degrees[c] + shift
+            if w <= max_weight and reachable(w, deg, cls) and allowed(w, q):
+                stack.append(((c,), w, deg, cls, q, after))
+        out: list[tuple[tuple[int, ...], int]] = []
         while stack:
-            word, weight, degree, cls, q = stack.pop()
-            if low <= degree <= high:
-                out.append((word, degree, weight))
-            for c in followers[word[-1]]:
-                w, d, k = weight + weights[c], degree + degrees[c], add(cls, c)
-                if w <= max_weight and reachable(w, d, k):
+            word, weight, deg, cls, q, after = stack.pop()
+            closed = ends[word[-1]][1] == ends[word[0]][0]
+            if deg == degree and closed and self._in_class(word, cls if target is not None else None):
+                out.append((word, weight))
+            for c in after:
+                w, dd = weight + weights[c], deg + degrees[c]
+                if w > max_weight:
+                    continue
+                k = add(cls, c)
+                if reachable(w, dd, k):
                     q2 = step(q, c)
                     if allowed(w, q2):
-                        stack.append((word + (c,), w, d, k, q2))
-        self._words[key] = out
+                        stack.append((word + (c,), w, dd, k, q2, followers[c]))
+        self._words[key] = (max_weight, out)
         return out
 
     def _quotient_table(self, max_weight: int) -> tuple[Any, Any, Any, list[frozenset[Any]]] | None:
@@ -898,7 +916,7 @@ class LaurentHochschildComplex(FilteredComplex):
         return table
 
     def basis(self, degree: int, max_weight: int) -> tuple[tuple, ...]:
-        """The basis elements in `degree` of weight at most `max_weight`, sorted by weight (cached)."""
+        """The basis elements in `degree` of weight at most `max_weight`, sorted by (weight, element) (cached)."""
         key = (degree, max_weight)
         if key in self._basis:
             return self._basis[key]
@@ -906,27 +924,10 @@ class LaurentHochschildComplex(FilteredComplex):
         out: list[tuple[int, tuple[str, Any]]] = []
         if degree == 0 and self.include_tau:
             out += [(0, ('t', i)) for i in range(L.n_components)]
-        markers = [c for c in range(L.n_letters) if not L.is_inverse_letter(c)]
-        top_degree = max([L.degree(m) for m in markers] + [0])
-        low_degree = min([L.degree(m) for m in markers] + [0])
-        words = self._search(max_weight, degree - 1 - top_degree, max(degree, degree - 1 - low_degree))
-        for word, d, w in words:
-            if d == degree and L.composable(word[-1], word[0]) and self._in_class(word):
-                out.append((w, ('c', word)))
-        for m in markers:
-            wm, dm = self.weights[m], L.degree(m)
-            top, bottom = L.ends(m)
-            if top == bottom and dm + 1 == degree and wm <= max_weight and self._in_class((m,)):
-                out.append((wm, ('h', (m,))))
-        for word, d, w in words:
-            for m in markers:
-                if d + L.degree(m) + 1 != degree or w + self.weights[m] > max_weight:
-                    continue
-                if not (L.composable(m, word[0]) and L.composable(word[-1], m)):
-                    continue
-                full = (m,) + word
-                if self._in_class(full):
-                    out.append((w + self.weights[m], ('h', full)))
+        out += [(w, ('c', word)) for word, w in self._search(None, degree, max_weight)]
+        for m in range(L.n_letters):
+            if not L.is_inverse_letter(m):
+                out += [(w, ('h', word)) for word, w in self._search(m, degree, max_weight)]
         self._basis[key] = tuple(e for _, e in sorted(out))
         return self._basis[key]
 
@@ -934,11 +935,9 @@ class LaurentHochschildComplex(FilteredComplex):
         """The basis element of a closed product word (already reduced): the empty word is the empty loop."""
         return ('c', word) if word else (('t', top) if self.include_tau else None)
 
-    def boundary(self, element: tuple) -> dict[tuple, int]:
-        """The differential of a basis element as {basis element: integer coefficient} (cached); see the class
-        docstring."""
-        if element in self._boundary:
-            return self._boundary[element]
+    def compute_boundary(self, element: tuple) -> dict[tuple, int]:
+        """The differential of a basis element as {basis element: integer coefficient}, not cached (boundary() caches
+        it); see the class docstring."""
         L = self.ldga
         out: defaultdict[tuple, int] = defaultdict(int)
         kind = element[0]
@@ -980,8 +979,7 @@ class LaurentHochschildComplex(FilteredComplex):
                 sign = _sign(L.degree(m) + 1)
                 for w, v in L.apply_differential(u).items():
                     out[('h', (m,) + w)] += sign * v
-        self._boundary[element] = {e: v for e, v in out.items() if v}
-        return self._boundary[element]
+        return {e: v for e, v in out.items() if v}
 
     def show(self, element: tuple) -> str:
         """A readable form of a basis element: 't0' for an empty loop, and a word with '^' before a marked
