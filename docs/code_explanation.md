@@ -2183,7 +2183,7 @@ long computation spends its time.
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
   $`x_H`$ of each generator, built so that an augmentation of it is two augmentations of the original DGA (on the
   $`x_L`$ and on the $`x_R`$) together with a homotopy between them (on the $`x_H`$). It inserts no Koszul signs, so
-  $`\partial^2 = 0`$ is only guaranteed mod 2.
+  $`\partial^2 = 0`$ holds only mod 2, and it raises `NotImplementedError` unless `coeff_mod=2`.
 
 ## 15. References
 

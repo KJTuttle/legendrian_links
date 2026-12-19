@@ -251,7 +251,7 @@ To get the Baues-Lemaire cylinder of a DGA:
 ```
 >>> cyl = pd.lch_dga.get_cylinder()
 ```
-Each generator `x` gets copies `xL` and `xR` in the same degree and `xH` one degree higher, with `d(xH) = xR - xL + ...` (see the docstring of `DGA.get_cylinder`). No Koszul signs are inserted, so `d^2 = 0` is only guaranteed mod 2. Until December 2026 `d(xL)` and `d(xR)` were wrong (each monomial was added once per factor, so even-length monomials dropped out mod 2); results computed with the cylinder before then should be redone.
+Each generator `x` gets copies `xL` and `xR` in the same degree and `xH` one degree higher, with `d(xH) = xR - xL + ...` (see the docstring of `DGA.get_cylinder`). No Koszul signs are inserted, so `d^2 = 0` holds only mod 2, and `get_cylinder` raises `NotImplementedError` for a DGA with `coeff_mod` other than 2. Until December 2026 `d(xL)` and `d(xR)` were wrong (each monomial was added once per factor, so even-length monomials dropped out mod 2); results computed with the cylinder before then should be redone.
 
 ## Grid diagrams
 

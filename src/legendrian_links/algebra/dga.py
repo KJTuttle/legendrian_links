@@ -226,10 +226,15 @@ class DGA(DGBase):
         Each generator x gets three copies: xL and xR in the same degree as x, and xH one degree higher. The
         differentials are d(xL) = d(x) with every generator replaced by its L copy (likewise for R), and
         d(xH) = xR - xL + the sum over monomials x_1...x_n of d(x) of x_1L ... x_(i-1)L x_iH x_(i+1)R ... x_nR.
-        No Koszul signs are inserted, so d^2 = 0 is only guaranteed with coeff_mod=2.
+        No Koszul signs are inserted, so d^2 = 0 holds only mod 2, and NotImplementedError is raised unless
+        coeff_mod is 2. (The signs are left out until their convention is checked against a published source.)
         The specialized differentials are used, so the coefficient variables (such as the t's) are already
         substituted.
         """
+        if self.coeff_mod != 2:
+            raise NotImplementedError(
+                f"The Baues-Lemaire cylinder is built without Koszul signs, so d^2 = 0 holds only mod 2: it needs "
+                f"coeff_mod=2, not {self.coeff_mod}")
         symbols_l = {v: sympy.Symbol(v.name + 'L', commutative=False) for v in self.symbols}
         symbols_r = {v: sympy.Symbol(v.name + 'R', commutative=False) for v in self.symbols}
         symbols_h = {v: sympy.Symbol(v.name + 'H', commutative=False) for v in self.symbols}
