@@ -489,8 +489,9 @@ def compute_symplectic_homology(
     dga, weights, cancelled = _simplified(dga, simplify)
     degrees = _checked_degrees(degrees, max_weight, window)
     cx = HochschildComplex(dga, weights)
-    # One search for the words of every degree the ranks need: those of the basis elements in degrees k and k + 1.
-    cx.closed_words(max_weight + window, min(degrees) - 1, max(degrees) + 1)
+    # One search for the words of every degree the ranks need: the basis elements in degrees k and k + 1, and the rows
+    # of d_k in degree k - 1.
+    cx.closed_words(max_weight + window, min(degrees) - 2, max(degrees) + 1)
     h, h_stable, h_ranks, certified, word_counts = _persistence_ranks(
         cx, FilteredRanks(cx, primes, certify_below), degrees, degrees, max_weight, window)
 

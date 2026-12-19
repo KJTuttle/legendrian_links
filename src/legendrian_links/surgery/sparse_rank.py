@@ -367,13 +367,41 @@ class FilteredRanks:
 
     def _cleared(self, degree: int, columns: tuple[Any, ...]) -> tuple[list[set[int]], set[int]]:
         """The columns of d_degree known to reduce to zero, for each prime and over Q: the leading rows of the reduction
-        of d_{degree + 1} that index these columns, when that reduction's rows begin with exactly these columns."""
+        of d_{degree + 1} that index these columns. Its rows and these columns are both a degree's basis sorted by
+        weight, at two caps, so one begins the other; the leads are used only where that is checked."""
         above = self._reductions.get(degree + 1)
-        n = len(columns)
-        if above is None or above.rows[:n] != columns:
+        n = min(len(columns), len(above.rows)) if above is not None else 0
+        if above is None or above.rows[:n] != columns[:n]:
             return [set() for _ in self.primes], set()
         return ([{j for j in leads if 0 <= j < n} for leads in above.leads],
                 {j for j in above.exact_leads if 0 <= j < n})
+
+    def _columns(
+        self, degree: int, cap: int, columns: tuple[Any, ...], rows: tuple[Any, ...]
+    ) -> Iterator[dict[int, int]]:
+        """The columns of d_degree on `columns`, one at a time, as {row index: integer entry} with the rows numbered
+        as in `rows`. Raises ValueError for a boundary term outside `rows`, which means the weights do not filter the
+        complex (some differential does not lower the weight)."""
+        row_index = {e: i for i, e in enumerate(rows)}
+        for element, boundary in zip(columns, self._boundaries(degree, cap, columns), strict=True):
+            try:
+                yield {row_index[target]: v for target, v in boundary.items()}
+            except KeyError as e:
+                raise ValueError(f"the boundary of {element} has the term {e.args[0]}, which is not in basis("
+                                 f"{degree - 1}, {cap}); the weights do not make the differential lower the weight") \
+                    from None
+
+    def _exact_prefix(self, degree: int, reduction: _Reduction) -> None:
+        """Reduce the first certify_below columns of d_degree exactly over Q, for a reduction done without it because it
+        has more columns than that. Only queries with at most certify_below columns need it, so it is done for the
+        first of them."""
+        columns = self._order(degree, reduction.cap)[0][:self.certify_below]
+        _, cleared = self._cleared(degree, columns)
+        pivots: dict[int, dict[int, int]] = {}
+        leads = array('q')
+        for j, column in enumerate(self._columns(degree, reduction.cap, columns, reduction.rows)):
+            leads.append(-1 if j in cleared else _add_column_exact(pivots, column))
+        reduction.exact_leads = leads
 
     def _reduction(self, degree: int, cap: int) -> _Reduction:
         """The reduction of d_degree at `cap` or at a larger cap already done."""
@@ -382,24 +410,20 @@ class FilteredRanks:
             return done
         columns, col_weights = self._order(degree, cap)
         rows, row_weights = self._order(degree - 1, cap)
-        row_index = {e: i for i, e in enumerate(rows)}
         cleared, cleared_exact = self._cleared(degree, columns)
-        n_exact = len(columns) if not self.primes else min(len(columns), self.certify_below)
+        # The exact pass runs here only when every query on this map can be certified; a larger map gets its first
+        # certify_below columns reduced exactly when a query first needs them (_exact_prefix).
+        exact = not self.primes or len(columns) <= self.certify_below
         pivots: list[dict[int, dict[int, int]]] = [{} for _ in self.primes]
         exact_pivots: dict[int, dict[int, int]] = {}
         leads = [array('q') for _ in self.primes]
         exact_leads = array('q')
         tops = array('q')
-        for j, boundary in enumerate(self._boundaries(degree, cap, columns)):
-            try:
-                column = {row_index[target]: v for target, v in boundary.items()}
-            except KeyError as e:
-                raise KeyError(f"boundary term {e.args[0]} of {columns[j]} is not in basis({degree - 1}, {cap})") \
-                    from None
+        for j, column in enumerate(self._columns(degree, cap, columns, rows)):
             tops.append(max(column, default=-1))
             for t, p in enumerate(self.primes):
                 leads[t].append(-1 if j in cleared[t] else _add_column_mod_p(pivots[t], column, p))
-            if j < n_exact:
+            if exact:
                 exact_leads.append(-1 if j in cleared_exact else _add_column_exact(exact_pivots, column))
         reduction = _Reduction(cap, rows, row_weights, col_weights, leads, exact_leads, tops)
         self._reductions[degree] = reduction
@@ -417,6 +441,8 @@ class FilteredRanks:
         split = 0 if weight is None else bisect_right(r.row_weights, weight)
         if max(r.tops[:n], default=-1) < split:
             return RankResult(0, True)  # the restricted matrix is zero
+        if self.primes and len(r.exact_leads) < n <= self.certify_below:
+            self._exact_prefix(degree, r)
         values = [sum(1 for lead in leads[:n] if lead >= split) for leads in r.leads]
         value = max(values) if values else None
         if n <= len(r.exact_leads):

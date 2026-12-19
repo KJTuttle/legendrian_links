@@ -158,9 +158,11 @@ class TestRanks(unittest.TestCase):
 
     def test_prepare_clears_and_keeps_ranks(self):
         """Reducing from the top degree down lets d_{k+1} clear columns of d_k. The ranks, and whether they are
-        certified, are the same as when each differential is reduced alone, at every pair of caps."""
+        certified, are the same as with no clearing at all, at every pair of caps, and the same as rank_q of the
+        matrices built directly."""
         for name, certify in (('hopf', 2000), ('figure_eight', 2000), ('figure_eight', 20)):
             lazy = FilteredRanks(HochschildComplex(converted(name)[1]), certify_below=certify)
+            lazy._cleared = lambda degree, columns: ([set() for _ in DEFAULT_PRIMES], set())
             prepared = FilteredRanks(HochschildComplex(converted(name)[1]), certify_below=certify)
             cleared = []
             find = prepared._cleared
@@ -177,14 +179,32 @@ class TestRanks(unittest.TestCase):
                     with self.subTest(name=name, certify=certify, k=k, cap=cap, big=big):
                         self.assertEqual(prepared.persistence(k, cap, big), lazy.persistence(k, cap, big))
                         self.assertEqual(prepared.rank_d(k, cap), lazy.rank_d(k, cap))
+                        direct = rank_q(prepared.cx.matrix(k, cap), certify_below=certify)
+                        self.assertEqual(prepared.rank_d(k, cap), direct)
 
     def test_boundary_term_outside_the_basis(self):
-        """A complex whose boundary leaves its own basis is reported, not silently miscounted."""
+        """A complex whose boundary leaves its own basis (weights that do not filter it) is reported, not silently
+        miscounted."""
         cx = HochschildComplex(converted('hopf')[1])
         basis = cx.basis
         cx.basis = lambda degree, cap: tuple(e for e in basis(degree, cap) if degree != 0 or e[0] != 'c')
-        with self.assertRaisesRegex(KeyError, 'not in basis'):
+        with self.assertRaisesRegex(ValueError, 'not in basis'):
             FilteredRanks(cx).rank_d(1, 6)
+
+    def test_exact_reduction_only_when_needed(self):
+        """A map with more than certify_below columns is reduced exactly only when a query small enough to certify
+        asks, and then only its first certify_below columns; the answers match a fresh object's."""
+        cx = HochschildComplex(converted('figure_eight')[1])
+        ranks = FilteredRanks(cx, certify_below=10)
+        ranks.prepare({1: 7})
+        self.assertGreater(len(cx.basis(1, 7)), 10)
+        self.assertEqual(len(ranks._reductions[1].exact_leads), 0)
+        small = next(cap for cap in range(7, 0, -1) if len(cx.basis(1, cap)) <= 10)
+        result = ranks.rank_d(1, small)
+        self.assertTrue(result.certified)
+        self.assertEqual(len(ranks._reductions[1].exact_leads), 10)
+        self.assertEqual(result, rank_q(cx.matrix(1, small), certify_below=10))
+        self.assertFalse(ranks.rank_d(1, 7).certified)
 
     def test_restrict_rows(self):
         m = SparseMatrix([{0: 1, 2: 5}, {1: -2}, {}], 3, ['a', 'b', 'c'])
