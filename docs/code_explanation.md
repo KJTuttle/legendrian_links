@@ -843,6 +843,36 @@ $`z^{-1} + z`$ of her Example 2.15 (2.17 when published) as $`z^2 + z^4`$ (three
 2-graded ruling polynomials of the links $`A_\lambda A_{-\mu}`$ in $`S^1 \times S^2`$ (Theorem 4.6), for every
 $`|\lambda| + |\mu| \leq 7`$.
 
+### 6.5 Homotopy of augmentations
+
+Two augmentations $`\varepsilon_1, \varepsilon_2`$ are *DGA homotopic* when $`\varepsilon_1 - \varepsilon_2 = K \circ \partial`$
+for a map $`K`$ of degree $`+1`$ that is an $`(\varepsilon_1, \varepsilon_2)`$-derivation,
+$`K(xy) = K(x)\,\varepsilon_2(y) + (-1)^{|x|}\varepsilon_1(x)\,K(y)`$. For a knot with one base point this is
+isomorphism in the augmentation category $`\mathcal{A}ug_+`$ (Ng–Rutherford–Shende–Sivek–Zaslow,
+[arXiv:1502.04939](https://arxiv.org/abs/1502.04939), Proposition 5.17), and homotopic augmentations have isomorphic
+linearized homology. `algebra/homotopy.py` reduces it to linear algebra. Both sides are derivations, so it is enough to
+check generators; $`\varepsilon_1 - \varepsilon_2`$ lives on degree 0 and $`K`$ on degree $`-1`$; every sign is $`+1`$;
+and the equation for a degree 0 generator $`g`$ is
+$`(\varepsilon_1 - \varepsilon_2)(g) = \sum_x M_{gx} K(x)`$, where $`M`$ is the bilinearized differential (the slots of
+section 7.2, $`\varepsilon_1`$ on the left of $`x`$ and $`\varepsilon_2`$ on the right) from degree 0 to degree $`-1`$.
+So $`\varepsilon_1 \simeq \varepsilon_2`$ exactly when $`\varepsilon_1 - \varepsilon_2`$ is in the column span of
+$`M`$ over $`\mathbb{Z}/p`$, and `homotopy.homotopy` returns $`K`$ from the chains of `reduce_with_chains`.
+
+- `DGA.are_homotopy_equivalent(aug_1, aug_2)` answers yes or no; `DGA.set_homotopy_classes()` groups
+  `self.augmentations` into `homotopy_classes`. It either tests each augmentation against one member of each class
+  found so far with the same linearized polynomial (`'pairs'`), or lists each class directly (`'orbit'`): in action
+  order, every $`K`$ on the degree $`-1`$ generators determines the augmentation it is a homotopy to, so the class of
+  $`\varepsilon`$ is the image of all $`p^{r_{-1}}`$ maps $`K`$. The orbit method is used when there are at most as many
+  maps as augmentations.
+- `DGA.homotopy_cardinality()` sums $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$ over the classes,
+  the homotopy cardinality of $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$ (Ng–Rutherford–Shende–Sivek,
+  [arXiv:1511.06724](https://arxiv.org/abs/1511.06724)). $`|\mathrm{Aut}\,\varepsilon| = q - 1`$ when
+  $`\dim LCH_1^\varepsilon = 1`$; otherwise it needs the product on $`H^0\,\mathrm{Hom}_+`$ (stage 2 of Plan 4, not built),
+  and the result is `None` with the reason. `rulings.nrss_check(pd)` compares it with their two formulas,
+  $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$ and $`q^{tb/2} R(q^{1/2} - q^{-1/2})`$ (their $`R`$ is $`z^{-1}`$ times the
+  ruling polynomial of section 6.4), in exact arithmetic. The unknot, the trefoil, m(8_21) (16 augmentations in 10
+  classes over $`\mathbb{F}_2`$) and m(9_45) (5 classes) reproduce their examples.
+
 ## 7. Linearized and bilinearized homology
 
 ### 7.1 The idea
@@ -1961,9 +1991,10 @@ All paths are under `src/legendrian_links/`.
 | `algebra/linear.py` | `Differential` (one generator's differential, with `linearize` and `bilinearize`), `Matrix` (row reduction mod $`p`$), `LinearMap`. |
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
+| `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and the homotopy cardinality (section 6.5). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
-| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, and Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4). |
+| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` (section 6.5). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
 | `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
@@ -2145,8 +2176,8 @@ long computation spends its time.
 - **Speed.** The disk search recomputes paths (section 4.3). Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
-- **Unimplemented methods.** `DGA.are_homotopy_equivalent` is not implemented, and `DGA.bilin_polys_dual` is never
-  filled in.
+- **Unimplemented methods.** `DGA.bilin_polys_dual` is never filled in. The homotopy cardinality needs
+  $`|\mathrm{Aut}\,\varepsilon|`$ from the product on $`H^0\,\mathrm{Hom}_+`$ when $`\dim LCH_1 > 1`$ (section 6.5).
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
   $`x_H`$ of each generator, built so that an augmentation of it is two augmentations of the original DGA (on the
   $`x_L`$ and on the $`x_R`$) together with a homotopy between them (on the $`x_H`$). It inserts no Koszul signs, so

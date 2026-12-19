@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import pickle
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any
 
 import sympy
 
 from .. import polynomials, utils
+from . import homotopy
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod
 
@@ -132,6 +133,9 @@ class DGA(DGBase):
         self.bilin_polys_dual: dict[tuple[int, int], Expr] = {}
         self.lin_poly_list: list[Expr] | None = None
         self.bilin_poly_list: list[Expr] | None = None
+        self.homotopy_classes: list[list[int]] | None = None
+        # filled in by set_homotopy_classes()
+        self.n_homotopy_classes: int | None = None
         self.lazy_augs = lazy_augs
         self.lazy_bilin = lazy_bilin
         self.aug_fill_na = aug_fill_na
@@ -545,26 +549,35 @@ class DGA(DGBase):
                 key=str
             )
 
-    def are_homotopy_equivalent(self, aug_1: dict[Symbol, int], aug_2: dict[Symbol, int]) -> NoReturn:
-        """The augmentations are homotopy equivalent iff the induced map on bilinearized homology to the base field
-        given by aug = (aug_1 - aug_2) is zero. How do we figure this out using only generators of the underlying vector
-        spaces of generators? Since aug(del(x)) always vanishes, it is already zero on Image(del). Therefore aug == 0
-        on homology iff it vanishes on ker del. Another way to check is if the lin homologies agree and if the bilin
-        homologies agree with those of the lin homologies.
+    def are_homotopy_equivalent(self, aug_1: dict[Symbol, Any], aug_2: dict[Symbol, Any]) -> bool:
+        """Whether aug_1 and aug_2 are DGA homotopic: e_1 - e_2 = K d for an (e_1, e_2)-derivation K of degree +1. This
+        is a linear system over Z/coeff_mod, the bilinearized differential from degree 0 to degree -1 (the argument is
+        in algebra/homotopy.py; for a knot it is isomorphism in Aug_+, NRSSZ arXiv:1502.04939, Proposition 5.17).
+        homotopy.homotopy gives the K."""
+        return homotopy.homotopy(self, aug_1, aug_2) is not None
 
-        This is actually annoying to do in sympy and easy to do in sage :(
-        However, we can do a trick... Represent ker as the intersection of the varieties determined by the row vectors
-        of a matrix representation of del. Say these linear equations are p_i. Since aug != 0 iff 1 in Im(aug), we see
-        that aug restricted to ker is non-zero iff there is a solution to [p_1, ..., p_k, aug + 1]. This can be worked
-        out with the equation solver using existence_only=True.
+    @utils.log_start_stop
+    def set_homotopy_classes(self, method: str | None = None) -> None:
+        """Group self.augmentations into homotopy classes: self.homotopy_classes (lists of indices into
+        self.augmentations) and self.n_homotopy_classes. Needs the decompressed augmentations, since classes are
+        found among them. See homotopy.homotopy_classes for method."""
+        if self.augmentations is None:
+            raise ValueError("Set the decompressed augmentations (set_augmentations with decompress=True) first")
+        self.homotopy_classes = homotopy.homotopy_classes(self, self.augmentations, method=method)
+        self.n_homotopy_classes = len(self.homotopy_classes)
+        LOG.info(f"Found {self.n_homotopy_classes} homotopy classes of {len(self.augmentations)} augmentations")
 
-        It would actually save time also to use transitivity to avoid checking all of the homotopy equiv classes.
-
-        :param aug_1:
-        :param aug_2:
-        :return:
-        """
-        raise NotImplementedError()
+    def homotopy_cardinality(self) -> homotopy.Cardinality:
+        """The homotopy cardinality of the augmentation category over F_q, q = coeff_mod, or None with the reason
+        (homotopy.homotopy_cardinality). Sets the homotopy classes first if needed."""
+        if self.homotopy_classes is None:
+            self.set_homotopy_classes()
+        assert self.augmentations is not None and self.homotopy_classes is not None
+        linearized = [
+            self.bilin_polys[(i, i)] if self.bilin_polys and (i, i) in self.bilin_polys and not self.spec_poly
+            else self.bilin_poincare_poly(aug, aug)
+            for i, aug in enumerate(self.augmentations)]
+        return homotopy.homotopy_cardinality(self, self.homotopy_classes, linearized)
 
     @utils.log_start_stop
     def set_aug_data(self) -> None:
@@ -693,6 +706,7 @@ class DGA(DGBase):
             fill_na = self.aug_fill_na
         self.augmentations = self.get_decompressed_augmentations(fill_na=fill_na)
         self.n_augs = len(self.augmentations)
+        self.homotopy_classes = self.n_homotopy_classes = None   # they index the old list
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
     def _set_n_augs_from_compressed(self) -> None:
