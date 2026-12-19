@@ -74,11 +74,20 @@ class TestReference(unittest.TestCase):
             if invert:
                 base = with_t_inverted(base)
                 augs = [base.augmentation_from_values(e.values, pow(e.t, -1, p)) for e in augs]
-            for _ in range(4):
-                e_1, e_2, e_3 = (rng.choice(augs) for _ in range(3))
-                self.assertEqual(ac.m1_columns(base, e_1, e_2), reference_m1_columns(base, e_1, e_2), (name, p, m))
-                self.assertEqual(ac.m2_coefficients(base, e_1, e_2, e_3),
-                                 reference_m2_coefficients(base, e_1, e_2, e_3), (name, p, m))
+            self.check_against_reference(base, augs, rng, (name, p, m, invert))
+
+    def test_rotating_knot(self):
+        """A knot with rot 3 (7_1 #2 of Ng's atlas) ungraded over F_2, where the base point has degree 0 mod 1."""
+        name, n_strands, crossings, _ = next(row for row in NG_ATLAS if row[0] == '71-2')
+        base, _, augs = knot((n_strands, crossings), 2, 1)
+        self.check_against_reference(base, augs, random.Random(5), name)
+
+    def check_against_reference(self, base, augs, rng, label):
+        for _ in range(4):
+            e_1, e_2, e_3 = (rng.choice(augs) for _ in range(3))
+            self.assertEqual(ac.m1_columns(base, e_1, e_2), reference_m1_columns(base, e_1, e_2), label)
+            self.assertEqual(ac.m2_coefficients(base, e_1, e_2, e_3), reference_m2_coefficients(base, e_1, e_2, e_3),
+                             label)
 
 
 class TestWorkedExamples(unittest.TestCase):
