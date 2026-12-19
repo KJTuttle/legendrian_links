@@ -1,4 +1,4 @@
-"""Draws the figures of docs/code_explanation.md.
+"""Draws the figures of docs/code_explanation.md and the README.
 
 Run from the root of the repository with
 
@@ -395,6 +395,48 @@ def fig_pipeline():
     write('pipeline.svg', svg_document(860, 470, body))
 
 
+def fig_plat_anatomy():
+    """plat_anatomy.svg (README): how the numbers of a plat are read, on the trefoil n_strands=4, crossings=1,1,1.
+    Left, the front with strand positions and crossing positions; right, the resolved diagram that the web page
+    draws, with its columns, chords and base point."""
+    trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+    body = ''
+    ox1, oy, sx, sy = 150, 80, 62, 52
+    f1 = Frame(ox1, oy, sx, sy)
+    body += text(ox1 + sx * 2.5, 28, 'Front (x, z): what you type', size=15, weight='bold')
+    body += draw_front(4, [1, 1, 1], f1)
+    for s in range(4):
+        body += text(ox1 + sx * 5 + 14, oy + sy * s, f'strand {s}', size=11, fill=MUTED, anchor='start')
+    for k in range(3):
+        px, py = ox1 - 34, oy + sy * (k + 0.5)
+        body += (f'<rect x="{px - 11}" y="{py - 11}" width="22" height="22" rx="4" fill="#f6f6f6" '
+                 f'stroke="#bbbbbb"/>\n')
+        body += text(px, py, str(k), size=13, weight='bold')
+    body += text(ox1 - 34, oy + sy * 3.05, 'crossing', size=11, fill=MUTED)
+    body += text(ox1 - 34, oy + sy * 3.05 + 14, 'positions', size=11, fill=MUTED)
+    for col in range(1, 4):
+        px, py = f1.p((col + 0.5, 1.5))
+        body += f'<circle cx="{px:.1f}" cy="{py:.1f}" r="13" fill="none" stroke="{INK}" stroke-dasharray="3 3"/>\n'
+    body += text(ox1 + sx * 2.5, oy + sy * 3.75, 'crossings = 1,1,1: three crossings, each at position 1',
+                 size=12, fill=INK)
+    body += text(ox1 + sx * 2.5, oy + sy * 3.75 + 17, '(between strands 1 and 2), read from left to right',
+                 size=12, fill=MUTED)
+    body += text(ox1 + sx * 0.5, oy - 30, 'left cusps', size=11, fill=MUTED)
+    body += text(ox1 + sx * 4.5, oy - 30, 'right cusps', size=11, fill=MUTED)
+
+    ox2 = ox1 + sx * 5 + 130
+    f2 = Frame(ox2, oy, 56, sy)
+    width_cols = trefoil.max_x_right
+    body += text(ox2 + 56 * width_cols / 2, 28, 'Resolved diagram (x, y): what the page draws', size=15,
+                 weight='bold')
+    body += column_guides(trefoil, f2, top=-0.5, bottom=3.4)
+    body += draw_resolved(trefoil, f2, chord_label_side=lambda c: 'below' if c.y >= 1 else 'above')
+    body += text(ox2 + 56 * width_cols / 2, oy + sy * 3.75 + 17,
+                 'chords {x} are named by their column x; t0 is the base point, arrows the orientation',
+                 size=12, fill=MUTED)
+    write('plat_anatomy.svg', svg_document(ox2 + 56 * width_cols + 40, oy + sy * 3.75 + 40, body))
+
+
 def fig_hopf_front_and_resolution():
     """hopf_front_and_resolution.svg: the Hopf link's front and its Lagrangian resolution."""
     hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
@@ -718,6 +760,7 @@ def main():
     fig_hopf_rsft_disk()
     fig_unknot3_inscription()
     fig_spectral_sequence()
+    fig_plat_anatomy()
 
 
 if __name__ == '__main__':
