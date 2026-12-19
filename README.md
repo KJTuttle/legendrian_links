@@ -32,7 +32,7 @@ or `python -m legendrian_links.web.app`.
 
 - `src/legendrian_links/`: the package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and RSFT methods of `PlatDiagram` are in `lch.py` and `rsft.py`, and `pda.py` computes the planar diagram algebra differential.
 - `src/legendrian_links/grid_diagrams.py`: grid diagrams and their conversion to plats. `atlas.py` holds the two-component links of Chongchitmate and Ng's atlas.
-- `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`) and the `DGA` class (`dga.py`).
+- `src/legendrian_links/algebra/`: linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`) and homotopy of augmentations (`homotopy.py`).
 - `src/legendrian_links/polynomials.py`: zero sets of polynomial systems over finite fields.
 - `src/legendrian_links/rulings.py`: rho-graded normal rulings and ruling polynomials of plats, with or without 1-handles (`PlatDiagram.ruling_polynomial(rho)`), which say whether rho-graded augmentations exist, and for plats in R^3 how many there are over each F_q (Henry–Rutherford).
 - `src/legendrian_links/surgery/`: contact homology after Legendrian surgery and symplectic homology (see [Surgery contact homology](#surgery-contact-homology)).
@@ -274,6 +274,15 @@ P(q) = \sum dim(H_{k})q^{k}.
 ```
 
 To count the linearized homology of every augmentation over Z/2 without expanding the augmentations, use `DGA.linearized_poincare_counts()`: it returns `{Poincare polynomial: number of augmentations}` (the polynomials are those of `bilin_poincare_poly(aug, aug)`, and the counts add up to `n_augs`). It handles 64 augmentations per machine word and skips free generators that enter no entry of the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`). The ungraded lists of the Petkova–Schwartz atlas grids were computed this way.
+
+Homotopy of augmentations is in `algebra/homotopy.py` (see docs/code_explanation.md, section 6.5). `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over Z/p (`homotopy.homotopy` returns the homotopy), and `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes. `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's formula for the homotopy cardinality of the augmentation category of a knot:
+```python
+>>> from legendrian_links import rulings
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+>>> pd.set_lch(coeff_mod=3)
+>>> pd.lch_dga.n_augs, rulings.nrss_check(pd).cardinality.value
+(10, 5)
+```
 For a spectral sequence, we set
 ```latex
 P^{spec}(r, p, q) = \sum dim(E^{page}_{filt, deg})r^{page - 1}p^{filt}q^{deg}
@@ -439,7 +448,6 @@ I cannot guarantee that this is not a bad idea!
 - Is there any way to speed up the computations of poincare polynomials? This should boil down to speeding up `rref` computations.
 - Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
 - UI: Ordering of generators is annoyingly out of place. Should also count numbers of augs.
-- Check if two augmentations are homotopic or not, by seeing if the bilinearized homology has non-zero hom to the base field.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
 - RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles with `F[H1]` coefficients, and Ng's LSFT. These are Phases 6 to 8 of the RSFT coding plan. With 1-handles RSFT words are graded mod 2, and how disks through a handle inscribe needs theory first.
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
@@ -450,7 +458,6 @@ I cannot guarantee that this is not a bad idea!
 ## Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
-- `DGA.are_homotopy_equivalent` is not implemented yet.
 - Recheck with the fixed cylinder: runs made before December 2026 suggested that m4_1 and m6_1_2, which have linearized homology in negative degree, have no interesting higher augmentations on the cylinder.
 - `DGA.bilin_polys_dual` is never filled in, so the dual Poincare polynomial table in the web page is switched off.
 - Review relationships between data structures.
