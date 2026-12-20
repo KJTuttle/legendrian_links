@@ -22,8 +22,10 @@ With rot(c_1 ... c_l, i) = (-1)^{|c_1 ... c_{i-1}| |c_i ... c_l|} c_i ... c_l c_
                   + (-1)^{|c| + 1} hat(c d(u)),
 
 where d is the DGA differential by the Leibniz rule (QuiverDGA.apply_differential) and hat(...) marks the first letter.
-A constant term of d(c) gives nothing in the middle sum. These are not BEE's literal signs (theirs give d^2 != 0 here,
-see the Plan 1 doc); `check_d_squared` tests the ones used.
+A constant term of d(c) gives nothing in the middle sum. These are BEE's (4-2) to (4-5) (arXiv:0911.0026v4, section
+4.4) with two misprints corrected: (4-5) puts the second check on the last letter instead of the second, and the S
+term of (4-4) has the wrong sign. As printed they give d^2 != 0 (docs/code_explanation.md, section 11.6);
+`check_d_squared` tests the signs used.
 
 The rotation part keeps the weight and every other part lowers it, so the elements of weight <= W span a subcomplex
 F_W, finite in each degree, and HH_k is the colimit of H_k(F_W). FilteredRanks works on this complex unchanged.

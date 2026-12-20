@@ -223,8 +223,10 @@ def henry_rutherford_number(polynomial: dict[int, int], q: int) -> float:
     The number of rho-graded augmentations over F_q is this times a power of q^(1/2) that depends only on the DGA's
     generators; for rho = 0 and 1 the count is q^((chi* + c)/2) R(z), chi* as in Ng-Sabloff (arXiv:math/0503168),
     c the number of components. Henry-Rutherford count augmentations with every epsilon(t_j) in F_q^*. The DGA code
-    fixes t_j = -1, which gives the same count for knots but fewer for links (Hopf link H_0 over F_3: 15 at
-    t_j = -1, 21 in all). tests/test_rulings.py checks this."""
+    fixes t_j = -1. For knots this gives the same count for even rho, and for odd rho over F_2 and F_3, where every
+    -x^2 with x a unit is -1 (Leverson, arXiv:1403.4982, Theorems 1.2 and 3.1); otherwise it can give fewer (an
+    ungraded augmentation of the left-handed trefoil over F_5 can send t to 1). For links it can give fewer (Hopf
+    link H_0 over F_3: 15 at t_j = -1, 21 in all). tests/test_rulings.py checks this over F_2 and F_3."""
     if not polynomial:
         return 0.0
     z = q ** 0.5 - q ** -0.5

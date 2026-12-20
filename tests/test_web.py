@@ -9,6 +9,15 @@ class TestWebLinkPage(unittest.TestCase):
     def setUp(self):
         self.client = APP.test_client()
 
+    def test_orientation_arrow_is_drawn(self):
+        """The base point's segment carries an arrowhead polygon in the strand's colour, not an emoji-prone text
+        arrow, and the column numbers are centred."""
+        html = self.client.get('/?n_strands=4&crossings=1,1,1').get_data(as_text=True)
+        self.assertIn('class="orientation-arrow"', html)
+        self.assertNotIn('\u23e9', html)
+        self.assertNotIn('\u23ea', html)
+        self.assertIn('text-anchor="middle"', html)
+
     def test_bad_arguments_are_rejected(self):
         for url in ['/?n_strands=3&crossings=x', '/?n_strands=5&crossings=1',
                     '/?n_strands=4&num_one_handle=1', '/?n_strands=4&n_copy=two']:

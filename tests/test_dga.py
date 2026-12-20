@@ -12,6 +12,17 @@ from legendrian_links.data import LINKS
 
 class TestDGA(unittest.TestCase):
 
+    def test_bilin_d_squared_check(self):
+        """set_all_bilin finds d^2 = 0 on the trefoil's (bi)linearized complexes, and the check itself catches a
+        differential that squares to a nonzero multiple of a generator."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False, lazy_lch=False, lazy_rsft=True)
+        dga = pd.lch_dga
+        self.assertEqual(len(dga.bilin_polys), 25)
+        self.assertEqual(dga.bilin_d_squared_failures, [])
+        self.assertTrue(dga._bilin_d_squared_is_zero({0: {1: 1}, 1: {}}))
+        self.assertFalse(dga._bilin_d_squared_is_zero({0: {1: 1}, 1: {2: 1}}))
+        self.assertTrue(dga._bilin_d_squared_is_zero({0: {1: 1, 2: 1}, 1: {3: 1}, 2: {3: 1}}))  # 2 = 0 mod 2
+
     def test_pickle(self):
         pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False, lazy_lch=False, lazy_rsft=True)
         dga = pd.lch_dga

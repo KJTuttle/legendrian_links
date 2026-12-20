@@ -1908,11 +1908,11 @@ meantime:
 
 ```
 
-The failures are pinned by tests in `tests/test_rsft.py`, so a fix will show up as a test that unexpectedly passes. The
-code does not check $`\partial^2 = 0`$ before computing (bi)linearized homology. On `poly_double_trefoil` in the tensor
+The failures are pinned by tests in `tests/test_rsft.py`, so a fix will show up as a test that unexpectedly passes.
+`DGA.set_all_bilin` checks $`d^2 = 0`$ for each (bi)linearized complex. On `poly_double_trefoil` in the tensor
 algebra, the linearized complexes still have $`d^2 = 0`$, but for 3,504 of the 7,056 ordered pairs of augmentations
-the bilinearized differential does not, and the polynomials computed for them (some with negative
-coefficients) are not homology.
+the bilinearized differential does not, and the polynomials computed for them (some with negative coefficients) are
+not homology. The code still computes them, logs a warning and lists the pairs in `bilin_d_squared_failures`.
 
 **One more consequence of the choice.** In the commutative and cyclic algebras, bilinearized homology with two
 different augmentations is not well defined. It puts $`\varepsilon_1`$ on the letters to the left of the kept letter

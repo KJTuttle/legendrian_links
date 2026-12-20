@@ -58,10 +58,37 @@ KNOT_COLORS = [
 # page would get too large, so it only lists them.
 MAX_DRAWN_DISKS = 2000
 
-KNOT_ORIENTATIONS_TO_ARROW = {
-    'l': '⏪',
-    'r': '⏩'
-}
+# Half-length and half-width, in pixels, of the arrowhead drawn on each base point's segment to show the orientation
+ARROW_LENGTH = 9
+ARROW_WIDTH = 7
+
+
+def orientation_arrow(start: list[int], end: list[int], orientation: str) -> str:
+    """SVG polygon points of an arrowhead at the midpoint of the segment from start to end, pointing towards end
+    when orientation is 'r' (the component runs to the right there) and towards start when it is 'l'. It is drawn in
+    the strand's color, in place of a text arrow, whose characters (such as U+23E9) many renderers draw as emoji."""
+    (x1, y1), (x2, y2) = (start, end) if orientation == 'r' else (end, start)
+    length = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 or 1.0
+    ux, uy = (x2 - x1) / length, (y2 - y1) / length
+    mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+    tip = (mx + ARROW_LENGTH * ux, my + ARROW_LENGTH * uy)
+    back = (mx - ARROW_LENGTH * ux, my - ARROW_LENGTH * uy)
+    corners = [tip, (back[0] - ARROW_WIDTH * uy, back[1] + ARROW_WIDTH * ux),
+               (back[0] + ARROW_WIDTH * uy, back[1] - ARROW_WIDTH * ux)]
+    return ' '.join(f'{x:.1f},{y:.1f}' for x, y in corners)
+
+
+def line_context(ls: dict[str, Any], increment: int, pad: int) -> dict[str, Any]:
+    """Pixel coordinates and color of one line segment of pd.get_line_segment_array(), with an arrowhead showing the
+    orientation on the segment that carries its component's base point."""
+    start = [increment + pad + int(increment * ls['array'][0][0]), pad + int(increment * ls['array'][0][1])]
+    end = [increment + pad + int(increment * ls['array'][1][0]), pad + int(increment * ls['array'][1][1])]
+    return {
+        'start_xy': start,
+        'end_xy': end,
+        'rgb': KNOT_COLORS[ls['knot_label'] % len(KNOT_COLORS)],
+        'arrow': orientation_arrow(start, end, ls['orientation']) if ls['t_label'] else '',
+    }
 
 
 def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[str, Any]:
@@ -138,22 +165,9 @@ def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) 
         "increment": increment,
         "height": height,
         "width": width,
-        "lines": [
-            {
-                'start_xy': [
-                    increment + pad + int(increment * ls['array'][0][0]), pad + int(increment * ls['array'][0][1])],
-                'end_xy': [
-                    increment + pad + int(increment * ls['array'][1][0]), pad + int(increment * ls['array'][1][1])],
-                'rgb': KNOT_COLORS[ls['knot_label'] % len(KNOT_COLORS)],
-                'label': {
-                    'x': increment + pad + int(increment * (ls['array'][0][0] + ls['array'][1][0]) / 2),
-                    'y': pad + int(increment * (ls['array'][0][1] + ls['array'][1][1]) / 2),
-                    'marker': KNOT_ORIENTATIONS_TO_ARROW[ls['orientation']] if ls['t_label'] else ''
-                },
-            }
-            for ls in line_segments
-        ],
-        'x_labels': [{"label": x, "x": int(increment + increment * x + increment / 2)} for x in range(n_segments)],
+        "lines": [line_context(ls, increment, pad) for ls in line_segments],
+        # Column x lies between the lines x and x + 1; its number is centred under it (text-anchor="middle")
+        'x_labels': [{"label": x, "x": int(left_x + increment * x + increment / 2)} for x in range(n_segments)],
         'y_labels': [{"label": y, "y": int(pad + increment * y + increment / 2)} for y in range(n_strands - 1)],
         # Where the columns of the drawing start, and how many there are, for wrapping a wide drawing into rows
         'left_x': left_x,
