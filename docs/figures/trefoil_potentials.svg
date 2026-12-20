@@ -54,8 +54,8 @@
 <path d="M 58.0 126.8 L 51.1 123.5" stroke="#1f6fb4" stroke-width="0.1" marker-end="url(#arrow-1f6fb4)" fill="none"/>
 <path d="M 58.0 199.2 L 51.1 202.5" stroke="#1f6fb4" stroke-width="0.1" marker-end="url(#arrow-1f6fb4)" fill="none"/>
 <path d="M 66.4 253.2 L 76.2 254.7" stroke="#1f6fb4" stroke-width="0.1" marker-end="url(#arrow-1f6fb4)" fill="none"/>
-<circle cx="95.7" cy="70.2" r="4.5" fill="#c0392b"/>
-<text x="107.7" y="57.2" font-size="12" fill="#c0392b" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">t0</text>
+<circle cx="120.0" cy="70.0" r="4.5" fill="#c0392b"/>
+<text x="111.0" y="58.0" font-size="12" fill="#c0392b" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">t0</text>
 <circle cx="45.8" cy="83.1" r="10" fill="white" stroke="#777777" stroke-width="1"/>
 <text x="45.8" y="83.1" font-size="12" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">0</text>
 <circle cx="45.8" cy="118.9" r="10" fill="white" stroke="#777777" stroke-width="1"/>

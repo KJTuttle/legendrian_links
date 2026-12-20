@@ -17,8 +17,8 @@
 <circle cx="375" cy="50" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
 <text x="375.0" y="51.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">w</text>
 <line x1="267" y1="61" x2="198" y2="114" stroke="#d9622b" stroke-width="2.2" marker-end="url(#arrow-d9622b)"/>
-<text x="250.5" y="79.5" font-size="14" fill="#d9622b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">d₁</text>
-<path d="M 365 64 Q 290.0 150 202 128" fill="none" stroke="#2a9d5c" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arrow-2a9d5c)"/>
+<text x="214.5" y="63.5" font-size="14" fill="#d9622b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">d₁</text>
+<path d="M 365 64 Q 290.0 150 208 128" fill="none" stroke="#2a9d5c" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arrow-2a9d5c)"/>
 <text x="315.0" y="155.0" font-size="13" fill="#2a9d5c" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">d₂ (zero on E₂)</text>
 <text x="232.5" y="293.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">generators by filtration p and degree q</text>
 <text x="440.0" y="45.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">E₁ = all four generators: p + p²q + p³q² + p⁴q²</text>

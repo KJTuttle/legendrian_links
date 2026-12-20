@@ -33,15 +33,42 @@ PRINT_CSS = (f'@page {{ size: {WIDTH_PX}px 6000px; margin: 16px; }} body {{ max-
              'details:not([open]) > *:not(summary) { display: none !important; } '
              'table button { width: auto !important; }')
 
-# (file name, URL, (top, bottom) as fractions of the page height to keep)
+# (file name, URL, top, bottom). The crop is found from the text on the page, so that it follows the content when the
+# page changes. top is None for the top of the page, or (heading, text) for the last heading above the first place
+# where text appears. bottom is None for the end of the page, or a text: the picture stops just above it.
 SHOTS = [
-    ('screenshot_trefoil_signs.png', '/?n_strands=4&crossings=1,1,1&lch_signs=True', (0, 1)),
-    ('screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', (0, 1)),
+    ('screenshot_trefoil_signs.png', '/?n_strands=4&crossings=1,1,1&lch_signs=True', None, None),
+    ('screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', None,
+     'given by their values on the degree 0 generators'),
     ('spec_poly_screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True',
-     (0.685, 0.84)),
+     ('RSFT', 'Poincare polynomials for RSFT'), 'given by their values on the degree 0 generators'),
     ('screenshot_one_handle.png',
-     '/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True', (0.13, 0.53)),
+     '/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True',
+     ('Diagram', 'Lagrangian resolution of the plat'), 'Linking matrix'),
 ]
+MARGIN = 8  # points kept above the top heading and above the bottom text
+
+
+def first_hit(page, s, below=0.0):
+    """The rectangle of the first place on the page, at or below the height below, where the text s appears."""
+    hits = sorted((r for r in page.search_for(s) if r.y0 >= below), key=lambda r: r.y0)
+    if not hits:
+        raise ValueError(f'text not found on the page: {s!r}')
+    return hits[0]
+
+
+def crop(page, height, top, bottom):
+    """The clip rectangle of the picture, from the anchors top and bottom of SHOTS."""
+    y0 = 0.0
+    if top is not None:
+        heading, anchor = top
+        anchor_y = first_hit(page, anchor).y0
+        above = [r for r in page.search_for(heading) if r.y1 <= anchor_y + 1]
+        if not above:
+            raise ValueError(f'heading {heading!r} not found above {anchor!r}')
+        y0 = max(r.y0 for r in above) - MARGIN
+    y1 = height if bottom is None else first_hit(page, bottom, below=y0 + MARGIN + 1).y0 - MARGIN
+    return pymupdf.Rect(0, y0, page.rect.x1, y1)
 
 
 def render(client, url):
@@ -63,9 +90,9 @@ def render(client, url):
 def main():
     """Render every picture in SHOTS into the web app's static folder."""
     client = APP.test_client()
-    for name, url, (top, bottom) in SHOTS:
+    for name, url, top, bottom in SHOTS:
         page, height = render(client, url)
-        clip = pymupdf.Rect(0, height * top, page.rect.x1, height * bottom)
+        clip = crop(page, height, top, bottom)
         path = os.path.join(STATIC, name)
         page.get_pixmap(matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=clip).save(path)
         print('wrote', os.path.relpath(path, ROOT))

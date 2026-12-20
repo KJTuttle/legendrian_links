@@ -46,18 +46,18 @@
 <line x1="480" y1="300.0" x2="585" y2="270.0" stroke="#cfcfcf" stroke-width="1.2"/>
 <line x1="585" y1="60.0" x2="690" y2="165.0" stroke="#cfcfcf" stroke-width="1.2"/>
 <line x1="585" y1="270.0" x2="690" y2="195.0" stroke="#cfcfcf" stroke-width="1.2"/>
-<line x1="60" y1="165.0" x2="165" y2="60.0" stroke="#d99a00" stroke-width="3"/>
-<line x1="165" y1="60.0" x2="270" y2="90.0" stroke="#d99a00" stroke-width="3"/>
-<line x1="270" y1="90.0" x2="375" y2="210.0" stroke="#d99a00" stroke-width="3"/>
-<line x1="375" y1="208.0" x2="480" y2="298.0" stroke="#d99a00" stroke-width="3"/>
-<line x1="375" y1="212.0" x2="480" y2="302.0" stroke="#d8434a" stroke-width="3"/>
-<line x1="60" y1="163.0" x2="165" y2="208.0" stroke="#2b8fd6" stroke-width="3"/>
-<line x1="60" y1="167.0" x2="165" y2="212.0" stroke="#d8434a" stroke-width="3"/>
-<line x1="165" y1="210.0" x2="270" y2="60.0" stroke="#2b8fd6" stroke-width="3"/>
-<line x1="270" y1="60.0" x2="375" y2="90.0" stroke="#2b8fd6" stroke-width="3"/>
-<line x1="375" y1="90.0" x2="480" y2="300.0" stroke="#2b8fd6" stroke-width="3"/>
-<line x1="165" y1="210.0" x2="270" y2="210.0" stroke="#d8434a" stroke-width="3"/>
-<line x1="270" y1="210.0" x2="375" y2="210.0" stroke="#d8434a" stroke-width="3"/>
+<line x1="60.0" y1="165.0" x2="165.0" y2="60.0" stroke="#d99a00" stroke-width="2.5"/>
+<line x1="165.0" y1="60.0" x2="270.0" y2="90.0" stroke="#d99a00" stroke-width="2.5"/>
+<line x1="270.0" y1="90.0" x2="375.0" y2="210.0" stroke="#d99a00" stroke-width="2.5"/>
+<line x1="377.0" y1="207.7" x2="482.0" y2="297.7" stroke="#d99a00" stroke-width="2.5"/>
+<line x1="373.0" y1="212.3" x2="478.0" y2="302.3" stroke="#d8434a" stroke-width="2.5"/>
+<line x1="61.2" y1="162.2" x2="166.2" y2="207.2" stroke="#2b8fd6" stroke-width="2.5"/>
+<line x1="58.8" y1="167.8" x2="163.8" y2="212.8" stroke="#d8434a" stroke-width="2.5"/>
+<line x1="165.0" y1="210.0" x2="270.0" y2="60.0" stroke="#2b8fd6" stroke-width="2.5"/>
+<line x1="270.0" y1="60.0" x2="375.0" y2="90.0" stroke="#2b8fd6" stroke-width="2.5"/>
+<line x1="375.0" y1="90.0" x2="480.0" y2="300.0" stroke="#2b8fd6" stroke-width="2.5"/>
+<line x1="165.0" y1="210.0" x2="270.0" y2="210.0" stroke="#d8434a" stroke-width="2.5"/>
+<line x1="270.0" y1="210.0" x2="375.0" y2="210.0" stroke="#d8434a" stroke-width="2.5"/>
 <circle cx="60" cy="165.0" r="11" fill="white" stroke="#2a9d5c" stroke-width="2.5"/>
 <text x="60.0" y="166.0" font-size="10" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">0</text>
 <circle cx="60" cy="195.0" r="11" fill="white" stroke="#2a9d5c" stroke-width="2.5"/>
@@ -187,11 +187,11 @@
 <text x="54.0" y="345.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">initial vertex</text>
 <circle cx="180" cy="345" r="8" fill="white" stroke="#8e44ad" stroke-width="2.5"/>
 <text x="194.0" y="345.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">terminal vertex</text>
-<line x1="320" y1="345" x2="346" y2="345" stroke="#d99a00" stroke-width="3"/>
+<line x1="320" y1="345" x2="346" y2="345" stroke="#d99a00" stroke-width="2.5"/>
 <text x="352.0" y="345.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">disk 0</text>
-<line x1="415" y1="345" x2="441" y2="345" stroke="#2b8fd6" stroke-width="3"/>
+<line x1="415" y1="345" x2="441" y2="345" stroke="#2b8fd6" stroke-width="2.5"/>
 <text x="447.0" y="345.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">disk 1</text>
-<line x1="510" y1="345" x2="536" y2="345" stroke="#d8434a" stroke-width="3"/>
+<line x1="510" y1="345" x2="536" y2="345" stroke="#d8434a" stroke-width="2.5"/>
 <text x="542.0" y="345.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">disk 2</text>
 <text x="40.0" y="373.0" font-size="12" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">Small letters give the corner of a vertex. The colored paths are the three disks that start at vertex 0.</text>
 </svg>

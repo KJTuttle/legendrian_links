@@ -128,11 +128,11 @@ The input to the program is a *plat diagram*: a number of strands and a list of 
 as a grid diagram, which the code first turns into a plat (section 2.6). Everything else is computed from the plat.
 Here is the path the data takes, with the module that does each step.
 
-![The pipeline: a grid or a plat becomes a PlatDiagram, which feeds the LCH DGA, the RSFT DGA (the PDA) and the QuiverDGA of the surgery code, whose cyclic and Hochschild complexes give contact and symplectic homology](figures/pipeline.svg)
+![The pipeline: a grid or a plat becomes a PlatDiagram. Its front alone gives the ruling polynomial (rulings.py). It feeds the LCH DGA, the RSFT DGA (PDA) and the QuiverDGA of the surgery code. Both DGAs are algebra.DGA objects, which also give homotopy classes of augmentations and the augmentation category (homotopy.py, aug_category.py). The QuiverDGA's cyclic and Hochschild complexes give contact and symplectic homology](figures/pipeline.svg)
 
 A `PlatDiagram` holds the first three steps: building one computes the diagram, the invariants of the link and the
 disks (section 12.2 lists the steps). Then `set_lch()` and `set_rsft()` build the two DGAs, and each DGA finds its
-own augmentations and homology. For example, for the trefoil this prints the number of augmentations to
+own augmentations and homology. Rulings (section 6.4) branch off early: they need only the front. For example, for the trefoil this prints the number of augmentations to
 $`\mathbb{Z}/2`$ and the distinct linearized Poincaré polynomials:
 
 ```pycon
@@ -188,6 +188,13 @@ The code describes every Legendrian link by a front of a special kind, a *plat*.
   cross".
 - At the right, the strands are paired again by right cusps, in the same way.
 
+![The front of the trefoil plat front_crossings = [1, 1, 1], with strands 0 to 3 and crossing positions 0, 1, 2 marked, and its resolved diagram with chords {1} to {5} and the base point t0](figures/plat_anatomy.svg)
+
+*Left: the front of `PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])`, the right-handed trefoil. The positions
+0, 1, 2 beside the front are the possible entries of `front_crossings`; each entry is one crossing, read from left to
+right. Right: its resolved diagram (section 2.3), with chords `{1}` to `{5}` named by their column and the base
+point `t0` (section 2.4).*
+
 Strands are numbered from the top, so strand 0 is the highest. The code calls the height of a strand $`y`$, even
 though it is the $`z`$ direction of the front (section 2.3 lists the senses of $`y`$). Here is the front of
 `PlatDiagram(n_strands=4, front_crossings=[1, 1])`, on the left. Strands 1 and 2 cross twice:
@@ -224,14 +231,6 @@ disks counted by the differential can be read off the front: each one starts at 
 to the left until it reaches a left cusp. A plat is a simple front that also has all of its left cusps at the same
 $`x`$ coordinate. The search of section 4 is a systematic way of listing these disks.
 
-**One extra kind of disk.** The resolution of section 2.3 adds one kind of disk that the front does not show.
-
-- Each right cusp becomes a small loop. The inside of the loop is a disk whose only corner is the loop's crossing, at
-  the disk's left end (a corner of type `'l'` in section 4.1).
-- The disk just to the left of that crossing also has its only corner there, at its right end.
-
-So each right cusp chord gets two constant terms, as in the unknot's $`\partial a = 1 + t^{-1}`$ (section 5.3).
-
 ### 2.3 From the front to the Lagrangian projection: Ng's resolution
 
 The code never draws the front itself. It builds a diagram that is isotopic to the Lagrangian projection using
@@ -263,6 +262,11 @@ becomes a smooth turn, and the right cusp becomes a loop with one crossing, the 
 The figures in this document draw each line segment as a smooth curve, so that they look like the usual pictures.
 The code only needs the endpoints.
 
+**One extra kind of disk.** The loop adds disks that the front does not show. The inside of the loop is a disk
+whose only corner is the loop's crossing, at the disk's left end. The disk just to the left of that crossing also
+has its only corner there, at its right end. So each right cusp chord gets two constant terms, as in the unknot's
+$`\partial a = 1 + t^{-1}`$ (section 5.3).
+
 For the Hopf link (the right half of the figure in section 2.2), the two front crossings are chords 1 and 2, and the
 two right cusps give chords 3 and 4:
 
@@ -281,10 +285,11 @@ Each tuple is `(x, y, sign, component of the bottom strand, component of the top
   number and an orientation, so each chord knows which components it joins. Chords 1 and 2 join the two components
   (they are *mixed*). Chords 3 and 4 have both ends on one component (they are *pure*).
 - **Sign.** The sign of a crossing is $`+1`$ when its two strands point the same way in $`x`$ (both left to right or
-  both right to left) and $`-1`$ otherwise. This is the writhe sign of the crossing: on front crossings it is the
-  front's writhe sign (Ng, section 2.5), and the crossing of each right cusp's loop always has sign $`-1`$, so the
-  signed count of a component's self crossings is $`w - c/2 = tb`$, where $`w`$ is the writhe of its front and $`c`$
-  its number of cusps.
+  both right to left) and $`-1`$ otherwise. This is the writhe sign of the crossing.
+  - On front crossings it is the front's writhe sign (Ng, section 2.5).
+  - The crossing of each right cusp's loop always has sign $`-1`$.
+  - So the signed count of a component's self crossings is $`w - c/2 = tb`$, where $`w`$ is the writhe of its front
+    and $`c`$ its number of cusps.
 
 From this, `_set_knots` and `_set_linking_matrix` compute the classical invariants:
 
@@ -332,13 +337,20 @@ generators $`a`$ by $`t^{\pm 1} a`$, so where the code puts it is a choice of co
 ### 2.5 n-copies
 
 The *n-copy* of a Legendrian link is the link made of $`n`$ copies of it. The code builds the *front* n-copy of Ng,
-Rutherford, Shende, Sivek and Zaslow ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939), section 4.1): $`n`$
-copies of the plat's front, each translated a little in the $`z`$ direction (copy 1 on top), and then resolved as in
-section 2.3. No Morse function is used. The cusps of different copies cross, which gives the triangles below. With
-augmentations $`\varepsilon_1, \varepsilon_2`$ on the two copies of the 2-copy, the mixed chords give the morphism
-complex $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ of the augmentation category, which is tied to bilinearized
-homology by an exact triangle (same paper, Theorem 1.2). The PDA examples in section 9 use n-copies a lot, because they
-are links with many components.
+Rutherford, Shende, Sivek and Zaslow ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939), section 4.1; *NRSSZ*
+below):
+
+- take $`n`$ copies of the plat's front, each translated a little in the $`z`$ direction (copy 1 on top);
+- resolve the result as in section 2.3.
+
+No Morse function is used. The cusps of different copies cross, which gives the triangles below.
+
+**Why n-copies matter.** In the code, n-copies are test cases with many components: the PDA examples of section 9
+use them a lot. In the theory they also give the augmentation category: with augmentations
+$`\varepsilon_1, \varepsilon_2`$ on the two copies of a 2-copy, the mixed chords give the morphism complex
+$`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, which an exact triangle ties to bilinearized homology (NRSSZ,
+Theorem 1.2). In NRSSZ that 2-copy is perturbed by a Morse function (section 6.6). The code's front 2-copy has no
+Morse function, and the code never reads $`\mathrm{Hom}_+`$ from it.
 
 `PlatDiagram(..., n_copy=n)` replaces the diagram by a plat for its n-copy before doing anything else
 (`copy_front_crossings`):
@@ -479,12 +491,18 @@ code puts this jump at the base point. The mismatch is also the grading of the v
 ![The trefoil's resolved diagram with the Maslov potential of every line segment after parity normalization: 0 and -1 on the upper component pieces, down to -2 at the bottom, with the base point t0](figures/trefoil_potentials.svg)
 
 **Parity normalization.** A Maslov potential can be shifted by a constant on each component. The code uses this
-freedom to make the parity of $`\mu`$ match the orientation: $`\mu`$ is even on strands oriented left to right and odd
-on strands oriented right to left (`_normalize_maslov_parity`). This matters for signs over the integers (section
-5.2). This is always possible: a component passes an even number of cusps, since each cusp reverses the direction of
-travel and crossings and 1-handles do not, so its Maslov mismatch is even and one shift by 1 fixes the parity of all
-its strands. It only changes the gradings of chords (and handle generators) between different components, which
-depend on a choice anyway.
+freedom to make the parity of $`\mu`$ match the orientation (`_normalize_maslov_parity`):
+
+- $`\mu`$ is even on strands oriented left to right, and
+- odd on strands oriented right to left.
+
+This matters for signs over the integers (section 5.2).
+
+- *Why it is always possible.* Each cusp reverses the direction of travel, and crossings and 1-handles do not. So a
+  component passes an even number of cusps, its Maslov mismatch is even, and one shift by 1 fixes the parity of all
+  its strands.
+- *What it changes.* Only the gradings of chords (and handle generators) between different components, which depend
+  on a choice anyway.
 
 ### 3.2 Gradings of chords
 
@@ -507,7 +525,8 @@ section 5.2: here they build the DGA over $`\mathbb{Z}`$ without looking for aug
 
 When some component has $`\mathrm{rot} \neq 0`$, the gradings of its pure chords are only defined mod
 $`2\,\mathrm{rot}`$. The LCH DGA is still graded in $`\mathbb{Z}`$, because the $`t_j`$ carry the difference:
-$`\vert t_j \vert = -2\,\mathrm{rot}_j`$ (section 5.3). So `lch_grading_mod` is always 0.
+$`\vert t_j \vert = -2\,\mathrm{rot}_j`$ (section 5.3). So `lch_grading_mod` is always 0. (Only the base-pointed
+DGA of section 6.6 takes another grading modulus.)
 
 The trefoil walkthrough (step 5) shows the potentials of the trefoil segment by segment.
 
@@ -534,7 +553,9 @@ In the resolved diagram of a plat, the code labels a corner by the direction it 
 
 ![The four kinds of corner](figures/corners.svg)
 
-*In each picture, the shaded wedge is the part of the disk next to the crossing.*
+*In each picture, the shaded wedge is the part of the disk next to the crossing: yellow for a positive corner, blue
+for a negative one. The strand drawn on top, with a white halo, goes down from left to right. It is the chord's
+`top_line_segment` (section 2.3), and with it on top the left and right quadrants are the positive ones.*
 
 So in a plat, positive corners are always at the left or right end of a disk, and negative corners are always on its
 top or bottom boundary.
@@ -565,7 +586,14 @@ the second. This defines a directed graph, the `DiskSegmentGraph` (in `disks.py`
   disk can end there (in the last column, or at an `'r'` corner).
 
 **Every disk is a path in this graph from an initial vertex to a terminal vertex, and every such path is a disk.**
-This is what makes the computation of the differential completely combinatorial. Here is the graph of the trefoil:
+A path meets each column in one strip, so it traces an embedded polygon with convex corners. By the Riemann mapping
+theorem such a polygon is the image of exactly one holomorphic disk, which is rigid. Conversely, Avdek
+(Proposition 6.9 of the paper cited in section 2.2) shows that every rigid disk of a plat is swept out this way. So
+"disk" in the code means rigid holomorphic disk, and the computation of the differential is completely
+combinatorial.
+
+A path can start at an `'l'` corner and end in the last column. Disks 8 and 9 of the trefoil do this: each is the
+inside of a right cusp's loop, with its `'l'` corner at the loop's crossing. Here is the graph of the trefoil:
 
 ```pycon
 >>> trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
@@ -623,25 +651,30 @@ column in one strip. The trefoil walkthrough (steps 6 to 8) draws all ten disks.
 `DiskSegmentGraph.compute_paths` finds the disks column by column from the right.
 
 1. It builds a table of outgoing edges once (`compute_edges`).
-2. The paths from each vertex to a terminal vertex are built once, from those of the next column, and a column's
-   paths are dropped once the column to its left is done. A vertex whose paths all get stuck (that is, every path
-   from it reaches a vertex with no outgoing edges that is not terminal) gets an empty list. The disks are the paths
-   from the initial vertices.
+2. The paths from each vertex to a terminal vertex are built once, from those of the next column.
+   - A column's paths are dropped once the column to its left is done.
+   - A vertex whose paths all get stuck gets an empty list. (Stuck means that every path from it reaches a vertex
+     that has no outgoing edges and is not terminal.)
+   - The disks are the paths from the initial vertices.
 3. Each disk's corners are put in counterclockwise order (`Disk._set_disk_corners`): the `'l'` and `'d'` corners
    from left to right along the bottom boundary, then the `'u'` and `'r'` corners from right to left along the top
    boundary.
 
 The recursive `compute_paths_from_vertex`, used in the example of section 4.2, finds the same paths from one vertex,
-in the same order.
+in the same order. The library never calls it: it is kept as the reference for the tests and for examples and
+figures.
 
 **The search finds every disk, with one or two positive corners.** LCH keeps the disks with one positive corner
-(`Disk.is_lch`), and the PDA uses all of them. The trefoil has 10 disks. Eight of them are LCH disks, and the other two
-have two positive corners each (at `{1}` and `{2}`, and at `{2}` and `{3}`). Links with several components have such
-disks too, and section 9 shows what they are for.
+(`Disk.is_lch`), and the PDA uses all of them. The trefoil has 10 disks. Eight of them are LCH disks, and the other
+two (disks 6 and 7) have two positive corners each, at `{1}` and `{2}` and at `{2}` and `{3}`. The
+[trefoil walkthrough](trefoil_walkthrough.md) (step 6) draws all ten. Links with several components have such disks
+too, and section 9 shows what they are for.
 
 **Cost.** The search is exhaustive. Its cost is the total length of the lists of paths it builds: about the number
-of disks times their length, plus the partial paths that no disk uses. On large $`n`$-copies it is 2 to 3.5 times
-faster than the recursive search, which found the paths from a vertex again every time it reached that vertex.
+of disks times their length, plus the partial paths that no disk uses.
+
+**History.** The library used to call the recursive search, which found the paths from a vertex again every time it
+reached that vertex. On large $`n`$-copies the present search is 2 to 3.5 times faster.
 
 ## 5. Legendrian contact homology
 
@@ -746,11 +779,15 @@ where the result is not 0, so the empty list confirms $`\partial^2 = 0`$.
 An *augmentation* of a DGA $`(\mathcal{A}, \partial)`$ to a field $`\mathbb{F}`$ is an algebra map $`\varepsilon \colon \mathcal{A} \to \mathbb{F}`$ with $`\varepsilon \circ \partial = 0`$ that sends every
 generator of nonzero degree to 0 (Etnyre and Ng, section 5). The code works with $`\mathbb{F} = \mathbb{Z}/p`$.
 
-So an augmentation is decided by its values on the generators of degree 0, and the condition $`\varepsilon \circ \partial = 0`$ only needs
-to be checked on generators of degree 1 (for any other degree, every term of $`\partial a`$ contains a generator of nonzero
-degree, which $`\varepsilon`$ sends to 0). If $`x_1, \dots, x_m`$ are the degree 0 generators, then for each degree 1 generator $`a`$,
-setting every other generator to 0 in $`\partial a`$ leaves a polynomial in the $`x_i`$, and the augmentations are the solutions
-of these polynomial equations over $`\mathbb{Z}/p`$. Since $`\mathbb{F}`$ is commutative, the $`x_i`$ can be treated as commuting variables.
+This turns the search for augmentations into polynomial equations.
+
+- An augmentation is decided by its values on the generators of degree 0.
+- The condition $`\varepsilon \circ \partial = 0`$ only needs to be checked on generators of degree 1. For any other
+  degree, every term of $`\partial a`$ contains a generator of nonzero degree, which $`\varepsilon`$ sends to 0.
+- Let $`x_1, \dots, x_m`$ be the degree 0 generators. For each degree 1 generator $`a`$, setting every other generator
+  to 0 in $`\partial a`$ leaves a polynomial in the $`x_i`$.
+- The augmentations are the solutions of these polynomial equations over $`\mathbb{Z}/p`$. Since $`\mathbb{F}`$ is
+  commutative, the $`x_i`$ can be treated as commuting variables.
 
 `DGA.set_aug_data` builds these polynomials: it takes the differentials of degree 1 generators, sets the generators
 of nonzero degree to 0, and replaces the non-commuting sympy symbols of degree 0 by commuting ones. The trefoil
@@ -842,10 +879,6 @@ does the following.
      `linear_reduce_polys` row reduces the polynomials as vectors of coefficients, eliminating the monomials of
      highest degree first. Any combination of the polynomials with constant coefficients that is affine then shows
      up.
-
-   **History.** `groebner_mode='every'` was the behavior before December 19, 2026. On four of the slowest Petkova and
-   Schwartz grids it was about 7 to 16 times slower than `'root'` (for example 567 s against 36 s), because about 80%
-   of those bases came back unchanged or larger.
 5. **Mark free variables.** A variable that no longer appears in any polynomial can take any value. Instead of
    splitting into $`p`$ cases, it is marked as free (the value `None`).
 6. **Branch.** If polynomials are left, pick the unset variable that appears in the most terms of the remaining
@@ -855,6 +888,10 @@ does the following.
 A node with no polynomials left is a solution. The search keeps a stack of living nodes and always runs the newest
 one, so it goes deep first and the memory it needs stays small: only the path from the root and the siblings along
 it.
+
+**History.** `groebner_mode='every'` (a Groebner basis at every node, step 4) was the behavior before December 19,
+2026. On four of the slowest Petkova and Schwartz grids it was about 7 to 16 times slower than `'root'` (for example
+567 s against 36 s), because about 80% of those bases came back unchanged or larger.
 
 The choices in steps 3 to 6 come from the shape of LCH polynomials.
 
@@ -942,6 +979,11 @@ A *normal ruling* of a front pairs its strands into eyes.
 - A switch is *normal* when, in the vertical slice at the crossing, the two eyes that meet there are nested or
   disjoint, not interlaced. A normal ruling has only normal switches.
 
+<!-- FIGURE: the three normal rulings of the trefoil front (`front_crossings=[1, 1, 1]`): one with switches at all
+three crossings and two with one switch each, which give the z^2 + 2 below. Shade each ruling's two eyes in two
+colors and circle the switches. Data: the switch sets of each ruling (rulings.py counts them; the figure script would
+need to enumerate them). -->
+
 **Grading.** The ruling is $`\rho`$-graded when every switch is at a crossing whose degree (the grading of its chord,
 section 3.2) is $`0 \bmod \rho`$. Here $`\rho = 0`$ means $`\mathbb{Z}`$-graded and $`\rho = 1`$ ungraded, and
 $`\rho`$ must divide $`2\,\mathrm{rot}`$ of every component, that is $`2\gcd`$ of the rotation numbers (Leverson's
@@ -1015,7 +1057,8 @@ The search of section 6.3 agrees:
 **Normalized counts.** `rulings.henry_rutherford_number` computes Henry and Rutherford's normalized count from a
 ruling polynomial. Their count lets each $`\varepsilon(t_j)`$ be any unit, while the default DGA fixes $`t_j = -1`$
 (section 6.2). For knots the two agree for even $`\rho`$, and for odd $`\rho`$ over $`\mathbb{F}_2`$ and
-$`\mathbb{F}_3`$ (section 6.2), but for links the default can find fewer. `tests/test_rulings.py` compares
+$`\mathbb{F}_3`$ (section 6.2; in these two fields every value $`-x^2`$ of a unit $`x`$ is $`-1`$). For links the
+default can find fewer. `tests/test_rulings.py` compares
 the two counts over $`\mathbb{F}_2`$ and $`\mathbb{F}_3`$, where every unit is $`\pm 1`$, after adding up the
 augmentations over every choice $`t_j = \pm 1`$.
 
@@ -1069,11 +1112,13 @@ $`(\varepsilon_1, \varepsilon_2)`$-derivation,
 K(xy) = K(x)\,\varepsilon_2(y) + (-1)^{|x|}\varepsilon_1(x)\,K(y).
 ```
 
-For a knot with one base point this is isomorphism in the augmentation category $`\mathcal{A}ug_+`$
-(Ng, Rutherford, Shende, Sivek and Zaslow, [arXiv:1502.04939](https://arxiv.org/abs/1502.04939), Proposition 5.17).
-For links (one base point per component) DGA homotopy is still an equivalence relation and homotopic augmentations
-still have isomorphic linearized homology, but the code does not claim that its classes are the isomorphism classes of
-$`\mathcal{A}ug_+`$; `nrss_check` is for knots only.
+**How it relates to the augmentation category.**
+
+- For a knot with one base point, DGA homotopy is isomorphism in the augmentation category $`\mathcal{A}ug_+`$
+  (section 6.6; NRSSZ, [arXiv:1502.04939](https://arxiv.org/abs/1502.04939), Proposition 5.17).
+- For links (one base point per component), DGA homotopy is still an equivalence relation, and homotopic
+  augmentations still have isomorphic linearized homology. But the code does not claim that its classes are the
+  isomorphism classes of $`\mathcal{A}ug_+`$, and `nrss_check` (below) is for knots only.
 
 **Reduction to linear algebra.** `algebra/homotopy.py` turns the definition into a linear system.
 
@@ -1096,78 +1141,193 @@ $`M`$ over $`\mathbb{Z}/p`$, and `homotopy.homotopy` returns $`K`$ from the chai
   - `'pairs'` tests each augmentation against one member of each class found so far with the same linearized
     polynomial;
   - `'orbit'` lists each class directly. It needs an *action order*: an order of the degree 0 generators in which,
-    in each term of $`\partial g`$, the degree 0 letters to the right of a degree $`-1`$ letter come before $`g`$
-    (ordering by action is one, since $`\partial`$ lowers action). In this order
-    every $`K`$ on the degree $`-1`$ generators determines the augmentation it is a homotopy to, so the class of
-    $`\varepsilon`$ is the image of all $`p^{r_{-1}}`$ maps $`K`$, where $`r_{-1}`$ is the number of degree $`-1`$
-    generators.
+    in each term of $`\partial g`$, the degree 0 letters to the right of a degree $`-1`$ letter come before $`g`$.
+    Ordering by action is one, since $`\partial`$ lowers action. In such an order every $`K`$ on the degree $`-1`$
+    generators determines the augmentation it is a homotopy to. So the class of $`\varepsilon`$ is the image of all
+    $`p^{r_{-1}}`$ maps $`K`$, where $`r_{-1}`$ is the number of degree $`-1`$ generators.
 
   The orbit method is used when there is an action order and there are at most $`\min(2^{16}, n)`$ maps $`K`$, where
   $`n`$ is the number of augmentations.
-- `DGA.homotopy_cardinality()` sums $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$ over the
-  classes, where $`LCH_k`$ is the linearized *homology* of any augmentation $`\varepsilon`$ in the class: by the
-  duality of Ng, Rutherford, Shende, Sivek and Zaslow,
-  $`H^{-i}\mathrm{Hom}_+(\varepsilon,\varepsilon) \cong LCH^\varepsilon_{i+1}`$. This is the homotopy cardinality of
-  $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$ (Ng, Rutherford, Shende and Sivek,
-  [arXiv:1511.06724](https://arxiv.org/abs/1511.06724)).
-  - $`|\mathrm{Aut}\,\varepsilon| = q - 1`$ when $`\dim LCH_1^\varepsilon = 1`$.
-  - Otherwise it needs the product on $`H^0\,\mathrm{Hom}_+`$, which the DGA alone does not have. The result is then
-    `None` with the reason, unless the argument `automorphisms` gives $`|\mathrm{Aut}\,\varepsilon|`$ (section 6.6).
-- `rulings.nrss_check(pd)` passes the counts $`|\mathrm{Aut}\,\varepsilon|`$ from the augmentation category (section
-  6.6) and compares the homotopy cardinality with their two formulas, in exact arithmetic:
-  $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$ and $`q^{tb/2} R(q^{1/2} - q^{-1/2})`$ (their $`R`$ is $`z^{-1}`$
-  times the ruling polynomial of section 6.4). The unknot, the trefoil, $`m(8_{21})`$ (16 augmentations in 10 classes
-  over $`\mathbb{F}_2`$) and $`m(9_{45})`$ (5 classes, with $`|\mathrm{Aut}| = 1, 1, 1, 2, 2`$) reproduce their examples.
+- `DGA.homotopy_cardinality()` computes the homotopy cardinality of $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$
+  (Ng, Rutherford, Shende and Sivek, [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); *NRSS* below). It reads
+  every dimension it needs from linearized *homology*, through the duality of NRSSZ,
+  $`H^{-i}\mathrm{Hom}_+(\varepsilon,\varepsilon) \cong LCH^\varepsilon_{i+1}`$. It sums
+  $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$ over the classes, where $`LCH_k`$ is the
+  linearized homology of any augmentation $`\varepsilon`$ in the class.
+  - $`|\mathrm{Aut}\,\varepsilon| = q - 1`$ when $`\dim LCH_1^\varepsilon = 1`$. (By the duality, $`LCH_1^\varepsilon`$
+    is $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, which contains the identity morphism; when it has
+    dimension 1 it is the field itself, with $`q - 1`$ invertible elements.)
+  - Otherwise $`|\mathrm{Aut}\,\varepsilon|`$ needs the product on $`H^0\,\mathrm{Hom}_+`$, which the DGA alone does
+    not have. The result is then `None` with the reason, unless the argument `automorphisms` gives
+    $`|\mathrm{Aut}\,\varepsilon|`$ (section 6.6 computes it).
+- `rulings.nrss_check(pd)` takes the counts $`|\mathrm{Aut}\,\varepsilon|`$ from the augmentation category (section
+  6.6) and passes them on. It compares the homotopy cardinality with NRSS's two formulas, in exact arithmetic:
+  - $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$, and
+  - $`q^{tb/2} R(q^{1/2} - q^{-1/2})`$, where their $`R`$ is $`z^{-1}`$ times the ruling polynomial of section 6.4.
+
+  The unknot, the trefoil, $`m(8_{21})`$ (16 augmentations in 10 classes over $`\mathbb{F}_2`$) and $`m(9_{45})`$
+  (5 classes, with $`|\mathrm{Aut}| = 1, 1, 1, 2, 2`$) reproduce NRSS's examples.
 
 ### 6.6 The augmentation category
 
-`algebra/aug_category.py` builds the morphism complexes of $`\mathcal{A}ug_+`$ for a knot with one base point, with
-the differential $`m_1`$ and the composition $`m_2`$, following Ng–Rutherford–Shende–Sivek–Zaslow
-([arXiv:1502.04939](https://arxiv.org/abs/1502.04939)), Proposition 4.26. That proposition writes the DGA of the
-$`m`$-copy of the knot (the knot and $`m - 1`$ copies pushed in the Reeb direction and perturbed by a Morse function)
-directly from the knot's DGA, with matrices $`A_k = (a_k^{ij})`$, a unipotent upper triangular $`X`$ (generators
-$`x^{ij}`$ of degree 0), a strictly upper triangular $`Y`$ ($`y^{ij}`$ of degree $`-1`$) and
-$`\Delta = \mathrm{Diag}(t^1, \dots, t^m)`$:
+The *augmentation category* $`\mathcal{A}ug_+`$ of NRSSZ is an $`A_\infty`$ category whose objects are the
+augmentations of section 6.1.
+
+- For two augmentations $`\varepsilon_1, \varepsilon_2`$, the morphisms form a cochain complex
+  $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, with differential $`m_1`$.
+- The composition $`m_2`$ multiplies morphisms.
+- The higher operations $`m_3, m_4, \dots`$ are not built.
+
+The code uses the category for two things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
+homotopy cardinality of section 6.5 needs, and to decide isomorphism of augmentations a second way, as a cross-check.
+It lives in `algebra/aug_category.py`.
+
+**Scope.** A knot with one base point, without 1-handles; only $`m_1`$ and $`m_2`$ (section 14). The base point
+variable $`t`$ must have degree 0.
+
+- When $`\mathrm{rot} = 0`$, this holds with the default `grading_mod=0`, which is what `nrss_check` uses.
+- When $`\mathrm{rot} \neq 0`$, pass a `grading_mod` that divides $`2\,\mathrm{rot}`$, or the code raises an error.
+  Over $`\mathbb{F}_p`$ with $`p`$ odd it must also be even. The augmentations must then come from an LCH DGA
+  regraded the same way, which only the tests do (see `lch_dga` in `tests/test_homotopy.py`; `test_rotating_knot`
+  uses $`7_1`$, with $`\mathrm{rot} = 3`$, graded mod 1 over $`\mathbb{F}_2`$).
+
+<!-- AUTHOR: sections 6.5 and 6.6 introduce a dozen public functions and show none of them run. A short doctest (the
+trefoil, or m(9_45) where |Aut| = 2 occurs) showing are_homotopy_equivalent, cohomology_dimensions,
+endomorphism_algebra and automorphism_count would help both kinds of reader more than any rewording. -->
+
+**The model: the DGA of a copy, written as matrices.** The operations come from copies of the knot.
+Proposition 4.26 of NRSSZ ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939)) writes the DGA of the $`m`$-copy
+(the knot and $`m - 1`$ copies pushed in the Reeb direction and perturbed by a Morse function) directly from the
+knot's DGA. This is not the front n-copy that `n_copy` builds (section 2.5). Its generators carry two copy indices
+$`i, j`$, and are collected in $`m \times m`$ matrices. Here, and only in this section, a superscript numbers copies;
+it is not a power.
+
+- $`A_k = (a_k^{ij})`$, a full matrix for each chord $`a_k`$ of the knot, so each chord gives $`m^2`$ generators;
+- $`X`$, unipotent upper triangular, with generators $`x^{ij}`$ ($`i < j`$) of degree 0;
+- $`Y`$, strictly upper triangular, with generators $`y^{ij}`$ ($`i < j`$) of degree $`-1`$;
+- $`\Delta = \mathrm{Diag}(t^1, \dots, t^m)`$, where $`t^i`$ is the base point generator of copy $`i`$.
+
+For a knot with $`r`$ chords, the $`m`$-copy has $`rm^2`$ chord generators, $`m(m-1)/2`$ each of $`x^{ij}`$ and
+$`y^{ij}`$, and $`m`$ base point generators. The differential is
 
 ```math
 \partial A_k = \Phi(\partial a_k) + Y A_k - (-1)^{|a_k|} A_k Y, \qquad
 \partial X = \Delta^{-1} Y \Delta X - X Y, \qquad \partial Y = Y^2,
 ```
 
-where $`\Phi(a_k) = A_k`$ and $`\Phi(t) = \Delta X`$. $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ has the basis
-$`a_k^+`$ (degree $`|a_k| + 1`$), $`x^+`$ (degree 1) and $`y^+`$ (degree 0), and $`m_k`$ reads off the coefficients of
-the words $`\alpha_1^{12} \alpha_2^{23} \cdots`$ in the differential of $`a^{1,k+1}`$ after conjugating by the diagonal
-augmentation $`(\varepsilon_1, \dots, \varepsilon_{k+1})`$, with the sign of their Proposition 4.26. The unit of
-$`\mathrm{Hom}_+(\varepsilon, \varepsilon)`$ is $`-y^+`$ (their Proposition 3.28). The code never builds the 2- and 3-copies:
-the module docstring expands these formulas into the coefficients of $`m_1`$ and $`m_2`$, which come from the places in
-each word of the knot's differential where the other letters have degree 0, as the bilinearized slots of section 7.2 do.
-The chord part of $`m_1`$ is the bilinearized differential, with $`\varepsilon_1`$ on the left and $`\varepsilon_2`$ on the
-right; the base point letters give the $`x^+`$ terms.
+where $`\Phi`$ is the algebra map with $`\Phi(a_k) = A_k`$ and $`\Phi(t) = \Delta X`$.
 
-The $`m`$-copy needs to know where each disk passes the base point, which the commuting $`t`$ of `lch_dga` forgets, so
-`PlatDiagram.lch_base_pointed_dga(coeff_mod, grading_mod)` rebuilds the differential with $`t^{\pm 1}`$ in its place in each
-word (a `BasePointedDGA`). The base point lies at $`x = 1`$ on a segment in column 0, so a disk passes it at its left end,
-between its last top corner and its first bottom corner. With $`t`$ there, $`\partial^2 = 0`$ holds with $`t`$ not
-commuting with the chords. The base point must have degree 0: rotation number 0, or a grading mod a divisor of $`2\,\mathrm{rot}`$.
+**$`\Delta`$ in practice.** When $`m_k`$ is computed, each $`t^i`$ is replaced by $`\varepsilon_i(t)`$ (see below).
+In every case the code builds, $`\varepsilon_i(t) = -1`$. The augmentations come from `lch_dga` at $`t = -1`$
+(section 6.2), and no other value is possible anyway: for odd $`p`$ the grading modulus is even, where Leverson's
+Theorem 3.1 forces $`-1`$, and over $`\mathbb{F}_2`$ we have $`-1 = 1`$. So $`\Delta`$ evaluates
+to $`-I`$, and $`\partial X`$ becomes $`YX - XY`$. The code keeps the general formula, so an augmentation built by
+hand with another value of $`t`$ still works.
 
-- `aug_category.m1_columns`, `m2_coefficients` and `m2` give $`m_1`$ and $`m_2`$; `cohomology` and
-  `cohomology_dimensions` give $`H^* \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. For $`\varepsilon_1 = \varepsilon_2 = \varepsilon`$,
-  $`\dim H^k = \dim LCH^\varepsilon_{1-k}`$.
-- `endomorphism_algebra(base, e)` is $`H^0 \mathrm{Hom}_+(\varepsilon, \varepsilon)`$ with the product $`m_2`$, as structure
-  constants (`FiniteAlgebra`). `automorphism_count` is $`|\mathrm{Aut}\,\varepsilon|`$, its number of units. For a commutative
-  algebra the count comes from its structure: the Frobenius map $`v \mapsto v^p`$ is linear, a power of it kills exactly the
-  nilradical $`N`$, and on its image, a product of fields $`\mathbb{F}_{p^{d_i}}`$, the dimensions of its fixed spaces give the
-  $`d_i`$, so the count is $`|N| \prod_i (p^{d_i} - 1)`$. A non-commutative algebra is counted by listing its elements, up
-  to $`2^{16}`$ of them.
-- `are_isomorphic(base, e_1, e_2)` decides isomorphism in $`H^0 \mathcal{A}ug_+`$ by listing the classes of
-  $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ (up to $`2^{16}`$) and solving for left and right inverses. For a knot
-  with one base point this is DGA homotopy (their Proposition 5.17), which section 6.5 decides faster; the tests check
-  that the two agree.
+**Morphisms.** $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ has the basis
 
-The tests compare $`m_1`$ and $`m_2`$ with a literal construction of the 2- and 3-copies of Proposition 4.26
-(`tests/aug_category_reference.py`), reproduce the unknot and trefoil computations of their Sections 4.4.2 and 4.4.3, and
-check the strict unit, $`m_1^2 = 0`$, associativity on $`H^0`$, and that the multiset of linearized polynomials and
-$`|\mathrm{Aut}|`$ over the classes does not change under cyclic permutations of a grid.
+- $`a_k^+`$, of degree $`|a_k| + 1`$, for each chord $`a_k`$;
+- $`x^+`$, of degree 1;
+- $`y^+`$, of degree 0.
+
+The identity morphism of $`\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, the unit for $`m_2`$, is $`-y^+`$ (NRSSZ,
+Proposition 3.28). In the code a morphism is a sparse dict on one numbering of this basis: $`0, \dots, r - 1`$ are
+the $`a_k^+`$, in the order of `lch_dga.gradings`, then $`r`$ is $`x^+`$ and $`r + 1`$ is $`y^+`$.
+
+**The operations $`m_k`$.** $`m_k`$ comes from the $`(k + 1)`$-copy: $`m_1`$ from the 2-copy, $`m_2`$ from the
+3-copy. To read the coefficient of a basis element $`g^+`$ in $`m_k(b_k^+, \dots, b_1^+)`$, where the $`b_i^+`$ are
+basis elements too:
+
+1. In $`\partial g^{1,k+1}`$, replace each diagonal generator $`c^{ii}`$ by $`c^{ii} + \varepsilon_i(c)`$ and each
+   $`t^i`$ by $`\varepsilon_i(t)`$. (NRSSZ call this conjugating by the diagonal augmentation, the augmentation that
+   sends $`c^{ii}`$ to $`\varepsilon_i(c)`$, $`t^i`$ to $`\varepsilon_i(t)`$, and every off-diagonal generator to 0.)
+2. Take the coefficient of the word $`b_1^{12} b_2^{23} \cdots b_k^{k,k+1}`$, one letter for each pair of
+   neighboring copies, and give it the sign of NRSSZ's Proposition 4.26.
+
+**The code never builds the 2- and 3-copies.** The module docstring expands the formulas above into the coefficients of
+$`m_1`$ and $`m_2`$. As with the bilinearized slots of section 7.2, these come from the places in each word of the
+knot's differential where all the other letters have degree 0.
+
+- The chord part of $`m_1`$ is the transpose of the bilinearized differential, with $`\varepsilon_1`$ on the left
+  and $`\varepsilon_2`$ on the right, as in section 6.5:
+  $`m_1(b^+) = \sum_a \mathrm{Coeff}_b(\partial^{\varepsilon_1, \varepsilon_2} a)\, a^+`$ for chords $`a, b`$.
+- The base point letters give the $`x^+`$ terms.
+
+**Where each disk passes the base point.** The formulas need to know where in each word a disk passes the base point.
+`lch_dga` forgets this, because there $`t`$ commutes with everything (section 5.3). So
+`PlatDiagram.lch_base_pointed_dga(coeff_mod, grading_mod)` rebuilds the differential with $`t^{\pm 1}`$ written in its
+place in each word, as a `BasePointedDGA`.
+
+- The base point lies at $`x = 1`$ on a segment in column 0 (section 2.4). So a disk passes it at its left end,
+  between its last top corner and its first bottom corner.
+- With $`t`$ in its place, $`\partial^2 = 0`$ still holds, even though $`t`$ no longer commutes with the chords.
+
+<!-- FIGURE: a schematic of the 2-copy as matrices. Left: one chord a of the knot becomes the 2x2 matrix A with
+entries a^11, a^12, a^21, a^22; X = [[1, x^12], [0, 1]] and Y = [[0, y^12], [0, 0]]. Middle: the generators with copy
+indices (1, 2) highlighted, with arrows to the basis a^+, x^+, y^+ of Hom_+(e1, e2) and their degrees. Right: one word
+of the knot's differential, e.g. b c d, with the letter that is kept in the 1-2 slot and the letters evaluated by e1
+(left) and e2 (right), as in the slots of section 7.2. A second row could show the 3-copy word alpha^12 beta^23 that
+gives one coefficient of m_2. No code data is needed. -->
+
+**What the code offers.** The functions take the `BasePointedDGA` (the argument `dga`) and augmentations as
+`Augmentation`s, named tuples of `values` and `t`; `augmentation_from_dga` converts an augmentation dict of
+`lch_dga`. Vectors are sparse dicts in the numbering of the basis above.
+
+- `m1_columns` gives $`m_1`$ as `{b: {a: coefficient}}`, meaning $`m_1(b^+) = \sum_a \text{coefficient} \cdot a^+`$.
+  Zero columns are left out.
+- `m2_coefficients(dga, e_1, e_2, e_3)` gives the coefficients of $`m_2`$ as `{(b_1, b_2): {a: coefficient}}`,
+  without the sign. `m2(dga, coefficients, alpha_2, alpha_1)` applies the sign
+  $`(-1)^{1 + |b_1^+||b_2^+| + |b_1^+|}`$. The order is NRSSZ's:
+  $`\alpha_1 \in \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, $`\alpha_2 \in \mathrm{Hom}_+(\varepsilon_2, \varepsilon_3)`$,
+  and the result is the composite
+  $`\alpha_2 \circ \alpha_1`$, with $`\alpha_1`$ applied first and $`b_1`$ taken from $`\alpha_1`$.
+- `cohomology` and `cohomology_dimensions` give $`H^* \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. For
+  $`\varepsilon_1 = \varepsilon_2 = \varepsilon`$, $`\dim H^k = \dim LCH^\varepsilon_{1-k}`$ (the duality of section
+  6.5). For $`\varepsilon_1 \neq \varepsilon_2`$ the same holds for bilinearized homology with the pair swapped:
+  $`\dim H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ is the coefficient of $`q^{1-k}`$ in
+  `bilin_poincare_poly(e_2, e_1)`. (This is NRSSZ's duality
+  $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) \cong \mathrm{Hom}_-(\varepsilon_2, \varepsilon_1)^\dagger[-2]`$. It was checked on $`m(8_{21})`$ over $`\mathbb{F}_2`$,
+  but the tests cover only $`\varepsilon_1 = \varepsilon_2`$.)
+- `endomorphism_algebra(dga, e)` is $`H^0 \mathrm{Hom}_+(\varepsilon, \varepsilon)`$ with the product $`m_2`$, as
+  structure constants: a `FiniteAlgebra`, whose `products[i][j]` is $`m_2`$ of the $`i`$-th and $`j`$-th basis
+  classes, in that order.
+- `automorphism_count` is $`|\mathrm{Aut}\,\varepsilon|`$, the number of invertible elements of that algebra (see
+  below).
+- `are_isomorphic(dga, e_1, e_2)` decides isomorphism in $`H^0 \mathcal{A}ug_+`$. It lists the elements of
+  $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ and solves for left and right inverses. It is a slower
+  cross-check of section 6.5: for a knot with one base point, isomorphism is DGA homotopy (NRSSZ, Proposition 5.17).
+  Nothing in the library calls it; use `DGA.are_homotopy_equivalent`.
+
+**Counting invertible elements.** For a commutative algebra $`R`$ of dimension $`d`$ over $`\mathbb{F}_p`$, the count
+comes from its structure, without listing elements.
+
+1. The Frobenius map $`F(v) = v^p`$ is linear.
+2. Its $`d`$-th power kills exactly the nilradical $`N`$, since a nilpotent element of $`R`$ has nilpotency index at
+   most $`d + 1 \leq p^d`$.
+3. The image $`S`$ of $`F^d`$ is reduced, and isomorphic to $`R/N \cong \prod_i \mathbb{F}_{p^{d_i}}`$.
+4. On $`S`$, $`\dim\ker(F^k - 1) = \sum_i \gcd(k, d_i)`$ for $`k = 1, 2, \dots, \dim S`$, because the fixed field of
+   $`F^k`$ in $`\mathbb{F}_{p^{d_i}}`$ is $`\mathbb{F}_{p^{\gcd(k, d_i)}}`$. Möbius inversion (`_field_degrees`)
+   recovers the $`d_i`$.
+5. An element is invertible exactly when its image modulo $`N`$ is, so the count is
+   $`|N| \prod_i (p^{d_i} - 1)`$.
+
+A non-commutative algebra is counted by listing its elements. That is limited to $`2^{16}`$ elements: dimension at
+most 16 over $`\mathbb{F}_2`$, 10 over $`\mathbb{F}_3`$ and 6 over $`\mathbb{F}_5`$. `are_isomorphic` has the same limit
+on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$.
+
+**Tests.** `tests/test_aug_category.py`
+
+- compares $`m_1`$ and $`m_2`$ with a literal construction of the 2- and 3-copies of Proposition 4.26
+  (`tests/aug_category_reference.py`);
+- reproduces the unknot and trefoil computations of NRSSZ's sections 4.4.2 and 4.4.3;
+- checks the strict unit, $`m_1^2 = 0`$, the transpose relation above, the duality for
+  $`\varepsilon_1 = \varepsilon_2`$, and associativity on $`H^0`$;
+- checks that `are_isomorphic` agrees with `are_homotopy_equivalent` on all pairs;
+- checks invariance under cyclic permutation of a grid. It forms one pair (linearized polynomial,
+  $`|\mathrm{Aut}|`$) for each homotopy class, and compares the multisets of pairs for a grid, one cyclic permutation
+  of its columns and one of its rows. A cyclic permutation of a grid is a Legendrian isotopy (Ozsváth, Szabó and
+  Thurston, [arXiv:math/0611841](https://arxiv.org/abs/math/0611841)), and $`\mathcal{A}ug_+`$ is invariant up to
+  equivalence, so the multisets must agree.
 
 ## 7. Linearized and bilinearized homology
 
@@ -1236,6 +1396,11 @@ complexes instead of 25:
 **Implementation note.** A DGA can have thousands of augmentations, and then millions of ordered pairs, so this step
 is written to do as little as possible for each pair. The steps are in `algebra/dga.py`, `algebra/complexes.py` and
 `surgery/sparse_rank.py`.
+
+<!-- FIGURE: a four-stage strip, one box per step below (slots once per DGA, factors once per augmentation,
+differentials once per pair, ranks per pair and degree), each labeled with how many times it runs for the trefoil:
+1, 5, 25, 25. Optionally one slot drawn out: the word w_1 ... w_k with w_i kept, epsilon_1 on the left, epsilon_2 on
+the right. Data: the trefoil's slot count from DGA.bilinearized_slots. -->
 
 1. **Slots, once per DGA.** `DGA.bilinearized_slots` lists the places where a term of a differential can contribute
    to a bilinearized differential. A term $`c\, w_1 \cdots w_k`$ of $`\partial g`$ contributes
@@ -1337,16 +1502,15 @@ What changes in the mathematics:
   (default 1).
   - Keeping whole levels gives a sub-DGA, since $`\partial c^p`$ only involves $`c^q`$ with $`q \leq p`$, and the
     differentials of chords only involve $`c^0`$.
-  - Every generator left out has degree above `handle_max_degree`, by the choice of $`P`$. This uses the
-    $`\mathbb{Z}`$ grading, which the code always has: as in Ekholm and Ng (section 2.4.B), $`\vert t_j \vert = -2`$
-    times Gompf's rotation number (below), so nothing of degree at most `handle_max_degree` is missing whatever the
-    rotation numbers. Setting $`t_j = -1`$ respects the grading only when that rotation number is 0, so with a nonzero
-    rotation number the augmentation search finds only augmentations supported in $`\mathbb{Z}`$-degree 0, not the
-    ones graded mod $`2\,\mathrm{rot}`$, which would also need infinitely many $`c^p`$ (section 14).
+  - Every generator left out has degree above `handle_max_degree`, by the choice of $`P`$, whatever the rotation
+    numbers. This uses the $`\mathbb{Z}`$ grading, which the code always has: as in Ekholm and Ng (section 2.4.B),
+    $`\vert t_j \vert`$ is $`-2`$ times Gompf's rotation number (below).
   - So with the default, the generators of degree 0 and 1, which are all that augmentations need, are all there.
-  - A linearized complex is spanned by generators, and a missing generator of degree $`N + 1`$ could only add a
-    boundary in degree $`N`$. So linearized homology in degree $`d`$ is right once `handle_max_degree` is at least
-    $`d + 1`$.
+  - A missing generator of degree $`N + 1`$ could only add a boundary in degree $`N`$. So linearized homology in
+    degree $`d`$ is right once `handle_max_degree` is at least $`d + 1`$.
+  - *Nonzero rotation numbers.* Setting $`t_j = -1`$ respects the grading only when that rotation number is 0.
+    Otherwise the search finds only augmentations supported in $`\mathbb{Z}`$-degree 0, not those graded mod
+    $`2\,\mathrm{rot}`$, which would need infinitely many $`c^p`$ (section 14).
 - **New disks.** A disk cannot pass through a 1-handle, but it can end in one, between strands $`i`$ and $`j`$. In the
   disk segment graph this is one more kind of disk segment in the first and last columns
   (`PlatSegment._closure_disk_segments`), and in the disk's word it becomes the generator $`c^0_{ij;l}`$, placed where
@@ -1361,6 +1525,13 @@ What changes in the mathematics:
   - When Gompf's rotation number is 0 on every component, the Maslov potentials are single valued and every
     $`t_j`$ has degree 0, and the 4-manifold made by surgery has $`c_1 = 0`$ (Gompf, Proposition 2.3). The
     symplectic homology code of section 11.6 needs this.
+
+<!-- FIGURE: this section has no picture, and Gompf standard form is the hardest thing in it to imagine. Draw the
+example below (`n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2]`): the front in
+its strip with the two handle strands leaving on the right and returning on the left, and beside it the resolved
+diagram with the half twist crossing {4}, one disk ending in the handle (labeled C0_0_1_0), and the handle drawn as a
+pair of matched boundary segments. Data: the line segments and disks of that PlatDiagram, as make_figures.py already
+reads them. -->
 
 Here is the trefoil's plat with its top two strands sent through one 1-handle, over $`\mathbb{Z}`$:
 
@@ -1514,6 +1685,11 @@ The letters of $`w`$ need not all be positive corners. In the polyfillable link 
 positive corner at `{5}` and negative corners at `{4}` and `{1}` inscribes into `{2,5}`, where `{4}` skips the vertex
 `{2}`. This gives the term $`\{1\}\{2,4\}`$ of $`\partial\{2,5\}`$.
 
+<!-- FIGURE: this example has no picture, although it is the one place where a letter of w is not a positive corner.
+Draw the disk on the polyfillable link's resolved diagram (as in figures/polyfillable.svg) beside PD({2,5}), a
+two-gon, with the region cut off by {4} containing the vertex {2}, in the style of figures/unknot3_inscription.svg.
+Data: that disk's corners from poly.disks. -->
+
 **Output words.** Each region cut off by a negative corner gives an output word: the negative chord followed by the
 vertices it skips. The disk contributes the product of these words. If the disk has no negative corners, it
 contributes 1.
@@ -1615,8 +1791,9 @@ does not contain $`k_0`$, so it starts with its negative chord. Ordered by start
 
 ![The disk on the diagram, and its inscription into PD(w)](figures/unknot3_inscription.svg)
 
-*Left: the disk in the 3-copy of the unknot, with its positive corner at `{6}` and negative corners at `{2}` and
-`{4}`. Right: $`PD(w)`$, a triangle whose edges are labeled by components. Each negative corner cuts off a corner of the
+*Left: the disk with corners `('d', 2)`, `('d', 4)`, `('r', 6)` in the 3-copy of the unknot: its positive corner is
+at `{6}` and its negative corners at `{2}` and `{4}`. Right: $`PD(w)`$, a triangle whose edges are labeled by
+components; each edge has the color of its component on the left. Each negative corner cuts off a corner of the
 triangle, and the letters it cuts off, with the negative chord, make an output word.*
 
 In the tensor algebra, the differential of `{3,6,5}` is the sum of the three terms, with their factors in this order:
@@ -1672,8 +1849,9 @@ the bilinearized differential does not, and the polynomials computed for them (s
 coefficients) are not homology.
 
 **One more consequence of the choice.** In the commutative and cyclic algebras, bilinearized homology with two
-different augmentations depends on the order in which the factors are written. So in those algebras the code only
-computes linearized homology.
+different augmentations is not well defined. It puts $`\varepsilon_1`$ on the letters to the left of the kept letter
+and $`\varepsilon_2`$ on those to the right, an order that the commutative quotient forgets. So in those algebras the
+code computes only linearized homology.
 
 ### 9.6 Example: the polyfillable link
 
@@ -1681,7 +1859,7 @@ The 2-component link `PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3
 the README's screenshot, which Avdek also computes (section 6.5 of his paper). Its diagram has 28 disks, and 11 of
 them have two positive corners:
 
-![The polyfillable link: its front (crossings 3,1,2,2,1,3,3) and its resolved diagram, with chords {1} to {10}, the two components in blue and orange, and the base points t0 and t1](figures/polyfillable.svg)
+![The polyfillable link: its front, front_crossings = [3, 1, 2, 2, 1, 3, 3], with numbered strands, and its resolved diagram, with chords {1} to {10}, the two components in blue and orange in both panels, and the base points t0 and t1](figures/polyfillable.svg)
 
 ```pycon
 >>> poly = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3])
@@ -1936,10 +2114,12 @@ h_k + c_k - \min(c_{k+1}, h_k) - \min(c_k, h_{k-1}) \;\leq\; \dim CH_k(X) \;\leq
 ```
 
 where $`h_k = \dim H_k(LH^{\mathrm{cyc}})`$ and $`c_k = \dim CH_k(B^4)`$, which is 1 in each odd degree
-$`k \geq 3`$ and 0 otherwise. Here the connecting map $`\delta`$ goes from $`CH_{k+1}(B^4)`$ to
-$`H_k(LH^{\mathrm{cyc}})`$ (in Bourgeois, Ekholm and Eliashberg's complex the cyclic complex is the subcomplex), so
-$`\dim CH_k(X) = h_k + c_k - \mathrm{rk}\,\delta_{k+1} - \mathrm{rk}\,\delta_k`$, and the two minima are the largest
-possible ranks of $`\delta_{k+1}`$ and $`\delta_k`$.
+$`k \geq 3`$ and 0 otherwise. Where the bounds come from:
+
+- In Bourgeois, Ekholm and Eliashberg's complex the cyclic complex is the subcomplex, so the connecting map
+  $`\delta`$ goes from $`CH_{k+1}(B^4)`$ to $`H_k(LH^{\mathrm{cyc}})`$.
+- So $`\dim CH_k(X) = h_k + c_k - \mathrm{rk}\,\delta_{k+1} - \mathrm{rk}\,\delta_k`$.
+- The two minima are the largest possible ranks of $`\delta_{k+1}`$ and $`\delta_k`$.
 
 The connecting map counts holomorphic disks with one interior positive puncture at an orbit of $`S^3`$ and boundary on
 $`\mathbb{R} \times \Lambda`$, and is not computed. The lower and upper bounds agree whenever it is
@@ -1981,6 +2161,11 @@ H_k(F_W) \to H_k(F_{W + \mathrm{window}})
 $`H_k(F_{W - \mathrm{window}}) \to H_k(F_W)`$, one window lower. That is evidence that the rank has settled, not a
 proof. For example, with $`W = 6`$ and window 2, the trefoil table in section 11.3 reports the rank from weight 6 to 8
 and checks it against the rank from 4 to 6.
+
+<!-- FIGURE: a horizontal weight axis with the nested subcomplexes F_{W - window} ⊂ F_W ⊂ F_{W + window}, two
+arrows for the maps on H_k, labeled "persistence rank" (W to W + window) and "checked against" (W - window to W), and
+a class drawn as a bar that is born at some weight and dies at a larger one, to show why dim H_k(F_W) overcounts.
+Use the trefoil numbers of section 11.3 (W = 6, window 2). -->
 
 The same truncation, persistence rank and stability are used for symplectic homology (section 11.6).
 
@@ -2182,11 +2367,13 @@ one degree at a time.
 
 #### Acyclicity certificates
 
-**The idea.** If a loop $`x`$ at component $`i`$ has $`\partial x = e_i`$, the idempotent of that component, then every
-cycle $`y`$ at $`i`$ is a boundary, $`y = \partial(x y)`$. So all of the homology at that component vanishes. This is
-the homology of the DGA $`\mathcal{A}`$ itself (over $`\mathbb{Q}`$), not a linearized homology: of the complex
-$`e_i\mathcal{A}`$ of words that start at component $`i`$, which contains the loops at $`i`$. Indeed
-$`\partial(xy) = y`$ for every cycle $`y`$ there.
+**The idea.** Suppose a loop $`x`$ at component $`i`$ has $`\partial x = e_i`$, the idempotent of that component.
+Take any cycle $`y`$ of $`e_i\mathcal{A}`$, the complex of words $`c_1 \cdots c_n`$ with $`\mathrm{top}(c_1) = i`$ in
+the order of section 11.3 (it contains the loops at $`i`$). Then $`\partial(xy) = y`$, so $`y`$ is a boundary. The
+mirror argument, with $`yx`$, does the same for the words that end at $`i`$. So all of the homology at that
+component vanishes.
+
+This is the homology of the DGA $`\mathcal{A}`$ itself (over $`\mathbb{Q}`$), not a linearized homology.
 
 **What it proves.** When every component has a certificate, the DGA is acyclic, so its Hochschild homology, and with
 it the symplectic homology of section 11.6, vanishes. The cyclic complex of section 11.3 does not vanish with it,
@@ -2228,12 +2415,15 @@ truncated at weight $`W`$. The degrees should include every degree where the ran
 `fit_growth` fits $`\log r`$ against $`\log W`$ (the slope is a polynomial degree) and against $`W`$ (the slope is
 an exponential rate).
 
-Actions and weights are both positive and additive on words, and there are finitely many chords, so
-$`m\,w \leq a \leq M\,w`$ on every word for some constants $`0 < m \leq M`$. For the rank into the full homology
-(McLean's growth rate) this makes the polynomial degree, or the exponential type, independent of the weights.
-$`r(W)`$ uses the window $`W \to 2W`$ instead, and that comparison is an expectation, not a proof; the values of
-$`r`$ are not invariants. For the standard unknot, $`r(W) = W/2`$, which
-grows like a polynomial of degree 1:
+**Do the weights matter?** Actions and weights are both positive and additive on words, and there are finitely many
+chords, so $`m\,w \leq a \leq M\,w`$ on every word for some constants $`0 < m \leq M`$.
+
+- For the rank into the full homology (McLean's growth rate), this makes the polynomial degree, or the exponential
+  type, independent of the weights.
+- $`r(W)`$ uses the window $`W \to 2W`$ instead. That comparison is an expectation, not a proof, and the values of
+  $`r`$ are not invariants.
+
+For the standard unknot, $`r(W) = W/2`$, which grows like a polynomial of degree 1:
 
 ```pycon
 >>> from legendrian_links.surgery import growth_profile, fit_growth
@@ -2700,6 +2890,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
+| Homotopy of augmentations and homotopy cardinality (section 6.5) | a brute force search over all maps $`K`$; NRSS's examples | `test_homotopy.py` |
+| The augmentation category (section 6.6) | a literal construction of the 2- and 3-copies of NRSSZ's Proposition 4.26 (`tests/aug_category_reference.py`); NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$ | `test_aug_category.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | |
 | Invariance | different diagrams of the same link | |
 | The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
@@ -2731,6 +2923,7 @@ long computation spends its time.
 |---|---|
 | Strand heights | Strand 0 is at the top; $`y`$ grows downwards. In the code $`y`$ is this height, not the coordinate $`y = dz/dx`$ (section 2.3). A cusp between strands $`i`$ and $`i + 1`$ is at height $`i + 0.5`$. |
 | Front crossings | Entry $`k`$ means strands $`k`$ and $`k + 1`$ cross. |
+| Copies | `n_copy` builds the front n-copy, with no Morse function (section 2.5). The augmentation category uses NRSSZ's Morse-perturbed $`m`$-copy, written as matrices and never built (section 6.6). |
 | Columns | `x = 0` holds the left cusps; then one column per front crossing, per 1-handle half twist crossing, and per right cusp; the last column holds the right ends. |
 | Chord names | A chord is named `{x}` by its column. `top_line_segment` is the upper end of the Reeb chord, which goes down across the crossing in the drawing. |
 | Chord sign | $`+1`$ if the two strands point the same way (both left to right or both right to left), $`-1`$ otherwise. |
@@ -2777,8 +2970,12 @@ section, but readers jumping between sections should watch for these.
 
 | Symbol | Meanings |
 |---|---|
-| $`y`$ | the coordinate $`dz/dx`$ of $`\mathbb{R}^3`$; the height of a strand in the code; the vertical coordinate of the resolved diagram (section 2.3); a saddle in the heart example (section 10.2) |
-| $`x`$ | a column; a degree 0 variable $`x_i`$ (section 6.1); a maximum in the heart example; the chord letter of the one-relator shape (section 11.8) |
+| $`y`$ | the coordinate $`dz/dx`$ of $`\mathbb{R}^3`$; the height of a strand in the code; the vertical coordinate of the resolved diagram (section 2.3); the generators $`y^{ij}`$ and the morphism $`y^+`$ of the augmentation category (section 6.6); a saddle in the heart example (section 10.2) |
+| $`x`$ | a column; a degree 0 variable $`x_i`$ (section 6.1); the generators $`x^{ij}`$ and the morphism $`x^+`$ of the augmentation category (section 6.6); a maximum in the heart example; the chord letter of the one-relator shape (section 11.8) |
+| $`X`$, $`Y`$ | the matrices of the generators $`x^{ij}`$ and $`y^{ij}`$ (section 6.6); the 4-manifold $`X`$ and the 3-manifold $`Y = \partial X`$ after surgery (section 11); the X of a grid (section 2.6) |
+| $`m`$ | the modulus of a $`\mathbb{Z}/m`$ grading and the number of degree 0 variables (section 6.1); the $`m`$-copy and the operations $`m_k`$ of the augmentation category (section 6.6); the constants $`m \leq M`$ (section 11.5) |
+| $`k`$ | a degree; the index of a chord $`a_k`$ and the number of inputs of $`m_k`$ (section 6.6); the number of 1-handles in $`\#^k (S^1 \times S^2)`$ |
+| superscripts | a copy index in $`a_k^{ij}`$ and $`t^1, \dots, t^m`$ (section 6.6), not a power; the handle level $`p`$ of $`c^p_{ij;l}`$ (section 8) |
 | $`t`$, $`\tau`$ | $`t_j`$ is the base point variable of component $`j`$ (section 5.3); `('t', i)`, written $`\tau_i`$, is the empty loop of the Hochschild complex (section 11.6) |
 | $`p`$ | a prime (`coeff_mod=p`); the handle level of $`c^p_{ij;l}`$ (section 8); the filtration variable of spectral sequence polynomials (section 10.2); a word in handle letters (section 11.7) |
 | $`q`$ | the degree variable of Poincaré polynomials; the size of a finite field $`\mathbb{F}_q`$ (sections 6.4 and 6.5); a word in handle letters (section 11.7); the name of a `QuiverDGA` in the examples of section 11.3 |
@@ -2827,9 +3024,10 @@ section, but readers jumping between sections should watch for these.
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
 - **Augmentation category.** `aug_category` builds $`m_1`$ and $`m_2`$ only, for knots with one base point and no
-  1-handles, as Proposition 4.26 of Ng–Rutherford–Shende–Sivek–Zaslow does. Links (one base point per component)
-  and the higher $`m_k`$ are not built. Units of a non-commutative $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$ and
-  `are_isomorphic` list elements, so they refuse more than $`2^{16}`$ (section 6.6).
+  1-handles, as Proposition 4.26 of NRSSZ does. Links (one base point per component)
+  and the higher $`m_k`$ are not built. Counting the invertible elements of a non-commutative
+  $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, and `are_isomorphic`, list elements, so they refuse more than
+  $`2^{16}`$ (dimension 16 over $`\mathbb{F}_2`$, section 6.6).
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
   $`x_H`$ of each generator, built so that an augmentation of it is two augmentations of the original DGA (on the
   $`x_L`$ and on the $`x_R`$) together with a homotopy between them (on the $`x_H`$). It inserts no Koszul signs, so
@@ -2882,11 +3080,11 @@ section, but readers jumping between sections should watch for these.
   polynomials of the links $`A_\lambda A_{-\mu}`$ in $`S^1 \times S^2`$ checked in `test_rulings.py` (section 6.4).
 - J. Etnyre, L. Ng and V. Vértesi, *Legendrian and transverse twist knots*,
   [arXiv:1002.2400](https://arxiv.org/abs/1002.2400). The ruling counts of twist knots checked in `test_rulings.py`.
-- L. Ng, D. Rutherford, V. Shende, S. Sivek and E. Zaslow, *Augmentations are sheaves*, Geom. Topol. 24 (2020),
-  [arXiv:1502.04939](https://arxiv.org/abs/1502.04939). The front n-copy (section 4.1, section 2.5), the exact
+- L. Ng, D. Rutherford, V. Shende, S. Sivek and E. Zaslow (NRSSZ), *Augmentations are sheaves*, Geom. Topol. 24
+  (2020), [arXiv:1502.04939](https://arxiv.org/abs/1502.04939). The front n-copy (section 4.1, section 2.5), the exact
   triangle and duality of Theorem 1.2, and DGA homotopy as isomorphism in $`\mathcal{A}ug_+`$ (Proposition 5.17,
-  section 6.5).
-- L. Ng, D. Rutherford, V. Shende and S. Sivek, *The cardinality of the augmentation category of a Legendrian link*,
+  section 6.5), and the matrix model of the copies used by the augmentation category (Proposition 4.26, section 6.6).
+- L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724). The homotopy cardinality of
   $`\mathcal{A}ug_+`$ (section 6.5).
 
