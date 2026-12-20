@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="897" height="360" viewBox="0 0 897 360" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<text x="448.5" y="24.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">A Legendrian link in S¹ × S² in Gompf standard form</text>
+<text x="448.5" y="46.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2])</text>
+<text x="220.0" y="85.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Front: what you type</text>
+<rect x="80.0" y="111.0" width="20" height="88.0" rx="6" fill="#dce8f7" stroke="#4a5568" stroke-width="1.6"/>
+<text x="90.0" y="155.0" font-size="11" fill="#4a5568" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">1</text>
+<rect x="340.0" y="111.0" width="20" height="88.0" rx="6" fill="#dce8f7" stroke="#4a5568" stroke-width="1.6"/>
+<text x="350.0" y="155.0" font-size="11" fill="#4a5568" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">1</text>
+<path d="M 100.0 130.0 C 121.6 130.0 126.4 130.0 148.0 130.0 C 169.6 130.0 174.4 130.0 196.0 130.0 C 217.6 130.0 222.4 130.0 244.0 130.0 C 265.6 130.0 270.4 130.0 292.0 130.0 C 313.6 130.0 318.4 130.0 340.0 130.0 " fill="none" stroke="#1f6fb4" stroke-width="3" stroke-linecap="round"/>
+<path d="M 100.0 180.0 C 121.6 180.0 126.4 180.0 148.0 180.0 C 169.6 180.0 174.4 230.0 196.0 230.0 C 217.6 230.0 222.4 180.0 244.0 180.0 C 265.6 180.0 270.4 230.0 292.0 230.0 C 313.6 230.0 318.4 255.0 340.0 255.0 " fill="none" stroke="#d9622b" stroke-width="3" stroke-linecap="round"/>
+<path d="M 100.0 255.0 C 121.6 255.0 126.4 230.0 148.0 230.0 C 169.6 230.0 174.4 180.0 196.0 180.0 C 217.6 180.0 222.4 230.0 244.0 230.0 C 265.6 230.0 270.4 180.0 292.0 180.0 C 313.6 180.0 318.4 180.0 340.0 180.0 " fill="none" stroke="#d9622b" stroke-width="3" stroke-linecap="round"/>
+<path d="M 100.0 255.0 C 121.6 255.0 126.4 280.0 148.0 280.0 C 169.6 280.0 174.4 280.0 196.0 280.0 C 217.6 280.0 222.4 280.0 244.0 280.0 C 265.6 280.0 270.4 280.0 292.0 280.0 C 313.6 280.0 318.4 255.0 340.0 255.0 " fill="none" stroke="#d9622b" stroke-width="3" stroke-linecap="round"/>
+<text x="72.0" y="130.0" font-size="11" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">strand 0</text>
+<text x="72.0" y="180.0" font-size="11" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">strand 1</text>
+<text x="92.0" y="230.0" font-size="11" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">strand 2</text>
+<text x="92.0" y="280.0" font-size="11" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">strand 3</text>
+<text x="220.0" y="310.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">Strands 0 and 1 leave through the right box</text>
+<text x="220.0" y="327.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">and come back through the left box at the</text>
+<text x="220.0" y="344.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">same height. Strands 2 and 3 close with cusps.</text>
+<text x="621.0" y="85.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Resolved diagram: chords and a disk</text>
+<path d="M 667.0 155.0 C 673.3 142.5 679.6 130.0 690.0 130.0 C 710.7 130.0 715.3 130.0 736.0 130.0 C 756.7 130.0 761.3 130.0 782.0 130.0 C 782.0 130.0 782.0 180.0 782.0 180.0 C 761.3 180.0 756.7 180.0 736.0 180.0 C 715.3 180.0 710.7 180.0 690.0 180.0 C 679.6 180.0 673.3 167.5 667.0 155.0 Z" fill="#f2c14e" fill-opacity="0.7" stroke="none"/>
+<rect x="440.0" y="111.0" width="20" height="88.0" rx="6" fill="#dce8f7" stroke="#4a5568" stroke-width="1.6"/>
+<text x="450.0" y="155.0" font-size="11" fill="#4a5568" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">1</text>
+<rect x="782.0" y="111.0" width="20" height="88.0" rx="6" fill="#dce8f7" stroke="#4a5568" stroke-width="1.6"/>
+<text x="792.0" y="155.0" font-size="11" fill="#4a5568" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">1</text>
+<path d="M 460.0 130.0 C 480.7 130.0 485.3 130.0 506.0 130.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 460.0 180.0 C 480.7 180.0 485.3 180.0 506.0 180.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 460.0 255.0 C 460.0 230.0 478.4 230.0 506.0 230.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 460.0 255.0 C 460.0 280.0 478.4 280.0 506.0 280.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 506.0 130.0 C 526.7 130.0 531.3 130.0 552.0 130.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 506.0 180.0 C 526.7 180.0 531.3 230.0 552.0 230.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 506.0 230.0 C 515.1 230.0 521.1 220.3 526.7 209.5 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 531.3 200.5 C 536.9 189.7 542.9 180.0 552.0 180.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 506.0 280.0 C 526.7 280.0 531.3 280.0 552.0 280.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 552.0 130.0 C 572.7 130.0 577.3 130.0 598.0 130.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 552.0 180.0 C 572.7 180.0 577.3 230.0 598.0 230.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 552.0 230.0 C 561.1 230.0 567.1 220.3 572.7 209.5 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 577.3 200.5 C 582.9 189.7 588.9 180.0 598.0 180.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 552.0 280.0 C 572.7 280.0 577.3 280.0 598.0 280.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 598.0 130.0 C 618.7 130.0 623.3 130.0 644.0 130.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 598.0 180.0 C 618.7 180.0 623.3 230.0 644.0 230.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 598.0 230.0 C 607.1 230.0 613.1 220.3 618.7 209.5 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 623.3 200.5 C 628.9 189.7 634.9 180.0 644.0 180.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 598.0 280.0 C 618.7 280.0 623.3 280.0 644.0 280.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 644.0 130.0 C 664.7 130.0 669.3 180.0 690.0 180.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 644.0 180.0 C 653.1 180.0 659.1 170.3 664.7 159.5 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 669.3 150.5 C 674.9 139.7 680.9 130.0 690.0 130.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 644.0 230.0 C 664.7 230.0 669.3 230.0 690.0 230.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 644.0 280.0 C 664.7 280.0 669.3 280.0 690.0 280.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 690.0 130.0 C 710.7 130.0 715.3 130.0 736.0 130.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 690.0 180.0 C 710.7 180.0 715.3 180.0 736.0 180.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 690.0 230.0 C 710.7 230.0 715.3 280.0 736.0 280.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 690.0 280.0 C 699.1 280.0 705.1 270.3 710.7 259.5 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 715.3 250.5 C 720.9 239.7 726.9 230.0 736.0 230.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 736.0 130.0 C 756.7 130.0 761.3 130.0 782.0 130.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 736.0 180.0 C 756.7 180.0 761.3 180.0 782.0 180.0 " fill="none" stroke="#1f6fb4" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 736.0 230.0 C 763.6 230.0 782.0 230.0 782.0 255.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 736.0 280.0 C 763.6 280.0 782.0 280.0 782.0 255.0 " fill="none" stroke="#d9622b" stroke-width="3.0" stroke-linecap="round"/>
+<path d="M 484.9 130.0 L 488.8 130.0" stroke="#1f6fb4" stroke-width="0.1" marker-end="url(#arrow-1f6fb4)" fill="none"/>
+<path d="M 484.9 180.0 L 488.8 180.0" stroke="#d9622b" stroke-width="0.1" marker-end="url(#arrow-d9622b)" fill="none"/>
+<path d="M 475.2 232.3 L 480.8 231.1" stroke="#d9622b" stroke-width="0.1" marker-end="url(#arrow-d9622b)" fill="none"/>
+<path d="M 470.3 275.8 L 466.4 273.1" stroke="#d9622b" stroke-width="0.1" marker-end="url(#arrow-d9622b)" fill="none"/>
+<circle cx="506.0" cy="130.0" r="4.5" fill="#c0392b"/>
+<text x="497.0" y="142.0" font-size="12" fill="#c0392b" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">t0</text>
+<circle cx="506.0" cy="180.0" r="4.5" fill="#c0392b"/>
+<text x="497.0" y="192.0" font-size="12" fill="#c0392b" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">t1</text>
+<text x="529.0" y="222.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">{1}</text>
+<text x="575.0" y="222.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">{2}</text>
+<text x="621.0" y="222.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">{3}</text>
+<text x="667.0" y="138.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">{4}</text>
+<text x="713.0" y="272.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">{5}</text>
+<path d="M 667.0 155.0 C 673.3 142.5 679.6 130.0 690.0 130.0 C 710.7 130.0 715.3 130.0 736.0 130.0 C 756.7 130.0 761.3 130.0 782.0 130.0 C 782.0 130.0 782.0 180.0 782.0 180.0 C 761.3 180.0 756.7 180.0 736.0 180.0 C 715.3 180.0 710.7 180.0 690.0 180.0 C 679.6 180.0 673.3 167.5 667.0 155.0 Z" fill="none" stroke="#222222" stroke-width="1.3"/>
+<text x="683.0" y="155.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">+</text>
+<line x1="782.0" y1="130.0" x2="782.0" y2="180.0" stroke="#222222" stroke-width="4" stroke-linecap="round"/>
+<text x="810.0" y="155.0" font-size="13" fill="#222222" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">C0_0_1_0</text>
+<text x="667.0" y="105.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">half twist</text>
+<text x="621.0" y="310.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">The yellow disk runs from its positive corner at {4} into the</text>
+<text x="621.0" y="327.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">handle, so its word is C0_0_1_0, one of the 4 terms of ∂{4}.</text>
+<text x="621.0" y="344.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">The half twist reverses the order of the handle strands.</text>
+</svg>

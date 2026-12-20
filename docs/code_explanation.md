@@ -30,6 +30,10 @@ the survey. The code follows the survey's sign and $`t`$ conventions.
 | 11 | The surgery subpackage: contact and symplectic homology after Legendrian surgery. | use `legendrian-surgery` or `compute_symplectic_homology`. |
 | 12 to 15 | Architecture, conventions, limitations and references. | want to change the code, or look something up. |
 
+![A map of the sections. Sections 2 to 4 (diagrams, gradings, disks) lead to section 5 (the LCH DGA) and to section 9 (the PDA). Section 5 leads to 6 (augmentations), which leads to 7 ((bi)linearized homology), and to 8 (1-handles), which leads to 11 (surgery). Section 9 leads to 10 (spectral sequences). Sections 12 to 15 are reference, to read any time](figures/reading_map.svg)
+
+*Each arrow points from a section to one that builds on it. Section 11 uses sections 5 and 8.*
+
 Paragraphs labeled **Implementation note** (how a step is made fast), **Portability note** (where a step is skipped
 on some platforms) or **History** (an older method, for readers who knew it) can be skipped: nothing later depends
 on them. Section 13 lists the symbols and words that have more than one meaning.
@@ -483,12 +487,17 @@ reversed because the code walks the resolved diagram. The crossing of the loop o
 branches just before the cusp, so a walk that turns downwards in the resolved diagram is going from the lower branch
 of the front to the upper one.
 
+![Three panels. A left cusp of the resolved diagram, with its upper branch labeled mu + 1 and its lower branch mu, as in the front: a walk that comes in along the upper branch and turns downwards goes from mu + 1 to mu, so it subtracts 1. A right cusp of the front, with the same labels. Its resolution, Ng's loop: the two branches cross before the turn, so the loop's upper branch carries the front's lower branch, mu, and its lower branch carries mu + 1; a walk that turns downwards there goes from mu to mu + 1, so it adds 1](figures/maslov_cusp_rules.svg)
+
+*The walks drawn with arrows turn downwards at the cusp. At the left cusp this subtracts 1, and at the right cusp of
+the resolved diagram it adds 1, because the crossing of Ng's loop has swapped the branches.*
+
 The walk follows the component's orientation. When it comes back to the start, the difference is the *Maslov
 mismatch*, the change in the potential after one turn along the orientation, which equals $`-2\,\mathrm{rot}`$. The
 code puts this jump at the base point. The mismatch is also the grading of the variable $`t_j`$ of that component
 (section 5.3).
 
-![The trefoil's resolved diagram with the Maslov potential of every line segment after parity normalization: 0 and -1 on the upper component pieces, down to -2 at the bottom, with the base point t0](figures/trefoil_potentials.svg)
+![The trefoil's resolved diagram with the Maslov potential of every line segment after parity normalization: 0 and -1 on the upper component pieces, down to -2 at the bottom, with the base point t0. Under each crossing is its grading: |{1}| = |{2}| = |{3}| = 0 and |{4}| = |{5}| = 1](figures/trefoil_potentials.svg)
 
 **Parity normalization.** A Maslov potential can be shifted by a constant on each component. The code uses this
 freedom to make the parity of $`\mu`$ match the orientation (`_normalize_maslov_parity`):
@@ -709,6 +718,12 @@ Over $`\mathbb{Z}`$, each disk has a sign. Following Etnyre and Ng, the sign of 
   orientation sign $`-1`$ (Etnyre and Ng, Figure 4; Ekholm and Ng, section 2.4.C, allow either side of the
   under-strand, which gives an isomorphic DGA). In the code's corner names: $`-1`$ on `'r'` and `'d'` when both
   strands point right, and on `'l'` and `'u'` when both point left.
+
+![Three crossings drawn as in the corner figure, with the over-strand going down from left to right, each quadrant labeled with the corner name of a disk that covers it and its orientation sign. Both strands pointing right: the left quadrant 'r' and the upper quadrant 'd' are hatched with sign -1, 'l' and 'u' are +1. Both strands pointing left: the right quadrant 'l' and the lower quadrant 'u' are -1, 'r' and 'd' are +1. Strands in opposite directions (odd degree): every quadrant is +1](figures/orientation_signs.svg)
+
+*The orientation sign of each quadrant, as `DiskCorner.set_lch_orientation` computes it. Each quadrant carries the
+corner name of a disk that covers it (section 4.1). The hatched quadrants, with sign $`-1`$, are the two on the left
+of the under-strand.*
 
 `DiskCorner.set_lch_orientation` reads these signs from the orientations of the two strands. This works because of
 the parity normalization of section 3.1: a crossing has odd degree exactly when its two strands point in opposite
@@ -979,10 +994,11 @@ A *normal ruling* of a front pairs its strands into eyes.
 - A switch is *normal* when, in the vertical slice at the crossing, the two eyes that meet there are nested or
   disjoint, not interlaced. A normal ruling has only normal switches.
 
-<!-- FIGURE: the three normal rulings of the trefoil front (`front_crossings=[1, 1, 1]`): one with switches at all
-three crossings and two with one switch each, which give the z^2 + 2 below. Shade each ruling's two eyes in two
-colors and circle the switches. Data: the switch sets of each ruling (rulings.py counts them; the figure script would
-need to enumerate them). -->
+![The trefoil front three times, each with its two eyes shaded yellow and blue and its switches circled. First ruling: switches at all three crossings {1}, {2}, {3}, so the eyes never cross, giving 3 - 2 + 1 = 2, the term z^2. Second ruling: one switch, at {1}; the eyes cross at {2} and {3} and overlap in the lens between them, giving 1 - 2 + 1 = 0, the term 1. Third ruling: one switch, at {3}, the mirror image of the second, also giving 1. The total is z^2 + 2, the {0: 2, 2: 1} that ruling_polynomial returns](figures/trefoil_rulings.svg)
+
+*The three normal rulings of the trefoil front. Each eye is shaded in its own color, and where the eyes overlap the
+colors mix. The switches are circled. Each ruling contributes $`z`$ to the power (switches − right cusps +
+components), as the ruling polynomial below explains, so the total is $`z^2 + 2`$.*
 
 **Grading.** The ruling is $`\rho`$-graded when every switch is at a crossing whose degree (the grading of its chord,
 section 3.2) is $`0 \bmod \rho`$. Here $`\rho = 0`$ means $`\mathbb{Z}`$-graded and $`\rho = 1`$ ungraded, and
@@ -1244,6 +1260,13 @@ basis elements too:
 2. Take the coefficient of the word $`b_1^{12} b_2^{23} \cdots b_k^{k,k+1}`$, one letter for each pair of
    neighboring copies, and give it the sign of NRSSZ's Proposition 4.26.
 
+![A schematic in three parts. Top left: the 2-copy as matrices, A with entries a^11, a^12, a^21, a^22, X = [[1, x^12], [0, 1]] and Y = [[0, y^12], [0, 0]], with the (1, 2) entries a^12, x^12, y^12 boxed and pointing to the basis a^+ (degree |a| + 1), x^+ (degree 1) and y^+ (degree 0) of Hom_+(e1, e2). Top right: one term lambda w1 b w3 of the differential of a, read in the (1, 2) entry as w1^11 b^12 w3^22; the diagonal subwords become e1(w1) and e2(w3) and b^12 is kept, so lambda e1(w1) e2(w3) a^+ is a term of m1(b^+). Bottom: one term lambda w1 b1 w3 b2 w5, read in the (1, 3) entry of the 3-copy as w1^11 b1^12 w3^22 b2^23 w5^33; the diagonal subwords become e1(w1), e2(w3), e3(w5) and b1^12 b2^23 is kept, giving with the sign of Proposition 4.26 a term of the coefficient of a^+ in m2(b2^+, b1^+)](figures/mk_coefficient.svg)
+
+*The two steps on one term of $`\partial a`$. In the copy, a word of $`\partial a`$ becomes a sum of words with copy
+indices, and the figure follows the one whose off-diagonal letters step from copy 1 to copy $`k + 1`$. Step 1 turns
+the diagonal subwords into their values under $`\varepsilon_1, \varepsilon_2, \varepsilon_3`$, and step 2 keeps
+the word of off-diagonal letters. Here $`\lambda`$ is the coefficient of the term.*
+
 **The code never builds the 2- and 3-copies.** The module docstring expands the formulas above into the coefficients of
 $`m_1`$ and $`m_2`$. As with the bilinearized slots of section 7.2, these come from the places in each word of the
 knot's differential where all the other letters have degree 0.
@@ -1262,12 +1285,11 @@ place in each word, as a `BasePointedDGA`.
   between its last top corner and its first bottom corner.
 - With $`t`$ in its place, $`\partial^2 = 0`$ still holds, even though $`t`$ no longer commutes with the chords.
 
-<!-- FIGURE: a schematic of the 2-copy as matrices. Left: one chord a of the knot becomes the 2x2 matrix A with
-entries a^11, a^12, a^21, a^22; X = [[1, x^12], [0, 1]] and Y = [[0, y^12], [0, 0]]. Middle: the generators with copy
-indices (1, 2) highlighted, with arrows to the basis a^+, x^+, y^+ of Hom_+(e1, e2) and their degrees. Right: one word
-of the knot's differential, e.g. b c d, with the letter that is kept in the 1-2 slot and the letters evaluated by e1
-(left) and e2 (right), as in the slots of section 7.2. A second row could show the 3-copy word alpha^12 beta^23 that
-gives one coefficient of m_2. No code data is needed. -->
+![The trefoil's resolved diagram with disk 2 shaded, its positive corner at {4} and negative corners at {1}, {2}, {3}, and arrows along its boundary going counterclockwise: from {4} left along the top strand, past the base point t0 at x = 1, against the orientation of the strand, and then right along the bottom through {1}, {2} and {3}. Numbered badges 1 to 4 mark t0, {1}, {2}, {3} in that order, giving the base-pointed word t^-1 {1} {2} {3}, which lch_dga writes as {1}*{2}*{3}/t_0](figures/base_point_disk.svg)
+
+*Disk 2 of the trefoil (section 4.2). Read counterclockwise from its positive corner, its boundary meets the base
+point at its left end, before its bottom corners, so `lch_base_pointed_dga` writes its word as
+$`t^{-1}\{1\}\{2\}\{3\}`$.*
 
 **What the code offers.** The functions take the `BasePointedDGA` (the argument `dga`) and augmentations as
 `Augmentation`s, named tuples of `values` and `t`; `augmentation_from_dga` converts an augmentation dict of
@@ -1397,10 +1419,11 @@ complexes instead of 25:
 is written to do as little as possible for each pair. The steps are in `algebra/dga.py`, `algebra/complexes.py` and
 `surgery/sparse_rank.py`.
 
-<!-- FIGURE: a four-stage strip, one box per step below (slots once per DGA, factors once per augmentation,
-differentials once per pair, ranks per pair and degree), each labeled with how many times it runs for the trefoil:
-1, 5, 25, 25. Optionally one slot drawn out: the word w_1 ... w_k with w_i kept, epsilon_1 on the left, epsilon_2 on
-the right. Data: the trefoil's slot count from DGA.bilinearized_slots. -->
+![Four boxes in a row. 1, slots, once per DGA: 1 run, 10 places where a word can contribute. 2, factors, once per augmentation: 5 runs, the left and right factor of each slot. 3, differentials, once per pair: 25 runs, sums of the left factor of e1 times the right factor of e2. 4, ranks, per pair and degree: 25 runs, the sparse rank of each matrix, here only from degree 1 to 0. Below, one slot: the word {1}{2}{3} of the differential of {4} with {2} kept, e1 applied to {1} on its left and e2 to {3} on its right, adding 1 times e1({1}) times e2({3}) to the coefficient of {2}. The results are lin_poly_list [q + 2] and bilin_poly_list [1, q + 2]](figures/bilinearized_pipeline.svg)
+
+*The four steps below, with how often each runs for the trefoil over $`\mathbb{Z}/2`$: its differentials have 10
+slots, it has 5 augmentations and so 25 ordered pairs, and its generators lie in degrees 0 and 1, so each pair has
+one matrix to reduce.*
 
 1. **Slots, once per DGA.** `DGA.bilinearized_slots` lists the places where a term of a differential can contribute
    to a bilinearized differential. A term $`c\, w_1 \cdots w_k`$ of $`\partial g`$ contributes
@@ -1526,12 +1549,13 @@ What changes in the mathematics:
     $`t_j`$ has degree 0, and the 4-manifold made by surgery has $`c_1 = 0`$ (Gompf, Proposition 2.3). The
     symplectic homology code of section 11.6 needs this.
 
-<!-- FIGURE: this section has no picture, and Gompf standard form is the hardest thing in it to imagine. Draw the
-example below (`n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2]`): the front in
-its strip with the two handle strands leaving on the right and returning on the left, and beside it the resolved
-diagram with the half twist crossing {4}, one disk ending in the handle (labeled C0_0_1_0), and the handle drawn as a
-pair of matched boundary segments. Data: the line segments and disks of that PlatDiagram, as make_figures.py already
-reads them. -->
+![The trefoil plat with its top two strands through one 1-handle. Left, the front: strands 0 and 1 run from a box at the left edge to a box at the right edge, crossing nothing at the top while the three front crossings sit between strands 1 and 2, and strands 2 and 3 close with cusps. Right, the resolved diagram: the same boxes, the base points t0 and t1, the front crossings {1}, {2}, {3}, the half twist crossing {4} between the two handle strands and the right cusp crossing {5}. A yellow disk runs from its positive corner at {4} to the right box, where it ends between strands 0 and 1, labeled C0_0_1_0, one of the 4 terms of the differential of {4}](figures/one_handle_gompf.svg)
+
+*Left: the front of the example below, in its strip. The strands through the handle leave through the right box and
+come back through the left box at the same height. Right: its resolved diagram. The half twist adds the crossing
+`{4}`, so here the handle returns its strands in reverse order: the top one on the right comes back at the bottom on
+the left. The yellow disk has its positive corner at `{4}`
+and ends in the handle between strands 0 and 1, so its word is the handle generator `C0_0_1_0`.*
 
 Here is the trefoil's plat with its top two strands sent through one 1-handle, over $`\mathbb{Z}`$:
 
@@ -1558,7 +1582,8 @@ C1_1_1_0 1 -> 1 + C1_1_0_0*C0_0_1_0
 ```
 
 The chord `{4}` used to come from a right cusp. Now its strands go through the handle, so it is a half twist
-crossing, and its disks end in the handle and pick up `C0_0_1_0`. The signs of these new corners cannot be checked
+crossing, and its disks end in the handle and pick up `C0_0_1_0`. The disk in the figure gives the first term. The
+other three end in the left box. The signs of these new corners cannot be checked
 by $`\partial^2 = 0`$ alone, so the tests compare them with a case worked by hand and with Ekholm and Ng's
 Proposition 3.6.
 
@@ -1685,10 +1710,11 @@ The letters of $`w`$ need not all be positive corners. In the polyfillable link 
 positive corner at `{5}` and negative corners at `{4}` and `{1}` inscribes into `{2,5}`, where `{4}` skips the vertex
 `{2}`. This gives the term $`\{1\}\{2,4\}`$ of $`\partial\{2,5\}`$.
 
-<!-- FIGURE: this example has no picture, although it is the one place where a letter of w is not a positive corner.
-Draw the disk on the polyfillable link's resolved diagram (as in figures/polyfillable.svg) beside PD({2,5}), a
-two-gon, with the region cut off by {4} containing the vertex {2}, in the style of figures/unknot3_inscription.svg.
-Data: that disk's corners from poly.disks. -->
+![Left: the polyfillable link's resolved diagram, components 0 in blue and 1 in orange, with the disk shaded that has its positive corner at {5} and negative corners at {1} and {4}. Right: PD({2,5}), a two-gon with vertices {2} and {5}, its upper edge labeled 1 and its lower edge labeled 0. The cut of {1} takes a small region with no vertex off edge 1, and the cut of {4} runs from edge 1 to edge 0 and takes off the region holding the vertex {2}. The output words are {1} and {2,4}, the term {1}{2,4} of the differential of {2,5}](figures/polyfillable_inscription.svg)
+
+*Left: the disk on the diagram. Right: its inscription into $`PD(\{2,5\})`$. The region cut off by `{4}` holds the
+vertex `{2}`, which is a letter of the word but not a corner of the disk, so its output word is `{2,4}`. The region
+cut off by `{1}` holds no vertex, so its output word is `{1}`.*
 
 **Output words.** Each region cut off by a negative corner gives an output word: the negative chord followed by the
 vertices it skips. The disk contributes the product of these words. If the disk has no negative corners, it
@@ -2162,10 +2188,11 @@ $`H_k(F_{W - \mathrm{window}}) \to H_k(F_W)`$, one window lower. That is evidenc
 proof. For example, with $`W = 6`$ and window 2, the trefoil table in section 11.3 reports the rank from weight 6 to 8
 and checks it against the rank from 4 to 6.
 
-<!-- FIGURE: a horizontal weight axis with the nested subcomplexes F_{W - window} ⊂ F_W ⊂ F_{W + window}, two
-arrows for the maps on H_k, labeled "persistence rank" (W to W + window) and "checked against" (W - window to W), and
-a class drawn as a bar that is born at some weight and dies at a larger one, to show why dim H_k(F_W) overcounts.
-Use the trefoil numbers of section 11.3 (W = 6, window 2). -->
+![The trefoil's cyclic complex in degree 0. A weight axis from 0 to 9 with the nested subcomplexes F4, F6 and F8 drawn as bars from 0 to 4, 6 and 8. Below, H0(F4) of dimension 42, H0(F6) of dimension 202 and H0(F8) of dimension 1164, with the map from F4 to F6 of rank 37, labeled checked against, and the map from F6 to F8 of rank 149, labeled reported as h0. Schematic bars show a class alive from 4 to 8, counted by both ranks; a class that appears after 4, counted by h0 only; and a class killed at weight 7, counted by dim H0(F6) but not by h0. Since 149 differs from 37, degree 0 is not stable](figures/persistence_stability.svg)
+
+*The numbers are the trefoil's, from `compute_surgery_ch` with `max_weight` 4, 6 and 8. The persistence rank 149
+leaves out the 53 classes of $`H_0(F_6)`$ that die by weight 8. It differs from the rank 37 one window lower, so
+degree 0 is not stable, as the table in section 11.3 reports.*
 
 The same truncation, persistence rank and stability are used for symplectic homology (section 11.6).
 

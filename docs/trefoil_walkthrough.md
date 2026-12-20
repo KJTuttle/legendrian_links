@@ -101,11 +101,10 @@ standard front of the right-handed trefoil with tb = 1. The same diagram is stor
 The [summary table](#summary-inputs-and-outputs-of-each-step) at the end gives each step's input and its output
 for the trefoil.
 
-<!-- FIGURE: a one-line pipeline strip under this table: PlatDiagram.__init__ (steps 1–6) → set_lch (steps 7–11),
-with the object each step produces (28 segments → 5 chords → tb/rot → potentials → 10 disks → differential →
-specialized differential → 1 equation → 5 augmentations → q + 2). Data: the "What it makes" column.
-Do NOT reuse figures/pipeline.svg here: it maps the whole package (RSFT, QuiverDGA, Hochschild) and has no step
-numbers. Mark the split between the two calls with a bracket or a color band. -->
+![The eleven steps as boxes in two rows. The first row, PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), runs steps 1 to 6 in the constructor: 1 line segments, 28 segments in 7 columns; 2 orientation, 1 component, base point at x = 1; 3 chords, 5 crossings {1} to {5}; 4 invariants, tb = 1, rot = 0; 5 Maslov potentials, one per segment, mismatch 0; 6 disks, 10 disks, 8 counted by LCH. The second row, pd.set_lch(coeff_mod=2), runs steps 7 to 11: 7 LCH differential, |{4}| = |{5}| = 1, d{4} and d{5} over Z; 8 specialize t, t0 = −1, coefficients Z/2; 9 equations, 1 equation in x1, x2, x3; 10 solve, 3 compressed solutions, 5 augmentations; 11 homology, linearized q + 2, 20 pairs give 1](figures/trefoil_steps.svg)
+
+*The eleven steps and what each makes for the trefoil. The top row runs inside the `PlatDiagram` constructor,
+the bottom row inside `set_lch`.*
 
 ## Conventions and names
 
@@ -190,22 +189,13 @@ diagram into columns `x = 0, 1, ..., 6`. Each column holds one segment per stran
 Seven columns of four segments give 28 segments. In column 1, the strands at heights 1 and 2 swap and the
 other two run straight.
 
-The code stores the diagram as straight segments:
+The code stores the diagram as straight segments, one per strand in each column:
 
-![The resolved trefoil as the code stores it: 28 straight segments in 7 columns, heights 0 to 3 with 0 at the top, the five crossings circled and labeled {1} to {5}, the Maslov potential of each segment, orientation arrows, and the base point t_0 at the top left](trefoil_lagrangian.svg)
+![The resolved trefoil as the code stores it: 28 straight segments in 7 columns, labeled column 0 to column 6 at their centers, with heights y = 0 to 3 and 0 at the top. The five crossings are circled and named {1} to {5}: {1}, {2}, {3} between heights 1 and 2 in columns 1 to 3, {4} between heights 0 and 1 in column 4, {5} between heights 2 and 3 in column 5. Column 1 is highlighted, and a box under it lists its four segments from top to bottom: [[1, 0], [2, 0]], [[1, 1], [2, 2]], [[1, 2], [2, 1]], [[1, 3], [2, 3]]](figures/trefoil_columns.svg)
 
-*The 28 segments. Circles are the crossings `{1}` to `{5}`. Height 0 is at the top, as in the code. Three labels
-come from later steps: the gray numbers are Maslov potentials (step 5), the green arrows show the orientation
-(step 2), and the red dot is the base point `t_0` (step 2).*
-
-<!-- FIGURE (author's choice, see review_round2.md): trefoil_lagrangian.svg is hand-drawn and not made by
-make_figures.py. Its potentials, arrows and base point (x = 1) match the code. Either add a caption line saying
-that its numbers mark segment endpoints (column x lies between x and x + 1), or replace it with a generated
-fig_trefoil_segments: (a) Label the columns 0–6 at their centers, as the other
-figures do; it now labels the column boundaries 0–7, which suggests an eighth column. (b) Highlight column 1 and
-print its four segments as the doctest does: [[1, 0], [2, 0]], [[1, 1], [2, 2]], [[1, 2], [2, 1]],
-[[1, 3], [2, 3]]. (c) Either drop the potentials (step 5 has its own figure) or enlarge them; at this size they
-collide with the crossing circles. Data: pd.line_segments. -->
+*The 28 segments. Column `x` runs from `x` to `x + 1`, so the labels sit at the column centers. Column 1 is
+highlighted, with the four values that the doctest above prints. Each crossing `{x}` is named by its column, and
+a gap marks the under-strand.*
 
 ## Step 2: Orientation, components and base point
 
@@ -318,9 +308,12 @@ The code computes it in three moves:
 ```
 
 The figure below shows the same numbers that `ls.maslov_potential` holds, one label per segment. For example,
-column `x = 4` reads 0, -1, -1, -2 from top to bottom, as printed above.
+column `x = 4` reads 0, -1, -1, -2 from top to bottom, as printed above. Under each crossing it also gives the
+crossing's grading, which the next paragraph defines.
 
-![The resolved trefoil in columns x = 0 to 6 with a circled number on every segment giving its Maslov potential: 0 along the top strand, -1 and -2 on the lower strands, the base point t0 at x = 1 on the top left and arrows for the orientation](figures/trefoil_potentials.svg)
+![The resolved trefoil in columns x = 0 to 6 with a circled number on every segment giving its Maslov potential: 0 along the top strand, -1 and -2 on the lower strands, the base point t0 at x = 1 on the top left and arrows for the orientation. Under each crossing is its grading: |{1}| = 0, |{2}| = 0, |{3}| = 0, |{4}| = 1, |{5}| = 1. At {4} the potentials 0 (top strand) and -1 (bottom strand) are ringed in orange, and a line below reads: at {4}, top strand 0, bottom strand −1, so |{4}| = 0 − (−1) = 1](figures/trefoil_potentials.svg)
+
+*Maslov potentials and gradings. The two ringed potentials at `{4}` give its grading, as worked out below.*
 
 **From potentials to gradings.** The grading of a crossing is the potential of its top strand minus that of
 its bottom strand (`LCHGenerator._set_grading`, `generators.py`). At crossing `{4}`:
@@ -329,11 +322,7 @@ its bottom strand (`LCHGenerator._set_grading`, `generators.py`). At crossing `{
 * the bottom strand `[[4, 1], [5, 0]]` has potential -1;
 * so `|{4}| = 0 - (-1) = 1`.
 
-Step 7 lists all five gradings.
-
-<!-- FIGURE: add the five gradings to trefoil_potentials.svg: a small "|{k}| = …" tag under each crossing
-(0, 0, 0, 1, 1), and at {4} a callout "0 − (−1) = 1" pointing at the two strands. This puts the definition of the
-grading next to the numbers it uses. Data: the potentials already in the figure and pd.lch_generators. -->
+The figure gives all five gradings, and step 7 prints them from the code.
 
 ## Step 6: Holomorphic disks
 
@@ -413,14 +402,17 @@ The code builds and searches these chains with four functions:
 
 ```
 
-<!-- FIGURE: the disk graph laid out by column (x = 0..6 left to right), with the 49 disk segments as small nodes
-stacked by their top/bottom strands and the 55 edges between neighboring columns. Highlight the path of disk 2.
-This turns "a disk is a path in this graph" into a picture. Data: disk_graph.vertices (column, top strand, bottom
-strand, corner), disk_graph.edges, and the vertex path of each disk.
-figures/trefoil_disk_graph.svg already exists, draws exactly the 55 edges, and highlights disks 0, 1 and 2. Before
-inserting it: label each node by its top and bottom heights instead of the indices 0–48, which mean nothing to the
-reader; and offset the shared edges 0→7 and 25→37 (6 px, or a dash pattern per path) so the three colors stay
-visible. figures/trefoil_disks.svg (disks 0–2 with their vertex paths) makes a good companion panel. -->
+The figures below draw this graph and three of its paths.
+
+![The trefoil's disk segment graph: 49 numbered vertices arranged in columns x = 0 to 6, with the 55 edges between neighboring columns in light grey. Initial vertices (cusps in column 0 and 'l' corners: 0, 1, 9, 18, 27, 36, 45) are ringed in green, terminal vertices ('r' corners and the cusps in column 6: 10, 19, 28, 37, 46, 47, 48) in purple, and small letters give each corner vertex's corner type. Three colored paths start at vertex 0 and end at vertex 37: disk 0 in gold through 2, 12, 25; disk 1 in blue through 7, 11, 21; disk 2 in red through 7, 16, 25. Where two paths share an edge (0 to 7, and 25 to 37) they run side by side](figures/trefoil_disk_graph.svg)
+
+*The disk segment graph. Each vertex is a disk segment, numbered by its index in `pd.disk_graph.vertices`, and
+each edge joins slices in neighboring columns whose ends match. A disk is a path from a green (initial) vertex to
+a purple (terminal) one. The colored paths are the three disks that start at vertex 0.*
+
+![Three copies of the resolved trefoil, one per disk that starts at vertex 0, each with the disk shaded and its corners marked + and −. Disk 0: {4} → {3}, path 0, 2, 12, 25, 37. Disk 1: {4} → {1}, path 0, 7, 11, 21, 37. Disk 2: {4} → {1}{2}{3}, path 0, 7, 16, 25, 37](figures/trefoil_disks.svg)
+
+*The same three paths as disks in the diagram. Each panel gives the disk's vertex path in the graph above.*
 
 ### The 10 disks
 
@@ -528,10 +520,10 @@ This is the rule of Etnyre and Ng's Figure 4. After parity normalization (step 5
 way exactly when the crossing has even degree. So at an odd crossing every sign is `+1`. At an even crossing, the
 two corners on the left of the under-strand (read along its orientation) have sign `-1`.
 
-<!-- FIGURE: two close-ups side by side: crossing {1} (even; both strands point left; the 'l' and 'u' quadrants,
-to the left of the under-strand, shaded and marked −1) and crossing {4} (odd; strands point opposite ways; all
-four quadrants +1). Draw the orientation arrows on both strands. Data: the orientations from step 2 and the
-table above. -->
+![Three crossings, each with its four quadrants labeled by corner name and orientation sign. Both strands pointing right (even degree): 'r' and 'd' have sign −1. Both strands pointing left (even degree), as at the trefoil's crossings {1}, {2} and {3}: 'l' and 'u' have sign −1, 'r' and 'd' have +1. Strands in opposite directions (odd degree), as at {4} and {5}: every quadrant has +1. The −1 quadrants are always the two on the left of the under-strand](figures/orientation_signs.svg)
+
+*The middle panel is the trefoil's crossings `{1}`, `{2}` and `{3}`, where both strands point left; the right panel
+is `{4}` and `{5}`. This is why the `'u'` corners at `{1}`, `{2}` and `{3}` have sign `-1` in the table above.*
 
 **The power of `t`.** `get_lch_disk_t_monomial` returns `t_j^n`. Here `n` counts how often the counterclockwise
 boundary of the disk passes the base point of component `j`: `+1` each time it passes along the knot's
@@ -577,11 +569,12 @@ listed in the same order as the corners; `{4}` and `{5}` are odd, so every corne
 | 8 | `'l'` at `{4}` | `(+1)` | `1` | `+ 1` | `d{4}` |
 | 9 | `'l'` at `{5}` | `(+1)` | `1` | `+ 1` | `d{5}` |
 
-<!-- FIGURE: "the differential, assembled": write d{4} = 1 + t_0^-1{1} + t_0^-1{3} + t_0^-1{1}{2}{3} and
-d{5} = 1 − {1} − {3} − {3}{2}{1} in large type, with a thumbnail of the corresponding shaded disk above each
-term (disks 8, 1, 0, 2 and 9, 4, 3, 5), the sign and t-power of each term colored to match the corner marks.
-This is the one picture that ties the geometry of step 6 to the algebra of step 7. Data: this table and the
-thumbnails of figures/trefoil_all_disks.svg. -->
+The figure below puts the table together: each term of `d{4}` and `d{5}` under its disk.
+
+![Two equations in large type, each term under a thumbnail of its disk. Top row: d{4} = 1 + t0^-1 {1} + t0^-1 {3} + t0^-1 {1}{2}{3}, under disks 8, 1, 0 and 2. Bottom row: d{5} = 1 − {1} − {3} − {3}{2}{1}, under disks 9, 4, 3 and 5. The signs + and − are purple; the factors t0^-1 are red. In the thumbnails the base point is a red dot, ringed on disks 0, 1 and 2, whose boundaries pass it; the 'u' corners of disks 3, 4 and 5 at {1}, {2}, {3} are tagged −1 in purple, one tag on disks 3 and 4 and three on disk 5; small + and − marks give the Reeb signs of the corners](figures/trefoil_differential.svg)
+
+*The differential, assembled. The purple sign of each term is the product of its corners' orientation signs: one
+purple `−1` gives `−`, three give `−` again. The red $`t_0^{-1}`$ comes from the ringed base point.*
 
 ### The differential over the integers
 
@@ -746,12 +739,12 @@ augmentations. This is the **compressed** form.
 
 ### The search tree for the trefoil
 
-Here is the search tree over $`\mathbb{Z}/2`$. (Mod 2, `-1 = 1`.)
+Here is the search tree over $`\mathbb{Z}/2`$, first as a figure and then as text. (Mod 2, `-1 = 1`.)
 
-<!-- FIGURE: draw this tree as a real tree diagram: each node shows its remaining equation, each edge the value
-chosen, each leaf the compressed solution and its augmentation count (2, 2, 1). A second panel could show the
-Z/3 tree from "Over Z/3". Data: the ASCII tree below. figures/search_tree.svg has the right visual style but a
-different example (unknowns a, b, c); redraw it with this tree's data. -->
+![The search tree over Z/2. The root holds 1 + x1 + x3 + x1 x2 x3 = 0: nothing to solve, so it branches on x1, which ties with x3 and comes first. The edge x1 = 0 leads to a leaf, 1 + x3 = 0: affine, so x3 = 1, and no polynomials are left, so x2 is free; solution {x1: 0, x2: None, x3: 1}, 2 augmentations. The edge x1 = 1 leads to x3 + x2 x3 = 0: nothing to solve, so it branches on x3, which has 2 monomials to x2's 1. Its edge x3 = 0 leads to a leaf, 0 = 0, x2 free; solution {x1: 1, x2: None, x3: 0}, 2 augmentations. Its edge x3 = 1 leads to a leaf, 1 + x2 = 0, so x2 = 1; solution {x1: 1, x2: 1, x3: 1}, 1 augmentation. A line below: 3 compressed solutions, 2 + 2 + 1 = 5 augmentations over Z/2](figures/trefoil_search_tree.svg)
+
+*The search tree, drawn from a traced run of `zero_set`. Each box gives the equation left after the values on the
+edges above it. The green leaves are the compressed solutions.*
 
 ```
 root: 1 + x1 + x3 + x1 x2 x3 = 0         nothing to solve; branch on x1 (it ties with x3 and comes first)
@@ -800,9 +793,10 @@ generators to $`\mathbb{Z}/p`$:
 Check one by hand: for the last, `1 + 1 + 1 + 1·1·1 = 4 = 0` mod 2. You can check that the other 3 assignments
 of `x1, x2, x3` are not solutions.
 
-<!-- FIGURE: the cube (Z/2)^3 with axes x1, x2, x3. Mark the 5 augmentations as filled vertices and the 3
-non-solutions as open vertices. Each compressed solution with a free x2 is an edge parallel to the x2 axis; the
-third is a single vertex. This shows "compressed" at a glance. Data: augmentations_compressed and augmentations. -->
+![The cube of the 8 points (x1, x2, x3) in (Z/2)^3, with axes x1, x2, x3. The 5 augmentations, (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 1, 0) and (1, 1, 1), are filled dots; the 3 non-solutions, (0, 0, 0), (0, 1, 0) and (1, 0, 1), are open dots. The compressed solution {x1: 0, x2: None, x3: 1} is drawn as a thick blue edge from (0, 0, 1) to (0, 1, 1), parallel to the x2 axis; {x1: 1, x2: None, x3: 0} as a thick orange edge from (1, 0, 0) to (1, 1, 0); {x1: 1, x2: 1, x3: 1} as a purple ring around the single point (1, 1, 1)](figures/trefoil_aug_cube.svg)
+
+*The 5 augmentations among the 8 points of $`(\mathbb{Z}/2)^3`$. A compressed solution with a free `x2` is an
+edge along the `x2` axis, which holds 2 augmentations; the third solution is one point.*
 
 ## Step 11: Linearized and bilinearized homology
 
@@ -870,11 +864,10 @@ The matrix has rank 1, and there are no generators in degree 2. So:
 * in degree 1 the homology is the kernel, of dimension 2 - 1 = 1;
 * in degree 0 the homology has dimension 3 - 1 = 2.
 
-<!-- FIGURE: the linearized complex as a two-row diagram: {4}, {5} on top (degree 1), {1}, {2}, {3} below
-(degree 0), an arrow for each nonzero matrix entry ({4} → {3}, {5} → {3}), and the surviving homology classes
-circled (one combination of {4}, {5}; {1} and {2}). A second panel for the pair (aug 0, aug 1) shows
-{4} → {1} + {3} and {5} → {3}, leaving only one class in degree 0. Data: the two get_bilin_differential
-outputs in this step. -->
+![Two panels over Z/2, each with {4} and {5} in a top row (degree 1) and {1}, {2}, {3} in a bottom row (degree 0), and an orange arrow for each nonzero entry of the matrix of d. Left, (aug 0, aug 0), linearized, with ε1 = ε2 = (0, 1, 1): arrows {4} → {3} and {5} → {3}, so d{4} = {3}, d{5} = {3}, rank 1; the sum {4} + {5} is ringed in green as the surviving class in degree 1, and {1} and {2} are ringed in degree 0; Poincaré polynomial q + 2. Right, (aug 0, aug 1), bilinearized, with ε1 = (0, 1, 1), ε2 = (0, 0, 1): arrows {4} → {1}, {4} → {3} and {5} → {3}, so d{4} = {1} + {3}, d{5} = {3}, rank 2; only {2} is ringed; Poincaré polynomial 1](figures/trefoil_linearized_complex.svg)
+
+*The complex for `(aug 0, aug 0)`, computed above, beside the one for `(aug 0, aug 1)`, computed at the end of
+this step. Each arrow is a `1` in the matrix of `d`; the green rings are the classes that survive in homology.*
 
 `ChainComplex.poincare_poly` puts this together as $`\sum_i \dim H_i \cdot q^i`$:
 
@@ -923,8 +916,16 @@ polynomials, sorted by their written form:
 Every linearized polynomial is `q + 2`. This is Chekanov's linearized polynomial for this trefoil, written
 $`t + 2`$ in his notation (Chekanov, *Differential algebra of Legendrian links*, Invent. Math. 150 (2002)). Melvin
 and Shrestha ([arXiv:math/0411206](https://arxiv.org/abs/math/0411206)) note that all 5 augmentations give it.
-All 20 ordered pairs of different augmentations give bilinearized polynomial `1`. So the 5 × 5 table has `q + 2`
-on the diagonal and `1` everywhere else.
+All 20 ordered pairs of different augmentations give bilinearized polynomial `1`. So the 5 × 5 table of
+`dga.bilin_polys[(i, j)]` has `q + 2` on the diagonal and `1` everywhere else:
+
+| `(i, j)` | `j = 0` | `j = 1` | `j = 2` | `j = 3` | `j = 4` |
+|---|---|---|---|---|---|
+| `i = 0` | `q + 2` | `1` | `1` | `1` | `1` |
+| `i = 1` | `1` | `q + 2` | `1` | `1` | `1` |
+| `i = 2` | `1` | `1` | `q + 2` | `1` | `1` |
+| `i = 3` | `1` | `1` | `1` | `q + 2` | `1` |
+| `i = 4` | `1` | `1` | `1` | `1` | `q + 2` |
 
 For example, for `(ε1, ε2) = (aug 0, aug 1)` the differential has rank 2, which leaves one generator of homology,
 in degree 0:

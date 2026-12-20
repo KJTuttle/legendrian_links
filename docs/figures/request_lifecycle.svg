@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="708" viewBox="0 0 840 708" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<rect x="175.0" y="15.0" width="250" height="38" rx="9" fill="#f6f6f6" stroke="#999999" stroke-width="1.4"/>
+<text x="300.0" y="34.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">A request for a URL</text>
+<polygon points="300,76.0 420.0,112 300,148.0 180.0,112" fill="#fff7e6" stroke="#d9622b" stroke-width="1.4"/>
+<text x="300.0" y="104.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">Are the arguments</text>
+<text x="300.0" y="120.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">valid?</text>
+<rect x="495.0" y="87.0" width="250" height="50" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="1.4"/>
+<text x="620.0" y="104.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 400</text>
+<text x="620.0" y="120.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">the form, with the reason</text>
+<polygon points="300,176.0 430.0,218 300,260.0 170.0,218" fill="#fff7e6" stroke="#d9622b" stroke-width="1.4"/>
+<text x="300.0" y="202.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">Is a result saved for this</text>
+<text x="300.0" y="218.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">URL and this version</text>
+<text x="300.0" y="234.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">of the code?</text>
+<rect x="495.0" y="193.0" width="250" height="50" rx="9" fill="#e8f5e9" stroke="#2a9d5c" stroke-width="1.4"/>
+<text x="620.0" y="210.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 200</text>
+<text x="620.0" y="226.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">the saved result, at once</text>
+<rect x="110.0" y="297.0" width="380" height="66" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.4"/>
+<text x="300.0" y="314.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">The job for this URL</text>
+<text x="300.0" y="330.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">joins the running one or starts one, and waits its turn:</text>
+<text x="300.0" y="346.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">at most LEGENDRIAN_WEB_JOBS run at once</text>
+<rect x="110.0" y="389.0" width="380" height="66" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.4"/>
+<text x="300.0" y="406.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">A child process computes</text>
+<text x="300.0" y="422.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">stopped after LEGENDRIAN_WEB_TIMEOUT seconds</text>
+<text x="300.0" y="438.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">or above LEGENDRIAN_WEB_MEMORY_MB</text>
+<polygon points="300,486.0 435.0,528 300,570.0 165.0,528" fill="#fff7e6" stroke="#d9622b" stroke-width="1.4"/>
+<text x="300.0" y="512.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">Done within</text>
+<text x="300.0" y="528.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">LEGENDRIAN_WEB_WAIT</text>
+<text x="300.0" y="544.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">seconds?</text>
+<rect x="495.0" y="495.0" width="250" height="66" rx="9" fill="#fff7e6" stroke="#d9622b" stroke-width="1.4"/>
+<text x="620.0" y="512.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 202</text>
+<text x="620.0" y="528.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">"still computing" page,</text>
+<text x="620.0" y="544.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">reloads itself every 2 seconds</text>
+<rect x="25.0" y="625.0" width="210" height="50" rx="9" fill="#e8f5e9" stroke="#2a9d5c" stroke-width="1.4"/>
+<text x="130.0" y="642.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 200</text>
+<text x="130.0" y="658.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">finished: saved and shown</text>
+<rect x="255.0" y="625.0" width="210" height="50" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="1.4"/>
+<text x="360.0" y="642.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 503</text>
+<text x="360.0" y="658.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">stopped by time or memory</text>
+<rect x="485.0" y="625.0" width="210" height="50" rx="9" fill="#fdecea" stroke="#c0392b" stroke-width="1.4"/>
+<text x="590.0" y="642.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 400 or 500</text>
+<text x="590.0" y="658.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">bad input or a failure</text>
+<path d="M 300.0 53.0 L 300.0 74.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<path d="M 420.0 112.0 L 493.0 112.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="434.0" y="102.0" font-size="12" fill="#777777" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">no</text>
+<path d="M 300.0 148.0 L 300.0 174.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="292.0" y="162.0" font-size="12" fill="#777777" text-anchor="end" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">yes</text>
+<path d="M 430.0 218.0 L 493.0 218.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="442.0" y="208.0" font-size="12" fill="#777777" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">yes</text>
+<path d="M 300.0 260.0 L 300.0 295.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="308.0" y="278.0" font-size="12" fill="#777777" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">no</text>
+<path d="M 300.0 363.0 L 300.0 387.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<path d="M 300.0 455.0 L 300.0 484.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<path d="M 435.0 528.0 L 493.0 528.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="448.0" y="518.0" font-size="12" fill="#777777" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">no</text>
+<path d="M 745.0 528.0 L 775.0 528.0 L 775.0 160.0 L 340.0 160.0 L 340.0 178.0" fill="none" stroke="#d9622b" stroke-width="1.5" marker-end="url(#arrow-d9622b)"/>
+<text x="783.0" y="344.0" font-size="12" fill="#d9622b" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle">reload</text>
+<path d="M 300.0 570.0 L 300.0 598.0 L 130.0 598.0 L 130.0 623.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="308.0" y="584.0" font-size="12" fill="#777777" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">yes</text>
+<path d="M 300.0 598.0 L 360.0 598.0 L 360.0 623.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<path d="M 360.0 598.0 L 590.0 598.0 L 590.0 623.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="130.0" y="690.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">later visits find it saved</text>
+<text x="475.0" y="690.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">not saved: the next visit computes again</text>
+</svg>

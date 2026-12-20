@@ -39,7 +39,9 @@ A plat is given by two arguments:
 
 On the web page's drawing, the numbers on the left are crossing positions. The numbers along the bottom are columns, and each chord is labeled by its column.
 
-![The trefoil n_strands=4, crossings=1,1,1. Left, its front: strands 0 to 3 and crossing positions 0 to 2, with the three crossings at position 1. Right, the resolved diagram the page draws, with columns x = 0 to 6, chords named by column, the base point t0 and the orientation arrows](docs/figures/plat_anatomy.svg)
+![The trefoil n_strands=4, crossings=1,1,1. Left, its front: strands 0 to 3 and crossing positions 0 to 2, with the three crossings at position 1 and its two right cusps circled. An arrow labeled resolve leads to the right panel, the resolved diagram the page draws, with columns x = 0 to 6, chords {1} to {5} named by column, the base point t0 and the orientation arrows. Chords {4} and {5} are circled, with the note: one chord per right cusp](docs/figures/plat_anatomy.svg)
+
+*The trefoil's front and its resolved diagram. The circled right cusps become the circled chords {4} and {5}.*
 
 The resolved diagram has more chords than the front has crossings: [Ng's resolution](#where-the-chords-come-from) adds one for each right cusp. The trefoil's 3 crossings give chords {1} to {3}, and its two right cusps give {4} and {5}. For indices, coordinates, signs and base points, see [Conventions](#conventions).
 
@@ -112,19 +114,21 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 
 ### What the results page shows
 
-- **Summary** at the top: the classical invariants, the number of chords and each computation's main answers (such as the linearized polynomials), each linked to its section.
-- **Clickable disks:** tap a term in the LCH table to shade its disk. Tap a chord in the chords table to circle it.
-- **Augmentations by number:** tap an augmentation's number, in the table of augmentations or of pairs, to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
+- **Summary** (1) at the top: the classical invariants, the number of chords and each computation's main answers (such as the linearized polynomials), each linked to its section.
+- **Clickable disks** (2): tap a term in the LCH table to shade its disk. Tap a chord in the chords table to circle it.
+- **Augmentations by number** (3): tap an augmentation's number, in the table of augmentations or of pairs, to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
   - The search box also finds saved results by name or invariant.
   - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
   - A computation that takes more than a few seconds shows a "still computing" page, which reloads itself until done.
-- **Export:** JSON, CSV or LaTeX (see [Other pages](#other-pages)), and a box with the Python code for the same result, which runs with no time limit.
-- **Wide drawings:** two boxes (whose settings are remembered) wrap a wide drawing into rows or fit it to the page. When it scrolls sideways, the crossing positions on the left stay in view.
+- **Export** (4): JSON, CSV or LaTeX (see [Other pages](#other-pages)), and a box with the Python code for the same result, which runs with no time limit.
+- **Wide drawings** (5): two boxes (whose settings are remembered) wrap a wide drawing into rows or fit it to the page. When it scrolls sideways, the crossing positions on the left stay in view.
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
 
-<!-- FIGURE: an annotated screenshot of one results page, with numbered callouts for the summary, a shaded disk, a circled chord, a highlighted augmentation row, the export links and the two drawing boxes, keyed to the list above. -->
+<img src="docs/figures/results_annotated.png" width="100%" alt="Parts of the trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the summary table, with 4 strands, 3 crossings, 5 chords, 5 augmentations and the linearized polynomial q + 2. 2: the hint above the drawing with the Clear marks button, the drawing with disk 0 shaded and chord 4 circled, the chords table with chord 4 pressed, and the table of generators with the term {3}/t0 of d{4} pressed. 3: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of augmentations. 4: the export links JSON, CSV and LaTeX. 5: the two boxes for wide drawings, Wrap into rows and Fit to page width">
+
+*Parts of one results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list above.*
 
 ### Other pages
 
@@ -173,6 +177,10 @@ The export pages and `/similar` take the results page's URL arguments.
 Each term of the differentials is one disk. Here they all are, so each term in the table above can be matched to a picture:
 
 <img src="docs/figures/trefoil_all_disks.svg" width="80%" alt="The trefoil's ten disks, one shaded panel each, with + at positive corners and − at negative corners. Disks 0 to 2 give the terms of d{4}: {3}, {1} and {1}{2}{3}. Disks 3 to 5 give the terms of d{5}: {3}, {1} and {3}{2}{1}. Disks 8 and 9 give the terms of d{4} and d{5} without chords. Disks 6 and 7 have two positive corners each and are marked as not in LCH">
+
+The + and − marks are corner types. A disk has a positive corner where it fills the left or right quadrant of a crossing, and a negative corner where it fills the upper or lower quadrant:
+
+<img src="docs/figures/corners.svg" width="80%" alt="The four kinds of corner at a crossing, each with the disk's quadrant shaded. 'l' and 'r' are positive corners, with the disk in the right quadrant (it starts there) or the left quadrant (it ends there). 'u' and 'd' are negative corners, with the disk in the lower quadrant (on its top boundary) or the upper quadrant (on its bottom boundary). The over-strand is the descending one">
 
 #### Example: a polyfillable link with the planar diagram algebra
 
@@ -300,7 +308,9 @@ Each computation runs in a separate process, so the [Groebner timeout](#threadin
 - Results are tied to a fingerprint of the code. After any code change they are no longer shown, and they are removed first when the store is full.
 - Only finished results are saved. A computation stopped by a limit restarts when its page is reopened.
 
-<!-- FIGURE: the life of a request, as a small flow chart: URL -> saved result? (yes: show it) -> queue (at most LEGENDRIAN_WEB_JOBS at once) -> worker process with time and memory limits -> after LEGENDRIAN_WEB_WAIT seconds, the "still computing" page -> finished: save and show, or stopped: HTTP 503. -->
+<img src="docs/figures/request_lifecycle.svg" width="80%" alt="A flow chart of a request to the web app. Invalid arguments give status 400 with the form and the reason. Otherwise, a result saved for this URL and this version of the code is shown at once with status 200. If none is saved, the request joins the running job for its URL or starts one, which waits its turn (at most LEGENDRIAN_WEB_JOBS run at once) and computes in a child process limited by LEGENDRIAN_WEB_TIMEOUT and LEGENDRIAN_WEB_MEMORY_MB. If the job is not done within LEGENDRIAN_WEB_WAIT seconds, the page shows still computing with status 202 and reloads itself every 2 seconds, which goes back to the saved-result check. A finished job gives status 200, and its result is saved; a job stopped by time or memory gives 503, and bad input or a failure gives 400 or 500; these are not saved">
+
+*The life of a request, from `app.py` and `jobs.py`. A reload of the "still computing" page finds the result saved, or joins the job that is still running.*
 
 #### Deployment notes
 
@@ -510,7 +520,9 @@ The cylinder needs a DGA over $\mathbb{Z}/2$, such as the (2, 5) torus knot `pd`
 2. Legendrian Reidemeister II moves then push the cusps to the far left and right, each adding two crossings, so the plat is usually larger than a hand-drawn one.
 3. The conversion checks the plat's tb and linking numbers against the grid's.
 
-<!-- FIGURE: one small grid (the Hopf link above, or the atlas's m(3_1)) shown three ways: with the X/O numbering (columns from the left, rows from the bottom, from 1), with the corner numbering (rows from the top, from 0), and rotated 45 degrees into a front, with the northwest and southeast corners marked as left and right cusps. A fourth panel could show the Petkova–Schwartz numbering described next. -->
+<img src="docs/figures/grid_conventions.svg" width="100%" alt="The Hopf link grid grid=0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3 drawn four ways. First, with X and O marks, columns and rows numbered from 1 and rows from the bottom: X = [2, 1, 4, 3], O = [4, 3, 2, 1]. Second, with the corners as dots, numbered from 0 with rows from the top, as the grid argument lists them. Third, as the Petkova–Schwartz atlas would list it, with the columns reversed and numbered from 0, rows from the bottom: X = [2, 3, 0, 1], O = [0, 1, 2, 3], with its NE and SW corners ringed. Fourth, the grid rotated 45 degrees counterclockwise into a front, whose NW corners become left cusps and SE corners right cusps; from_grid turns it into the plat n_strands = 4, crossings = 1,2,0,2,2,1. Arrows show each component running from X to O along columns, and the vertical segment is in front at each crossing">
+
+*The Hopf link grid in the three numberings, and its front. The ringed corners become cusps.*
 
 **Petkova–Schwartz atlas.** Grids from the Petkova–Schwartz atlas of arc index 10 (github.com/ipetkova/LegendrianAtlas, `layer1.csv`) use another convention: northeast and southwest corners become cusps, with columns and rows numbered from 0 and rows from the bottom.
 
@@ -544,9 +556,9 @@ This is the usual convention for an increasing filtration, except that the secon
 
 #### Example: the Morse homology of a heart-shaped sphere
 
-`SpectralSequence` takes filtered, $\mathbb{Z}$-graded chain complexes (`grading_mod = 0`). Here it is the Morse complex of a heart-shaped sphere. In the picture, dots are critical points and thick lines are Morse trajectories (the dotted one runs on the back). The thin closed curve is the sphere's outline, and horizontal lines are filtration levels.
+`SpectralSequence` takes filtered, $\mathbb{Z}$-graded chain complexes (`grading_mod = 0`). Here it is the Morse complex of a heart-shaped sphere. In the picture, dots are critical points and thick lines are Morse trajectories (the dotted one runs on the back). The thin closed curve is the sphere's outline, and the horizontal lines separate the filtration levels p = 1 to 4, labeled on the left.
 
-<img src="./src/legendrian_links/web/static/heart_sphere.png" width="50%" alt="A heart-shaped sphere with four critical points: w (p=4, gr=2), x (p=3, gr=2), y (p=2, gr=1) and z (p=1, gr=0). Thick lines are the Morse trajectories, one from w to y, one from x to y and two from y to z (one on the back, dotted); a thin curve is the outline">
+<img src="docs/figures/heart_sphere.svg" width="60%" alt="A heart-shaped sphere with four critical points, one in each filtration level: w (p = 4, degree 2), x (p = 3, degree 2), y (p = 2, degree 1) and z (p = 1, degree 0). Thick lines are the Morse trajectories, one from w to y, one from x to y and two from y to z (one on the back, dotted); a thin curve is the outline, and horizontal lines separate the levels p = 1 to 4">
 
 ```python
 import sympy
@@ -567,7 +579,9 @@ p_poly = specseq.poincare_poly()
 
 You can verify the result by hand, page by page:
 
-![The pages of the heart-shaped sphere's spectral sequence: on page 1 the differential from x to y kills both, and the class w + x (filtration 4, degree 2) survives to the end](docs/figures/heart_spectral_sequence.svg)
+![The pages of the heart-shaped sphere's spectral sequence, generators placed by filtration p across and degree q up. E1, the terms without r: all four generators, p + p²q + p³q² + p⁴q², and d1 maps x to y. E2, the coefficient of r: z and the class w + x remain, p + p⁴q²; d2 from w + x would land on y, which is gone, so it is zero. E3 = E4, the coefficients of r² and r³: still p + p⁴q², the homology 1 + q² of the sphere](docs/figures/heart_spectral_sequence.svg)
+
+*The pages E1, E2 and E3 = E4 = E∞. The class at filtration 4 is the class of w, which `representatives()` gives as w + x.*
 
 ```python
 p, q, r = sympy.symbols('p q r')
@@ -614,13 +628,15 @@ The columns come in that order. Column 0 holds the left cusps and has no crossin
 
 Each component's Maslov potential is even on strands oriented left to right and odd on the others. Crossing signs come from orientations and Leibniz signs from gradings, so $d^2 = 0$ over the integers needs this normalization.
 
-<img src="docs/figures/trefoil_potentials.svg" width="80%" alt="The trefoil's resolved diagram with the Maslov potential written on every strand segment in columns x = 0 to 6: 0 and −2 on the segments oriented left to right, −1 on the others, changing by 1 at each cusp">
+<img src="docs/figures/trefoil_potentials.svg" width="80%" alt="The trefoil's resolved diagram with the Maslov potential written on every strand segment in columns x = 0 to 6: 0 and −2 on the segments oriented left to right, −1 on the others, changing by 1 at each cusp. Under each crossing is its grading: |{1}| = |{2}| = |{3}| = 0 and |{4}| = |{5}| = 1. At {4} the potentials 0 and −1 of its two strands are ringed, giving |{4}| = 0 − (−1) = 1">
 
 ### Signs
 
 Crossing signs follow Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
 
-<!-- FIGURE: the orientation signs at a crossing, in the style of Etnyre and Ng's Figure 4: one crossing of even degree and one of odd degree, with the quadrants that carry a -1 shaded, and the strand orientations drawn. Data: the sign rule in the code. -->
+<img src="docs/figures/orientation_signs.svg" width="90%" alt="Three crossings, each with its four quadrants labeled by corner name and orientation sign. Both strands pointing right (even degree): the quadrants 'r' and 'd' have sign −1, 'l' and 'u' have +1. Both strands pointing left (even degree): 'l' and 'u' have −1, 'r' and 'd' have +1. Strands in opposite directions (odd degree): every quadrant has +1. In each case the −1 quadrants are the two on the left of the under-strand, which goes up from left to right">
+
+*A disk's sign over $\mathbb{Z}$ is the product of the orientation signs at its corners. Only crossings of even degree have quadrants with sign −1: the two on the left of the under-strand.*
 
 ### t variables
 
@@ -631,7 +647,9 @@ The LCH DGA is defined over $\mathbb{Z}[t_0^{\pm 1}, \dots, t_{s-1}^{\pm 1}]$, w
 - **Grading.** `|t_j| = -2 rot` (`PlatDiagram.t_gradings`). This is how far the Maslov potential is off after one trip around the component, so it is defined with 1-handles too (see [Rotation numbers with 1-handles](#rotation-numbers-with-1-handles)). The potential jumps by that amount at the base point, which makes the differential homogeneous over $\mathbb{Z}$ even when `rot != 0`.
 - **Moving the base point** replaces some generators `a` with `t^(+-1) a`.
 
-<!-- FIGURE: how a disk picks up a power of t: the trefoil's disk {4} -> {3} (disk 0 of docs/figures/trefoil_all_disks.svg), with its counterclockwise boundary drawn as an arrow, the base point t0 and the component's orientation, and a label "passes t0 against the orientation: t0^-1", matching the term {3}/t0 in the trefoil screenshot. -->
+<img src="docs/figures/t_power_disk.svg" width="100%" alt="Two disks of the trefoil with their counterclockwise boundaries drawn as arrows. Left, disk 0, from the positive corner {4} to the negative corner {3}: its boundary runs along the top segment of column 0 from right to left, through the base point t0 at x = 1, against the component's orientation, which runs left to right there. So the disk gets the factor t0^-1 and gives the term {3}/t0 of d{4}. Right, disk 3, from {5} to {3}: it meets column 0 only on the lower loop, which has no base point, so it gives the term −{3} of d{5} with no t0">
+
+*Disk 0 passes the base point against the orientation, so its term in d{4} carries 1/t0. Disk 3 does not pass it.*
 
 #### Values of t used for augmentations
 
@@ -675,7 +693,9 @@ Example: `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&nu
 
 ![The drawing for this example: the boxes labeled 1 (handle 0) at the left and right edges around strands 0 and 1, the base points t0 and t1 of the two components, the crossing at column 4 from the half twist, and the bottom two strands closed by cusps; tb and rot are shown as undefined](./src/legendrian_links/web/static/screenshot_one_handle.png)
 
-<!-- FIGURE: a schematic of Gompf standard form for this example, beside or instead of the screenshot: the two handle boxes, a dashed arc joining each right-hand strand end to the left-hand end it returns at (top at the right to bottom at the left), and a callout on the half-twist crossing at column 4. -->
+<img src="docs/figures/one_handle_gompf.svg" width="100%" alt="The same example drawn from the code's data. Left, the front: strands 0 and 1 run from the box labeled 1 at the left edge to the box labeled 1 at the right edge, three crossings sit between strands 1 and 2, and strands 2 and 3 close with cusps. Right, the resolved diagram: the base points t0 and t1, the crossings {1}, {2}, {3}, the half twist crossing {4} between the two handle strands, the right cusp crossing {5}, and a yellow disk from its positive corner at {4} into the right box, labeled C0_0_1_0, one of the 4 terms of the differential of {4}">
+
+*Left: the front you type, with the handle strands leaving through the right box and returning through the left box. Right: the resolved diagram, where the half twist `{4}` reverses the order of the handle strands. A disk can end inside a handle; its word then contains a handle generator such as `C0_0_1_0`.*
 
 ### What is and is not computed
 
@@ -741,6 +761,10 @@ $d^2 = 0$ cannot check these signs (at one end they have the form `s_i s_j`), ye
 
 ![Left: a disk with corners at chords {2}, {4} and {6} in the 3-copy of the unknot, whose three components are drawn in three colors. Right: the planar diagram PD(w) of the word w = {3,6,5}, a triangle whose vertices are the chords 3, 6 and 5 and whose edges are labeled by components; the same disk is inscribed in it as the region +{6}, cut off by dashed lines from the regions −{4} and −{2}. Output words: {2,5} and {3,4}](docs/figures/unknot3_inscription.svg)
 
+Unlike LCH, the differential also counts disks with several positive corners, since each positive corner is a letter of `w`. The Hopf link's disk below has positive corners {1} and {2} and no negative corner. It is the only disk that inscribes into PD({1,2}), so `d{1,2} = 1`.
+
+<img src="docs/figures/hopf_rsft_disk.svg" width="55%" alt="The Hopf link n_strands=4, crossings=1,1, with its two components in blue and orange and chords {1} to {4}. A shaded disk lies between the two crossings {1} and {2}, with a + at each: two positive corners and no negative corner">
+
 **Options of `PlatDiagram`:**
 
 - `rsft_algebra`: `'commutative'` (the default), `'cyclic'` or `'tensor'`.
@@ -785,10 +809,12 @@ $d^2 = 0$ cannot check these signs (at one end they have the form `s_i s_j`), ye
 - The DGA is the integer LCH DGA at `t_j = -1`. `h_k` uses the usual LCH grading of chords, which is the grading Bourgeois, Ekholm and Eliashberg use for LH^cyc alongside the CZ grading of orbits (their section 2.1 and Theorem 5.1). So `h_k` and `c_k` can be added.
 - Every component must have rot = 0. Otherwise `QuiverDGA.from_plat_diagram` raises `InvalidDGA`, a `ValueError` that names the component; the web page shows its message.
 - Diagrams with 1-handles are refused, since contact homology with 1-handles would need CH($\#^k(S^1\times S^2)$). [Symplectic homology](#symplectic-homology) takes them.
-- A degree is **stable** when `h_k` equals the rank one window lower, that of H_k(F_{W-window}) -> H_k(F_W). This is evidence that the rank has settled, not a proof (see the Hopf link under [Symplectic homology](#symplectic-homology)).
+- A degree is **stable** when `h_k` equals the rank one window lower, that of H_k(F_{W-window}) -> H_k(F_W). This is evidence that the rank has settled, not a proof: in the figure below, the trefoil's `h_2` is stable at 0 up to W = 11 and then becomes 1 (see also the Hopf link under [Symplectic homology](#symplectic-homology)).
 - Ranks are computed modulo two large primes and checked exactly over $\mathbb{Q}$ for matrices with at most 2,000 columns. The output names the degrees not checked exactly.
 
-<!-- FIGURE: h_k against the cap W for the trefoil (W = 6 to 12, one line per degree k = 0 to 4, log scale), with stable points filled and unstable points hollow, showing h_0 growing while degrees 2 to 4 settle. Data: compute_surgery_ch on n_strands=4, crossings=[1, 1, 1] at each cap with window=2. -->
+<img src="docs/figures/surgery_convergence.svg" width="85%" alt="h_k for surgery on the trefoil against the weight cap W from 4 to 13, window 2, on a log scale. h_0 grows from 37 at W = 4 to 60,817 at W = 13 and h_1 from 1 at W = 5 to 2,222, and neither is ever stable. h_2 is 0 and stable from W = 5 to 11, then 1 at W = 12 and 3 at W = 13, not stable. h_3 and h_4 are 0 and stable at every cap">
+
+*The trefoil's `h_k` against the weight cap. Filled points are stable. Degree 2 looks settled at 0 up to W = 11, then becomes nonzero. Data: `compute_surgery_ch` at each cap with `window=2`; W = 13 alone takes about 75 seconds.*
 
 ### Running it
 
@@ -867,7 +893,9 @@ Details:
   - The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree j >= 0).
   - Stability is not proof: at cap 8 with window 2, the Hopf link reports degrees 3 and 4 as 0 and stable, though the true rank is 2.
 
-<!-- FIGURE: the Hopf link check as a heat map: degrees j = 0 to 6 across, caps 6 to 30 down, each cell the computed rank, stable cells outlined, converging to the column of 2s that Etgü and Lekili predict. Data: compute_symplectic_homology on the Hopf link at each cap. -->
+<img src="docs/figures/sh_heatmap.svg" width="85%" alt="The rank h_j of symplectic homology of the Hopf link, n_strands=4, crossings=1,1, for degrees j = 0 to 6 and caps 6 to 30 in steps of 2, window 2. Degrees 0 to 2 are 2 at every cap. Degrees 3 and 4 are 0 up to cap 10, 1 at cap 12, and 2 from cap 14. Degrees 5 and 6 are 0 up to cap 18, 1 at cap 20, and 2 from cap 22. From cap 24 every degree is 2 and stable, matching the prediction of 2 in every degree. At cap 8, degrees 3 and 4 are 0 and marked stable, though the true rank is 2">
+
+*The Hopf link's ranks by degree and cap. Outlined cells are stable. The 0s at low caps are stable too, so stability alone does not show that a rank has settled.*
 
 ### Running it
 

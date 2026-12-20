@@ -12,6 +12,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'src'))
 os.environ.setdefault('LEGENDRIAN_LINKS_LOG_LEVEL', 'WARNING')
 
@@ -420,43 +421,62 @@ def fig_pipeline():
 def fig_plat_anatomy():
     """plat_anatomy.svg (README): how the numbers of a plat are read, on the trefoil n_strands=4, crossings=1,1,1.
     Left, the front with strand positions and crossing positions; right, the resolved diagram that the web page
-    draws, with its columns, chords and base point."""
+    draws, with its columns, chords and base point. The right cusps of the front and the chords {4} and {5} that
+    Ng's resolution adds for them are circled in orange."""
     trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+    cusp_color = COLORS[1]
     body = ''
-    ox1, oy, sx, sy = 150, 80, 62, 52
+    ox1, oy, sx, sy = 122, 86, 56, 52
     f1 = Frame(ox1, oy, sx, sy)
-    body += text(ox1 + sx * 2.5, 28, 'Front (x, z): what you type', size=15, weight='bold')
+    body += text(ox1 + sx * 2.5, 24, 'Front (x, z): what you type', size=15, weight='bold')
     body += draw_front(4, [1, 1, 1], f1)
     for s in range(4):
-        body += text(ox1 + sx * 5 + 14, oy + sy * s, f'strand {s}', size=11, fill=MUTED, anchor='start')
+        body += text(ox1 + sx * 5 + 12, oy + sy * s, f'strand {s}', size=12, fill=MUTED, anchor='start')
     for k in range(3):
         px, py = ox1 - 34, oy + sy * (k + 0.5)
         body += (f'<rect x="{px - 11}" y="{py - 11}" width="22" height="22" rx="4" fill="#f6f6f6" '
                  f'stroke="#bbbbbb"/>\n')
         body += text(px, py, str(k), size=13, weight='bold')
-    body += text(ox1 - 34, oy + sy * 3.05, 'crossing', size=11, fill=MUTED)
-    body += text(ox1 - 34, oy + sy * 3.05 + 14, 'positions', size=11, fill=MUTED)
+    body += text(ox1 - 34, oy + sy * 3.05, 'crossing', size=12, fill=MUTED)
+    body += text(ox1 - 34, oy + sy * 3.05 + 15, 'positions', size=12, fill=MUTED)
     for col in range(1, 4):
         px, py = f1.p((col + 0.5, 1.5))
         body += f'<circle cx="{px:.1f}" cy="{py:.1f}" r="13" fill="none" stroke="{INK}" stroke-dasharray="3 3"/>\n'
-    body += text(ox1 + sx * 2.5, oy + sy * 3.75, 'front_crossings = [1, 1, 1]: three crossings, each at position 1',
-                 size=12, fill=INK)
-    body += text(ox1 + sx * 2.5, oy + sy * 3.75 + 17, '(between strands 1 and 2), read from left to right',
-                 size=12, fill=MUTED)
-    body += text(ox1 + sx * 0.5, oy - 30, 'left cusps', size=11, fill=MUTED)
-    body += text(ox1 + sx * 4.5, oy - 30, 'right cusps', size=11, fill=MUTED)
+    # The right cusps, at the right end of the front (column 5), between strands 0, 1 and strands 2, 3.
+    for y in (0.5, 2.5):
+        px, py = f1.p((5, y))
+        body += (f'<circle cx="{px - 4:.1f}" cy="{py:.1f}" r="15" fill="none" stroke="{cusp_color}" '
+                 f'stroke-width="2" stroke-dasharray="4 3"/>\n')
+    body += text(ox1 + sx * 2.5, oy + sy * 3.75, 'front_crossings = [1, 1, 1]: three crossings,', size=12)
+    body += text(ox1 + sx * 2.5, oy + sy * 3.75 + 17, 'each at position 1 (between strands 1 and 2)', size=12,
+                 fill=MUTED)
+    body += text(ox1 + sx * 0.5, oy - 32, 'left cusps', size=12, fill=MUTED)
+    body += text(ox1 + sx * 4.6, oy - 32, 'right cusps', size=12, fill=cusp_color, weight='bold')
 
-    ox2 = ox1 + sx * 5 + 130
-    f2 = Frame(ox2, oy, 56, sy)
+    ox2 = ox1 + sx * 5 + 150
+    cw = 52
+    # The resolve arrow between the panels, as in unknot_resolution.svg.
+    ax = ox1 + sx * 5 + 76
+    body += (f'<path d="M {ax} {oy + sy * 1.5:.0f} L {ax + 50} {oy + sy * 1.5:.0f}" stroke="#999999" '
+             f'stroke-width="2" marker-end="url(#arrow-999999)"/>\n')
+    body += text(ax + 25, oy + sy * 1.5 - 15, 'resolve', size=12, fill=MUTED)
+    f2 = Frame(ox2, oy, cw, sy)
     width_cols = trefoil.max_x_right
-    body += text(ox2 + 56 * width_cols / 2, 28, 'Resolved diagram (x, y): chords and base point', size=15,
-                 weight='bold')
+    body += text(ox2 + cw * width_cols / 2, 24, 'Resolved diagram (x, y)', size=15, weight='bold')
     body += column_guides(trefoil, f2, top=-0.5, bottom=3.4)
     body += draw_resolved(trefoil, f2, chord_label_side=lambda c: 'below' if c.y >= 1 else 'above')
-    body += text(ox2 + 56 * width_cols / 2, oy + sy * 3.75 + 17,
-                 'chords {x} are named by their column x; t0 is the base point, arrows the orientation',
-                 size=12, fill=MUTED)
-    write('plat_anatomy.svg', svg_document(ox2 + 56 * width_cols + 40, oy + sy * 3.75 + 40, body))
+    for c in trefoil.chords:
+        if c.x in (4, 5):
+            px, py = f2.p(crossing_point(c))
+            body += (f'<circle cx="{px:.1f}" cy="{py:.1f}" r="15" fill="none" stroke="{cusp_color}" '
+                     f'stroke-width="2" stroke-dasharray="4 3"/>\n')
+    cap = oy + sy * 3.4 + 34
+    body += text(ox2 + cw * width_cols / 2, cap, '{4}, {5}: one chord per right cusp', size=13,
+                 fill=cusp_color, weight='bold')
+    body += text(ox2 + cw * width_cols / 2, cap + 18,
+                 'chords {x} are named by their column x; t0 is the base point,', size=12, fill=MUTED)
+    body += text(ox2 + cw * width_cols / 2, cap + 34, 'arrows show the orientation', size=12, fill=MUTED)
+    write('plat_anatomy.svg', svg_document(ox2 + cw * width_cols + 25, cap + 50, body))
 
 
 def fig_polyfillable():
@@ -480,20 +500,44 @@ def fig_polyfillable():
 
 def fig_trefoil_potentials():
     """trefoil_potentials.svg: the Maslov potential of every line segment of the trefoil's resolved diagram, after
-    parity normalization, with the base point."""
+    parity normalization, with the base point. Under each crossing is its grading |{k}| (from pd.lch_generators),
+    and at {4} the two potentials that give it are ringed in orange: |{4}| = 0 - (-1) = 1."""
     trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+    trefoil.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+    grading = {g.chord.x: g.grading for g in trefoil.lch_generators}
+    callout = COLORS[1]
+    chord4 = next(c for c in trefoil.chords if c.x == 4)
+    ringed = {id(chord4.top_line_segment), id(chord4.bottom_line_segment)}
     body = ''
     f = Frame(40, 70, 80, 62)
-    body += text(40 + 80 * trefoil.max_x_right / 2, 25, 'Maslov potentials of the trefoil', size=15, weight='bold')
-    body += column_guides(trefoil, f, top=-0.5, bottom=3.4)
+    body += text(40 + 80 * trefoil.max_x_right / 2, 25, 'Maslov potentials and gradings of the trefoil', size=15,
+                 weight='bold')
+    body += column_guides(trefoil, f, top=-0.5, bottom=3.75)
     body += draw_resolved(trefoil, f, chord_labels=False)
     for ls in trefoil.line_segments:
         if ls.maslov_potential is None:
             continue
         x, y = f.p(point_at(ls_bezier(ls), 0.25))
-        body += (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="10" fill="white" stroke="{MUTED}" stroke-width="1"/>\n')
+        ring = (callout, 2.5) if id(ls) in ringed else (MUTED, 1)
+        body += (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="10" fill="white" stroke="{ring[0]}" '
+                 f'stroke-width="{ring[1]}"/>\n')
         body += text(x, y, str(ls.maslov_potential), size=12, weight='bold')
-    write('trefoil_potentials.svg', svg_document(40 + 80 * trefoil.max_x_right + 40, 70 + 62 * 3.4 + 30, body))
+    # The grading of each chord, under its crossing: top strand's potential minus bottom strand's.
+    for c in trefoil.chords:
+        top, bottom = c.top_line_segment.maslov_potential, c.bottom_line_segment.maslov_potential
+        assert grading[c.x] == top - bottom
+        x, y = f.p((c.x + 0.5, c.y + 0.5))
+        dy = {4: 0.8, 5: 0.78}.get(c.x, 0.85)
+        color = callout if c.x == 4 else INK
+        body += text(x, y + dy * f.sy, f'|{{{c.x}}}| = {grading[c.x]}', size=13, weight='bold', fill=color,
+                     halo=True)
+    x4, y4 = f.p((4.5, 0.5))
+    body += f'<circle cx="{x4:.1f}" cy="{y4:.1f}" r="7" fill="none" stroke="{callout}" stroke-width="2"/>\n'
+    note_y = 70 + 62 * 3.75 + 36
+    body += text(40 + 80 * trefoil.max_x_right / 2, note_y,
+                 f'At {{4}}: top strand 0, bottom strand −1, so |{{4}}| = 0 − (−1) = {grading[4]}', size=13,
+                 fill=callout, weight='bold')
+    write('trefoil_potentials.svg', svg_document(40 + 80 * trefoil.max_x_right + 40, note_y + 24, body))
 
 
 def fig_trefoil_all_disks():
@@ -825,44 +869,63 @@ def fig_search_tree():
 
 
 def fig_spectral_sequence():
-    """E_1 of the heart shaped sphere: generators placed by (filtration, degree), with d_1 and d_2."""
-    body = ''
-    ox, oy, cw, rh = 90, 50, 95, 75
-    levels = [1, 2, 3, 4]
-    degrees = [2, 1, 0]
-    for j, f in enumerate(levels):
-        body += text(ox + cw * j, oy + rh * 3 - 10, f'p = {f}', size=12, fill=MUTED)
-    for i, d in enumerate(degrees):
-        body += text(ox - 55, oy + rh * i, f'q = {d}', size=12, fill=MUTED)
+    """heart_spectral_sequence.svg (README and code_explanation.md): the pages of the heart-shaped sphere's spectral
+    sequence, generators placed by filtration p (across) and degree q (up). E_1 has all four generators and d_1 maps
+    x to y; E_2 keeps z and the class of w, which the code represents by w + x (SpectralSequence.representatives);
+    d_2 of that class would be y, which is already gone, so E_3 = E_4 = E_2 is the homology of the sphere."""
+    ox, oy, cw, rh, pw = 70, 78, 52, 52, 282
     gens = {'z': (1, 0), 'y': (2, 1), 'x': (3, 2), 'w': (4, 2)}
-
-    def at(f, d):
-        return ox + cw * (f - 1), oy + rh * degrees.index(d)
-
-    for name, (f, d) in gens.items():
-        x, y = at(f, d)
-        body += f'<circle cx="{x}" cy="{y}" r="17" fill="#eef4fb" stroke="{COLORS[0]}" stroke-width="1.5"/>\n'
-        body += text(x, y + 1, name, size=16, weight='bold', style='italic')
-    (x1, y1), (x2, y2) = at(3, 2), at(2, 1)
-    body += (f'<line x1="{x1 - 13}" y1="{y1 + 11}" x2="{x2 + 13}" y2="{y2 - 11}" stroke="{COLORS[1]}" '
-             f'stroke-width="2.2" marker-end="url(#{marker_id(COLORS[1])})"/>\n')
-    # The label sits beside the arrow, perpendicular to it (on the side away from d_2), not along it.
-    body += text((x1 + x2) / 2 - 18, (y1 + y2) / 2 - 24, 'd₁', size=14, fill=COLORS[1], weight='bold')
-    (x1, y1), (x2, y2) = at(4, 2), at(2, 1)
-    body += (f'<path d="M {x1 - 10} {y1 + 14} Q {(x1 + x2) / 2 + 10} {y2 + 25} {x2 + 23} {y2 + 3}" fill="none" '
-             f'stroke="{COLORS[2]}" stroke-width="2.2" stroke-dasharray="6 4" '
-             f'marker-end="url(#{marker_id(COLORS[2])})"/>\n')
-    body += text((x1 + x2) / 2 + 35, y2 + 30, 'd₂ (zero on E₂)', size=13, fill=COLORS[2])
-    body += text(ox + cw * 1.5, oy + rh * 3 + 18, 'generators by filtration p and degree q', size=12, fill=MUTED)
-    notes = [
-        'E₁ = all four generators: p + p²q + p³q² + p⁴q²',
-        'd₁ (∂x = y) lowers p by 1 and kills x and y',
-        'E₂ = E₃ = ... : p + p⁴q²',
-        '∂w = y lowers p by 2, but y is already gone',
+    panels = [
+        ('E₁: the terms without r', 'p + p²q + p³q² + p⁴q²', {'z', 'y', 'x', 'w'}),
+        ('E₂: the coefficient of r', 'p + p⁴q²', {'z', 'w'}),
+        ('E₃ = E₄: the coefficients of r², r³', 'p + p⁴q² (the sphere: 1 + q²)', {'z', 'w'}),
     ]
-    for k, s in enumerate(notes):
-        body += text(ox + cw * 4 - 30, oy - 5 + 26 * k, s, size=13, anchor='start')
-    write('heart_spectral_sequence.svg', svg_document(ox + cw * 4 + 330, oy + rh * 3 + 35, body))
+    body = ''
+    for k, (title, poly, alive) in enumerate(panels):
+        px0 = ox + pw * k
+
+        def at(f, d, px0=px0):
+            return px0 + cw * (f - 1), oy + rh * (2 - d)
+
+        body += text(px0 + cw * 1.5, 24, title, size=14, weight='bold')
+        for f in range(1, 5):
+            x, _ = at(f, 0)
+            body += (f'<line x1="{x}" y1="{oy - 22}" x2="{x}" y2="{oy + rh * 2 + 22}" stroke="#eeeeee"/>\n')
+            body += text(x, oy + rh * 2 + 36, f'p = {f}', size=12, fill=MUTED)
+        if k == 0:
+            for d in range(3):
+                body += text(ox - 30, at(1, d)[1], f'q = {d}', size=12, fill=MUTED, anchor='end')
+        for name, (f, d) in gens.items():
+            x, y = at(f, d)
+            label = 'w + x' if (name == 'w' and k > 0) else name
+            if name in alive:
+                r = 21 if label == 'w + x' else 17
+                body += (f'<ellipse cx="{x}" cy="{y}" rx="{r + 4 if label == "w + x" else r}" ry="17" fill="#eef4fb" '
+                         f'stroke="{COLORS[0]}" stroke-width="1.5"/>\n')
+                body += text(x, y + 1, label, size=15 if len(label) == 1 else 13, weight='bold', style='italic')
+            else:
+                body += (f'<circle cx="{x}" cy="{y}" r="17" fill="white" stroke="#cccccc" stroke-width="1.2" '
+                         f'stroke-dasharray="3 3"/>\n')
+                body += text(x, y + 1, name, size=15, style='italic', fill='#bbbbbb')
+        if k == 0:
+            (x1, y1), (x2, y2) = at(3, 2), at(2, 1)
+            body += (f'<line x1="{x1 - 13}" y1="{y1 + 11}" x2="{x2 + 13}" y2="{y2 - 11}" stroke="{COLORS[1]}" '
+                     f'stroke-width="2.2" marker-end="url(#{marker_id(COLORS[1])})"/>\n')
+            body += text((x1 + x2) / 2 - 16, (y1 + y2) / 2 - 18, 'd₁', size=14, fill=COLORS[1], weight='bold',
+                         halo=True)
+            body += text(px0 + cw * 1.5, oy + rh * 2 + 76, 'd₁ x = y kills x and y', size=12, fill=COLORS[1])
+        if k == 1:
+            (x1, y1), (x2, y2) = at(4, 2), at(2, 1)
+            body += (f'<path d="M {x1 - 12} {y1 + 15} Q {(x1 + x2) / 2 + 10} {y2 + 30} {x2 + 20} {y2 + 6}" '
+                     f'fill="none" stroke="{COLORS[2]}" stroke-width="2.2" stroke-dasharray="6 4" '
+                     f'marker-end="url(#{marker_id(COLORS[2])})"/>\n')
+            body += text((x1 + x2) / 2 + 22, y2 + 40, 'd₂', size=14, fill=COLORS[2], weight='bold', halo=True)
+            body += text(px0 + cw * 1.5, oy + rh * 2 + 76, 'd₂ would hit y, which is gone: d₂ = 0', size=12,
+                         fill=COLORS[2])
+        if k == 2:
+            body += text(px0 + cw * 1.5, oy + rh * 2 + 76, 'nothing changes after E₂', size=12, fill=MUTED)
+        body += text(px0 + cw * 1.5, oy + rh * 2 + 58, poly, size=13)
+    write('heart_spectral_sequence.svg', svg_document(ox + pw * 2 + cw * 3 + 85, oy + rh * 2 + 96, body))
 
 
 def main():
@@ -881,6 +944,13 @@ def main():
     fig_polyfillable()
     fig_trefoil_potentials()
     fig_trefoil_all_disks()
+    # Figures grouped by the document they illustrate. Each module reuses the helpers above.
+    import figs_code
+    import figs_readme
+    import figs_trefoil
+    figs_code.main()
+    figs_readme.main()
+    figs_trefoil.main()
 
 
 if __name__ == '__main__':

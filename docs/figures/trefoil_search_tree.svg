@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="470" viewBox="0 0 830 470" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<line x1="400.0" y1="89.0" x2="165.0" y2="151.0" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="272.5" y="114.0" font-size="13" fill="#d9622b" text-anchor="end" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">x1 = 0</text>
+<line x1="400.0" y1="89.0" x2="560.0" y2="159.0" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="490.0" y="118.0" font-size="13" fill="#d9622b" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">x1 = 1</text>
+<line x1="560.0" y1="221.0" x2="420.0" y2="311.0" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="480.0" y="260.0" font-size="13" fill="#d9622b" text-anchor="end" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">x3 = 0</text>
+<line x1="560.0" y1="221.0" x2="690.0" y2="319.0" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
+<text x="635.0" y="264.0" font-size="13" fill="#d9622b" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">x3 = 1</text>
+<rect x="275.0" y="27.0" width="250.0" height="62.0" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.3"/>
+<text x="400.0" y="44.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">1 + x1 + x3 + x1 x2 x3 = 0</text>
+<text x="400.0" y="63.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">nothing to solve; branch on x1</text>
+<text x="400.0" y="79.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">(it ties with x3 and comes first)</text>
+<rect x="40.0" y="151.0" width="250.0" height="108.0" rx="9" fill="#e8f5e9" stroke="#2a9d5c" stroke-width="1.3"/>
+<text x="165.0" y="168.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">1 + x3 = 0</text>
+<text x="165.0" y="187.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">affine, so x3 = 1;</text>
+<text x="165.0" y="203.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">no polynomials left, so x2 is free</text>
+<line x1="52.0" y1="213.0" x2="278.0" y2="213.0" stroke="#bfe0c4"/>
+<text x="165.0" y="227.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{x1: 0, x2: None, x3: 1}</text>
+<text x="165.0" y="245.0" font-size="12" fill="#2a9d5c" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">2 augmentations</text>
+<rect x="435.0" y="159.0" width="250.0" height="62.0" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.3"/>
+<text x="560.0" y="176.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">x3 + x2 x3 = 0</text>
+<text x="560.0" y="195.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">nothing to solve; branch on x3</text>
+<text x="560.0" y="211.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">(2 monomials, x2 has 1)</text>
+<rect x="295.0" y="311.0" width="250.0" height="108.0" rx="9" fill="#e8f5e9" stroke="#2a9d5c" stroke-width="1.3"/>
+<text x="420.0" y="328.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">0 = 0</text>
+<text x="420.0" y="347.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">the polynomial is gone,</text>
+<text x="420.0" y="363.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">so x2 is free</text>
+<line x1="307.0" y1="373.0" x2="533.0" y2="373.0" stroke="#bfe0c4"/>
+<text x="420.0" y="387.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{x1: 1, x2: None, x3: 0}</text>
+<text x="420.0" y="405.0" font-size="12" fill="#2a9d5c" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">2 augmentations</text>
+<rect x="565.0" y="319.0" width="250.0" height="92.0" rx="9" fill="#e8f5e9" stroke="#2a9d5c" stroke-width="1.3"/>
+<text x="690.0" y="336.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">1 + x2 = 0</text>
+<text x="690.0" y="355.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">affine, so x2 = 1</text>
+<line x1="577.0" y1="365.0" x2="803.0" y2="365.0" stroke="#bfe0c4"/>
+<text x="690.0" y="379.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{x1: 1, x2: 1, x3: 1}</text>
+<text x="690.0" y="397.0" font-size="12" fill="#2a9d5c" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">1 augmentation</text>
+<text x="400.0" y="448.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">3 compressed solutions, 2 + 2 + 1 = 5 augmentations over Z/2 (a free unknown, None, takes both values)</text>
+</svg>

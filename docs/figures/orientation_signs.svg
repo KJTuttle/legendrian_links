@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="347" viewBox="0 0 800 347" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fbe3e0"/><line x1="0" y1="0" x2="0" y2="7" stroke="#c0392b" stroke-width="2.2"/></pattern></defs>
+<text x="400.0" y="24.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Orientation signs at a crossing</text>
+<text x="400.0" y="46.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">The sign of a disk over Z is the product of the signs of its corners (Etnyre and Ng, Figure 4)</text>
+<text x="140.0" y="82.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Both strands point right</text>
+<text x="140.0" y="100.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">even degree</text>
+<polygon points="140,180 58,118 58,242" fill="url(#hatch)"/>
+<rect x="72" y="160" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="89.2" y="171.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'r'</text>
+<text x="89.2" y="189.0" font-size="13" fill="#c0392b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">−1</text>
+<polygon points="140,180 222,118 222,242" fill="#f4f4f4"/>
+<rect x="174" y="160" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="190.8" y="171.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'l'</text>
+<text x="190.8" y="189.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<polygon points="140,180 58,118 222,118" fill="url(#hatch)"/>
+<rect x="123" y="123" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="140.0" y="133.8" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'d'</text>
+<text x="140.0" y="151.8" font-size="13" fill="#c0392b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">−1</text>
+<polygon points="140,180 58,242 222,242" fill="#f4f4f4"/>
+<rect x="123" y="197" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="140.0" y="208.2" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'u'</text>
+<text x="140.0" y="226.2" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<line x1="58" y1="242" x2="222" y2="118" stroke="#1f6fb4" stroke-width="3.0" marker-end="url(#arrow-1f6fb4)"/>
+<line x1="58.0" y1="118" x2="222.0" y2="242" stroke="white" stroke-width="10"/>
+<line x1="58" y1="118" x2="222" y2="242" stroke="#1f6fb4" stroke-width="3.0" marker-end="url(#arrow-1f6fb4)"/>
+<text x="230.0" y="122.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">under</text>
+<text x="230.0" y="238.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">over</text>
+<text x="140.0" y="276.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">−1 on 'r' and 'd'</text>
+<text x="140.0" y="294.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">left of the under-strand</text>
+<text x="400.0" y="82.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Both strands point left</text>
+<text x="400.0" y="100.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">even degree</text>
+<polygon points="400,180 318,118 318,242" fill="#f4f4f4"/>
+<rect x="332" y="160" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="349.2" y="171.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'r'</text>
+<text x="349.2" y="189.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<polygon points="400,180 482,118 482,242" fill="url(#hatch)"/>
+<rect x="434" y="160" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="450.8" y="171.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'l'</text>
+<text x="450.8" y="189.0" font-size="13" fill="#c0392b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">−1</text>
+<polygon points="400,180 318,118 482,118" fill="#f4f4f4"/>
+<rect x="383" y="123" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="400.0" y="133.8" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'d'</text>
+<text x="400.0" y="151.8" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<polygon points="400,180 318,242 482,242" fill="url(#hatch)"/>
+<rect x="383" y="197" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="400.0" y="208.2" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'u'</text>
+<text x="400.0" y="226.2" font-size="13" fill="#c0392b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">−1</text>
+<line x1="482" y1="118" x2="318" y2="242" stroke="#1f6fb4" stroke-width="3.0" marker-end="url(#arrow-1f6fb4)"/>
+<line x1="318.0" y1="118" x2="482.0" y2="242" stroke="white" stroke-width="10"/>
+<line x1="482" y1="242" x2="318" y2="118" stroke="#1f6fb4" stroke-width="3.0" marker-end="url(#arrow-1f6fb4)"/>
+<text x="490.0" y="122.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">under</text>
+<text x="490.0" y="238.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">over</text>
+<text x="400.0" y="276.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">−1 on 'l' and 'u'</text>
+<text x="400.0" y="294.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">left of the under-strand</text>
+<text x="660.0" y="82.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Opposite directions</text>
+<text x="660.0" y="100.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">odd degree</text>
+<polygon points="660,180 578,118 578,242" fill="#f4f4f4"/>
+<rect x="592" y="160" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="609.2" y="171.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'r'</text>
+<text x="609.2" y="189.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<polygon points="660,180 742,118 742,242" fill="#f4f4f4"/>
+<rect x="694" y="160" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="710.8" y="171.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'l'</text>
+<text x="710.8" y="189.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<polygon points="660,180 578,118 742,118" fill="#f4f4f4"/>
+<rect x="643" y="123" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="660.0" y="133.8" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'d'</text>
+<text x="660.0" y="151.8" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<polygon points="660,180 578,242 742,242" fill="#f4f4f4"/>
+<rect x="643" y="197" width="34" height="40" rx="5" fill="white" fill-opacity="0.9"/>
+<text x="660.0" y="208.2" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'u'</text>
+<text x="660.0" y="226.2" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+1</text>
+<line x1="742" y1="118" x2="578" y2="242" stroke="#1f6fb4" stroke-width="3.0" marker-end="url(#arrow-1f6fb4)"/>
+<line x1="578.0" y1="118" x2="742.0" y2="242" stroke="white" stroke-width="10"/>
+<line x1="578" y1="118" x2="742" y2="242" stroke="#1f6fb4" stroke-width="3.0" marker-end="url(#arrow-1f6fb4)"/>
+<text x="750.0" y="122.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">under</text>
+<text x="750.0" y="238.0" font-size="11" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">over</text>
+<text x="660.0" y="276.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">every quadrant +1</text>
+<rect x="40" y="317" width="16" height="16" fill="url(#hatch)"/>
+<text x="62.0" y="325.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">orientation sign −1</text>
+<text x="205.0" y="325.0" font-size="12" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">'l', 'r', 'u', 'd': the corner name of a disk that covers that quadrant (section 4.1)</text>
+</svg>
