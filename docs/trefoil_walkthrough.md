@@ -81,25 +81,24 @@ standard front of the right-handed trefoil with tb = 1. The same diagram is stor
 `src/legendrian_links/data/links.json`. The left half of the
 [first figure in step 1](#step-1-from-the-front-to-line-segments) draws this front.
 
-**The eleven steps.** From this input the program runs eleven steps. Steps 1 to 6 run inside
+## The eleven steps
+
+From this input the program runs eleven steps. Steps 1 to 6 run inside
 `PlatDiagram.__init__`, and steps 7 to 11 inside `set_lch`. File names are under `src/legendrian_links/`.
 
-| Step | Function | File | What it makes |
-|---|---|---|---|
-| [1](#step-1-from-the-front-to-line-segments) | `PlatDiagram._set_line_segments` | `plat_diagram.py` | the diagram as 28 line segments |
-| [2](#step-2-orientation-components-and-base-point) | `PlatDiagram._label_line_segments` | `plat_diagram.py` | orientation, component and base point |
-| [3](#step-3-crossings-reeb-chords) | `PlatDiagram._set_chords` | `plat_diagram.py` | the 5 crossings (Reeb chords) |
-| [4](#step-4-classical-invariants) | `PlatDiagram._set_knots`, `_set_linking_matrix` | `plat_diagram.py` | tb, rot, linking numbers |
-| [5](#step-5-maslov-potentials) | `PlatDiagram.assign_local_maslov_potentials` | `plat_diagram.py` | a Maslov potential on each segment |
-| [6](#step-6-holomorphic-disks) | `PlatDiagram.set_disks_and_gradings` | `plat_diagram.py`, `front.py`, `disks.py` | 10 disks (8 counted by LCH) |
-| [7](#step-7-the-lch-differential) | `PlatDiagram.set_lch` | `plat_diagram.py`, `lch.py`, `generators.py` | the LCH differential |
-| [8](#step-8-specializing-t-and-choosing-coefficients) | `DGA.__init__` | `algebra/dga.py` | the DGA, and its differential at `t = -1` |
-| [9](#step-9-augmentations-as-polynomial-equations) | `DGA.set_aug_data` | `algebra/dga.py` | the polynomial equations for augmentations |
-| [10](#step-10-solving-the-equations) | `DGA.set_augmentations` → `polynomials.zero_set` | `algebra/dga.py`, `polynomials.py` | the augmentations |
-| [11](#step-11-linearized-and-bilinearized-homology) | `DGA.set_all_bilin` | `algebra/dga.py`, `algebra/linear.py`, `algebra/complexes.py` | (bi)linearized homology |
-
-The [summary table](#summary-inputs-and-outputs-of-each-step) at the end gives each step's input and its output
-for the trefoil.
+| Step | Function | File | Input | Output for the trefoil |
+|---|---|---|---|---|
+| [1](#step-1-from-the-front-to-line-segments) | `PlatDiagram._set_line_segments` | `plat_diagram.py` | `n_strands=4`, `front_crossings=[1, 1, 1]` | 28 line segments in columns 0–6; crossings at heights `[1, 1, 1, 0, 2]` |
+| [2](#step-2-orientation-components-and-base-point) | `PlatDiagram._label_line_segments` | `plat_diagram.py` | segments | orientation; 1 component; base point on `[[0, 0.5], [1, 0]]` |
+| [3](#step-3-crossings-reeb-chords) | `PlatDiagram._set_chords` | `plat_diagram.py` | labeled segments | the 5 crossings (Reeb chords) `{1}`–`{5}`, signs `+, +, +, -, -` |
+| [4](#step-4-classical-invariants) | `PlatDiagram._set_knots`, `_set_linking_matrix` | `plat_diagram.py` | chords, cusps | tb = 1, rot = 0; linking matrix `{(0, 0): 0}` |
+| [5](#step-5-maslov-potentials) | `PlatDiagram.assign_local_maslov_potentials` | `plat_diagram.py` | segments, base point | a Maslov potential on each segment: 0, -1, -1, -2 on the four strands at `x = 4`; mismatch 0 |
+| [6](#step-6-holomorphic-disks) | `PlatDiagram.set_disks_and_gradings` | `plat_diagram.py`, `front.py`, `disks.py` | columns, chords | 49 disk segments, 55 edges, 10 disks, 8 with one positive corner (counted by LCH) |
+| [7](#step-7-the-lch-differential) | `PlatDiagram.set_lch` | `plat_diagram.py`, `lch.py`, `generators.py` | disks, potentials | the LCH differential: `\|{1}\| = \|{2}\| = \|{3}\| = 0`, `\|{4}\| = \|{5}\| = 1`; $`d\{4\} = 1 + t_0^{-1} (\{1\} + \{3\} + \{1\}\{2\}\{3\})`$, `d{5} = 1 - {1} - {3} - {3}{2}{1}` |
+| [8](#step-8-specializing-t-and-choosing-coefficients) | `DGA.__init__` | `algebra/dga.py` | differentials, `t_0 = -1`, Z/p | the DGA, with `d{4} = 1 - {1} - {3} - {1}{2}{3}` over Z at `t_0 = -1` |
+| [9](#step-9-augmentations-as-polynomial-equations) | `DGA.set_aug_data` | `algebra/dga.py` | degree-1 differentials | the equations for augmentations: one, `1 + x1 + x3 + x1 x2 x3 = 0` (Z/2) |
+| [10](#step-10-solving-the-equations) | `DGA.set_augmentations` → `polynomials.zero_set` | `algebra/dga.py`, `polynomials.py` | equations | the augmentations: 3 compressed solutions, 5 augmentations (Z/2); 6 and 10 (Z/3) |
+| [11](#step-11-linearized-and-bilinearized-homology) | `DGA.set_all_bilin` | `algebra/dga.py`, `algebra/linear.py`, `algebra/complexes.py` | augmentations | (bi)linearized homology: `q + 2` for every augmentation; bilinearized `1` for all 20 pairs of different augmentations |
 
 ![The eleven steps as boxes in two rows. The first row, PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), runs steps 1 to 6 in the constructor: 1 line segments, 28 segments in 7 columns; 2 orientation, 1 component, base point at x = 1; 3 chords, 5 crossings {1} to {5}; 4 invariants, tb = 1, rot = 0; 5 Maslov potentials, one per segment, mismatch 0; 6 disks, 10 disks, 8 counted by LCH. The second row, pd.set_lch(coeff_mod=2), runs steps 7 to 11: 7 LCH differential, |{4}| = |{5}| = 1, d{4} and d{5} over Z; 8 specialize t, t0 = −1, coefficients Z/2; 9 equations, 1 equation in x1, x2, x3; 10 solve, 3 compressed solutions, 5 augmentations; 11 homology, linearized q + 2, 20 pairs give 1](figures/trefoil_steps.svg)
 
@@ -428,8 +427,8 @@ a purple (terminal) one. The colored paths are the three disks that start at ver
 2. the `'r'` corner at the right end;
 3. the `'u'` corners, from right to left along the top.
 
-"Counterclockwise" means as the figures are drawn. This is the standard orientation of the $`(x, y)`$ plane in
-Etnyre and Ng. In the code's coordinates, where $`y`$ grows downwards, it is clockwise.
+"Counterclockwise" means as the figures are drawn: in the Lagrangian projection plane, oriented as in Etnyre and
+Ng. In terms of the code's row index `y`, which grows downwards, it is clockwise.
 
 ```pycon
 >>> for k, d in enumerate(pd.disks):
@@ -537,11 +536,13 @@ is `{4}` and `{5}`. This is why the `'u'` corners at `{1}`, `{2}` and `{3}` have
 boundary of the disk passes the base point of component `j`: `+1` each time it passes along the knot's
 orientation, `-1` each time against it.
 
-To find these passes, the code checks only the disk's first disk segment. If that segment is in column 0 (the
-disk starts at a left cusp) and the boundary runs along the base point's segment, the base point counts once.
+To find these passes, the code checks only the disk's first disk segment. Only a disk that starts at a left cusp
+can reach `x = 1`, and then its first disk segment is in column 0. If the boundary runs along the base point's
+segment there, the base point counts once.
 
 * Disks 0, 1 and 2 are such disks: they run right to left along the top of the top left cusp. That segment
-  points right, so these disks pass the base point against the orientation, and each gets `t_0^-1`.
+  points right, so these disks pass the base point against the orientation, and each gets $`t_0^{-1}`$ (the code
+  prints `1/t_0`).
 * No disk boundary starts or ends exactly at the base point (`x = 1`), so there is no edge case.
 
 The loop below prints, for each LCH disk in order (disks 0–5, 8, 9): the positive chord's column, the word, the
@@ -568,9 +569,9 @@ listed in the same order as the corners; `{4}` and `{5}` are odd, so every corne
 
 | Disk | Corners | Corner signs | `t` | Term | Added to |
 |---|---|---|---|---|---|
-| 0 | `'d'` at `{3}`, `'r'` at `{4}` | `(+1)(+1)` | `t_0^-1` | `+ t_0^-1 {3}` | `d{4}` |
-| 1 | `'d'` at `{1}`, `'r'` at `{4}` | `(+1)(+1)` | `t_0^-1` | `+ t_0^-1 {1}` | `d{4}` |
-| 2 | `'d'` at `{1}`, `{2}`, `{3}`, `'r'` at `{4}` | `(+1)(+1)(+1)(+1)` | `t_0^-1` | `+ t_0^-1 {1}{2}{3}` | `d{4}` |
+| 0 | `'d'` at `{3}`, `'r'` at `{4}` | `(+1)(+1)` | $`t_0^{-1}`$ | $`+\, t_0^{-1}`$ `{3}` | `d{4}` |
+| 1 | `'d'` at `{1}`, `'r'` at `{4}` | `(+1)(+1)` | $`t_0^{-1}`$ | $`+\, t_0^{-1}`$ `{1}` | `d{4}` |
+| 2 | `'d'` at `{1}`, `{2}`, `{3}`, `'r'` at `{4}` | `(+1)(+1)(+1)(+1)` | $`t_0^{-1}`$ | $`+\, t_0^{-1}`$ `{1}{2}{3}` | `d{4}` |
 | 3 | `'r'` at `{5}`, `'u'` at `{3}` | `(+1)(-1)` | `1` | `- {3}` | `d{5}` |
 | 4 | `'r'` at `{5}`, `'u'` at `{1}` | `(+1)(-1)` | `1` | `- {1}` | `d{5}` |
 | 5 | `'r'` at `{5}`, `'u'` at `{3}`, `{2}`, `{1}` | `(+1)(-1)(-1)(-1)` | `1` | `- {3}{2}{1}` | `d{5}` |
@@ -589,6 +590,8 @@ purple `−1` gives `−`, three give `−` again. The red $`t_0^{-1}`$ comes fr
 Adding these terms up gives the differential. To see the signs, build the DGA over the integers
 (`coeff_mod=0`). The options `lazy_augs` and `lazy_bilin` stop the DGA from searching for augmentations, which
 needs a finite field.
+
+*From here on, `pd.lch_dga` is over the integers.*
 
 ```pycon
 >>> pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
@@ -647,7 +650,7 @@ The last thing `_set_lch_dga` does is build a `DGA` (`algebra/dga.py`) with
 `specialized_differentials`. Augmentations and (bi)linearized homology use the specialized copy.
 
 **Why `t = -1`?** An augmentation is defined on `t` too. Leverson
-([arXiv:1403.4982](https://arxiv.org/abs/1403.4982), Theorem 1.1, stated precisely as Theorem 3.1) proved that
+([arXiv:1403.4982](https://arxiv.org/abs/1403.4982), Theorem 3.1) proved that
 an augmentation of a knot to a field that is graded mod an even $`\rho`$, in particular a $`\mathbb{Z}`$-graded
 one, must send `t` to `-1`. Mod 2, `-1 = 1`. For every other coefficient ring, the integers included, the
 specialized differential depends on the choice. (Leverson's theorem concerns augmentations to fields; the code
@@ -660,6 +663,8 @@ send each `t_j` to another unit. `set_lch(t_values='all')` finds the others. See
 
 **Reducing mod p.** `Differential` also reduces every coefficient mod `p` (`Differential._reduce_mod`). Compare
 $`\mathbb{Z}`$, $`\mathbb{Z}/2`$ and $`\mathbb{Z}/3`$ (here `pd.lch_generators[3]` is `{4}`):
+
+*The loop rebuilds `pd.lch_dga` three times and leaves it over Z/3.*
 
 ```pycon
 >>> for p in (0, 2, 3):
@@ -692,6 +697,8 @@ Two things follow:
 3. Replace the non-commuting symbols by commuting ones, because $`\mathbb{Z}/p`$ is commutative:
    $`\varepsilon(xy) = \varepsilon(x)\varepsilon(y)`$.
 4. Remove repeated polynomials and zeros.
+
+*From here on, `pd.lch_dga` is over Z/2 again.*
 
 ```pycon
 >>> pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
@@ -956,6 +963,8 @@ in degree 0:
 Nothing changes until step 8, where the coefficients become $`\mathbb{Z}/3`$. With `t_0 = -1`, `d{4}` and
 `d{5}` still give the same equation, `1 + 2x1 + 2x3 + 2x1x2x3 = 0`. The search now branches three ways.
 
+*From here on, `pd.lch_dga` is over Z/3.*
+
 ```pycon
 >>> pd.set_lch(coeff_mod=3)
 >>> pd.lch_dga.aug_polys
@@ -996,30 +1005,81 @@ building a DGA from the same differentials with `coefficient_subs={t_0: 1}`:
 
 1. **By hand.** Using the differential in step 7, list all 8 maps `{1}, {2}, {3} → Z/2` and check which 5 are
    augmentations.
+
+   <details><summary>Answer</summary>
+
+   The equation is `1 + x1 + x3 + x1 x2 x3 = 0`. Its solutions `(x1, x2, x3)` are `(1, 0, 0)`, `(0, 0, 1)`,
+   `(1, 1, 0)`, `(0, 1, 1)` and `(1, 1, 1)`. The other three, `(0, 0, 0)`, `(0, 1, 0)` and `(1, 0, 1)`, give 1.
+
+   </details>
 2. **The trefoil over Z/5.** Run `pd.set_lch(coeff_mod=5)`. How many augmentations do you get? The counts over
    Z/2 and Z/3 were 5 and 10. Guess a formula in `p`, and check it against the result.
+
+   <details><summary>Answer</summary>
+
+   You get 26. In general the count is $`p^2 + 1`$: 5, 10, 26 and 50 for $`p`$ = 2, 3, 5 and 7. This is the ruling
+   polynomial $`z^2 + 2`$ (one ruling with 3 switches, two with 1) at $`z = p^{1/2} - p^{-1/2}`$, times $`p`$
+   ([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Theorem 1.1).
+
+   </details>
 3. **Disk 2.** Draw disk 2 from step 6 on the straight-segment figure of step 1: it has corners `'d'` at `{1}`,
    `{2}`, `{3}` and `'r'` at `{4}`. Which line segments form its top and bottom boundary?
+
+   <details><summary>Answer</summary>
+
+   Top: `[[0, 0.5], [1, 0]]`, `[[1, 0], [2, 0]]`, `[[2, 0], [3, 0]]`, `[[3, 0], [4, 0]]` and `[[4, 0], [5, 1]]`.
+   Bottom: `[[0, 0.5], [1, 1]]`, `[[1, 1], [2, 2]]`, `[[2, 1], [3, 2]]`, `[[3, 1], [4, 2]]` and
+   `[[4, 1], [5, 0]]`. The bottom turns at the `'d'` corners `{1}`, `{2}` and `{3}`, and the disk ends at `{4}`.
+
+   </details>
 4. **Where the base point is.** The base point is on the first segment the code finds. Read
    `get_lch_disk_t_monomial` and explain why disks 3, 4 and 5 get no power of `t_0`.
+
+   <details><summary>Answer</summary>
+
+   The base point is on `[[0, 0.5], [1, 0]]`, the upper branch of the upper left cusp. Disks 3, 4 and 5 start in
+   column 0 at the lower left cusp, between heights 2 and 3, so their boundary never runs along that segment.
+   `get_disk_base_point_exponents`, which `get_lch_disk_t_monomial` calls, looks only at the top and bottom
+   segments of the first disk segment.
+
+   </details>
 5. **The figure eight knot.** The knot `4_1` in `src/legendrian_links/data/links.json` is
    `PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 1, 1])`, with tb = -3. Repeat
    [the short version](#the-short-version) and [Over Z/3](#the-same-computation-over-z3) for it. Over Z/2 the
    code finds 2 augmentations, each with linearized polynomial `2q + 1/q`. How many generators does its LCH DGA
    have in each degree? Compare with `2q + 1/q`: what are the ranks of the differential?
 
-## Summary: inputs and outputs of each step
+   <details><summary>Answer</summary>
 
-| Step | Function | Input | Output for the trefoil |
-|---|---|---|---|
-| 1 | `_set_line_segments` | `n_strands=4`, `front_crossings=[1, 1, 1]` | 28 segments in columns 0–6; crossings at heights `[1, 1, 1, 0, 2]` |
-| 2 | `_label_line_segments` | segments | 1 component; base point on `[[0, 0.5], [1, 0]]` |
-| 3 | `_set_chords` | labeled segments | chords `{1}`–`{5}`, signs `+, +, +, -, -` |
-| 4 | `_set_knots`, `_set_linking_matrix` | chords, cusps | tb = 1, rot = 0; linking matrix `{(0, 0): 0}` |
-| 5 | `assign_local_maslov_potentials` | segments, base point | potentials 0, -1, -1, -2 on the four strands at `x = 4`; mismatch 0 |
-| 6 | `set_disks_and_gradings` | columns, chords | 49 disk segments, 55 edges, 10 disks, 8 with one positive corner |
-| 7 | `set_lch` | disks, potentials | `\|{1}\| = \|{2}\| = \|{3}\| = 0`, `\|{4}\| = \|{5}\| = 1`; `d{4} = 1 + t_0^-1 ({1} + {3} + {1}{2}{3})`, `d{5} = 1 - {1} - {3} - {3}{2}{1}` |
-| 8 | `DGA.__init__` | differentials, `t_0 = -1`, Z/p | `d{4} = 1 - {1} - {3} - {1}{2}{3}` over Z |
-| 9 | `set_aug_data` | degree-1 differentials | one equation: `1 + x1 + x3 + x1 x2 x3 = 0` (Z/2) |
-| 10 | `set_augmentations` | equations | 3 compressed solutions, 5 augmentations (Z/2); 6 and 10 (Z/3) |
-| 11 | `set_all_bilin` | augmentations | linearized `q + 2` for every augmentation; bilinearized `1` for all 20 pairs of different augmentations |
+   9 generators (7 front crossings and 2 right cusps): 2 in degree -1, 3 in degree 0 and 4 in degree 1. The Euler
+   characteristic is -2 + 3 - 4 = -3 = tb. Comparing with `2q + 1/q`, the differential has rank 1 from degree 0
+   to degree -1, and rank 2 from degree 1 to degree 0.
+
+   </details>
+
+## Summary
+
+The trefoil goes through eleven steps, six in the `PlatDiagram` constructor and five in `set_lch`. The
+[table of the eleven steps](#the-eleven-steps) near the top gives each step's function, file, input and output
+for the trefoil.
+
+## References
+
+- R. Avdek, *Simplified SFT moduli spaces for Legendrian links*, J. Symplectic Geom. 21 (2023),
+  [arXiv:2104.00505](https://arxiv.org/abs/2104.00505). Theorem 6.6, Lemma 6.8 and Proposition 6.9 (step 6).
+- Yu. Chekanov, *Differential algebra of Legendrian links*, Invent. Math. 150 (2002). The linearized polynomial
+  `q + 2` (step 11).
+- J. Etnyre and L. Ng, *Legendrian contact homology in R^3*, [arXiv:1811.10966](https://arxiv.org/abs/1811.10966).
+  Section 3.1, Figures 3 and 4, and Example 3.6 (steps 3, 6 and 7).
+- M. Henry and D. Rutherford, *Ruling polynomials and augmentations over finite fields*,
+  [arXiv:1308.4662](https://arxiv.org/abs/1308.4662). Theorem 1.1 (exercise 2).
+- C. Leverson, *Augmentations and rulings of Legendrian knots*, [arXiv:1403.4982](https://arxiv.org/abs/1403.4982).
+  Theorem 3.1 (step 8).
+- B. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9
+  (2005), [arXiv:math/0411206](https://arxiv.org/abs/math/0411206). All five augmentations give `q + 2` (step 11).
+- L. Ng, *Computable Legendrian invariants*, Topology 42 (2003),
+  [arXiv:math/0011265](https://arxiv.org/abs/math/0011265). The resolution, section 2; the rotation number,
+  section 2.2; disks of simple fronts, section 2.3 (steps 1, 3, 4 and 6).
+- L. Ng, D. Rutherford, V. Shende, S. Sivek and E. Zaslow (NRSSZ), *Augmentations are sheaves*, Geom. Topol. 24
+  (2020), [arXiv:1502.04939](https://arxiv.org/abs/1502.04939). The over-strand at a resolved crossing, section
+  2.2.2 (step 3).
