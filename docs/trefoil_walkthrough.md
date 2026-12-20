@@ -236,8 +236,12 @@ In each column the code looks for two adjacent segments that swap heights. For e
 
 * **`top_line_segment`**: the strand that enters the column at height `y` and goes down to `y + 1`. It is the
   upper end of the Reeb chord (larger *z*), drawn as the over-strand. This holds at every crossing, whether it
-  comes from the front or from a right cusp. It is Ng's convention: since $`dz = y\,dx`$, the strand that goes
-  down has the larger *z* at the crossing.
+  comes from the front or from a right cusp. This is how Ng's resolution resolves a crossing: the strand with the
+  smaller slope in the front becomes the over-strand (NRSSZ, [arXiv:1502.04939](https://arxiv.org/abs/1502.04939),
+  section 2.2.2; Etnyre and Ng's Figure 3 shows the loop of a right cusp the same way). The reason: the two strands
+  have equal *z* at the front crossing, or at the tip of the loop, just beside the Reeb chord, and since
+  $`dz = y\,dx`$, between there and the chord the strand that goes down gains more *z* when moving right (or loses
+  less when moving left), so it has the larger *z* at the chord.
 * **`sign`**: `+1` when the two strands point the same way and `-1` otherwise. This is the **crossing sign**,
   used for the writhe.
 
@@ -361,8 +365,10 @@ upper or lower one. In `disks.py` each corner is named by the direction in which
 right by vertical segments. Along its boundary, $`x`$ has exactly one minimum, at a left cusp or an `'l'` corner,
 and one maximum, at a right cusp or an `'r'` corner. Ng
 ([*Computable Legendrian invariants*](https://arxiv.org/abs/math/0011265), section 2.3) states this for simple
-fronts. Avdek ([arXiv:2104.00505](https://arxiv.org/abs/2104.00505), Proposition 6.9 and Lemma 6.8) proves it for
-every rigid disk of a left-right-simple diagram, which a resolved plat is. So each disk is a chain of vertical
+fronts. Avdek ([arXiv:2104.00505](https://arxiv.org/abs/2104.00505) v4) proves it for every rigid disk of a
+left-right-simple diagram, which a resolved plat is (his remark after Definition 1.3). His index formula
+(Theorem 6.6) leaves a rigid disk either one positive corner and one point at a cusp, or two positive corners and no
+point at a cusp, and his Lemma 6.8 turns that into an embedding (Proposition 6.9 and its proof). So each disk is a chain of vertical
 slices, one per column, and listing all such chains lists every disk.
 
 The code builds and searches these chains with four functions:
@@ -516,7 +522,9 @@ at its crossing:
 
 At `{1}`, `{2}` and `{3}` both strands point left, so `'u'` corners there have sign `-1`.
 
-This is the rule of Etnyre and Ng's Figure 4. After parity normalization (step 5), the two strands point the same
+This is the rule of Etnyre and Ng's Figure 4 (section 3.1). The figure states it by crossing sign: at a positive
+crossing, one whose strands point the same way (step 3), the two quadrants on the left of the under-strand are
+shaded, and at a negative crossing none are. After parity normalization (step 5), the two strands point the same
 way exactly when the crossing has even degree. So at an odd crossing every sign is `+1`. At an even crossing, the
 two corners on the left of the under-strand (read along its orientation) have sign `-1`.
 

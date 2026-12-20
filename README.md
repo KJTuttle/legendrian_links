@@ -530,6 +530,8 @@ The cylinder needs a DGA over $\mathbb{Z}/2$, such as the (2, 5) torus knot `pd`
 - The grid (`pd.grid_diagram`) has the tb and signed r listed in the atlas. The plat has the same tb and |r|, since it orients each component its own way.
 - See `tests/test_petkova_atlas.py`.
 
+**Cyclic permutations.** Cyclically permuting the rows or the columns of a grid gives a Legendrian isotopic link ([Ozsváth, Szabó and Thurston](https://arxiv.org/abs/math/0611841), Lemma 4.3 and Proposition 4.4). Their grids follow the Petkova–Schwartz convention, and reversing the columns, which turns it into the code's, takes cyclic permutations to cyclic permutations. `tests/test_aug_category.py` uses this as a check.
+
 ### Poincaré polynomials and spectral sequences
 
 `ChainComplex` and `SpectralSequence` have `poincare_poly()` methods, which `DGA` uses for (bi)linearized homologies. For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly` instead, which finds the same ranks by sparse integer elimination rather than sympy matrices.
@@ -632,7 +634,7 @@ Each component's Maslov potential is even on strands oriented left to right and 
 
 ### Signs
 
-Crossing signs follow Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966).
+Orientation signs follow Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/abs/1811.10966) (section 3.1). The figure shades the two quadrants on the left of the under-strand at a positive crossing and none at a negative one. A crossing is positive when its strands point the same way, which after the normalization above means even degree.
 
 <img src="docs/figures/orientation_signs.svg" width="90%" alt="Three crossings, each with its four quadrants labeled by corner name and orientation sign. Both strands pointing right (even degree): the quadrants 'r' and 'd' have sign −1, 'l' and 'u' have +1. Both strands pointing left (even degree): 'l' and 'u' have −1, 'r' and 'd' have +1. Strands in opposite directions (odd degree): every quadrant has +1. In each case the −1 quadrants are the two on the left of the under-strand, which goes up from left to right">
 
@@ -787,7 +789,7 @@ Unlike LCH, the differential also counts disks with several positive corners, si
 ### Setting
 
 - Surgery gives a contact 3-manifold Y, filled by the Weinstein 4-manifold X made by attaching 2-handles to $B^4$ along the link.
-- Following [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026), CH(X) is the contact homology of Y linearized with the augmentation X induces, so it depends on the filling. Likewise, CH($B^4$) is that of the standard $S^3$ linearized with the augmentation of its filling $B^4$.
+- Following [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026) (section 3.1 and footnote 4), CH(X) is the contact homology of Y linearized with the augmentation X induces, so it depends on the filling. Likewise, CH($B^4$) is that of the standard $S^3$ linearized with the augmentation of its filling $B^4$.
 - By their Theorem 5.2, CH(X) is the homology of CH($B^4$) plus the cyclic complex LH^cyc of the link's LCH DGA, with a connecting map δ between them.
 
 ### What is computed
@@ -797,7 +799,7 @@ Unlike LCH, the differential also counts disks with several positive corners, si
   - Words of weight at most W span a subcomplex F_W.
   - `h_k` is the rank of H_k(F_W) -> H_k(F_{W+window}). Using this rank, rather than H_k(F_W) itself, drops classes that survive only because the words killing them are above the cap.
   - A larger window drops more such classes, but costs words up to W + window. Use window ≥ 1; the command line and web app use 2. Python's default, `window=0`, gives dim H_k(F_W), which overcounts.
-- `c_k` is the dimension of CH_k($B^4$): 1 in each odd degree `k >= 3`, else 0. These are Bourgeois, Ekholm and Eliashberg's degrees, the Conley–Zehnder index of a Reeb orbit (their section 2.1 and footnote 2). The orbits of $S^3$ have CZ = 3, 5, 7, ..., which the more common grading CZ + n - 3 puts in degrees 2, 4, 6, ....
+- `c_k` is the dimension of CH_k($B^4$): 1 in each odd degree `k >= 3`, else 0. These are Bourgeois, Ekholm and Eliashberg's degrees, the Conley–Zehnder index of a Reeb orbit (their section 2.1 and footnote 2). The orbits of $S^3$ have CZ = 3, 5, 7, ... (their section 7.1: |γ_k| = n - 1 + 2k with n = 2), which the more common grading CZ + n - 3 puts in degrees 2, 4, 6, ....
 - δ maps CH_{k+1}($B^4$) to H_k(LH^cyc) and counts holomorphic disks with one interior positive puncture at an orbit of $S^3$. It is not computed, so the result gives
 
   $$h_k + c_k - \min(c_{k+1}, h_k) - \min(c_k, h_{k-1}) \le \dim CH_k(X) \le h_k + c_k,$$
@@ -806,7 +808,7 @@ Unlike LCH, the differential also counts disks with several positive corners, si
 
 ### Conventions and checks
 
-- The DGA is the integer LCH DGA at `t_j = -1`. `h_k` uses the usual LCH grading of chords, which is the grading Bourgeois, Ekholm and Eliashberg use for LH^cyc alongside the CZ grading of orbits (their section 2.1 and Theorem 5.1). So `h_k` and `c_k` can be added.
+- The DGA is the integer LCH DGA at `t_j = -1`. `h_k` uses the usual LCH grading of chords, which is the grading Bourgeois, Ekholm and Eliashberg use for LH^cyc alongside the CZ grading of orbits (their section 2.1 and Theorem 5.1; section 7.1 puts both in one complex for the unknot). So `h_k` and `c_k` can be added.
 - Every component must have rot = 0. Otherwise `QuiverDGA.from_plat_diagram` raises `InvalidDGA`, a `ValueError` that names the component; the web page shows its message.
 - Diagrams with 1-handles are refused, since contact homology with 1-handles would need CH($\#^k(S^1\times S^2)$). [Symplectic homology](#symplectic-homology) takes them.
 - A degree is **stable** when `h_k` equals the rank one window lower, that of H_k(F_{W-window}) -> H_k(F_W). This is evidence that the rank has settled, not a proof: in the figure below, the trefoil's `h_2` is stable at 0 up to W = 11 and then becomes 1 (see also the Hopf link under [Symplectic homology](#symplectic-homology)).
@@ -874,7 +876,7 @@ Related tools:
 
 `compute_symplectic_homology(source, degrees, max_weight, window)` computes SH(X), for X the 4-manifold made by attaching 2-handles to $B^4$ along the link.
 
-- Bourgeois, Ekholm and Eliashberg's Corollary 5.7 gives SH(X) = LH^Ho, the Hochschild homology HH(A) of the link's DGA A over R = $\mathbb{Q}^{\text{components}}$.
+- Bourgeois, Ekholm and Eliashberg's Corollary 5.7 (from their Theorem 5.6, as $B^4$ is subcritical) gives SH(X) = LH^Ho, their small complex (sections 4.4 and 4.5) for the Hochschild homology HH(A) of the link's DGA A over R = $\mathbb{Q}^{\text{components}}$.
 - Since SH($B^4$) = 0, there is no unknown connecting map: unlike `compute_surgery_ch`, the ranks are the answer, up to truncation at the weight cap.
 
 Details:
@@ -882,7 +884,8 @@ Details:
 - **The complex** (`HochschildComplex`, `surgery/hochschild.py`) is the small model from the bimodule resolution.
   - It has the empty loops `e_i` in degree 0 (written `t_i` in `hochschild.py`'s docstring).
   - Each word closing into a loop, read from its first letter, gives a checked copy in degree |w| and a hatted copy (first letter marked) in degree |w| + 1.
-  - The module docstring gives the differential and signs. `check_d_squared` tests $d^2 = 0$, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
+  - The module docstring gives the differential and signs. They are Bourgeois, Ekholm and Eliashberg's (4-2) to (4-5) with two misprints corrected: (4-5) puts the second check on the last letter instead of the second, and the S term of (4-4) has the wrong sign. As printed they give $d^2 \neq 0$ ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)).
+  - `check_d_squared` tests $d^2 = 0$, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
 - **Degrees.** LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; $\mathbb{Q}$) when X = T\*Q. The unit of SH is in degree j = 2, and the `e_i` match H^2(X).
   - The degree arguments (`degrees`, `--degrees`, `sh_degrees`) take j. The result's `sh_degree` gives 2 - j.
   - `h`, `h_stable` and `window` mean the same as for `compute_surgery_ch`.
@@ -941,7 +944,7 @@ There are three models of the handles, chosen with `handle_model` (`sh_handle_mo
 - **Cancellation.** Chords are then cancelled against unit monomials (`d a = ±p b q + v` with p, q words in the letters) and the weights recomputed.
 - **Example.** The $T^*T^2$ plat of Etgü–Lekili's Fig. 9 (in `tests/test_surgery_laurent.py`) reduces to one chord with a commutator differential. It gives 1, 2, 1 in every loop class at caps 10 to 14. The truncation model finds no contractible-loop SH^0 class up to cap 12, that is, among words of weight below 13.
 - **Loop classes.** `loop_class=(m, n, ...)` computes one class in $\mathbb{Z}^{\text{handles}}$ (coordinates count handle crossings).
-- **Handles with 3 or more strands** have no letter model, since K_n is not formal for n >= 3 (Etgü–Lekili, after their Definition 9; [Bäcke](https://arxiv.org/abs/2303.12178), Theorem 1.2, gives its minimal model, with one higher product μ_n). `'laurent'` keeps their finite generators `c^0`, `c^1` for such a handle (their Theorem 12), so one diagram can mix letters and 3+ strand handles, with cancellation and weights acting on both.
+- **Handles with 3 or more strands** have no letter model, since K_n is not formal for n >= 3 (Etgü–Lekili, after their Definition 9). [Bäcke](https://arxiv.org/abs/2303.12178) gives its minimal model (Theorem 1.2, written out in Proposition 5.17): products of two arrows vanish and the one higher product μ_n takes n arrows around the circle to an idempotent. He computes it for n stops on the boundary of a disk, which he identifies with Etgü–Lekili's Theorem 12 algebra (his Remark 5.25). `'laurent'` keeps their finite generators `c^0`, `c^1` for such a handle (their Theorem 12), so one diagram can mix letters and 3+ strand handles, with cancellation and weights acting on both.
 - **1-strand handles** are refused; use `'etgu-lekili'` or `'truncation'`.
 
 #### Conjugacy classes

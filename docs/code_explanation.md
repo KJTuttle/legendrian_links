@@ -350,11 +350,21 @@ below):
 No Morse function is used. The cusps of different copies cross, which gives the triangles below.
 
 **Why n-copies matter.** In the code, n-copies are test cases with many components: the PDA examples of section 9
-use them a lot. In the theory they also give the augmentation category: with augmentations
-$`\varepsilon_1, \varepsilon_2`$ on the two copies of a 2-copy, the mixed chords give the morphism complex
-$`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, which an exact triangle ties to bilinearized homology (NRSSZ,
-Theorem 1.2). In NRSSZ that 2-copy is perturbed by a Morse function (section 6.6). The code's front 2-copy has no
-Morse function, and the code never reads $`\mathrm{Hom}_+`$ from it.
+use them a lot. In the theory they also give the augmentation category of section 6.6. NRSSZ allow two kinds of
+copies (section 4.1): this front n-copy (their section 4.2.1) and a Lagrangian n-copy perturbed by a Morse function.
+For a plat both give the same category up to $`A_\infty`$ equivalence (their Theorem 4.20 and Proposition 4.23).
+
+- With augmentations $`\varepsilon_1, \varepsilon_2`$ on copies 1 and 2 of the front 2-copy,
+  $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ is spanned by the duals of the mixed chords whose upper end is on
+  copy 1: the front crossings and the crossings at the left cusps (their Definition 4.3 and section 4.2.1).
+- The mixed chords in the other direction, among them the crossings at the right cusps, give
+  $`\mathrm{Hom}_-(\varepsilon_2, \varepsilon_1)`$.
+- An exact triangle and a duality tie $`\mathrm{Hom}_+`$ to bilinearized homology (their Theorem 1.2; section 6.6).
+
+The code never reads $`\mathrm{Hom}_+`$ from the 2-copy; section 6.6 builds it from the knot's DGA. The two agree
+where they were compared: on the trefoil, $`m(8_{21})`$ and $`4_1`$ over $`\mathbb{F}_2`$ or $`\mathbb{F}_3`$, the
+homology of those mixed chords, linearized with $`\varepsilon_1`$ on copy 1 and $`\varepsilon_2`$ on copy 2, has in
+degree $`k - 1`$ the dimension of $`H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ from `cohomology_dimensions`.
 
 `PlatDiagram(..., n_copy=n)` replaces the diagram by a plat for its n-copy before doing anything else
 (`copy_front_crossings`):
@@ -596,10 +606,20 @@ the second. This defines a directed graph, the `DiskSegmentGraph` (in `disks.py`
 
 **Every disk is a path in this graph from an initial vertex to a terminal vertex, and every such path is a disk.**
 A path meets each column in one strip, so it traces an embedded polygon with convex corners. By the Riemann mapping
-theorem such a polygon is the image of exactly one holomorphic disk, which is rigid. Conversely, Avdek
-(Proposition 6.9 of the paper cited in section 2.2) shows that every rigid disk of a plat is swept out this way. So
-"disk" in the code means rigid holomorphic disk, and the computation of the differential is completely
-combinatorial.
+theorem such a polygon is the image of exactly one holomorphic disk. Avdek's index formula (Theorem 6.6 of the
+paper cited in section 2.2, for left-right-simple diagrams) shows that it is rigid, whether it has one positive
+corner or two:
+
+- the index of a disk is $`-2 + n_x + n_+`$, where $`n_+`$ counts its positive corners and $`n_x`$ the points of its
+  boundary where $`x`$ is extremal on the diagram (the smoothed left cusps and the right ends of the loops);
+- a path has $`n_x + n_+ = 2`$, its two ends, so its index is 0, which is Avdek's definition of rigid (his
+  Definition 4.2).
+
+Conversely, by the same formula a rigid disk has one positive corner and one such extremal point, or two positive
+corners and none, so $`x`$ has exactly one minimum and one maximum on its boundary. Avdek's Lemma 6.8 then makes it
+an embedding swept out by vertical segments (his Proposition 6.9 and its proof). No rigid disk has three positive
+corners (his Theorem 6.6, consequence (1)). The resolution of a plat is left-right-simple (Avdek, after Definition 1.3). So "disk" in the code
+means rigid holomorphic disk, and the computation of the differential is completely combinatorial.
 
 A path can start at an `'l'` corner and end in the last column. Disks 8 and 9 of the trefoil do this: each is the
 inside of a right cusp's loop, with its `'l'` corner at the loop's crossing. Here is the graph of the trefoil:
@@ -715,8 +735,11 @@ Over $`\mathbb{Z}`$, each disk has a sign. Following Etnyre and Ng, the sign of 
 
 - At a crossing of odd degree, every quadrant has orientation sign $`+1`$.
 - At a crossing of even degree, the two quadrants on the left of the under-strand, read along its orientation, have
-  orientation sign $`-1`$ (Etnyre and Ng, Figure 4; Ekholm and Ng, section 2.4.C, allow either side of the
-  under-strand, which gives an isomorphic DGA). In the code's corner names: $`-1`$ on `'r'` and `'d'` when both
+  orientation sign $`-1`$ (Etnyre and Ng, section 3.1, Figure 4; Ekholm and Ng, section 2.4.C, allow either side
+  of the under-strand, which gives an isomorphic DGA). Etnyre and Ng state the rule by crossing sign: their figure
+  shades these two quadrants at a positive crossing and none at a negative one. A crossing is positive exactly when
+  its strands point the same way (section 2.3), which after the normalization below means even degree. In the
+  code's corner names: $`-1`$ on `'r'` and `'d'` when both
   strands point right, and on `'l'` and `'u'` when both point left.
 
 ![Three crossings drawn as in the corner figure, with the over-strand going down from left to right, each quadrant labeled with the corner name of a disk that covers it and its orientation sign. Both strands pointing right: the left quadrant 'r' and the upper quadrant 'd' are hatched with sign -1, 'l' and 'u' are +1. Both strands pointing left: the right quadrant 'l' and the lower quadrant 'u' are -1, 'r' and 'd' are +1. Strands in opposite directions (odd degree): every quadrant is +1](figures/orientation_signs.svg)
@@ -1131,10 +1154,14 @@ K(xy) = K(x)\,\varepsilon_2(y) + (-1)^{|x|}\varepsilon_1(x)\,K(y).
 **How it relates to the augmentation category.**
 
 - For a knot with one base point, DGA homotopy is isomorphism in the augmentation category $`\mathcal{A}ug_+`$
-  (section 6.6; NRSSZ, [arXiv:1502.04939](https://arxiv.org/abs/1502.04939), Proposition 5.17).
+  (section 6.6; NRSSZ, [arXiv:1502.04939](https://arxiv.org/abs/1502.04939) v3, Proposition 5.19, with DGA
+  homotopy as in their Definition 5.15).
 - For links (one base point per component), DGA homotopy is still an equivalence relation, and homotopic
   augmentations still have isomorphic linearized homology. But the code does not claim that its classes are the
-  isomorphism classes of $`\mathcal{A}ug_+`$, and `nrss_check` (below) is for knots only.
+  isomorphism classes of $`\mathcal{A}ug_+`$, and `nrss_check` (below) is for knots only. NRSSZ prove
+  Proposition 5.19 only for a knot with one base point, from the model of their Proposition 4.26. Their
+  Proposition 4.24 shows that $`\mathcal{A}ug_+`$ itself does not depend on the number of base points, but they do
+  not compare isomorphism with DGA homotopy for links or for several base points.
 
 **Reduction to linear algebra.** `algebra/homotopy.py` turns the definition into a linear system.
 
@@ -1167,7 +1194,9 @@ $`M`$ over $`\mathbb{Z}/p`$, and `homotopy.homotopy` returns $`K`$ from the chai
 - `DGA.homotopy_cardinality()` computes the homotopy cardinality of $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$
   (Ng, Rutherford, Shende and Sivek, [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); *NRSS* below). It reads
   every dimension it needs from linearized *homology*, through the duality of NRSSZ,
-  $`H^{-i}\mathrm{Hom}_+(\varepsilon,\varepsilon) \cong LCH^\varepsilon_{i+1}`$. It sums
+  $`H^{-i}\mathrm{Hom}_+(\varepsilon,\varepsilon) \cong LCH^\varepsilon_{i+1}`$ (their Proposition 5.4 and
+  Corollary 5.6, with the degrees of their section 5.2 and Remark 5.11, which write it as
+  $`LCH^\varepsilon_* \cong H^{1-*}\mathrm{Hom}_+(\varepsilon, \varepsilon)`$). It sums
   $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$ over the classes, where $`LCH_k`$ is the
   linearized homology of any augmentation $`\varepsilon`$ in the class.
   - $`|\mathrm{Aut}\,\varepsilon| = q - 1`$ when $`\dim LCH_1^\varepsilon = 1`$. (By the duality, $`LCH_1^\varepsilon`$
@@ -1214,7 +1243,8 @@ endomorphism_algebra and automorphism_count would help both kinds of reader more
 **The model: the DGA of a copy, written as matrices.** The operations come from copies of the knot.
 Proposition 4.26 of NRSSZ ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939)) writes the DGA of the $`m`$-copy
 (the knot and $`m - 1`$ copies pushed in the Reeb direction and perturbed by a Morse function) directly from the
-knot's DGA. This is not the front n-copy that `n_copy` builds (section 2.5). Its generators carry two copy indices
+knot's DGA. This is not the front n-copy that `n_copy` builds, though for a plat the two give equivalent
+categories (section 2.5). Its generators carry two copy indices
 $`i, j`$, and are collected in $`m \times m`$ matrices. Here, and only in this section, a superscript numbers copies;
 it is not a power.
 
@@ -1258,7 +1288,9 @@ basis elements too:
    $`t^i`$ by $`\varepsilon_i(t)`$. (NRSSZ call this conjugating by the diagonal augmentation, the augmentation that
    sends $`c^{ii}`$ to $`\varepsilon_i(c)`$, $`t^i`$ to $`\varepsilon_i(t)`$, and every off-diagonal generator to 0.)
 2. Take the coefficient of the word $`b_1^{12} b_2^{23} \cdots b_k^{k,k+1}`$, one letter for each pair of
-   neighboring copies, and give it the sign of NRSSZ's Proposition 4.26.
+   neighboring copies, and give it the sign of NRSSZ's Proposition 4.26: $`(-1)^\sigma`$ with
+   $`\sigma = k(k-1)/2 + \sum_{p<q} |b_p^+||b_q^+| + |b_{k-1}^+| + |b_{k-3}^+| + \cdots`$. For $`k = 1`$ this is
+   $`\sigma = 0`$, so $`m_1`$ has no extra sign; for $`k = 2`$ it is $`1 + |b_1^+||b_2^+| + |b_1^+|`$.
 
 ![A schematic in three parts. Top left: the 2-copy as matrices, A with entries a^11, a^12, a^21, a^22, X = [[1, x^12], [0, 1]] and Y = [[0, y^12], [0, 0]], with the (1, 2) entries a^12, x^12, y^12 boxed and pointing to the basis a^+ (degree |a| + 1), x^+ (degree 1) and y^+ (degree 0) of Hom_+(e1, e2). Top right: one term lambda w1 b w3 of the differential of a, read in the (1, 2) entry as w1^11 b^12 w3^22; the diagonal subwords become e1(w1) and e2(w3) and b^12 is kept, so lambda e1(w1) e2(w3) a^+ is a term of m1(b^+). Bottom: one term lambda w1 b1 w3 b2 w5, read in the (1, 3) entry of the 3-copy as w1^11 b1^12 w3^22 b2^23 w5^33; the diagonal subwords become e1(w1), e2(w3), e3(w5) and b1^12 b2^23 is kept, giving with the sign of Proposition 4.26 a term of the coefficient of a^+ in m2(b2^+, b1^+)](figures/mk_coefficient.svg)
 
@@ -1274,6 +1306,7 @@ knot's differential where all the other letters have degree 0.
 - The chord part of $`m_1`$ is the transpose of the bilinearized differential, with $`\varepsilon_1`$ on the left
   and $`\varepsilon_2`$ on the right, as in section 6.5:
   $`m_1(b^+) = \sum_a \mathrm{Coeff}_b(\partial^{\varepsilon_1, \varepsilon_2} a)\, a^+`$ for chords $`a, b`$.
+  The only sign is that of each disk, already in $`\partial a`$ (NRSSZ, Lemma 5.16).
 - The base point letters give the $`x^+`$ terms.
 
 **Where each disk passes the base point.** The formulas need to know where in each word a disk passes the base point.
@@ -1308,8 +1341,12 @@ $`t^{-1}\{1\}\{2\}\{3\}`$.*
   6.5). For $`\varepsilon_1 \neq \varepsilon_2`$ the same holds for bilinearized homology with the pair swapped:
   $`\dim H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ is the coefficient of $`q^{1-k}`$ in
   `bilin_poincare_poly(e_2, e_1)`. (This is NRSSZ's duality
-  $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) \cong \mathrm{Hom}_-(\varepsilon_2, \varepsilon_1)^\dagger[-2]`$. It was checked on $`m(8_{21})`$ over $`\mathbb{F}_2`$,
-  but the tests cover only $`\varepsilon_1 = \varepsilon_2`$.)
+  $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) \cong \mathrm{Hom}_-(\varepsilon_2, \varepsilon_1)^\dagger[-2]`$,
+  their Theorem 1.2, proved as Proposition 5.4, with cohomology in Corollary 5.6. Their section 5.2 writes it as
+  $`LCH^{\varepsilon_2, \varepsilon_1}_{-k} \cong H^{k+1}\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. It holds on
+  the 132 ordered pairs of distinct augmentations among 12 augmentations of $`m(8_{21})`$, over $`\mathbb{F}_2`$
+  and over $`\mathbb{F}_3`$; without the swap it fails for 88 and 54 of them. The tests cover only
+  $`\varepsilon_1 = \varepsilon_2`$.)
 - `endomorphism_algebra(dga, e)` is $`H^0 \mathrm{Hom}_+(\varepsilon, \varepsilon)`$ with the product $`m_2`$, as
   structure constants: a `FiniteAlgebra`, whose `products[i][j]` is $`m_2`$ of the $`i`$-th and $`j`$-th basis
   classes, in that order.
@@ -1317,7 +1354,7 @@ $`t^{-1}\{1\}\{2\}\{3\}`$.*
   below).
 - `are_isomorphic(dga, e_1, e_2)` decides isomorphism in $`H^0 \mathcal{A}ug_+`$. It lists the elements of
   $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ and solves for left and right inverses. It is a slower
-  cross-check of section 6.5: for a knot with one base point, isomorphism is DGA homotopy (NRSSZ, Proposition 5.17).
+  cross-check of section 6.5: for a knot with one base point, isomorphism is DGA homotopy (NRSSZ, Proposition 5.19).
   Nothing in the library calls it; use `DGA.are_homotopy_equivalent`.
 
 **Counting invertible elements.** For a commutative algebra $`R`$ of dimension $`d`$ over $`\mathbb{F}_p`$, the count
@@ -1348,8 +1385,11 @@ on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$.
 - checks invariance under cyclic permutation of a grid. It forms one pair (linearized polynomial,
   $`|\mathrm{Aut}|`$) for each homotopy class, and compares the multisets of pairs for a grid, one cyclic permutation
   of its columns and one of its rows. A cyclic permutation of a grid is a Legendrian isotopy (Ozsváth, Szabó and
-  Thurston, [arXiv:math/0611841](https://arxiv.org/abs/math/0611841)), and $`\mathcal{A}ug_+`$ is invariant up to
-  equivalence, so the multisets must agree.
+  Thurston, [arXiv:math/0611841](https://arxiv.org/abs/math/0611841), Lemma 4.3 and Proposition 4.4: a cyclic
+  permutation is a sequence of commutations and of the grid (de)stabilizations that give Legendrian isotopies). Their
+  grids become fronts by another convention, but it differs from the code's by a symmetry of the grid that takes
+  cyclic permutations to cyclic permutations. $`\mathcal{A}ug_+`$ is invariant up to equivalence (NRSSZ,
+  Theorem 4.20), so the multisets must agree.
 
 ## 7. Linearized and bilinearized homology
 
@@ -2122,12 +2162,13 @@ uses only the LCH DGA of sections 5 and 8. It has two halves, which share the tr
 standard contact 3-sphere produces a new contact 3-manifold $`Y`$. It comes with a filling: the Weinstein 4-manifold
 $`X`$ made by attaching 2-handles to $`B^4`$ along $`\Lambda`$, with $`\partial X = Y`$.
 
-**What $`CH(X)`$ means.** Following [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026), $`CH(X)`$ is
-the *linearized* contact homology of $`Y`$, linearized with the augmentation that the filling $`X`$ induces
-(holomorphic curves anchored in $`X`$). So it depends on the filling and not only on the contact structure. In the
+**What $`CH(X)`$ means.** Following [Bourgeois, Ekholm and Eliashberg](https://arxiv.org/abs/0911.0026) (section 3.1
+and footnote 4), $`CH(X)`$ is the *linearized* contact homology of $`Y`$, linearized with the augmentation that the
+filling $`X`$ induces (holomorphic curves anchored in $`X`$). So it depends on the filling and not only on the contact structure. In the
 same way, $`CH(B^4)`$ is the linearized contact homology of the standard $`S^3`$ with its filling $`B^4`$.
 
-**How it is computed.** Their Theorem 5.2 shows that $`CH(X)`$ can be computed from the LCH DGA of $`\Lambda`$: up to
+**How it is computed.** Their Theorem 5.1 builds a complex and their Theorem 5.2 shows that it computes $`CH(X)`$
+(section 5.1). So $`CH(X)`$ can be computed from the LCH DGA of $`\Lambda`$: up to
 a connecting map, it is built from $`CH(B^4)`$ and the *cyclic complex* $`LH^{\mathrm{cyc}}`$ of the DGA.
 
 The cyclic complex is spanned by cyclic words of chords (words up to rotation, with the sign rule for rotating odd
@@ -2143,7 +2184,9 @@ where $`h_k = \dim H_k(LH^{\mathrm{cyc}})`$ and $`c_k = \dim CH_k(B^4)`$, which 
 $`k \geq 3`$ and 0 otherwise. Where the bounds come from:
 
 - In Bourgeois, Ekholm and Eliashberg's complex the cyclic complex is the subcomplex, so the connecting map
-  $`\delta`$ goes from $`CH_{k+1}(B^4)`$ to $`H_k(LH^{\mathrm{cyc}})`$.
+  $`\delta`$ goes from $`CH_{k+1}(B^4)`$ to $`H_k(LH^{\mathrm{cyc}})`$. (In their Theorem 5.1 the differential is the
+  lower triangular matrix with $`\delta_{LCH}`$ from $`CH(X_0)`$ to $`LH^{\mathrm{cyc}}`$, and their (5-1) counts
+  $`\vert \gamma \vert - \vert w \vert = 1`$.)
 - So $`\dim CH_k(X) = h_k + c_k - \mathrm{rk}\,\delta_{k+1} - \mathrm{rk}\,\delta_k`$.
 - The two minima are the largest possible ranks of $`\delta_{k+1}`$ and $`\delta_k`$.
 
@@ -2154,7 +2197,9 @@ forced to vanish. The README has the full statement and the options.
 **Degree convention.** The degrees are those of Bourgeois, Ekholm and Eliashberg, who grade a Reeb orbit by its
 Conley–Zehnder index $`CZ(\gamma)`$ rather than the more common $`CZ(\gamma) + n - 3`$ (their section 2.1 and footnote
 2). The Reeb orbits of the standard $`S^3`$ (a perturbed round sphere) have $`CZ = 3, 5, 7, \dots`$, one in each odd
-degree; in the common grading they would sit in degrees $`2, 4, 6, \dots`$.
+degree; in the common grading they would sit in degrees $`2, 4, 6, \dots`$. Their section 7.1 gives these degrees,
+$`\vert \gamma_k \vert = n - 1 + 2k`$ with $`n = 2`$, and puts them in one complex with the cyclic words of the
+unknot's chord.
 
 ### 11.2 Why the code needs action weights
 
@@ -2469,9 +2514,10 @@ These fits come from a few caps, so they are estimates, not proofs.
 ### 11.6 Symplectic homology
 
 The 4-manifold $`X`$ of section 11.1, made by attaching 2-handles to $`B^4`$ along the link, is a Weinstein manifold
-with boundary $`Y`$. Bourgeois, Ekholm and Eliashberg (Corollary 5.7) show that the symplectic homology of $`X`$
-is the Hochschild homology of the LCH DGA $`\mathcal{A}`$, taken over the ring $`R = \mathbb{Q}^{\#\text{components}}`$
-of idempotents:
+with boundary $`Y`$. Bourgeois, Ekholm and Eliashberg (Theorem 5.6 and Corollary 5.7, as $`B^4`$ is subcritical)
+show that the symplectic homology of $`X`$ is their $`LH^{\mathrm{Ho}}(\Lambda)`$ (sections 4.4 and 4.5), a small
+complex for the Hochschild homology of the LCH DGA $`\mathcal{A}`$, taken over the ring
+$`R = \mathbb{Q}^{\#\text{components}}`$ of idempotents:
 
 ```math
 SH(X) \cong LH^{\mathrm{Ho}}(\Lambda) = HH(\mathcal{A}).
@@ -2520,11 +2566,20 @@ $`\mathrm{bottom}(c_i) = \mathrm{top}(c_{i+1})`$ and $`\mathrm{bottom}(c_l) = \m
 at $`\mathrm{top}(c_1)`$, and the empty word goes to the idempotent of that component. A constant term of
 $`\partial c`$ gives nothing in the middle sum.
 
-- **Signs.** These are not the formulas (4-4) and (4-5) of Bourgeois, Ekholm and Eliashberg (arXiv v4, section
-  4.4), which read marked words with other conventions: transcribed literally into this model (marked letter first,
-  $`\mathrm{bottom}(c_1) = \mathrm{top}(c_2)`$), they give $`\partial^2 \neq 0`$, mainly because (4-5) puts the check
-  on the last letter rather than the second. `HochschildComplex.check_d_squared` checks the signs used, and the
-  tests compare the complex with the normalized bar complex degree by degree.
+- **Signs.** This is Bourgeois, Ekholm and Eliashberg's differential (4-2) to (4-5) (arXiv v4, section 4.4, page 35)
+  with two misprints corrected. Their (4-5) reads
+  $`d_{M}(\widehat{c_1} c_2 \cdots c_l) = \check{c}_1 c_2 \cdots c_l - c_1 \cdots \check{c}_l`$, with the second check
+  on the last letter. It belongs on the second letter: the Hochschild boundary of a marked $`c`$ followed by $`u`$ is
+  $`cu`$ minus $`uc`$ up to sign, and $`uc`$ starts at the second letter of $`cu`$. Their (4-4),
+  $`\widehat{d}(\widehat{c} w') = S(dc)\, w' + (-1)^{\vert c \vert + 1} \widehat{c}\, (dw')`$, needs the opposite sign
+  on the $`S`$ term. As printed they give $`\partial^2 \neq 0`$ for every choice of the signs of the three blocks of
+  (4-2), for either word order, and for either sign of the rotation of a hatted word (on the trefoil, for example, at
+  $`\widehat{a_1} a_4`$). This is not a difference of conventions. Their own Appendix D agrees with the correction: its
+  (D-6), the dual of $`d_M`$, puts the last letter first, which is the transpose of the corrected $`d_M`$. With both
+  corrections, and with a hatted letter counted in degree $`\vert c \vert + 1`$ when a word is rotated (the paper does
+  not say), the result is this differential up to the sign of $`d_M`$ (checked on every element of the trefoil's complex
+  up to weight 7). `HochschildComplex.check_d_squared` checks the signs used, and the tests compare the complex with the
+  normalized bar complex degree by degree.
 - **Truncation.** The rotation term keeps the action weight and every other term lowers it. So the elements of weight
   at most $`W`$ again span a subcomplex $`F_W`$, and the persistence ranks and stability of section 11.2 apply
   unchanged.
@@ -2556,6 +2611,9 @@ $`\mathrm{rot}(cc, 2) = -cc`$, so $`\partial \widehat{cc} = -cc - cc = -2\, cc`$
 - In the same way each checked even power $`c^{2n}`$ is killed by $`\widehat{c^{2n}}`$.
 - The odd powers $`c^{2n+1}`$, checked and hatted, are cycles that nothing kills.
 - Together with $`\tau_0`$ this leaves rank 1 in every degree $`j \geq 0`$.
+- This is the complex of Bourgeois, Ekholm and Eliashberg's Table 4 (section 7.1) for $`n = 2`$, where the only
+  arrows go from $`\widehat{a^{2k}}`$ to $`\check{a}^{2k}`$. From it they get $`SH_j(T^*S^2) = \mathbb{Q}`$ for every
+  $`j \geq 0`$.
 
 Surgery on the unknot gives $`T^*S^2`$, and $`H_j(\mathcal{L}S^2; \mathbb{Q})`$ is indeed 1 in every degree
 $`j \geq 0`$:
@@ -2684,7 +2742,14 @@ commutator of the two letters. It gives ranks 1, 2, 1 in every loop class at wei
 $`H_*(\mathcal{L}T^2)`$ predicts.
 
 **Handles with 3 or more strands.** $`K_n`$ is not formal for $`n \geq 3`$ (Etgü and Lekili, after their Definition
-9; Bäcke, arXiv:2303.12178, Theorem 1.2, gives its minimal model). For those handles the model keeps Etgü and Lekili's
+9). Bäcke (arXiv:2303.12178) computes its minimal model. He works with the Chekanov–Eliashberg algebra of $`n`$
+one-point stops on the boundary of a disk, which he calls the internal algebra of Ekholm and Ng (his section 1) and
+identifies with the algebra of Etgü and Lekili's Theorem 12 (his Remark 5.25). His Theorem 1.2, written out for this
+case in his Proposition 5.17 and its proof, gives the model: one arrow $`\alpha_i`$ from each point to the next around
+the circle, all products of two arrows zero, and one higher product
+$`\mu_n(\alpha_{i+n-1} \otimes \cdots \otimes \alpha_i) = e_i`$. For $`n = 2`$ the same rule is $`\mu_2`$ and gives the
+two inverse arrows above. He notes that this case also follows from Etgü and Lekili's Corollary 11 (his section 1.1),
+but he does not use the name $`K_n`$. For those handles the model keeps Etgü and Lekili's
 finite generators $`c^0, c^1`$ as ordinary generators (their Theorem 12). So one diagram can mix letters with 3+
 strand handles, and the cancellation and weights act on both.
 
@@ -3037,9 +3102,10 @@ section, but readers jumping between sections should watch for these.
 - **Surgery.** Action weights are combinatorial, not true actions, and stability is evidence, not proof. The
   connecting map $`\delta`$ is not computed, so the result is a pair of bounds. Growth fits come from a few caps and
   are estimates. A DGA after cancellation is quasi-isomorphic to the original but is not meant for augmentations.
-- **Symplectic homology.** The Hochschild differential uses signs that differ from those printed by Bourgeois, Ekholm
-  and Eliashberg (theirs give $`\partial^2 \neq 0`$ here); the ones used are checked by $`\partial^2 = 0`$ and against the
-  bar complex. The Hopf link's ranks match Etgü and Lekili's (section 11.6) in degrees 0 to 6; degrees 7 and 8 reach
+- **Symplectic homology.** The Hochschild differential corrects two misprints in Bourgeois, Ekholm and Eliashberg's
+  (4-4) and (4-5), which as printed give $`\partial^2 \neq 0`$ (section 11.6); the signs used are checked by
+  $`\partial^2 = 0`$ and against the bar complex. The Hopf link's ranks match Etgü and Lekili's (section 11.6) in
+  degrees 0 to 6; degrees 7 and 8 reach
   the predicted 2 at cap 30 but are not yet stable there. A rank that is stable at 0 can still hide a class born above
   the cap: the degree-2 class of $`T^*\Sigma_2`$ is a stable 0 from cap 9 to cap 17 and is born at weight 18 to 22
   (section 11.8).
@@ -3103,14 +3169,16 @@ section, but readers jumping between sections should watch for these.
 - L. Ng and J. Sabloff, *The correspondence between augmentations and rulings for Legendrian knots*,
   [arXiv:math/0503168](https://arxiv.org/abs/math/0503168). The Euler characteristic $`\chi^*`$ in section 6.4.
 - M. Lavrov and D. Rutherford, *On the $`S^1 \times S^2`$ HOMFLY-PT invariant and Legendrian links*, J. Knot Theory
-  Ramifications (2013), article 1350040, [arXiv:1206.5437](https://arxiv.org/abs/1206.5437). The 2-graded ruling
+  Ramifications 22 (2013), no. 8, 1350040, [arXiv:1206.5437](https://arxiv.org/abs/1206.5437). The 2-graded ruling
   polynomials of the links $`A_\lambda A_{-\mu}`$ in $`S^1 \times S^2`$ checked in `test_rulings.py` (section 6.4).
 - J. Etnyre, L. Ng and V. Vértesi, *Legendrian and transverse twist knots*,
   [arXiv:1002.2400](https://arxiv.org/abs/1002.2400). The ruling counts of twist knots checked in `test_rulings.py`.
 - L. Ng, D. Rutherford, V. Shende, S. Sivek and E. Zaslow (NRSSZ), *Augmentations are sheaves*, Geom. Topol. 24
-  (2020), [arXiv:1502.04939](https://arxiv.org/abs/1502.04939). The front n-copy (section 4.1, section 2.5), the exact
-  triangle and duality of Theorem 1.2, and DGA homotopy as isomorphism in $`\mathcal{A}ug_+`$ (Proposition 5.17,
-  section 6.5), and the matrix model of the copies used by the augmentation category (Proposition 4.26, section 6.6).
+  (2020), [arXiv:1502.04939](https://arxiv.org/abs/1502.04939); numbers as in v3. The front n-copy (sections 4.1
+  and 4.2.1, and its equivalence with the Morse-perturbed copy for plats, Proposition 4.23; section 2.5), the exact
+  triangle and duality of Theorem 1.2 (Proposition 5.4, Corollary 5.6 and section 5.2), DGA homotopy as isomorphism
+  in $`\mathcal{A}ug_+`$ (Proposition 5.19, section 6.5), and the matrix model of the copies used by the augmentation
+  category (Proposition 4.26 and Lemma 5.16, section 6.6).
 - L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724). The homotopy cardinality of
   $`\mathcal{A}ug_+`$ (section 6.5).
@@ -3118,7 +3186,8 @@ section, but readers jumping between sections should watch for these.
 **The planar diagram algebra (RSFT in the code)**
 
 - R. Avdek, *Simplified SFT moduli spaces for Legendrian links*, [arXiv:2104.00505](https://arxiv.org/abs/2104.00505).
-  Disks with one or two positive corners (section 2.2).
+  Disks with one or two positive corners (Theorem 1.2, section 2.2); in v4, the index formula of Theorem 6.6,
+  Lemma 6.8 and Proposition 6.9 for left-right-simple diagrams, which include resolved plats (section 4.2).
 - R. Avdek, *A filtered generalization of the Chekanov–Eliashberg algebra*,
   [arXiv:2205.13031](https://arxiv.org/abs/2205.13031). The planar diagram algebra, called RSFT in the code.
 - L. Ng, *Rational symplectic field theory for Legendrian knots*, [arXiv:0806.4598](https://arxiv.org/abs/0806.4598).
@@ -3127,15 +3196,17 @@ section, but readers jumping between sections should watch for these.
 **Surgery, contact homology and symplectic homology**
 
 - F. Bourgeois, T. Ekholm and Y. Eliashberg, *Effect of Legendrian surgery*,
-  [arXiv:0911.0026](https://arxiv.org/abs/0911.0026). Contact homology after surgery (Theorem 5.2), and symplectic
-  homology as Hochschild homology (Corollary 5.7).
+  [arXiv:0911.0026](https://arxiv.org/abs/0911.0026). Contact homology after surgery (Theorems 5.1 and 5.2), and
+  symplectic homology as the complex $`LH^{\mathrm{Ho}}`$ of their section 4.4 (Theorem 5.6 and Corollary 5.7),
+  whose formulas (4-4) and (4-5) have the misprints of section 11.6.
 - T. Etgü and Y. Lekili, *Fukaya categories of plumbings and multiplicative preprojective algebras*,
   [arXiv:1703.04515](https://arxiv.org/abs/1703.04515). The finite model of a 1-handle (Theorem 12), used by
   `handle_model='etgu-lekili'`.
 - T. Etgü and Y. Lekili, *Koszul duality patterns in Floer theory*, [arXiv:1502.07922](https://arxiv.org/abs/1502.07922).
   Symplectic homology of the $`A_n`$ Milnor fibers (Corollary 42), the check in section 11.6.
 - M. Bäcke, *Contact homology computations for singular Legendrian knots and the surgery formula in two dimensions*,
-  [arXiv:2303.12178](https://arxiv.org/abs/2303.12178). The minimal model of $`K_n`$ (Theorem 1.2,
+  [arXiv:2303.12178](https://arxiv.org/abs/2303.12178). The minimal model of the internal algebra of an $`n`$-strand
+  handle, Etgü and Lekili's $`K_n`$ (Theorem 1.2 and Proposition 5.17; Remark 5.25 relates it to Etgü and Lekili;
   section 11.7).
 - M. McLean, *The growth rate of symplectic homology and affine varieties*,
   [arXiv:1011.2542](https://arxiv.org/abs/1011.2542). The growth rate that `growth_profile` estimates.
@@ -3158,3 +3229,6 @@ section, but readers jumping between sections should watch for these.
   [atlas](https://sites.math.duke.edu/~ng/atlas/), is the source of the grids in `atlas.py`.
 - I. Petkova and N. Schwartz, *A Legendrian knot atlas for knots of arc index 10*,
   [arXiv:2307.11212](https://arxiv.org/abs/2307.11212). Grids read in section 2.6.
+- P. Ozsváth, Z. Szabó and D. Thurston, *Legendrian knots, transverse knots and combinatorial Floer homology*,
+  Geom. Topol. 12 (2008), [arXiv:math/0611841](https://arxiv.org/abs/math/0611841). Grid diagrams as Legendrian
+  fronts; a cyclic permutation of a grid is a Legendrian isotopy (Lemma 4.3 and Proposition 4.4; section 6.6).
