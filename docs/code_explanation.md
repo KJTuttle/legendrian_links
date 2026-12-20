@@ -2778,9 +2778,13 @@ class is the product of its labels, up to conjugacy, and the word of each whole 
 - `FreeAbelianGroup` (the relators are all the commutators $`[g_i, g_j]`$): the key is the exponent-sum vector. This is
   $`T^*T^2`$.
 - `SmallCancellationGroup` (the symmetrized relators satisfy $`C'(1/6)`$, as surface groups of genus $`\geq 2`$ do):
-  Dehn's algorithm solves the word problem, and two words with no more than half a relator, even cyclically, are
-  conjugate exactly when a *piece* (a common subword of two relators, or of one relator in two places) conjugates
-  cyclic permutations of them (Lyndon–Schupp, Theorems V.4.4 and V.5.4).
+  Dehn's algorithm solves the word problem: a nontrivial word equal to 1 contains more than half of a relator
+  (Lyndon–Schupp, Theorem V.4.4). Two words with no more than half a relator, even cyclically, are conjugate exactly
+  when a *piece* (a common subword of two relators, or of one relator in two places) conjugates cyclic permutations
+  of them. By Lyndon–Schupp's Theorem V.5.4, their annular conjugacy diagram has a region that meets both
+  boundaries, and the conjugator can be read along that region's boundary. By Theorem V.5.5, every region then meets
+  both boundaries, so the diagram is one layer thick and its radial edges are interior edges, which are labeled by
+  pieces.
   `is_conjugate` tries every piece. The tests compare it with a brute-force search over short conjugators.
 
 **Pruning.** A homomorphism onto a group of permutations (`FiniteQuotient`, found by a random search) prunes the word
@@ -3213,7 +3217,8 @@ section, but readers jumping between sections should watch for these.
 - C. Chen and M. Kerber, *Persistent homology computation with a twist*, Proceedings of the 27th European Workshop
   on Computational Geometry (EuroCG 2011), 197–200. The "clearing" used in section 11.3.
 - R. C. Lyndon and P. E. Schupp, *Combinatorial Group Theory*, Springer, 1977 (reprinted in Classics in Mathematics,
-  2001), Theorems V.4.4 and V.5.4. Small cancellation and conjugacy (section 11.8).
+  2001), Theorem V.4.4 (Dehn's algorithm), Theorem V.5.4 (the conjugacy problem) and Theorem V.5.5 (one-layer
+  annular diagrams). Small cancellation and conjugacy (section 11.8).
 - J. R. Stallings, *Topology of finite graphs*, Invent. Math. 71 (1983). Stallings folding (section 11.8).
 - P. Seidel, *A biased view of symplectic cohomology*, Current Developments in Mathematics 2006,
   [arXiv:0704.2055](https://arxiv.org/abs/0704.2055). The cohomological convention for $`SH`$ (section 11.6).
