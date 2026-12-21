@@ -144,6 +144,15 @@ class TestAugmentations(unittest.TestCase):
             self.assertEqual(comparable(dga.augmentations, dga), expected, name)
             self.assertEqual(dga.n_augs, len(expected), name)
 
+    def test_no_z_graded_augmentations_when_rot_is_nonzero(self):
+        """A knot with nonzero rotation number has no Z-graded augmentations: one would send t, of degree -2 rot, to a
+        unit, but an augmentation is zero on every element of nonzero degree."""
+        for n_strands, front_crossings, rot in [(2, [0], -1), (8, [4, 1, 0, 3, 0, 2, 5], 2)]:
+            pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, lazy_lch=True)
+            pd.set_lch()
+            self.assertEqual([k['rot'] for k in pd.knots], [rot], front_crossings)
+            self.assertEqual(pd.lch_dga.n_augs, 0, front_crossings)
+
     def test_rulings_predict_augmentation_count(self):
         """Ng-Sabloff's count of augmentations from graded rulings (see ruling_augmentation_count), on the
         knots of links.json with rot = 0, their reversed fronts and 40 random plats. The rulings are found here by a
