@@ -746,7 +746,7 @@ Over the integers, a disk's sign is the product of the orientation signs of its 
 - Crossing corners use the [convention above](#signs).
 - A `C0_i_j_l` corner has sign `+1` at the left end of the diagram (x=0) and `(-1)^(m(i) - m(j))` at the right end, following Ekholm and Ng (section 2.4.C).
 
-$d^2 = 0$ cannot check these signs (at one end they have the form `s_i s_j`), yet they change the DGA, for example the counts of augmentations to $\mathbb{Z}/3$. The tests compare them with a hand-worked case and with the half-twist differentials of Ekholm and Ng's Proposition 3.6.
+$d^2 = 0$ cannot check these signs (at one end they have the form `s_i s_j`), yet they change the DGA, for example the counts of augmentations to $\mathbb{Z}/3$. The tests compare them with a hand-worked case and with the half-twist differentials in the proof of Ekholm and Ng's Proposition 3.6.
 
 ### Augmentations with 1-handles
 
