@@ -1,7 +1,7 @@
 """Command-line tools, installed with the package:
 
     legendrian-surgery --link m3_1 --degrees 0-4 --max-weight 10 --window 2
-    legendrian-surgery --sh --n-strands 3 --handles 1 --degrees 0-6 --max-weight 8 --window 4
+    legendrian-surgery --sh --n-strands 3 --strands-per-handle 1 --degrees 0-6 --max-weight 8
     legendrian-atlas-scan L6a1_1 L6a1_2 --shifts -4 4
 
 or, without installing the commands, ``python -m legendrian_links.cli surgery ...`` and
@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 SURGERY_DESCRIPTION = """Bounds on the contact homology of the contact (-1)-surgery on a Legendrian link.
 
 Prints the table from compute_surgery_ch and writes the full result as JSON. With --sh it computes symplectic
-homology instead (compute_symplectic_homology), which also works with 1-handles (--handles). See the "Surgery contact
-homology" section of the README for what is computed and its limits."""
+homology instead (compute_symplectic_homology), which also works with 1-handles (--strands-per-handle). See the
+"Surgery contact homology" section of the README for what is computed and its limits."""
 
 ATLAS_SCAN_DESCRIPTION = """Linearized polynomials of atlas links over a range of relative gradings of their two
 components.
@@ -51,8 +51,9 @@ def parse_surgery_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="h_k is the rank of H_k(F_W) -> H_k(F_{W+window}) (default 2; 0 means dim H_k(F_W))")
     parser.add_argument('--sh', action='store_true',
                         help="compute symplectic homology SH = LH^Ho instead of bounds on contact homology")
-    parser.add_argument('--handles', default='',
-                        help="strands through each 1-handle, comma separated, e.g. 2,2 (with --n-strands; needs --sh)")
+    parser.add_argument('--strands-per-handle', '--handles', dest='handles', default='',
+                        help="strands through each 1-handle, comma separated, e.g. 2,2 (with --n-strands; needs --sh), "
+                             "as num_strands_per_handle in Python and URLs; --handles is the old name")
     parser.add_argument('--json', dest='json_path',
                         help="where to write the JSON result (default surgery_ch_<name>.json, or with --sh "
                              "surgery_sh_<name>.json)")
@@ -77,7 +78,7 @@ def run_surgery(argv: list[str] | None = None) -> SymplecticResult | SurgeryResu
         handles = [int(x) for x in args.handles.split(',') if x.strip()]
         if handles:
             if not args.sh:
-                sys.exit("--handles needs --sh: contact homology with 1-handles is not implemented")
+                sys.exit("--strands-per-handle needs --sh: contact homology with 1-handles is not implemented")
             data.update(num_one_handle=len(handles), num_strands_per_handle=handles)
             name += "_handles_" + '_'.join(map(str, handles))
     pd = PlatDiagram(lazy_disks=False, lazy_lch=True, lazy_rsft=True, **data)

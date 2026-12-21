@@ -48,7 +48,7 @@
   <fieldset>
     <legend>Changes to the link</legend>
     <label>Copies <input type="number" name="n_copy" min="1" max="{{ limits['copy'] }}" value="{{ v['n_copy'] }}" placeholder="1"></label>
-    <label><input type="checkbox" name="mirror" value="true" {% if 'mirror' in checked %}checked{% endif %}> Mirror</label>
+    <label><input type="checkbox" name="reverse_front" value="true" {% if 'reverse_front' in checked or 'mirror' in checked %}checked{% endif %}> Reverse the front</label>
     <label>Orientation flips <input type="text" name="orientation_flips" placeholder="true,false" value="{{ v['orientation_flips'] }}"></label>
     <label><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}> Only draw it (no disks)</label>
   </fieldset>

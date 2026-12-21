@@ -77,8 +77,8 @@ def python_code(req: LinkRequest) -> str:
         args += [f"num_one_handle={len(req.strands_per_handle)}", f"num_strands_per_handle={req.strands_per_handle}"]
     if req.n_copy > 1:
         args.append(f"n_copy={req.n_copy}")
-    if req.mirror:
-        args.append("mirror=True")
+    if req.reverse_front:
+        args.append("reverse_front=True")
     if req.orientation_flips is not None:
         args.append(f"orientation_flips={req.orientation_flips}")
     if req.lazy_disks:

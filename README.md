@@ -50,7 +50,7 @@ The resolved diagram has more chords than the front has crossings: [Ng's resolut
 | Computation | Coefficients |
 |---|---|
 | Augmentations and (bi)linearized homology | $\mathbb{Z}/p$ for a prime $p$ (`coeff_mod`, default 2; in a URL, a prime from 2 to 97) |
-| LCH differentials | also $\mathbb{Z}$: `coeff_mod=0` in Python; `lch_signs=True` in the web app (the same, without augmentations) |
+| LCH differentials | also $\mathbb{Z}$: `coeff_mod=0`, in Python and in the web app (where `lch_signs=True` is the same); no augmentations over $\mathbb{Z}$ |
 | Planar diagram algebra | $\mathbb{Z}/2$ |
 | Surgery and symplectic homology | $\mathbb{Q}$ |
 
@@ -122,7 +122,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
   - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
   - A computation that takes more than a few seconds shows a "still computing" page, which reloads itself until done.
 - **Export** (4): JSON, CSV or LaTeX (see [Other pages](#other-pages)), and a box with the Python code for the same result, which runs with no time limit.
-- **Wide drawings** (5): two boxes (whose settings are remembered) wrap a wide drawing into rows or fit it to the page. When it scrolls sideways, the crossing positions on the left stay in view.
+- **Wide drawings** (5): two boxes, "Wrap into rows" and "Fit to page width", wrap a wide drawing into rows or fit it to the page. Your browser keeps their settings (in its local storage), so they stay set on later visits. When it scrolls sideways, the crossing positions on the left stay in view.
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
 
@@ -138,7 +138,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 | `/similar` | Saved results that agree with this one on every invariant both have. |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/editor` | Draw a plat by tapping the front projection, then compute it. Starts from `n_strands` and `crossings`, or `link`. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
-| `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `mirror`). |
+| `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). |
 
 The export pages and `/similar` take the results page's URL arguments.
 
@@ -219,7 +219,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `mirror` | True/false | Reverse the order of the front crossings. The result is Legendrian isotopic, so every invariant is the same: use it to test diagram dependence. It is **not** the mirror knot (`m3_1` with `mirror=True` is still right-handed, and `crossings=1,1,1` does not change), nor Ng's Legendrian mirror. See [Mirrors](#mirrors). |
+| `reverse_front` | True/false | Reverse the order of the front crossings. The result is Legendrian isotopic, so every invariant is the same: use it to test diagram dependence. It is **not** the mirror knot (`m3_1` with `reverse_front=True` is still right-handed, and `crossings=1,1,1` does not change), nor Ng's Legendrian mirror. See [Mirrors](#mirrors). The old name `mirror` still works. |
 | `n_copy` | Positive integer, at most 4 (a web limit; see [Server limits](#server-limits)) | Make the n-copy diagram. |
 | `orientation_flips` | Comma separated True/False, one per component | Reverse components. This shifts the component's Maslov potential by 1, to keep it [even on strands oriented left to right](#maslov-potentials), so it changes the parity of the gradings of chords between it and other components. |
 
@@ -228,7 +228,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 | Argument | Value | Meaning |
 |---|---|---|
 | `auto_dgas` | `lch`, `rsft`, or both (`lch,rsft`, or the argument twice) | Which DGAs to analyze; `rsft` is the PDA. |
-| `lch_signs` | True/false | Compute the LCH DGA over the integers and show its differentials (Python's `set_lch(coeff_mod=0)`). No augmentations: `auto_dgas` and `coeff_mod` are ignored, with a note. `rulings`, `surgery_ch` and `sh` still run. |
+| `lch_signs` | True/false | Compute the LCH DGA over the integers and show its differentials (Python's `set_lch(coeff_mod=0)`; `coeff_mod=0` in a URL is the same). No augmentations: `auto_dgas` and `coeff_mod` are ignored, with a note. `rulings`, `surgery_ch` and `sh` still run. |
 | `lazy_disks` | True/false | Only draw the diagram, without computing disks or DGAs (see [Drawing without computing](#drawing-without-computing)). |
 | `spec_poly` | True/false | With `auto_dgas=rsft`, compute the spectral sequence polynomials of bilinearizations, as in [the article](https://arxiv.org/abs/2205.13031). |
 | `lin_only` | True/false | Compute only linearized Poincaré polynomials, not bilinearized ones: for n augmentations, n complexes instead of n². Much faster with many augmentations. |
@@ -240,7 +240,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `coeff_mod` | A prime from 2 to 97 | LCH augmentations and linearized homology over $\mathbb{Z}/p$. The `rsft` DGA stays over $\mathbb{Z}/2$; for integers use `lch_signs`. |
+| `coeff_mod` | A prime from 2 to 97, or 0 | LCH augmentations and linearized homology over $\mathbb{Z}/p$. The `rsft` DGA stays over $\mathbb{Z}/2$. `coeff_mod=0` means the integers, as in Python, and is the same as `lch_signs=True`. |
 | `aug_fill_na` | 0 to p - 1; leave out to keep variables free | Augmentations are found with some variables free (`None`: any value in $\mathbb{Z}/p$). This fills every free variable with the given value, keeping only a subset of the augmentations. The count and the polynomials on the page are then for this subset only, and the page does not say so. Use it only when there are many augmentations. |
 | `ruling_rho` | Comma separated gradings; default `0,1` | The gradings of the rulings for `rulings` (1 means ungraded). |
 
@@ -328,12 +328,12 @@ Most URL arguments are `PlatDiagram` arguments. [docs/code_explanation.md](docs/
 | `crossings` | `PlatDiagram(front_crossings=...)` |
 | `grid_x`, `grid_o` / `grid` | `PlatDiagram.from_grid(X=..., O=...)` / `PlatDiagram.from_grid(grid=...)` |
 | `coeff_mod` | `pd.set_lch(coeff_mod=p)` |
-| `lch_signs` | `pd.set_lch(coeff_mod=0)` (0 means the integers) |
+| `lch_signs`, or `coeff_mod=0` | `pd.set_lch(coeff_mod=0)` (0 means the integers) |
 | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` |
 | `surgery_ch` | `compute_surgery_ch(...)` |
 | `sh` | `compute_symplectic_homology(...)` |
 | `auto_dgas` | `PlatDiagram(lazy_lch=False)` for `lch`, `lazy_rsft=False` for `rsft` |
-| All the others (`n_strands`, `n_copy`, `mirror`, `orientation_flips`, `num_one_handle`, `num_strands_per_handle`, `lazy_disks`, `aug_fill_na`, `spec_poly`, `lin_only`, `rsft_algebra`, `rsft_h1_coefficients`, `rsft_partition`) | The `PlatDiagram` argument of the same name |
+| All the others (`n_strands`, `n_copy`, `reverse_front`, `orientation_flips`, `num_one_handle`, `num_strands_per_handle`, `lazy_disks`, `aug_fill_na`, `spec_poly`, `lin_only`, `rsft_algebra`, `rsft_h1_coefficients`, `rsft_partition`) | The `PlatDiagram` argument of the same name |
 
 The `lazy...` options skip potentially heavy steps, so you can run them later, one at a time:
 
@@ -472,15 +472,21 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
 - The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$ and $m_2$, after Ng–Rutherford–Shende–Sivek–Zaslow, Proposition 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $|\mathrm{Aut}\,\varepsilon|$.
-- `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's formula for the homotopy cardinality of the augmentation category of a knot. Below, 10 is the number of $\mathbb{Z}$-graded augmentations to $\mathbb{Z}/3$ at `t = -1`, and 5 is the homotopy cardinality, summed over homotopy classes. The result also holds the formula's other two sides, `from_count` and `from_rulings` (both 5 here); `agrees()` compares all three.
+- `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's count for a knot ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724), Theorem 1 and Corollary 2). Three numbers must agree over $\mathbb{F}_q$:
+  - `cardinality`: the homotopy cardinality of the augmentation category, a sum over homotopy classes of $q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|$;
+  - `from_count`: $q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}$, from the number of augmentations;
+  - `from_rulings`: $q^{tb/2} R(q^{1/2} - q^{-1/2})$, from the ruling polynomial in NRSS's normalization.
+
+  `agrees()` is True when they do. For the trefoil over $\mathbb{Z}/3$ at `t = -1`, below: 10 $\mathbb{Z}$-graded augmentations, and all three numbers are 5.
 
 ```pycon
 >>> import legendrian_links as ll
 >>> from legendrian_links import rulings
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
 >>> pd.set_lch(coeff_mod=3)
->>> pd.lch_dga.n_augs, rulings.nrss_check(pd).cardinality.value
-(10, 5)
+>>> c = rulings.nrss_check(pd)
+>>> pd.lch_dga.n_augs, c.cardinality.value, c.from_count, c.from_rulings, c.agrees()
+(10, 5, 5, 5, True)
 ```
 
 ### Baues–Lemaire cylinder
@@ -511,7 +517,7 @@ The cylinder needs a DGA over $\mathbb{Z}/2$, such as the (2, 5) torus knot `pd`
 >>> pd = ll.PlatDiagram.from_grid(grid=[[(0, 0), (2, 0), (2, 2), (0, 2)], [(1, 1), (3, 1), (3, 3), (1, 3)]])   # Hopf link
 ```
 
-- Other keyword arguments (`lazy_lch`, `mirror`, ...) are passed on to `PlatDiagram`, and the grid is kept as `pd.grid_diagram`.
+- Other keyword arguments (`lazy_lch`, `reverse_front`, ...) are passed on to `PlatDiagram`, and the grid is kept as `pd.grid_diagram`.
 - `GridDiagram.from_xo` and `GridDiagram.to_xo` convert between the two forms. `from_grid` and `from_xo` also take `rows_from_bottom` and `one_based`, for other numberings.
 
 **How the conversion works.**
@@ -677,7 +683,7 @@ Leverson's paper on links (*Augmentations and rulings of Legendrian links in $\#
 
 ### Mirrors
 
-- **`mirror`** applies `(x, y, z) -> (-x, -y, z)`, which reverses the order of the front crossings. This map is contact isotopic to the identity, so the new diagram is Legendrian isotopic to the old one and every invariant is the same. Raw augmentation counts can still differ, since the generators' degrees change.
+- **`reverse_front`** (formerly `mirror`, which still works) applies `(x, y, z) -> (-x, -y, z)`, which reverses the order of the front crossings. This map is a rotation by 180° about the z-axis. A front shows no crossing information, which comes from the slopes, so the reversed front is the same knot turned around, not its mirror; a mirror needs a map that reverses orientation. The rotations about the z-axis are contactomorphisms in the rotationally symmetric model of the contact structure, so this map is contact isotopic to the identity, the new diagram is Legendrian isotopic to the old one, and every invariant is the same. Raw augmentation counts can still differ, since the generators' degrees change.
 - **Ng's Legendrian mirror** is `(x, y, z) -> (x, -y, -z)`, which flips the front upside down. For a plat in $\mathbb{R}^3$, give it as `crossings` with each `c` replaced by `n_strands - 2 - c`.
 
 ## 1-handles
@@ -906,11 +912,11 @@ Details:
 from legendrian_links import PlatDiagram
 from legendrian_links.surgery import compute_symplectic_homology
 
-result = compute_symplectic_homology(PlatDiagram(n_strands=2, front_crossings=[]), degrees=range(0, 5), max_weight=8, window=4)
+result = compute_symplectic_homology(PlatDiagram(n_strands=2, front_crossings=[]), degrees=range(0, 5), max_weight=8, window=2)
 print(result.table())
 ```
 
-From the command line, add `--sh` to `legendrian-surgery`. For 1-handles, `--handles` lists the strands through each handle, so `--handles 2,2` means two handles with 2 strands each; the number of handles is the list's length. For example, `legendrian-surgery --sh --n-strands 3 --handles 1 --degrees 0-6 --max-weight 8 --window 4` has one strand through one handle and a standard unknot, the $T^*S^2$ check of [With 1-handles](#with-1-handles). It has no `--crossings`, since the default is none.
+From the command line, add `--sh` to `legendrian-surgery`. For 1-handles, `--strands-per-handle` lists the strands through each handle, as `num_strands_per_handle` does in Python, so `--strands-per-handle 2,2` means two handles with 2 strands each; the number of handles is the list's length (`--handles` is the old name and still works). For example, `legendrian-surgery --sh --n-strands 3 --strands-per-handle 1 --degrees 0-6 --max-weight 8` has one strand through one handle and a standard unknot, the $T^*S^2$ check of [With 1-handles](#with-1-handles). It has no `--crossings`, since the default is none.
 
 In the web interface, use the `sh` URL argument and its options ([Surgery and symplectic homology options](#surgery-and-symplectic-homology-options)).
 
@@ -1058,7 +1064,7 @@ For anyone with old pickles or results:
 
 - **December 2026: `t_j = -1`.** Augmentations, bilinearized homology and cylinders used `t_j = 1` until December 2026, and now use `t_j = -1` (see [Values of t](#values-of-t-used-for-augmentations)). Mod 2 the two are the same.
 - **December 2026: cylinder fixed.** Until December 2026, `d(xL)` and `d(xR)` in the [Baues–Lemaire cylinder](#baueslemaire-cylinder) were wrong: each monomial was added once per factor, so even-length monomials dropped out mod 2. Redo results computed with the cylinder before then. The cylinder is not pickled, so pickles need no redoing for this.
-- **Telling a pickle's side.** Pickles carry no version stamp, but a DGA's `coefficient_subs` shows which `t` values it used: `{}` before December 10, 2026 (no `t` variables, in effect `t = 1`), `{t_j: 1}` from December 10 to 14, and `{t_j: -1}` from December 14 on.
+- **Telling a pickle's side.** Pickles saved from December 21, 2026 on carry a format number, which `DGA.from_pickle` sets as `dga.pickle_format` (1 for now; 0 for an older pickle). For older pickles, a DGA's `coefficient_subs` shows which `t` values it used: `{}` before December 10, 2026 (no `t` variables, in effect `t = 1`), `{t_j: 1}` from December 10 to 14, and `{t_j: -1}` from December 14 on.
 
 ## To do list
 
@@ -1074,6 +1080,7 @@ For anyone with old pickles or results:
 - Is there any way to speed up the computations of Poincaré polynomials? This should boil down to speeding up `rref` computations.
 - Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
 - UI: the ordering of generators is annoyingly out of place. The page should also count numbers of augmentations.
+- A public web instance: the web app on a server with a web address, so that anyone can use it in a browser without installing the package.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
 - RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles, and Ng's LSFT. These are Phases 6 to 8 of the RSFT coding plan. No published construction defines RSFT for links in $\#^k(S^1\times S^2)$: Avdek's planar diagram algebra is for contactizations R x W, and Ekholm and Ng treat 1-handles only for LCH (hence the [`NotImplementedError`](#what-is-and-is-not-computed)).
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
@@ -1081,7 +1088,7 @@ For anyone with old pickles or results:
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`).
   - The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
   - `DGA.set_all_bilin` checks `d^2 = 0` for each (bi)linearized complex and logs a warning when it fails, listing the pairs in `bilin_d_squared_failures`; the results page says how many pairs fail: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5). The polynomials are still computed.
-- In the web interface, users could flip components or mirror on the drawing.
+- In the web interface, users could flip components or reverse the front on the drawing.
 
 ### Cleanup, performance, and testing
 

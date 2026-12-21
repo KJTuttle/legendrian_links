@@ -346,10 +346,10 @@ class TestRulingPolynomial(unittest.TestCase):
                     self.assertEqual(pd.ruling_polynomial(rho), moved.ruling_polynomial(rho),
                                      f"{n} strands, {front_crossings}, rho = {rho}, at_start = {at_start}")
 
-    def test_mirror(self):
-        """Reflecting the front left to right (mirror=True) keeps the ruling polynomial."""
+    def test_reverse_front(self):
+        """Reflecting the front left to right (reverse_front=True) keeps the ruling polynomial."""
         for n, front_crossings in random_plats(seed=13, count=30):
-            pd, mirrored = plat(n, front_crossings), plat(n, front_crossings, mirror=True)
+            pd, mirrored = plat(n, front_crossings), plat(n, front_crossings, reverse_front=True)
             for rho in rhos(pd):
                 self.assertEqual(pd.ruling_polynomial(rho), mirrored.ruling_polynomial(rho), f"{front_crossings}")
 

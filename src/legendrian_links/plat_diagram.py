@@ -66,7 +66,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         front_crossings: list[Any] | None = None,
         n_copy: int = 1,
         orientation_flips: list[bool] | None = None,
-        mirror: bool = False,
+        reverse_front: bool = False,
         lazy_disks: bool = False,
         lazy_lch: bool = True,
         lazy_rsft: bool = True,
@@ -80,9 +80,15 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         rsft_h1_coefficients: bool = False,
         lin_only: bool = False,
         rsft_partition: list[list[int]] | None = None,
+        mirror: bool = False,
     ) -> None:
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.
+
+        :param reverse_front: Reverse the order of the front crossings: the map (x, y, z) -> (-x, -y, z), a rotation
+            about the z-axis that is contact isotopic to the identity, so the link is Legendrian isotopic to the
+            original (not its mirror).
+        :param mirror: The old name of reverse_front, kept so that old code still runs.
 
         :param handle_max_degree: The LCH DGA includes every internal 1-handle generator c^p_{ij;l} of degree
             <= handle_max_degree (Ekholm-Ng have infinitely many). Default 1 covers degrees 0 and 1, which is all
@@ -103,7 +109,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.grid_diagram: GridDiagram | None = None  # set by from_grid
         self.n_strands = n_strands
         front_crossings = list(front_crossings or [])
-        self.front_crossings = list(reversed(front_crossings)) if mirror else front_crossings
+        reverse_front = reverse_front or mirror
+        self.front_crossings = list(reversed(front_crossings)) if reverse_front else front_crossings
         self.spec_poly = spec_poly
         self.n_copy = n_copy
         self.orientation_flips = orientation_flips
@@ -121,7 +128,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self.rsft_partition = None
         self._rsft_partition_arg = rsft_partition
         LOG.info(
-            f"PlatDiagram(n_strands={n_strands}, front_crossings={front_crossings}, mirror={mirror}, "
+            f"PlatDiagram(n_strands={n_strands}, front_crossings={front_crossings}, reverse_front={reverse_front}, "
             f"n_copy={n_copy}, lazy_disks={lazy_disks}, lazy_lch={lazy_lch}, lazy_rsft={lazy_rsft}), "
             f"aug_fill_na={aug_fill_na}, num_one_handle={num_one_handle}, "
             f"num_strands_per_handle={num_strands_per_handle}")
@@ -147,7 +154,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             LOG.debug("lazy_disks=True: skipping disks and DGAs")
             return
         self.assign_local_maslov_potentials()
-        self.set_disks_and_gradings()
+        self.set_disks()
         if not lazy_lch:
             self.set_lch()
         if not lazy_rsft:
@@ -351,13 +358,19 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         from .rulings import ruling_polynomial
         return ruling_polynomial(self, rho=rho, maslov_shifts=maslov_shifts)
 
-    def set_disks_and_gradings(self) -> None:
-        """Find composable pairs of chords and all rigid disks (via the graph of disk segments)."""
+    def set_disks(self) -> None:
+        """Find composable pairs of chords and all rigid disks (via the graph of disk segments). Gradings come from
+        the Maslov potentials (assign_local_maslov_potentials), not from here."""
         self._set_composable_pairs()
         # Capping paths are only needed for RSFT gradings; _ensure_capping_paths builds them when needed.
         self._set_plat_segments()
         self._set_disk_graph()
         self._set_disks()
+
+    def set_disks_and_gradings(self) -> None:
+        """The old name of set_disks, from when it also built the capping paths whose rotation numbers gave the
+        gradings. Kept so that old code still runs."""
+        self.set_disks()
 
     def set_lch(
         self,

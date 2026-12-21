@@ -93,7 +93,7 @@ From this input the program runs eleven steps. Steps 1 to 6 run inside
 | [3](#step-3-crossings-reeb-chords) | `PlatDiagram._set_chords` | `plat_diagram.py` | labeled segments | the 5 crossings (Reeb chords) `{1}`–`{5}`, signs `+, +, +, -, -` |
 | [4](#step-4-classical-invariants) | `PlatDiagram._set_knots`, `_set_linking_matrix` | `plat_diagram.py` | chords, cusps | tb = 1, rot = 0; linking matrix `{(0, 0): 0}` |
 | [5](#step-5-maslov-potentials) | `PlatDiagram.assign_local_maslov_potentials` | `plat_diagram.py` | segments, base point | a Maslov potential on each segment: 0, -1, -1, -2 on the four strands at `x = 4`; mismatch 0 |
-| [6](#step-6-holomorphic-disks) | `PlatDiagram.set_disks_and_gradings` | `plat_diagram.py`, `front.py`, `disks.py` | columns, chords | 49 disk segments, 55 edges, 10 disks, 8 with one positive corner (counted by LCH) |
+| [6](#step-6-holomorphic-disks) | `PlatDiagram.set_disks` | `plat_diagram.py`, `front.py`, `disks.py` | columns, chords | 49 disk segments, 55 edges, 10 disks, 8 with one positive corner (counted by LCH) |
 | [7](#step-7-the-lch-differential) | `PlatDiagram.set_lch` | `plat_diagram.py`, `lch.py`, `generators.py` | disks, potentials | the LCH differential: `\|{1}\| = \|{2}\| = \|{3}\| = 0`, `\|{4}\| = \|{5}\| = 1`; $`d\{4\} = 1 + t_0^{-1} (\{1\} + \{3\} + \{1\}\{2\}\{3\})`$, `d{5} = 1 - {1} - {3} - {3}{2}{1}` |
 | [8](#step-8-specializing-t-and-choosing-coefficients) | `DGA.__init__` | `algebra/dga.py` | differentials, `t_0 = -1`, Z/p | the DGA, with `d{4} = 1 - {1} - {3} - {1}{2}{3}` over Z at `t_0 = -1` |
 | [9](#step-9-augmentations-as-polynomial-equations) | `DGA.set_aug_data` | `algebra/dga.py` | degree-1 differentials | the equations for augmentations: one, `1 + x1 + x3 + x1 x2 x3 = 0` (Z/2) |
@@ -329,7 +329,7 @@ The figure gives all five gradings, and step 7 prints them from the code.
 
 ## Step 6: Holomorphic disks
 
-* **Runs:** `PlatDiagram.set_disks_and_gradings` (`plat_diagram.py`, `front.py`, `disks.py`)
+* **Runs:** `PlatDiagram.set_disks` (`plat_diagram.py`, `front.py`, `disks.py`)
 * **Input:** the columns and the chords
 * **Output:** `pd.disks`, 10 disks, of which 8 count for LCH
 
@@ -338,8 +338,9 @@ polygon whose corners are convex corners at crossings: at each corner the disk c
 quadrants. LCH counts the disks with exactly one positive corner. RSFT also counts those with two, such as disks
 6 and 7 below.
 
-(Despite its name, `set_disks_and_gradings` computes no gradings. It once also built the capping paths, which
-RSFT gradings use; these are now built only when needed.)
+(`set_disks` was called `set_disks_and_gradings`, and the old name still works. When it was named, in 2022, it
+also built the capping paths, whose rotation numbers gave the gradings. Gradings now come from the Maslov potentials
+of step 5, and the capping paths, which RSFT gradings use, are built only when needed.)
 
 ### Corner types
 

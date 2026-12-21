@@ -310,19 +310,20 @@ def api_search() -> Response:
 
 @lru_cache(maxsize=256)
 def cached_svg(n_strands: int, crossings: tuple[int, ...], handles: tuple[int, ...], n_copy: int,
-               mirror: bool) -> str:
+               reverse_front: bool) -> str:
     """draw_svg for a plat, remembered for the editor and the compare page, which ask for the same drawings again."""
     return draw_svg(LinkRequest(n_strands=n_strands, crossings=list(crossings), strands_per_handle=list(handles),
-                                n_copy=n_copy, mirror=mirror))
+                                n_copy=n_copy, reverse_front=reverse_front))
 
 
 @APP.route('/draw.svg')
 def draw() -> Response:
     """The Lagrangian resolution of the plat of the URL arguments (link, n_strands and crossings, or a grid, with
-    n_copy and mirror), as SVG. Other arguments are ignored."""
+    n_copy and reverse_front), as SVG. Other arguments are ignored."""
     try:
         req = request_from(request.args)
-        svg = cached_svg(req.n_strands, tuple(req.crossings), tuple(req.strands_per_handle), req.n_copy, req.mirror)
+        svg = cached_svg(req.n_strands, tuple(req.crossings), tuple(req.strands_per_handle), req.n_copy,
+                         req.reverse_front)
     except (BadRequest, ValueError) as e:
         return make_response(str(e), 400, {'Content-Type': 'text/plain; charset=utf-8'})
     return make_response(svg, 200, {'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'max-age=3600'})
@@ -375,7 +376,7 @@ def export_tex() -> Response:
 
 def side_args(text: str) -> MultiDict[str, str]:
     """The URL arguments of one side of the compare page, from what its box holds: URL arguments, a page's URL, or
-    a link name (alone or before other arguments, as in m3_1&mirror=true)."""
+    a link name (alone or before other arguments, as in m3_1&reverse_front=true)."""
     text = text.strip()
     if '?' in text:
         text = text.split('?', 1)[1]

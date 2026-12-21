@@ -2695,7 +2695,7 @@ A single strand through one handle and closed up is a 1-handle cancelled by a 2-
 Adding a standard unknot beside it gives $`T^*S^2`$ again, in both models (`'truncation'` and `'etgu-lekili'`).
 
 From the command line, the surgery script (`legendrian-surgery`, section 12.1) computes symplectic homology with
-`--sh`, and takes the strands through each 1-handle with `--handles`.
+`--sh`, and takes the strands through each 1-handle with `--strands-per-handle`.
 
 ### 11.7 The Laurent handle model
 
@@ -2936,8 +2936,8 @@ has the test suite, described in section 12.5. The figures of this document are 
 4. `_set_chords`, `_set_knots`, `_set_linking_matrix`: chords and the classical invariants.
 5. If `lazy_disks=True`, stop here. This is enough to draw the diagram, for any number of crossings.
 6. `assign_local_maslov_potentials`: potentials and parity (section 3).
-7. `set_disks_and_gradings`: composable pairs of chords, the columns (`PlatSegment`s), the disk segment graph and
-   the disks (section 4).
+7. `set_disks` (formerly `set_disks_and_gradings`): composable pairs of chords, the columns (`PlatSegment`s), the
+   disk segment graph and the disks (section 4).
 8. `set_lch()` if `lazy_lch=False`, and `set_rsft()` if `lazy_rsft=False`. By default both are lazy, and you call
    them yourself.
 

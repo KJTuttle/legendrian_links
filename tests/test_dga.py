@@ -31,6 +31,7 @@ class TestDGA(unittest.TestCase):
             dga.pickle(temp_name, compress=False)
             new_dga = algebra.DGA.from_pickle(temp_name, decompress=True)
         self.assertEqual(dga.augmentations, new_dga.augmentations)
+        self.assertEqual(new_dga.pickle_format, algebra.dga.PICKLE_FORMAT)
         self.assertEqual(dga.coefficient_subs, new_dga.coefficient_subs)
         self.assertEqual(dga.coefficient_gradings, new_dga.coefficient_gradings)
 
@@ -39,6 +40,7 @@ class TestDGA(unittest.TestCase):
         module algebra. It still loads, with the same differentials and augmentations as one computed now."""
         old = ll.DGA.from_pickle(os.path.join(os.path.dirname(__file__), 'data', 'trefoil_lch_mod2_old_modules.pk'),
                                  decompress=True)
+        self.assertEqual(old.pickle_format, 0)  # saved before pickles had a format key
         pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
         pd.set_lch(coeff_mod=2)
         with tempfile.TemporaryDirectory() as d:

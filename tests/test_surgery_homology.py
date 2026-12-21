@@ -168,12 +168,13 @@ class TestComputeSurgeryCH(unittest.TestCase):
 
 def isotopic_plats(n_strands, front_crossings, kinks=True):
     """Plats of the same Legendrian: a front Reidemeister I kink at either end (as in test_lch_invariants.py), the
-    reversed orientation and mirror=True."""
+    reversed orientation and reverse_front=True."""
     base = {'lazy_disks': False, 'lazy_lch': True, 'lazy_rsft': True}
     variants = {
         'reversed': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, orientation_flips=[True],
                                    **base),
-        'mirror': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, mirror=True, **base),
+        'front reversed': ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings, reverse_front=True,
+                                        **base),
     }
     if kinks:
         variants['kink at start'] = ll.PlatDiagram(n_strands=n_strands + 2,

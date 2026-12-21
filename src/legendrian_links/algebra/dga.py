@@ -19,6 +19,9 @@ if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
 
 LOG = utils.get_logger(__name__)
+# The version of what DGA.pickle stores, saved as 'format' in each pickle. Raise it when the stored data, or what it
+# means, changes. Pickles from before the key existed load with pickle_format 0.
+PICKLE_FORMAT = 1
 
 
 class _Unpickler(pickle.Unpickler):
@@ -122,6 +125,8 @@ class DGA(DGBase):
         self.bilin_poly_list: list[Expr] | None = None
         # Pairs (i, j) of augmentations whose bilinearized differential has d^2 != 0, found by set_all_bilin
         self.bilin_d_squared_failures: list[tuple[int, int]] = []
+        # The format of the pickle this DGA was loaded from (from_pickle), or None for a DGA computed here
+        self.pickle_format: int | None = None
         self.homotopy_classes: list[list[int]] | None = None
         # filled in by set_homotopy_classes()
         self.n_homotopy_classes: int | None = None
@@ -264,7 +269,7 @@ class DGA(DGBase):
     def pickle(self, file_name: str, compress: bool = True) -> None:
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
         (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
-        storage: dict[str, Any] = {}
+        storage: dict[str, Any] = {'format': PICKLE_FORMAT}
         # Required for init
         storage['gradings'] = self.gradings
         storage['differentials'] = self.differentials
@@ -297,7 +302,8 @@ class DGA(DGBase):
     def from_pickle(cls, file_name: str, decompress: bool = False) -> DGA:
         """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is
         recomputed; with decompress, the augmentations are expanded from the compressed ones when they were not
-        stored."""
+        stored. dga.pickle_format is the file's format (PICKLE_FORMAT when it was saved by this code, 0 when it is
+        older than the format key)."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
         dga = DGA(
@@ -314,6 +320,7 @@ class DGA(DGBase):
             lin_only=storage.get('lin_only', False),
             homology_max_degree=storage.get('homology_max_degree')
         )
+        dga.pickle_format = storage.get('format', 0)
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
         dga.aug_symbols_to_comm_symbols = storage.get('aug_symbols_to_comm_symbols')

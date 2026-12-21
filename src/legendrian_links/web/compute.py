@@ -316,7 +316,7 @@ def build_plat(req: LinkRequest) -> ll.PlatDiagram:
         'n_strands': req.n_strands,
         'front_crossings': req.crossings,
         'n_copy': req.n_copy,
-        'mirror': req.mirror,
+        'reverse_front': req.reverse_front,
         'num_one_handle': len(req.strands_per_handle),
         'num_strands_per_handle': req.strands_per_handle,
     }
@@ -649,7 +649,8 @@ SVG_TEMPLATE = JINJA_ENV.get_template('diagram.svg')
 
 def draw_svg(req: LinkRequest) -> str:
     """The Lagrangian resolution of the plat of a request as a standalone SVG document, without disks or DGAs."""
-    pd = ll.PlatDiagram(n_strands=req.n_strands, front_crossings=req.crossings, n_copy=req.n_copy, mirror=req.mirror,
+    pd = ll.PlatDiagram(n_strands=req.n_strands, front_crossings=req.crossings, n_copy=req.n_copy,
+                        reverse_front=req.reverse_front,
                         num_one_handle=len(req.strands_per_handle), num_strands_per_handle=req.strands_per_handle,
                         lazy_disks=True, lazy_lch=True, lazy_rsft=True)
     return SVG_TEMPLATE.render(ctx=get_diagram_context(pd))

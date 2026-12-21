@@ -146,12 +146,12 @@ class TestAugmentations(unittest.TestCase):
 
     def test_rulings_predict_augmentation_count(self):
         """Ng-Sabloff's count of augmentations from graded rulings (see ruling_augmentation_count), on the
-        knots of links.json with rot = 0, their mirrors and 40 random plats. The rulings are found here by a search
-        that shares nothing with the augmentation code but the gradings of the crossings."""
+        knots of links.json with rot = 0, their reversed fronts and 40 random plats. The rulings are found here by a
+        search that shares nothing with the augmentation code but the gradings of the crossings."""
         cases = [(LINKS[name]['n_strands'], LINKS[name]['front_crossings'], name)
                  for name in ['m3_1', '4_1', '6_1', 'm5_2_1', 'm6_1_2', 'm8_21', 'K9_46', 'K10_140_2', 'K11n139',
                               'K14n8579', 'm10_132_v', 'm10_132_nv']]
-        cases += [(n, list(reversed(fc)), f"mirror of {name}") for n, fc, name in cases]
+        cases += [(n, list(reversed(fc)), f"reversed front of {name}") for n, fc, name in cases]
         cases += [(n, fc, "random") for n, fc in random_knot_plats(seed=1, count=40)]
         for n, front_crossings, name in cases:
             pd = plat(n, front_crossings, lazy_bilin=True)
@@ -302,12 +302,12 @@ class TestLinearizedHomology(unittest.TestCase):
     def test_isotopy_invariance(self):
         """tb, rot, the set of linearized polynomials, the set of bilinearized polynomials and the normalized
         augmentation count 2^(-chi*/2) #Aug (Ng-Sabloff) are invariants of Legendrian isotopy. Check them under a
-        Reidemeister I move at either end, under reversing the orientation and under mirror=True. mirror=True
+        Reidemeister I move at either end, under reversing the orientation and under reverse_front=True, which
         reflects the front in a vertical line, the map (x, y, z) -> (-x, -y, z): rotation by pi about the z-axis.
         The change of coordinates z -> z + xy/2 takes dz - y dx to dz + (x dy - y dx)/2, which every rotation about
         the z-axis preserves, and commutes with this one; so it is the end of a path of contactomorphisms from the
-        identity, and a Legendrian isotopy. (The raw count is not invariant: the mirror of m5_2_1 has 2 augmentations
-        to its 1.)"""
+        identity, and a Legendrian isotopy. (The raw count is not invariant: the reversed front of m5_2_1 has 2
+        augmentations to its 1.)"""
 
         def invariants(pd):
             dga = pd.lch_dga
@@ -321,7 +321,7 @@ class TestLinearizedHomology(unittest.TestCase):
                 'kink at start': plat(*kinked(n, front_crossings, at_start=True)),
                 'kink at end': plat(*kinked(n, front_crossings, at_start=False)),
                 'reversed': plat(n, front_crossings, orientation_flips=[True]),
-                'mirror': plat(n, front_crossings, mirror=True),
+                'front reversed': plat(n, front_crossings, reverse_front=True),
             }
             for move, pd in moved.items():
                 self.assertEqual(invariants(pd), expected, f"{name}, {move}")
