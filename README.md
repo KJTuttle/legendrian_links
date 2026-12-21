@@ -448,7 +448,7 @@ Bilinearized homology and the rest then work as usual. With very many augmentati
 - **Output:** a dict from Poincaré polynomial to number of augmentations. The polynomials are those of `bilin_poincare_poly(aug, aug)`, and the counts add up to `n_augs`.
 - **Speed:** it handles 64 augmentations per machine word and skips free generators absent from the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`).
 - **Only $\mathbb{Z}/2$** for now, since it stores one bit per augmentation. $\mathbb{Z}/p$ is on the [to do list](#to-do-list).
-- The ungraded lists of the Petkova–Schwartz atlas grids can be recomputed exactly this way. [docs/results.md](docs/results.md) reports lists from a random sample, which are lower bounds.
+- This method has given exact m = 1 lists for 2,252 of the 2,352 Petkova–Schwartz grids that were first sampled ([docs/results.md](docs/results.md)). The other 100 are still random samples, which are lower bounds.
 
 ### Ruling polynomials
 
