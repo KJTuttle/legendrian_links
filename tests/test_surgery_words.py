@@ -1,4 +1,4 @@
-"""Tests of cyclic words: the rotation sign, canonical representatives and the enumeration (milestone M3)."""
+"""Tests of cyclic words: the rotation sign, canonical representatives and the enumeration."""
 import itertools
 import unittest
 
@@ -117,13 +117,13 @@ class TestEnumeration(unittest.TestCase):
                 self.assertEqual(list(cyclic_words(dga, w, k, cap)), expected.get(k, []), (name, k, cap))
 
     def test_matches_brute_force(self):
-        """The pruned search equals brute force on every M1 example, up to weight 8 for the small ones and 6 for the
-        rest."""
+        """The pruned search equals brute force on the plats in PLATS and FAST_KNOTS, the hand-entered DGAs in
+        EXAMPLES and the NECKLACE_CASES, up to weight 8 for the small plats and 6 for the rest."""
         self.compare_with_brute_force(list(PLATS) + FAST_KNOTS, lambda name: 8 if name in self.SMALL else 6)
 
     @pytest.mark.slow
     def test_matches_brute_force_weight_8(self):
-        """The same on every M1 example up to weight 8 (about a minute)."""
+        """The same on all of those examples up to weight 8 (about a minute)."""
         self.compare_with_brute_force(list(PLATS) + FAST_KNOTS, lambda name: 8)
 
     def test_reps_are_canonical_and_sorted(self):

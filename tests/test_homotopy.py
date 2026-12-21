@@ -151,7 +151,7 @@ class TestHandExamples(unittest.TestCase):
     def test_unknot_and_trefoil(self):
         """Unknot (tb -1): 1 augmentation, homotopy cardinality 1/(q - 1). Right trefoil (tb 1): q^2 + 1
         augmentations, no generators of degree -1, so q^2 + 1 classes, each with LCH = q + 2, and homotopy
-        cardinality (q^2 + 1)/(q - 1) (Plan 4's hand count). Both NRSS identities hold."""
+        cardinality (q^2 + 1)/(q - 1) (counted by hand). Both NRSS identities hold."""
         for q in (2, 3, 5):
             for n_strands, crossings, n_augs, cardinality in [
                 (2, [], 1, sympy.Rational(1, q - 1)),

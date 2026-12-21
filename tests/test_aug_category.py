@@ -166,7 +166,7 @@ class TestStructure(unittest.TestCase):
                 self.assertEqual(chord_part, bilinearized, (name, p, m))
 
     def test_duality(self):
-        """dim H^k Hom_+(e, e) = dim LCH^e_{1-k} (NRSSZ duality), the shortcut stage 1 of Plan 4 used."""
+        """dim H^k Hom_+(e, e) = dim LCH^e_{1-k} (NRSSZ duality), which homotopy.homotopy_cardinality uses."""
         for name, p, m in self.CASES:
             base, dga, augs = knot(name, p, m)
             for aug, e in zip(dga.augmentations[:6], augs[:6], strict=False):
@@ -237,7 +237,8 @@ class TestAutAndIsomorphism(unittest.TestCase):
         self.assertGreater(n_isomorphic, 10)
 
     def test_aut_shortcut(self):
-        """When dim LCH_1 = 1, H^0 Hom_+(e, e) is the unit's line and |Aut e| = q - 1, as stage 1 assumed."""
+        """When dim LCH_1 = 1, H^0 Hom_+(e, e) is the unit's line and |Aut e| = q - 1, which
+        homotopy.homotopy_cardinality uses."""
         for name, p in itertools.product(SMALL_KNOTS, (2, 3, 5)):
             base, dga, augs = knot(name, p)
             for aug, e in zip(dga.augmentations[:8], augs[:8], strict=False):

@@ -1,7 +1,7 @@
-"""Augmentations and (bi)linearized homology of the LCH DGA with 1-handles (direction 5 of the future-directions
-plan). Augmentations only see generators of degree 0 and the differentials of degree 1, and the default
-handle_max_degree = 1 keeps every internal generator c^p of degree <= 1, so the search is exact. The (bi)linearized
-polynomials are cut off at degree handle_max_degree - 1, the last degree whose homology the truncation leaves right.
+"""Augmentations and (bi)linearized homology of the LCH DGA with 1-handles. Augmentations only see generators of
+degree 0 and the differentials of degree 1, and the default handle_max_degree = 1 keeps every internal generator c^p of
+degree <= 1, so the search is exact. The (bi)linearized polynomials are cut off at degree handle_max_degree - 1, the
+last degree whose homology the truncation leaves right.
 
 The examples are a trefoil on the plat strands with a 2-strand handle on top, and crossings between them. They were
 found by a random search for diagrams with several augmentations."""

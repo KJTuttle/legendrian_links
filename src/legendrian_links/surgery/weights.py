@@ -1,7 +1,7 @@
 """Positive integer action weights for a quiver DGA, with every word of the differential of c lighter than c.
 
-Plats carry no true chord lengths, so these weights are combinatorial: enough for the truncation of the cyclic complex
-and for the proof, but barcodes built from them are not Legendrian invariants.
+Plats carry no true chord lengths, so these weights are combinatorial: enough for the truncation of the cyclic complex,
+but barcodes built from them are not Legendrian invariants.
 """
 from __future__ import annotations
 

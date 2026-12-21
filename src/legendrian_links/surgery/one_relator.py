@@ -1,5 +1,5 @@
-"""Predicted symplectic homology for a laurent DGA with one chord whose differential is a relator (Step 4 of the plan
-"Symplectic homology split by conjugacy class").
+"""Predicted symplectic homology for a laurent DGA with one chord whose differential is a relator, split by
+conjugacy class.
 
 After cancel_units, the DGA of T*T^2 and of T*Sigma_g (g >= 2) is B = k[F] * k<x>, with F free on the handle letters,
 every handle letter in degree 0, |x| = 1 and

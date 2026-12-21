@@ -1,4 +1,4 @@
-"""Homology of the cyclic complex against the prototype's numbers and known answers (milestones M5 onwards)."""
+"""Homology of the cyclic complex against the numbers of an earlier prototype and known answers."""
 import json
 import logging
 import unittest
