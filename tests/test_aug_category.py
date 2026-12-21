@@ -220,8 +220,8 @@ class TestStructure(unittest.TestCase):
 class TestAutAndIsomorphism(unittest.TestCase):
 
     def test_isomorphism_is_homotopy(self):
-        """Isomorphism in H^0 Aug_+ is DGA homotopy for a knot with one base point (NRSSZ Proposition 5.17): every pair
-        of augmentations of the small knots, and of the first atlas knots, over F_2 and F_3."""
+        """Isomorphism in H^0 Aug_+ is DGA homotopy for a knot with one base point (NRSSZ v3, Proposition 5.19): every
+        pair of augmentations of the small knots, and of the first atlas knots, over F_2 and F_3."""
         plats = list(SMALL_KNOTS) + [(n, c) for _, n, c, _ in NG_ATLAS[:6]]
         n_isomorphic = 0
         for plat, p in itertools.product(plats, (2, 3)):
