@@ -736,7 +736,7 @@ class DGA(DGBase):
         self.homotopy_classes = self.n_homotopy_classes = None   # they index the old list
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
-    def _set_n_augs_from_compressed(self) -> None:
+    def _count_augs_from_compressed(self) -> int:
         """Count the augmentations without expanding them: each free generator multiplies the count by coeff_mod.
         This is the full count even when aug_fill_na is set."""
         if self.augmentations_compressed is None:
@@ -745,4 +745,16 @@ class DGA(DGBase):
         for aug_c in self.augmentations_compressed:
             n_unset_vars = len([k for k, v in aug_c.items() if v is polynomials.UNSET_VAR])
             count += self.coeff_mod ** n_unset_vars
-        self.n_augs = count
+        return count
+
+    def _set_n_augs_from_compressed(self) -> None:
+        """Set self.n_augs to the full count, without expanding the augmentations."""
+        self.n_augs = self._count_augs_from_compressed()
+
+    def has_all_augmentations(self) -> bool:
+        """Whether self.augmentations lists every augmentation. It does not when aug_fill_na, or the fill_na of
+        decompress_augmentations, filled free variables with one value, or before the augmentations are decompressed.
+        Compared with the full count at each call, so it always describes the current list."""
+        if self.augmentations is None or self.augmentations_compressed is None:
+            return False
+        return len(self.augmentations) == self._count_augs_from_compressed()

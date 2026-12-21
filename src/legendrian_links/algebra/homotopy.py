@@ -286,9 +286,10 @@ def homotopy_cardinality(
     :param linearized_polys: linearized Poincare polynomial of each augmentation, indexed as in classes
     :param automorphisms: |Aut e| of the augmentation with this index, for classes with dim LCH^e_1 > 1
     """
-    if dga.homology_max_degree is not None or dga.aug_fill_na is not None:
-        raise ValueError("The homotopy cardinality needs all the augmentations and their whole linearized homology (no "
-                         "aug_fill_na or homology_max_degree)")
+    if dga.homology_max_degree is not None or not dga.has_all_augmentations():
+        raise ValueError("The homotopy cardinality needs all the augmentations (decompressed, with no free variables "
+                         "filled by aug_fill_na or fill_na) and their whole linearized homology (no "
+                         "homology_max_degree)")
     if dga.grading_mod:
         return Cardinality(None, f"the homotopy cardinality needs Z gradings, not grading_mod {dga.grading_mod}")
     q = sympy.Integer(dga.coeff_mod)

@@ -276,8 +276,9 @@ def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
     if pd.knots[0]['rot'] != 0:
         raise ValueError(f"nrss_check needs rotation number 0 (Z-graded augmentations), not {pd.knots[0]['rot']}")
     dga = pd.lch_dga if dga is None else dga
-    if dga is None or dga.grading_mod or dga.n_augs is None or dga.aug_fill_na is not None:
-        raise ValueError("nrss_check needs the Z-graded LCH DGA with all its augmentations (no aug_fill_na)")
+    if dga is None or dga.grading_mod or dga.n_augs is None or not dga.has_all_augmentations():
+        raise ValueError("nrss_check needs the Z-graded LCH DGA with all its augmentations (decompressed, with no free "
+                         "variables filled by aug_fill_na or fill_na)")
     q = sympy.Integer(dga.coeff_mod)
     tb = pd.knots[0]['tb']
     chi_star = shifted_euler_characteristic(list(dga.gradings.values()))

@@ -215,6 +215,59 @@ class TestHandExamples(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'knots'):
             rulings.nrss_check(hopf)
 
+    def test_partial_augmentation_list_is_refused(self):
+        """decompress_augmentations(fill_na=0) keeps 6 of the 10 augmentations of the trefoil over F_3. The homotopy
+        cardinality and nrss_check then refuse the short list, and give (3^2 + 1)/(3 - 1) = 5 again once every
+        augmentation is back."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+        pd.set_lch(coeff_mod=3)
+        dga = pd.lch_dga
+        self.assertTrue(dga.has_all_augmentations())
+        self.assertEqual(dga.homotopy_cardinality().value, 5)
+        dga.decompress_augmentations(fill_na=0)
+        self.assertEqual((len(dga.augmentations), dga.n_augs), (6, 6))
+        self.assertFalse(dga.has_all_augmentations())
+        with self.assertRaisesRegex(ValueError, 'aug_fill_na.*fill_na'):
+            dga.homotopy_cardinality()
+        with self.assertRaisesRegex(ValueError, 'aug_fill_na.*fill_na'):
+            rulings.nrss_check(pd)
+        dga.decompress_augmentations()
+        self.assertTrue(dga.has_all_augmentations())
+        self.assertEqual(dga.homotopy_cardinality().value, 5)
+        check = rulings.nrss_check(pd)
+        self.assertEqual(check.cardinality.value, 5)
+        self.assertTrue(check.agrees(), check)
+
+    def test_aug_fill_na_in_the_constructor(self):
+        """The trefoil over F_3 with aug_fill_na=0 has a short list, which both functions refuse. The unknot has no free
+        variables, so its list is complete whatever aug_fill_na is, and both give the same values as without it."""
+        trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True, aug_fill_na=0)
+        trefoil.set_lch(coeff_mod=3)
+        self.assertEqual(trefoil.lch_dga.n_augs, 6)
+        with self.assertRaisesRegex(ValueError, 'aug_fill_na'):
+            trefoil.lch_dga.homotopy_cardinality()
+        with self.assertRaisesRegex(ValueError, 'aug_fill_na'):
+            rulings.nrss_check(trefoil)
+        checks = []
+        for fill_na in (None, 0):
+            unknot = ll.PlatDiagram(n_strands=2, front_crossings=[], lazy_lch=True, aug_fill_na=fill_na)
+            unknot.set_lch(coeff_mod=3)
+            self.assertEqual(unknot.lch_dga.homotopy_cardinality().value, sympy.Rational(1, 2))
+            checks.append(rulings.nrss_check(unknot))
+        self.assertEqual(checks[0], checks[1])
+        self.assertTrue(checks[1].agrees(), checks[1])
+
+    def test_uncounted_augmentations_are_not_complete(self):
+        """has_all_augmentations is False before the augmentations are found and while they are only compressed."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+        pd.set_lch(coeff_mod=3, lazy_augs=True, lazy_bilin=True)
+        self.assertFalse(pd.lch_dga.has_all_augmentations())
+        pd.lch_dga.set_augmentations(decompress=False)
+        self.assertEqual(pd.lch_dga.n_augs, 10)
+        self.assertFalse(pd.lch_dga.has_all_augmentations())
+        with self.assertRaises(ValueError):
+            rulings.nrss_check(pd)
+
 
 class TestAgainstBruteForce(unittest.TestCase):
 
