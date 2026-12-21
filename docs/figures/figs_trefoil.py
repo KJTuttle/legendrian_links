@@ -242,56 +242,112 @@ TREFOIL_SEARCH_Z2 = {
 }
 
 
+# The same search over Z/3, recorded the same way. The search first scales the equation by 2, so that it reads
+# 2 + x1 + x3 + x1 x2 x3 = 0, and the nodes below the root show that equation after their substitutions. DEAD marks
+# a leaf with no solution.
+DEAD = 'dead'
+TREFOIL_SEARCH_Z3 = {
+    'root': ('1 + 2x1 + 2x3 + 2x1 x2 x3', ['scaled by 2: 2 + x1 + x3 + x1 x2 x3;', 'branch on x1 (it ties with x3)'],
+             [('x1 = 0', 'a'), ('x1 = 1', 'b'), ('x1 = 2', 'c')], None),
+    'a': ('2 + x3', ['affine, so x3 = 1;', 'x2 is free'], [], (0, None, 1)),
+    'b': ('x3 + x2 x3', ['nothing to solve; branch on x3', '(2 monomials, x2 has 1)'],
+          [('x3 = 0', 'b0'), ('x3 = 1', 'b1'), ('x3 = 2', 'b2')], None),
+    'b0': ('0', ['the polynomial is gone,', 'so x2 is free'], [], (1, None, 0)),
+    'b1': ('1 + x2', ['affine, so x2 = 2'], [], (1, 2, 1)),
+    'b2': ('2 + 2x2', ['affine, so x2 = 2'], [], (1, 2, 2)),
+    'c': ('1 + x3 + 2x2 x3', ['nothing to solve; branch on x3', '(2 monomials, x2 has 1)'],
+          [('x3 = 0', 'c0'), ('x3 = 1', 'c1'), ('x3 = 2', 'c2')], None),
+    'c0': ('1', ['a nonzero constant,', 'so no solution'], [], DEAD),
+    'c1': ('2 + 2x2', ['affine, so x2 = 2'], [], (2, 2, 1)),
+    'c2': ('x2', ['affine, so x2 = 0'], [], (2, 0, 2)),
+}
+
+
 def solution_text(sol):
     """A compressed solution as the doc writes it: {x1: 0, x2: None, x3: 1}."""
     return '{' + ', '.join(f'x{i + 1}: {v}' for i, v in enumerate(sol)) + '}'
 
 
-def fig_trefoil_search_tree():
-    """trefoil_search_tree.svg: the zero_set search tree of the trefoil over Z/2, in the style of search_tree.svg.
-    Each node shows its remaining equation and what the node does; each edge the value chosen; each leaf its
-    compressed solution and how many augmentations it stands for."""
-    dga, compressed = trefoil_aug_dga(2)
-    leaves = [v[3] for v in TREFOIL_SEARCH_Z2.values() if v[3] is not None]
-    assert leaves == [as_x(a) for a in compressed]
-    pos = {'root': (400, 58), 'a': (165, 205), 'b': (560, 190), 'b0': (420, 365), 'b1': (690, 365)}
-    w = 250
+def search_tree_body(tree, pos, w, p):
+    """The SVG body of a recorded zero_set search tree over Z/p (TREFOIL_SEARCH_Z2 or TREFOIL_SEARCH_Z3) with its
+    nodes centred at pos and boxes w wide: each node shows its remaining equation and what it does, each edge the
+    value chosen, each leaf its compressed solution and how many augmentations it stands for (or that it has none)."""
+    def n_augs(sol):
+        return p ** sum(v is None for v in sol)
+
     body = ''
     heights = {}
-    for key, (_, notes, _, sol) in TREFOIL_SEARCH_Z2.items():
-        heights[key] = 30 + 16 * len(notes) + (46 if sol else 0)
-    for key, (_, _, children, _) in TREFOIL_SEARCH_Z2.items():
+    for key, (_, notes, _, sol) in tree.items():
+        heights[key] = 30 + 16 * len(notes) + (46 if sol and sol != DEAD else 0)
+    for key, (_, _, children, _) in tree.items():
         x1, y1 = pos[key]
         for label, child in children:
             x2, y2 = pos[child]
             ya, yb = y1 + heights[key] / 2, y2 - heights[child] / 2
             body += arrow_line(x1, ya, x2, yb)
             mx, my = (x1 + x2) / 2, (ya + yb) / 2
+            if abs(x2 - x1) < 1:
+                body += text(mx + 8, my - 6, label, size=13, fill=COLORS[1], weight='bold', anchor='start',
+                             halo=True)
+                continue
             right = x2 >= x1
             body += text(mx + (10 if right else -10), my - 6, label, size=13, fill=COLORS[1], weight='bold',
                          anchor='start' if right else 'end', halo=True)
-    for key, (poly, notes, _, sol) in TREFOIL_SEARCH_Z2.items():
+    for key, (poly, notes, _, sol) in tree.items():
         x, y = pos[key]
         h = heights[key]
-        fill = '#e8f5e9' if sol else '#eef4fb'
-        body += box(x, y, w, h, fill=fill, stroke=COLORS[2] if sol else COLORS[0])
+        if sol == DEAD:
+            fill, stroke = '#f4f4f4', MUTED
+        elif sol:
+            fill, stroke = '#e8f5e9', COLORS[2]
+        else:
+            fill, stroke = '#eef4fb', COLORS[0]
+        body += box(x, y, w, h, fill=fill, stroke=stroke, dash='5,4' if sol == DEAD else '')
         top = y - h / 2
         body += text(x, top + 17, f'{poly} = 0', size=14)
         for i, note in enumerate(notes):
             body += text(x, top + 36 + 16 * i, note, size=12, fill=MUTED)
-        if sol:
-            n = 2 ** sum(v is None for v in sol)
+        if sol and sol != DEAD:
+            n = n_augs(sol)
             ly = top + 30 + 16 * len(notes)
             body += (f'<line x1="{x - w / 2 + 12}" y1="{ly:.1f}" x2="{x + w / 2 - 12}" y2="{ly:.1f}" '
                      f'stroke="#bfe0c4"/>\n')
             body += text(x, ly + 14, solution_text(sol), size=13, weight='bold')
             body += text(x, ly + 32, f'{n} augmentation' + ('s' if n > 1 else ''), size=12, fill=COLORS[2],
                          weight='bold')
-    total = sum(2 ** sum(v is None for v in s) for s in leaves)
-    assert total == dga.n_augs
-    body += text(400, 448, f'3 compressed solutions, {" + ".join(str(2 ** sum(v is None for v in s)) for s in leaves)} '
-                 f'= {total} augmentations over Z/2 (a free unknown, None, takes both values)', size=13)
-    write('trefoil_search_tree.svg', svg_document(830, 470, body))
+    return body
+
+
+def search_tree_leaves(tree):
+    """The compressed solutions at the leaves of a recorded search tree, in the order the search found them."""
+    return [v[3] for v in tree.values() if v[3] is not None and v[3] != DEAD]
+
+
+def fig_trefoil_search_tree():
+    """trefoil_search_tree.svg and trefoil_search_tree_z3.svg: the zero_set search trees of the trefoil over Z/2 and
+    Z/3, in the style of search_tree.svg. Both check their leaves against dga.augmentations_compressed."""
+    for p, tree, pos, w, size, name in [
+        (2, TREFOIL_SEARCH_Z2,
+         {'root': (400, 58), 'a': (165, 205), 'b': (560, 190), 'b0': (420, 365), 'b1': (690, 365)},
+         250, (830, 470), 'trefoil_search_tree.svg'),
+        (3, TREFOIL_SEARCH_Z3,
+         {'root': (600, 58), 'a': (115, 205), 'b': (340, 205), 'c': (985, 205),
+          'b0': (125, 385), 'b1': (340, 385), 'b2': (555, 385),
+          'c0': (770, 385), 'c1': (985, 385), 'c2': (1200, 385)},
+         205, (1320, 490), 'trefoil_search_tree_z3.svg'),
+    ]:
+        dga, compressed = trefoil_aug_dga(p)
+        leaves = search_tree_leaves(tree)
+        assert leaves == [as_x(a) for a in compressed], (p, leaves)
+        counts = [p ** sum(v is None for v in s) for s in leaves]
+        assert sum(counts) == dga.n_augs
+        body = search_tree_body(tree, pos, w, p)
+        width, height = size
+        takes = 'both' if p == 2 else f'all {p}'
+        body += text(pos['root'][0], height - 22,
+                     f'{len(leaves)} compressed solutions, {" + ".join(map(str, counts))} = {sum(counts)} '
+                     f'augmentations over Z/{p} (a free unknown, None, takes {takes} values)', size=13)
+        write(name, svg_document(width, height, body))
 
 
 # ---------------------------------------------------------------------------------------------------------------

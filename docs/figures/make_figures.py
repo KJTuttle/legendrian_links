@@ -701,10 +701,19 @@ def fig_disk_graph():
     trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
     g = trefoil.disk_graph
     paths = g.compute_paths_from_vertex(0)
+    def heights(v):
+        # The heights of the top and bottom boundary strands at the segment's left end (at its right end when it
+        # starts at a cusp, where the left end is a point)
+        left = v.left_y_values
+        values = left if None not in left and left[0] != left[1] else v.right_y_values
+        return tuple(values)
+
     cols = {}
     for i, v in enumerate(g.vertices):
         cols.setdefault(v.x, []).append(i)
-    col_w, row_h, ox, oy = 105, 30, 60, 60
+    for idxs in cols.values():
+        idxs.sort(key=lambda i: (heights(g.vertices[i]), i))  # top to bottom, as in the diagram
+    col_w, row_h, ox, oy = 115, 34, 60, 60
     pos = {}
     max_rows = max(len(v) for v in cols.values())
     for x, idxs in cols.items():
@@ -740,6 +749,8 @@ def fig_disk_graph():
         body += text(x, y + 1, str(i), size=10)
         if v.corner:
             body += text(x + 17, y - 8, v.corner, size=10, fill=MUTED, style='italic')
+        top, bottom = heights(v)
+        body += text(x + 15, y + 10, f'{top:g}–{bottom:g}', size=9, fill=MUTED, anchor='start')
     for x in sorted(cols):
         body += text(ox + col_w * x, oy - 35, f'x = {x}', size=12, fill=MUTED)
     ly = oy + max_rows * row_h + 15
@@ -753,9 +764,10 @@ def fig_disk_graph():
         body += f'<line x1="{lx}" y1="{ly}" x2="{lx + 26}" y2="{ly}" stroke="{color}" stroke-width="2.5"/>\n'
         body += text(lx + 32, ly, f'disk {k}', size=12, anchor='start')
         lx += 95
-    body += text(ox - 20, ly + 28, 'Small letters give the corner of a vertex. The colored paths are the three disks '
-                 'that start at vertex 0.', size=12, anchor='start', fill=MUTED)
-    write('trefoil_disk_graph.svg', svg_document(ox + col_w * max(cols) + 60, ly + 50, body))
+    body += text(ox - 20, ly + 28, 'Small letters give the corner of a vertex, and a-b the heights of its top and '
+                 'bottom strands. The colored paths are the three disks that start at vertex 0.', size=12,
+                 anchor='start', fill=MUTED)
+    write('trefoil_disk_graph.svg', svg_document(ox + col_w * max(cols) + 70, ly + 50, body))
 
 
 def fig_hopf_rsft_disk():

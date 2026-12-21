@@ -410,11 +410,12 @@ The code builds and searches these chains with four functions:
 
 The figures below draw this graph and three of its paths.
 
-![The trefoil's disk segment graph: 49 numbered vertices arranged in columns x = 0 to 6, with the 55 edges between neighboring columns in light grey. Initial vertices (cusps in column 0 and 'l' corners: 0, 1, 9, 18, 27, 36, 45) are ringed in green, terminal vertices ('r' corners and the cusps in column 6: 10, 19, 28, 37, 46, 47, 48) in purple, and small letters give each corner vertex's corner type. Three colored paths start at vertex 0 and end at vertex 37: disk 0 in gold through 2, 12, 25; disk 1 in blue through 7, 11, 21; disk 2 in red through 7, 16, 25. Where two paths share an edge (0 to 7, and 25 to 37) they run side by side](figures/trefoil_disk_graph.svg)
+![The trefoil's disk segment graph: 49 numbered vertices arranged in columns x = 0 to 6, each column ordered top to bottom and each vertex labeled with the heights of its top and bottom strands, such as 0–1, with the 55 edges between neighboring columns in light grey. Initial vertices (cusps in column 0 and 'l' corners: 0, 1, 9, 18, 27, 36, 45) are ringed in green, terminal vertices ('r' corners and the cusps in column 6: 10, 19, 28, 37, 46, 47, 48) in purple, and small letters give each corner vertex's corner type. Three colored paths start at vertex 0 and end at vertex 37: disk 0 in gold through 2, 12, 25; disk 1 in blue through 7, 11, 21; disk 2 in red through 7, 16, 25. Where two paths share an edge (0 to 7, and 25 to 37) they run side by side](figures/trefoil_disk_graph.svg)
 
-*The disk segment graph. Each vertex is a disk segment, numbered by its index in `pd.disk_graph.vertices`, and
-each edge joins slices in neighboring columns whose ends match. A disk is a path from a green (initial) vertex to
-a purple (terminal) one. The colored paths are the three disks that start at vertex 0.*
+*The disk segment graph. Each vertex is a disk segment, numbered by its index in `pd.disk_graph.vertices` and
+labeled with the heights of its top and bottom strands (such as 0–1), so it can be found in the diagram. Each edge
+joins slices in neighboring columns whose ends match. A disk is a path from a green (initial) vertex to a purple
+(terminal) one. The colored paths are the three disks that start at vertex 0.*
 
 ![Three copies of the resolved trefoil, one per disk that starts at vertex 0, each with the disk shaded and its corners marked + and −. Disk 0: {4} → {3}, path 0, 2, 12, 25, 37. Disk 1: {4} → {1}, path 0, 7, 11, 21, 37. Disk 2: {4} → {1}{2}{3}, path 0, 7, 16, 25, 37](figures/trefoil_disks.svg)
 
@@ -979,6 +980,12 @@ Nothing changes until step 8, where the coefficients become $`\mathbb{Z}/3`$. Wi
 
 Two of the six solutions have a free unknown, so there are 3 + 3 + 1 + 1 + 1 + 1 = 10 augmentations. Each
 still has linearized polynomial `q + 2`.
+
+![The search tree over Z/3. The root holds 1 + 2x1 + 2x3 + 2x1 x2 x3 = 0; the search scales it by 2 to 2 + x1 + x3 + x1 x2 x3 and branches on x1, which ties with x3. The edge x1 = 0 leads to a leaf, 2 + x3 = 0: affine, so x3 = 1, and x2 is free; solution {x1: 0, x2: None, x3: 1}, 3 augmentations. The edge x1 = 1 leads to x3 + x2 x3 = 0, which branches on x3. Its edge x3 = 0 leads to 0 = 0, x2 free; solution {x1: 1, x2: None, x3: 0}, 3 augmentations. Its edge x3 = 1 leads to 1 + x2 = 0, so x2 = 2; solution {x1: 1, x2: 2, x3: 1}. Its edge x3 = 2 leads to 2 + 2x2 = 0, so x2 = 2; solution {x1: 1, x2: 2, x3: 2}. The edge x1 = 2 leads to 1 + x3 + 2x2 x3 = 0, which also branches on x3. Its edge x3 = 0 leads to 1 = 0, a nonzero constant, so no solution, drawn as a grey dashed box. Its edge x3 = 1 leads to 2 + 2x2 = 0, so x2 = 2; solution {x1: 2, x2: 2, x3: 1}. Its edge x3 = 2 leads to x2 = 0; solution {x1: 2, x2: 0, x3: 2}. Each of the last four solutions is 1 augmentation. A line below: 6 compressed solutions, 3 + 3 + 1 + 1 + 1 + 1 = 10 augmentations over Z/3](figures/trefoil_search_tree_z3.svg)
+
+*The same search over Z/3, drawn like [the tree over Z/2](#the-search-tree-for-the-trefoil). Each node now has
+three children, and one branch, `x1 = 2, x3 = 0`, ends in `1 = 0` with no solution. The leaves are the six
+solutions above, in the same order.*
 
 ### What `t = 1` would have done
 

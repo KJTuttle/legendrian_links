@@ -643,8 +643,9 @@ inside of a right cusp's loop, with its `'l'` corner at the loop's crossing. Her
 
 ![The disk segment graph of the trefoil](figures/trefoil_disk_graph.svg)
 
-*The disk segment graph of the trefoil, drawn column by column. Green vertices are initial, purple ones are terminal,
-and the three colored paths are the disks that start at vertex 0.*
+*The disk segment graph of the trefoil, drawn column by column. Each vertex is labeled with the heights of its top and
+bottom strands, such as 0–1. Green vertices are initial, purple ones are terminal, and the three colored paths are
+the disks that start at vertex 0.*
 
 Vertex 0 is the strip closed off by the upper left cusp, and three paths lead from it to a terminal vertex. The
 search starts from vertex 0, so these are disks 0, 1 and 2, and disk 2 is the third path.
