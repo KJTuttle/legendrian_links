@@ -1,28 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="310" viewBox="0 0 800 310" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="875" height="278" viewBox="0 0 875 278" font-family="Helvetica, Arial, sans-serif">
 <rect width="100%" height="100%" fill="white"/>
 <defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
-<text x="90.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 1</text>
-<text x="185.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 2</text>
-<text x="280.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 3</text>
-<text x="375.0" y="265.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 4</text>
-<text x="35.0" y="50.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 2</text>
-<text x="35.0" y="125.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 1</text>
-<text x="35.0" y="200.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 0</text>
-<circle cx="90" cy="200" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
-<text x="90.0" y="201.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">z</text>
-<circle cx="185" cy="125" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
-<text x="185.0" y="126.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">y</text>
-<circle cx="280" cy="50" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
-<text x="280.0" y="51.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">x</text>
-<circle cx="375" cy="50" r="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
-<text x="375.0" y="51.0" font-size="16" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">w</text>
-<line x1="267" y1="61" x2="198" y2="114" stroke="#d9622b" stroke-width="2.2" marker-end="url(#arrow-d9622b)"/>
-<text x="250.5" y="79.5" font-size="14" fill="#d9622b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">d₁</text>
-<path d="M 365 64 Q 290.0 150 202 128" fill="none" stroke="#2a9d5c" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arrow-2a9d5c)"/>
-<text x="315.0" y="155.0" font-size="13" fill="#2a9d5c" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">d₂ (zero on E₂)</text>
-<text x="232.5" y="293.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">generators by filtration p and degree q</text>
-<text x="440.0" y="45.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">E₁ = all four generators: p + p²q + p³q² + p⁴q²</text>
-<text x="440.0" y="71.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">d₁ (∂x = y) lowers p by 1 and kills x and y</text>
-<text x="440.0" y="97.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">E₂ = E₃ = ... : p + p⁴q²</text>
-<text x="440.0" y="123.0" font-size="13" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">∂w = y lowers p by 2, but y is already gone</text>
+<text x="148.0" y="24.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">E₁: the terms without r</text>
+<line x1="70" y1="56" x2="70" y2="204" stroke="#eeeeee"/>
+<text x="70.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 1</text>
+<line x1="122" y1="56" x2="122" y2="204" stroke="#eeeeee"/>
+<text x="122.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 2</text>
+<line x1="174" y1="56" x2="174" y2="204" stroke="#eeeeee"/>
+<text x="174.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 3</text>
+<line x1="226" y1="56" x2="226" y2="204" stroke="#eeeeee"/>
+<text x="226.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 4</text>
+<text x="40.0" y="182.0" font-size="12" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 0</text>
+<text x="40.0" y="130.0" font-size="12" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 1</text>
+<text x="40.0" y="78.0" font-size="12" fill="#777777" text-anchor="end" font-weight="normal" font-style="normal" dominant-baseline="middle">q = 2</text>
+<ellipse cx="70" cy="182" rx="17" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="70.0" y="183.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">z</text>
+<ellipse cx="122" cy="130" rx="17" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="122.0" y="131.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">y</text>
+<ellipse cx="174" cy="78" rx="17" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="174.0" y="79.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">x</text>
+<ellipse cx="226" cy="78" rx="17" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="226.0" y="79.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">w</text>
+<line x1="161" y1="89" x2="135" y2="119" stroke="#d9622b" stroke-width="2.2" marker-end="url(#arrow-d9622b)"/>
+<text x="132.0" y="86.0" font-size="14" fill="#d9622b" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">d₁</text>
+<text x="148.0" y="258.0" font-size="12" fill="#d9622b" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">d₁ x = y kills x and y</text>
+<text x="148.0" y="240.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p + p²q + p³q² + p⁴q²</text>
+<text x="430.0" y="24.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">E₂: the coefficient of r</text>
+<line x1="352" y1="56" x2="352" y2="204" stroke="#eeeeee"/>
+<text x="352.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 1</text>
+<line x1="404" y1="56" x2="404" y2="204" stroke="#eeeeee"/>
+<text x="404.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 2</text>
+<line x1="456" y1="56" x2="456" y2="204" stroke="#eeeeee"/>
+<text x="456.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 3</text>
+<line x1="508" y1="56" x2="508" y2="204" stroke="#eeeeee"/>
+<text x="508.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 4</text>
+<ellipse cx="352" cy="182" rx="17" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="352.0" y="183.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">z</text>
+<circle cx="404" cy="130" r="17" fill="white" stroke="#cccccc" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="404.0" y="131.0" font-size="15" fill="#bbbbbb" text-anchor="middle" font-weight="normal" font-style="italic" dominant-baseline="middle">y</text>
+<circle cx="456" cy="78" r="17" fill="white" stroke="#cccccc" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="456.0" y="79.0" font-size="15" fill="#bbbbbb" text-anchor="middle" font-weight="normal" font-style="italic" dominant-baseline="middle">x</text>
+<ellipse cx="508" cy="78" rx="25" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="508.0" y="79.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">w + x</text>
+<path d="M 496 93 Q 466.0 160 424 136" fill="none" stroke="#2a9d5c" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arrow-2a9d5c)"/>
+<text x="478.0" y="170.0" font-size="14" fill="#2a9d5c" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">d₂</text>
+<text x="430.0" y="258.0" font-size="12" fill="#2a9d5c" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">d₂ would hit y, which is gone: d₂ = 0</text>
+<text x="430.0" y="240.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p + p⁴q²</text>
+<text x="712.0" y="24.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">E₃ = E₄: the coefficients of r², r³</text>
+<line x1="634" y1="56" x2="634" y2="204" stroke="#eeeeee"/>
+<text x="634.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 1</text>
+<line x1="686" y1="56" x2="686" y2="204" stroke="#eeeeee"/>
+<text x="686.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 2</text>
+<line x1="738" y1="56" x2="738" y2="204" stroke="#eeeeee"/>
+<text x="738.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 3</text>
+<line x1="790" y1="56" x2="790" y2="204" stroke="#eeeeee"/>
+<text x="790.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p = 4</text>
+<ellipse cx="634" cy="182" rx="17" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="634.0" y="183.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">z</text>
+<circle cx="686" cy="130" r="17" fill="white" stroke="#cccccc" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="686.0" y="131.0" font-size="15" fill="#bbbbbb" text-anchor="middle" font-weight="normal" font-style="italic" dominant-baseline="middle">y</text>
+<circle cx="738" cy="78" r="17" fill="white" stroke="#cccccc" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="738.0" y="79.0" font-size="15" fill="#bbbbbb" text-anchor="middle" font-weight="normal" font-style="italic" dominant-baseline="middle">x</text>
+<ellipse cx="790" cy="78" rx="25" ry="17" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="790.0" y="79.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="italic" dominant-baseline="middle">w + x</text>
+<text x="712.0" y="258.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">nothing changes after E₂</text>
+<text x="712.0" y="240.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">p + p⁴q² (the sphere: 1 + q²)</text>
 </svg>

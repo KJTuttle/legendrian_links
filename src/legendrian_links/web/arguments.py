@@ -58,8 +58,8 @@ FALSE_WORDS = ('false', '0', 'no', 'off')
 
 # Every URL argument the page reads. Any other is reported on the page, since it is most likely misspelled.
 KNOWN_ARGS = (
-    'link', 'n_strands', 'crossings', 'num_one_handle', 'num_strands_per_handle', 'grid', 'grid_x', 'grid_o',
-    'n_copy', 'mirror', 'orientation_flips', 'lazy_disks', 'auto_dgas', 'coeff_mod', 'aug_fill_na', 'lin_only',
+    'link', 'n_strands', 'crossings', 'num_one_handle', 'num_strands_per_handle', 'grid', 'grid_x', 'grid_o', 'n_copy',
+    'reverse_front', 'mirror', 'orientation_flips', 'lazy_disks', 'auto_dgas', 'coeff_mod', 'aug_fill_na', 'lin_only',
     'spec_poly', 'lch_signs', 'rsft_algebra', 'rsft_h1_coefficients', 'rsft_partition', 'rulings', 'ruling_rho',
     'surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight', 'sh_degrees', 'sh_handle_model',
     'sh_loop_class', 'sh_conjugacy_class', 'simplify',
@@ -233,7 +233,7 @@ class LinkRequest:
     crossings: list[int]
     strands_per_handle: list[int] = field(default_factory=list)
     n_copy: int = 1
-    mirror: bool = False
+    reverse_front: bool = False
     orientation_flips: list[bool] | None = None
     link_note: str | None = None
     # The name of the link, when it was given by name (the link argument or the default)
@@ -363,7 +363,8 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
         if copied > MAX_CROSSINGS:
             raise BadRequest(f"The {req.n_copy}-copy has {copied} crossings; the web app takes at most "
                              f"{MAX_CROSSINGS}")
-    req.mirror = parse_flag(args, 'mirror')
+    # mirror is the old name of reverse_front
+    req.reverse_front = parse_flag(args, 'reverse_front') or parse_flag(args, 'mirror')
     flips_text = text_arg(args, 'orientation_flips')
     req.orientation_flips = parse_flag_list(flips_text, 'orientation_flips') if flips_text else None
     req.lazy_disks = parse_flag(args, 'lazy_disks')
@@ -379,7 +380,10 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
     req.rsft = 'rsft' in dgas
     # The default page shows the RSFT DGA of the default link, unless it is asked for something else
     default_rsft = no_diagram_given and not dgas
-    req.coeff_mod = int_arg(args, 'coeff_mod', 2, 2, MAX_COEFF_MOD)
+    # coeff_mod=0 asks for the integers, as in Python: the same as lch_signs=True
+    coeff_text = text_arg(args, 'coeff_mod')
+    integers = coeff_text is not None and coeff_text.strip() == '0'
+    req.coeff_mod = 2 if integers else int_arg(args, 'coeff_mod', 2, 2, MAX_COEFF_MOD)
     if not is_prime(req.coeff_mod):
         raise BadRequest(f"coeff_mod must be a prime, since augmentations are counted over the field Z/p, not "
                          f"{req.coeff_mod}")
@@ -387,7 +391,7 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
     req.aug_fill_na = None if fill_text is None else parse_int(fill_text, 'aug_fill_na', 0, req.coeff_mod - 1)
     req.lin_only = parse_flag(args, 'lin_only')
     req.spec_poly = parse_flag(args, 'spec_poly')
-    req.lch_signs = parse_flag(args, 'lch_signs')
+    req.lch_signs = parse_flag(args, 'lch_signs') or integers
     rsft_algebra = (text_arg(args, 'rsft_algebra') or 'commutative').lower()
     if rsft_algebra not in RSFT_ALGEBRAS:
         raise BadRequest(f"rsft_algebra must be one of {', '.join(RSFT_ALGEBRAS)}, not {rsft_algebra!r}")
@@ -454,9 +458,10 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
         req.notes.append(RSFT_ONE_HANDLES_MESSAGE)
         req.rsft = False
     if req.lch_signs:
-        if dgas or req.coeff_mod != 2:
-            req.notes.append("lch_signs shows only the LCH differentials over Z, so auto_dgas and coeff_mod are "
-                             "ignored.")
+        ignored = [name for name, on in (('auto_dgas', bool(dgas)), ('coeff_mod', req.coeff_mod != 2)) if on]
+        if ignored:
+            req.notes.append(f"lch_signs (or coeff_mod=0) shows only the LCH differentials over Z, so "
+                             f"{' and '.join(ignored)} {'is' if len(ignored) == 1 else 'are'} ignored.")
         req.lch = req.rsft = False
     elif req.coeff_mod != 2 and not req.lch:
         req.notes.append("coeff_mod only applies to the LCH DGA, which is not computed: add lch to auto_dgas.")
@@ -498,8 +503,8 @@ def request_label(req: LinkRequest) -> str:
     parts = [diagram_name(req)]
     if req.n_copy > 1:
         parts.append(f"{req.n_copy}-copy")
-    if req.mirror:
-        parts.append('mirror')
+    if req.reverse_front:
+        parts.append('front reversed')
     if req.lazy_disks:
         parts.append('drawing only')
     if req.lch_signs:

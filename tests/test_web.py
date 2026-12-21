@@ -9,6 +9,26 @@ class TestWebLinkPage(unittest.TestCase):
     def setUp(self):
         self.client = APP.test_client()
 
+    def test_orientation_arrow_is_drawn(self):
+        """The base point's segment carries an arrowhead polygon in the strand's colour, not an emoji-prone text
+        arrow, and the column numbers are centred."""
+        html = self.client.get('/?n_strands=4&crossings=1,1,1').get_data(as_text=True)
+        self.assertIn('class="orientation-arrow"', html)
+        self.assertNotIn('\u23e9', html)
+        self.assertNotIn('\u23ea', html)
+        self.assertIn('text-anchor="middle"', html)
+
+    def test_d_squared_failures_are_reported(self):
+        """When set_all_bilin finds pairs with d^2 != 0, the DGA section says how many."""
+        import legendrian_links as ll
+        from legendrian_links.web import compute
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False, lazy_lch=False, lazy_rsft=True)
+        self.assertEqual(compute.get_dga_context(pd.lch_dga, name='LCH')['d_squared_failures'], 0)
+        pd.lch_dga.bilin_d_squared_failures = [(0, 1), (1, 0)]
+        ctx = compute.get_dga_context(pd.lch_dga, name='LCH')
+        html = compute.JINJA_ENV.from_string('{% import "dga_macro.html" as m %}{{ m.dga(ctx) }}').render(ctx=ctx)
+        self.assertIn('For 2 of the 25 pairs of augmentations', ' '.join(html.split()))
+
     def test_bad_arguments_are_rejected(self):
         for url in ['/?n_strands=3&crossings=x', '/?n_strands=5&crossings=1',
                     '/?n_strands=4&num_one_handle=1', '/?n_strands=4&n_copy=two']:

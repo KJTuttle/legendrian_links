@@ -10,9 +10,9 @@
     x1="{{ line['start_xy'][0] }}" y1="{{ line['start_xy'][1] }}" x2="{{ line['end_xy'][0] }}" y2="{{ line['end_xy'][1] }}"
     style="stroke:rgb({{ line['rgb'][0] }},{{ line['rgb'][1] }},{{ line['rgb'][2] }});stroke-width:4"
   />
-  <text x="{{ line['label']['x'] }}" y="{{ line['label']['y'] }}">
-      {{ line['label']['marker'] }}
-  </text>
+  {% if line['arrow'] %}
+  <polygon class="orientation-arrow" points="{{ line['arrow'] }}" fill="rgb({{ line['rgb'][0] }},{{ line['rgb'][1] }},{{ line['rgb'][2] }})"/>
+  {% endif %}
   {% endfor %}
   {% for bp in ctx["base_points"] %}
   <circle cx="{{ bp.x }}" cy="{{ bp.y }}" r="5" fill="black" />
@@ -23,7 +23,7 @@
   <circle class="chord-mark" id="chord-{{ mark.name }}" data-mark="chord-{{ mark.name }}" cx="{{ '%.1f' % mark.x }}" cy="{{ '%.1f' % mark.y }}" r="13" fill="none" visibility="hidden"/>
   {% endfor %}
   {% for thing in ctx["x_labels"] %}
-    <text x="{{ thing['x'] }}" y="{{ ctx["height"] }}">
+    <text x="{{ thing['x'] }}" y="{{ ctx["height"] }}" text-anchor="middle">
       {{ thing["label"] }}
     </text>
   {% endfor %}

@@ -57,6 +57,14 @@ class TestWebInputChecks(unittest.TestCase):
     def test_only_one_way_to_give_the_link(self):
         self.assert_bad('/?link=m3_1&n_strands=4&crossings=1,1,1', 'link')
 
+    def test_coeff_mod_0_is_lch_signs(self):
+        """coeff_mod=0 in a URL gives the integer LCH differentials, as lch_signs=True does."""
+        signs = self.client.get('/?n_strands=4&crossings=1,1,1&lch_signs=true').get_data(as_text=True)
+        zero = self.client.get('/?n_strands=4&crossings=1,1,1&coeff_mod=0').get_data(as_text=True)
+        self.assertIn('1 + {1}/t', zero)
+        self.assertEqual(signs.count('/t<sub>0</sub>'), zero.count('/t<sub>0</sub>'))
+        self.assert_bad('/?n_strands=4&crossings=1,1,1&coeff_mod=4', 'coeff_mod must be a prime')
+
     def test_flags_are_strict(self):
         status, _ = self.get('/?n_strands=2&crossings=0&mirror=yes')
         self.assertEqual(status, 200)
@@ -154,9 +162,12 @@ class TestWebForm(unittest.TestCase):
         self.assertRegex(html, r'value="rsft" checked')
 
     def test_form_keeps_the_values_given(self):
-        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&mirror=true').get_data(as_text=True)
+        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&reverse_front=true').get_data(as_text=True)
         self.assertIn('name="crossings" placeholder="1,1,1" value="1,1,1"', html)
-        self.assertRegex(html, r'name="mirror" value="true" checked')
+        self.assertRegex(html, r'name="reverse_front" value="true" checked')
+        # mirror, the old name, still ticks the same box
+        html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&mirror=true').get_data(as_text=True)
+        self.assertRegex(html, r'name="reverse_front" value="true" checked')
         self.assertRegex(html, r'value="lch" checked')
         self.assertNotRegex(html, r'value="rsft" checked')
 

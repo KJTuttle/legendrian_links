@@ -12,6 +12,17 @@ from legendrian_links.data import LINKS
 
 class TestDGA(unittest.TestCase):
 
+    def test_bilin_d_squared_check(self):
+        """set_all_bilin finds d^2 = 0 on the trefoil's (bi)linearized complexes, and the check itself catches a
+        differential that squares to a nonzero multiple of a generator."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False, lazy_lch=False, lazy_rsft=True)
+        dga = pd.lch_dga
+        self.assertEqual(len(dga.bilin_polys), 25)
+        self.assertEqual(dga.bilin_d_squared_failures, [])
+        self.assertTrue(dga._bilin_d_squared_is_zero({0: {1: 1}, 1: {}}))
+        self.assertFalse(dga._bilin_d_squared_is_zero({0: {1: 1}, 1: {2: 1}}))
+        self.assertTrue(dga._bilin_d_squared_is_zero({0: {1: 1, 2: 1}, 1: {3: 1}, 2: {3: 1}}))  # 2 = 0 mod 2
+
     def test_pickle(self):
         pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False, lazy_lch=False, lazy_rsft=True)
         dga = pd.lch_dga
@@ -20,6 +31,7 @@ class TestDGA(unittest.TestCase):
             dga.pickle(temp_name, compress=False)
             new_dga = algebra.DGA.from_pickle(temp_name, decompress=True)
         self.assertEqual(dga.augmentations, new_dga.augmentations)
+        self.assertEqual(new_dga.pickle_format, algebra.dga.PICKLE_FORMAT)
         self.assertEqual(dga.coefficient_subs, new_dga.coefficient_subs)
         self.assertEqual(dga.coefficient_gradings, new_dga.coefficient_gradings)
 
@@ -28,6 +40,7 @@ class TestDGA(unittest.TestCase):
         module algebra. It still loads, with the same differentials and augmentations as one computed now."""
         old = ll.DGA.from_pickle(os.path.join(os.path.dirname(__file__), 'data', 'trefoil_lch_mod2_old_modules.pk'),
                                  decompress=True)
+        self.assertEqual(old.pickle_format, 0)  # saved before pickles had a format key
         pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
         pd.set_lch(coeff_mod=2)
         with tempfile.TemporaryDirectory() as d:

@@ -15,8 +15,9 @@ picks one of three cases and refuses the rest:
     Theory, Theorem V.4.4);
   * two cyclically reduced words u, v that contain no more than half of a symmetrized relator even cyclically, and are
     conjugate, are conjugate by a piece after cyclic permutations: the reduced annular diagram joining them has a
-    single layer of regions, each meeting both boundaries (Lyndon-Schupp, Theorem V.5.4), so the radial edges between
-    regions are interior edges, labelled by pieces, and one of them joins a cyclic permutation of u to one of v.
+    region meeting both boundaries (Lyndon-Schupp, Theorem V.5.4), hence a single layer of regions, each meeting both
+    boundaries (Theorem V.5.5), so the radial edges between regions are interior edges, labelled by pieces, and one of
+    them joins a cyclic permutation of u to one of v.
     is_conjugate tries every piece.
 
   The tests compare is_conjugate with a brute-force search over short conjugators on short words.

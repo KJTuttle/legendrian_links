@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="370" viewBox="0 0 850 370" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
+<text x="222.5" y="26.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">(aug 0, aug 0): linearized</text>
+<text x="222.5" y="47.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">ε1 = (0, 1, 1), ε2 = (0, 1, 1) on ({1}, {2}, {3})</text>
+<text x="32.0" y="105.0" font-size="12" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">degree 1</text>
+<text x="32.0" y="225.0" font-size="12" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">degree 0</text>
+<line x1="204.3" y1="117.6" x2="329.1" y2="211.2" stroke="#d9622b" stroke-width="2" marker-end="url(#arrow-d9622b)"/>
+<line x1="305.6" y1="124.4" x2="338.7" y2="203.8" stroke="#d9622b" stroke-width="2" marker-end="url(#arrow-d9622b)"/>
+<rect x="157.5" y="77" width="170.0" height="56" rx="28" fill="none" stroke="#2a9d5c" stroke-width="2.5"/>
+<text x="242.5" y="65.0" font-size="12" fill="#2a9d5c" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{4} + {5} survives</text>
+<circle cx="137.5" cy="225" r="25" fill="none" stroke="#2a9d5c" stroke-width="2.5"/>
+<circle cx="242.5" cy="225" r="25" fill="none" stroke="#2a9d5c" stroke-width="2.5"/>
+<circle cx="187.5" cy="105" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="187.5" y="106.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{4}</text>
+<circle cx="297.5" cy="105" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="297.5" y="106.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{5}</text>
+<circle cx="137.5" cy="225" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="137.5" y="226.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{1}</text>
+<circle cx="242.5" cy="225" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="242.5" y="226.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{2}</text>
+<circle cx="347.5" cy="225" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="347.5" y="226.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{3}</text>
+<text x="222.5" y="275.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">d{4} = {3}, d{5} = {3}</text>
+<text x="222.5" y="297.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">rank 1: H has dimension 1 in degree 1, 2 in degree 0</text>
+<text x="137.8" y="321.0" font-size="14.0" fill="#222222" text-anchor="start" font-weight="normal" dominant-baseline="middle" xml:space="preserve">Poincaré polynomial </text>
+<text x="273.6" y="321.0" font-size="14.0" fill="#2a9d5c" text-anchor="start" font-weight="bold" dominant-baseline="middle" xml:space="preserve">q + 2</text>
+<text x="627.5" y="26.0" font-size="15" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">(aug 0, aug 1): bilinearized</text>
+<text x="627.5" y="47.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">ε1 = (0, 1, 1), ε2 = (0, 0, 1) on ({1}, {2}, {3})</text>
+<text x="437.0" y="105.0" font-size="12" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">degree 1</text>
+<text x="437.0" y="225.0" font-size="12" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">degree 0</text>
+<line x1="584.4" y1="124.4" x2="551.3" y2="203.8" stroke="#d9622b" stroke-width="2" marker-end="url(#arrow-d9622b)"/>
+<line x1="609.3" y1="117.6" x2="734.1" y2="211.2" stroke="#d9622b" stroke-width="2" marker-end="url(#arrow-d9622b)"/>
+<line x1="710.6" y1="124.4" x2="743.7" y2="203.8" stroke="#d9622b" stroke-width="2" marker-end="url(#arrow-d9622b)"/>
+<circle cx="647.5" cy="225" r="25" fill="none" stroke="#2a9d5c" stroke-width="2.5"/>
+<circle cx="592.5" cy="105" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="592.5" y="106.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{4}</text>
+<circle cx="702.5" cy="105" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="702.5" y="106.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{5}</text>
+<circle cx="542.5" cy="225" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="542.5" y="226.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{1}</text>
+<circle cx="647.5" cy="225" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="647.5" y="226.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{2}</text>
+<circle cx="752.5" cy="225" r="18" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
+<text x="752.5" y="226.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{3}</text>
+<text x="627.5" y="275.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">d{4} = {1} + {3}, d{5} = {3}</text>
+<text x="627.5" y="297.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">rank 2: H has dimension 0 in degree 1, 1 in degree 0</text>
+<text x="555.6" y="321.0" font-size="14.0" fill="#222222" text-anchor="start" font-weight="normal" dominant-baseline="middle" xml:space="preserve">Poincaré polynomial </text>
+<text x="691.3" y="321.0" font-size="14.0" fill="#2a9d5c" text-anchor="start" font-weight="bold" dominant-baseline="middle" xml:space="preserve">1</text>
+<line x1="425" y1="20" x2="425" y2="330" stroke="#dddddd"/>
+<text x="425.0" y="350.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">orange arrow: a nonzero entry of the matrix of d;  green ring: a class that survives in homology</text>
+</svg>

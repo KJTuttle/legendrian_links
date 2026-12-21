@@ -43,13 +43,14 @@ class TestSurgeryCommand(unittest.TestCase):
 
     def test_symplectic_homology_with_handle(self):
         """--sh with a cancelling handle pair beside the standard unknot gives SH(T*S^2): rank 1 in degrees 0-4."""
-        result, output = run_script('--sh', '--n-strands', '3', '--handles', '1', '--degrees', '0-4', '--max-weight',
-                                    '8', '--window', '4')
+        result, output = run_script('--sh', '--n-strands', '3', '--strands-per-handle', '1', '--degrees', '0-4',
+                                    '--max-weight', '8', '--window', '4')
         self.assertEqual(result.h, dict.fromkeys(range(5), 1))
         self.assertEqual(output['plat']['num_strands_per_handle'], [1])
         self.assertEqual(output['sh_degree']['2'], 0)
 
     def test_handles_need_sh(self):
+        # --handles is the old name of --strands-per-handle
         with self.assertRaises(SystemExit):
             run_script('--n-strands', '3', '--handles', '1', '--degrees', '0-2', '--max-weight', '4')
 

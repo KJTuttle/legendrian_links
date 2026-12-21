@@ -30,7 +30,8 @@ GROEBNER_TIMEOUT_DEFAULT = .1
 # Where the augmentation search computes Groebner bases (also a speed choice that never changes the zeros found):
 # 'root' only at the first node of each search, 'every' at every node (the behaviour before Dec 19, 2026), 'never'.
 # Every node also runs linear_reduce_polys, which is cheap. On Petkova-Schwartz grids about 80% of the Groebner bases
-# computed at inner nodes were not used (unchanged or larger), and 'root' searched 2.5-5x faster than 'every'.
+# computed at inner nodes were not used (unchanged or larger), and 'every' was about 7-16x slower than 'root' on four
+# of the slowest grids (for example 567 s against 36 s).
 GROEBNER_MODES = ('root', 'every', 'never')
 GROEBNER_MODE_DEFAULT = 'root'
 UNSET_VAR = None

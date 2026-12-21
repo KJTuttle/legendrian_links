@@ -19,6 +19,9 @@ if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
 
 LOG = utils.get_logger(__name__)
+# The version of what DGA.pickle stores, saved as 'format' in each pickle. Raise it when the stored data, or what it
+# means, changes. Pickles from before the key existed load with pickle_format 0.
+PICKLE_FORMAT = 1
 
 
 class _Unpickler(pickle.Unpickler):
@@ -120,6 +123,10 @@ class DGA(DGBase):
         self.bilin_polys: dict[tuple[int, int], Expr] = {}
         self.lin_poly_list: list[Expr] | None = None
         self.bilin_poly_list: list[Expr] | None = None
+        # Pairs (i, j) of augmentations whose bilinearized differential has d^2 != 0, found by set_all_bilin
+        self.bilin_d_squared_failures: list[tuple[int, int]] = []
+        # The format of the pickle this DGA was loaded from (from_pickle), or None for a DGA computed here
+        self.pickle_format: int | None = None
         self.homotopy_classes: list[list[int]] | None = None
         # filled in by set_homotopy_classes()
         self.n_homotopy_classes: int | None = None
@@ -262,7 +269,7 @@ class DGA(DGBase):
     def pickle(self, file_name: str, compress: bool = True) -> None:
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
         (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
-        storage: dict[str, Any] = {}
+        storage: dict[str, Any] = {'format': PICKLE_FORMAT}
         # Required for init
         storage['gradings'] = self.gradings
         storage['differentials'] = self.differentials
@@ -295,7 +302,8 @@ class DGA(DGBase):
     def from_pickle(cls, file_name: str, decompress: bool = False) -> DGA:
         """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is
         recomputed; with decompress, the augmentations are expanded from the compressed ones when they were not
-        stored."""
+        stored. dga.pickle_format is the file's format (PICKLE_FORMAT when it was saved by this code, 0 when it is
+        older than the format key)."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
         dga = DGA(
@@ -312,6 +320,7 @@ class DGA(DGBase):
             lin_only=storage.get('lin_only', False),
             homology_max_degree=storage.get('homology_max_degree')
         )
+        dga.pickle_format = storage.get('format', 0)
         dga._aug_vars_set = storage.get('_aug_vars_set')
         dga.aug_comm_symbols_to_symbols = storage.get('aug_comm_symbols_to_symbols')
         dga.aug_symbols_to_comm_symbols = storage.get('aug_symbols_to_comm_symbols')
@@ -450,10 +459,26 @@ class DGA(DGBase):
                 column[x] = column.get(x, 0) + c
         return columns
 
+    def _bilin_d_squared_is_zero(self, columns: dict[int, dict[int, int]]) -> bool:
+        """Whether the bilinearized differential given by its sparse columns (as _bilin_columns gives them) squares to
+        zero, with coefficients mod coeff_mod. It does for an LCH DGA, but need not for an algebra that is not a DGA
+        in the usual sense, such as the RSFT tensor algebra (rsft_algebra='tensor')."""
+        for column in columns.values():
+            square: dict[int, int] = {}
+            for x, c in column.items():
+                for y, e in columns.get(x, {}).items():
+                    square[y] = square.get(y, 0) + c * e
+            if any(v % self.coeff_mod if self.coeff_mod else v for v in square.values()):
+                return False
+        return True
+
     def _bilin_poincare_poly_from_factors(self, left_1: list[Any], right_2: list[Any]) -> Expr:
         """bilin_poincare_poly from the left factors of aug_1 and the right factors of aug_2, as bilinearized_factors
         gives them."""
-        columns = self._bilin_columns(left_1, right_2)
+        return self._bilin_poincare_poly_from_columns(self._bilin_columns(left_1, right_2))
+
+    def _bilin_poincare_poly_from_columns(self, columns: dict[int, dict[int, int]]) -> Expr:
+        """bilin_poincare_poly from the bilinearized differential's sparse columns."""
         if self._bilinearized_layout is None:
             # Every pair has the same generators, so they are sorted by degree once
             gradings, _ = self.indexed_differential_words()
@@ -512,8 +537,12 @@ class DGA(DGBase):
         """Poincare polynomials of the (bi)linearized homologies for all pairs of augmentations. In a commutative DGA
         only the linearized ones (i == j) are computed: bilinearizing with two different augmentations depends on the
         order of the factors, which the commutative quotient forgets. With lin_only, likewise only the linearized
-        ones are computed, and bilin_poly_list is left as None."""
+        ones are computed, and bilin_poly_list is left as None.
+
+        Each bilinearized differential is checked for d^2 = 0. The pairs where it fails are kept in
+        bilin_d_squared_failures and reported in a warning: their polynomials are not the ranks of a homology."""
         bilin_counter = 0
+        self.bilin_d_squared_failures = []
         if self.augmentations is None:
             raise ValueError("Set the augmentations (set_augmentations) before the bilinearized polys")
         n_augs = len(self.augmentations)
@@ -522,13 +551,19 @@ class DGA(DGBase):
             for j in range(n_augs):
                 if (self.commutative or self.lin_only) and i != j:
                     continue
+                columns = self._bilin_columns(factors[i][0], factors[j][1])
+                if not self._bilin_d_squared_is_zero(columns):
+                    self.bilin_d_squared_failures.append((i, j))
                 if self.spec_poly:
-                    self.bilin_polys[(i, j)] = self._bilin_spectral_poly_from_factors(factors[i][0], factors[j][1])
+                    self.bilin_polys[(i, j)] = self._spectral_layout().poincare_poly(columns)
                 else:
-                    self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_factors(factors[i][0], factors[j][1])
+                    self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_columns(columns)
                 bilin_counter += 1
                 LOG.debug(f"Computed {bilin_counter} bilinearized Poincare polys so far")
         LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys")
+        if self.bilin_d_squared_failures:
+            LOG.warning(f"{len(self.bilin_d_squared_failures)} of {bilin_counter} (bi)linearized complexes have "
+                        f"d^2 != 0, so their polynomials are not homology (see bilin_d_squared_failures)")
         self.lin_poly_list = sorted(
             polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str

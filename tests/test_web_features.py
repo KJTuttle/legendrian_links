@@ -346,8 +346,8 @@ class TestPages(unittest.TestCase):
             self.assertIn('m3_1 · LCH · rulings', html)
             self.assertIn('4_1 · LCH · rulings', html)
             self.assertGreaterEqual(html.count('class="differ"'), 3)
-            # The mirror of the trefoil agrees on all of them
-            status, html = self.get('/compare?a=m3_1%26auto_dgas%3Dlch&b=m3_1%26mirror%3Dtrue%26auto_dgas%3Dlch')
+            # The trefoil with its front reversed agrees on all of them
+            status, html = self.get('/compare?a=m3_1%26auto_dgas%3Dlch&b=m3_1%26reverse_front%3Dtrue%26auto_dgas%3Dlch')
             self.assertEqual(status, 200)
             self.assertNotIn('class="differ"', html)
             status, html = self.get('/compare?a=m3_1&b=no_such_link')
@@ -377,12 +377,12 @@ class TestPages(unittest.TestCase):
     def test_similar(self):
         with app_config():
             self.get('/?link=m3_1&auto_dgas=lch')
-            self.get('/?link=m3_1&mirror=true&auto_dgas=lch')
+            self.get('/?link=m3_1&reverse_front=true&auto_dgas=lch')
             self.get('/?link=4_1&auto_dgas=lch')
             status, html = self.get('/similar?link=m3_1&auto_dgas=lch')
         self.assertEqual(status, 200)
         listed = html[html.index('</h1>'):]
-        self.assertIn('m3_1 · mirror · LCH', listed)
+        self.assertIn('m3_1 · front reversed · LCH', listed)
         self.assertNotIn('4_1 · LCH', listed)
         # A result of the same link saved by other code is not listed as a match
         with app_config():
@@ -412,9 +412,11 @@ class TestPages(unittest.TestCase):
         plat = f'n_strands=8&crossings={crossings}&num_strands_per_handle=2,2'
         with app_config():
             _, html = self.get(f'/?{plat}&lazy_disks=true')
-            # Each handle has a box at each end, with its number, and the drawing starts above y = 0 to fit them
+            # Each handle has a box at each end, with its number counted from 0 as in the generators C0_i_j_<handle>,
+            # and the drawing starts above y = 0 to fit them
             self.assertEqual(html.count('<g class="handle-box">'), 4)
-            self.assertEqual(len(re.findall(r'<title>1-handle 2, (left|right) end</title>', html)), 2)
+            self.assertEqual(len(re.findall(r'<title>1-handle 1, (left|right) end</title>', html)), 2)
+            self.assertEqual(len(re.findall(r'<title>1-handle 0, (left|right) end</title>', html)), 2)
             self.assertIn('viewBox="0 -6 ', html)
             self.assertIn('tb and rot are left undefined with 1-handles.', html)
             # The plat can be opened in the editor, which draws the handles too

@@ -1,36 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="700" height="215" viewBox="0 0 700 215" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="262" viewBox="0 0 720 262" font-family="Helvetica, Arial, sans-serif">
 <rect width="100%" height="100%" fill="white"/>
 <defs><marker id="arrow-1f6fb4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f6fb4"/></marker><marker id="arrow-d9622b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9622b"/></marker><marker id="arrow-2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2a9d5c"/></marker><marker id="arrow-8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8e44ad"/></marker><marker id="arrow-222222" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker><marker id="arrow-999999" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999999"/></marker></defs>
-<polygon points="102,105 164,61 164,149" fill="#f2c14e" fill-opacity="0.65"/>
-<line x1="40.5" y1="61" x2="164.5" y2="149" stroke="#1f6fb4" stroke-width="3"/>
-<line x1="40.5" y1="149" x2="164.5" y2="61" stroke="white" stroke-width="10"/>
-<line x1="40.5" y1="149" x2="164.5" y2="61" stroke="#1f6fb4" stroke-width="3"/>
-<text x="136.5" y="105.0" font-size="20" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">+</text>
-<text x="102.5" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'l'</text>
-<text x="102.5" y="178.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">positive corner</text>
-<text x="102.5" y="197.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">the disk starts here</text>
-<polygon points="268,105 206,61 206,149" fill="#f2c14e" fill-opacity="0.65"/>
-<line x1="205.5" y1="61" x2="329.5" y2="149" stroke="#1f6fb4" stroke-width="3"/>
-<line x1="205.5" y1="149" x2="329.5" y2="61" stroke="white" stroke-width="10"/>
-<line x1="205.5" y1="149" x2="329.5" y2="61" stroke="#1f6fb4" stroke-width="3"/>
-<text x="233.5" y="105.0" font-size="20" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">+</text>
-<text x="267.5" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'r'</text>
-<text x="267.5" y="178.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">positive corner</text>
-<text x="267.5" y="197.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">the disk ends here</text>
-<polygon points="432,105 370,149 494,149" fill="#7fc8f8" fill-opacity="0.65"/>
-<line x1="370.5" y1="61" x2="494.5" y2="149" stroke="#1f6fb4" stroke-width="3"/>
-<line x1="370.5" y1="149" x2="494.5" y2="61" stroke="white" stroke-width="10"/>
-<line x1="370.5" y1="149" x2="494.5" y2="61" stroke="#1f6fb4" stroke-width="3"/>
-<text x="432.5" y="131.0" font-size="20" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">−</text>
-<text x="432.5" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'u'</text>
-<text x="432.5" y="178.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">negative corner</text>
-<text x="432.5" y="197.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">on the top boundary</text>
-<polygon points="598,105 536,61 660,61" fill="#7fc8f8" fill-opacity="0.65"/>
-<line x1="535.5" y1="61" x2="659.5" y2="149" stroke="#1f6fb4" stroke-width="3"/>
-<line x1="535.5" y1="149" x2="659.5" y2="61" stroke="white" stroke-width="10"/>
-<line x1="535.5" y1="149" x2="659.5" y2="61" stroke="#1f6fb4" stroke-width="3"/>
-<text x="597.5" y="79.0" font-size="20" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">−</text>
-<text x="597.5" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'d'</text>
-<text x="597.5" y="178.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">negative corner</text>
-<text x="597.5" y="197.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">on the bottom boundary</text>
+<polygon points="105,110 167,66 167,154" fill="#f2c14e" fill-opacity="0.65"/>
+<line x1="43.0" y1="154" x2="167.0" y2="66" stroke="#1f6fb4" stroke-width="3"/>
+<line x1="43.0" y1="66" x2="167.0" y2="154" stroke="white" stroke-width="10"/>
+<line x1="43.0" y1="66" x2="167.0" y2="154" stroke="#1f6fb4" stroke-width="3"/>
+<text x="145.0" y="110.0" font-size="22" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">+</text>
+<line x1="93" y1="110" x2="51" y2="110" stroke="#222222" stroke-width="1.8" marker-end="url(#arrow-222222)"/>
+<text x="105.0" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'l'</text>
+<text x="105.0" y="45.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">points left</text>
+<text x="105.0" y="183.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">positive corner</text>
+<text x="105.0" y="201.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">the disk starts here</text>
+<text x="105.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">disk in the right quadrant</text>
+<polygon points="275,110 213,66 213,154" fill="#f2c14e" fill-opacity="0.65"/>
+<line x1="213.0" y1="154" x2="337.0" y2="66" stroke="#1f6fb4" stroke-width="3"/>
+<line x1="213.0" y1="66" x2="337.0" y2="154" stroke="white" stroke-width="10"/>
+<line x1="213.0" y1="66" x2="337.0" y2="154" stroke="#1f6fb4" stroke-width="3"/>
+<text x="235.0" y="110.0" font-size="22" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">+</text>
+<line x1="287" y1="110" x2="329" y2="110" stroke="#222222" stroke-width="1.8" marker-end="url(#arrow-222222)"/>
+<text x="275.0" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'r'</text>
+<text x="275.0" y="45.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">points right</text>
+<text x="275.0" y="183.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">positive corner</text>
+<text x="275.0" y="201.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">the disk ends here</text>
+<text x="275.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">disk in the left quadrant</text>
+<polygon points="445,110 383,154 507,154" fill="#7fc8f8" fill-opacity="0.65"/>
+<line x1="383.0" y1="154" x2="507.0" y2="66" stroke="#1f6fb4" stroke-width="3"/>
+<line x1="383.0" y1="66" x2="507.0" y2="154" stroke="white" stroke-width="10"/>
+<line x1="383.0" y1="66" x2="507.0" y2="154" stroke="#1f6fb4" stroke-width="3"/>
+<rect x="436.2" y="136.1" width="17.6" height="7.7" rx="2" fill="white"/>
+<rect x="438.2" y="138.1" width="13.6" height="3.7" fill="#222222"/>
+<line x1="445" y1="100" x2="445" y2="70" stroke="#222222" stroke-width="1.8" marker-end="url(#arrow-222222)"/>
+<text x="445.0" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'u'</text>
+<text x="445.0" y="45.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">points up</text>
+<text x="445.0" y="183.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">negative corner</text>
+<text x="445.0" y="201.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">on the top boundary</text>
+<text x="445.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">disk in the lower quadrant</text>
+<polygon points="615,110 553,66 677,66" fill="#7fc8f8" fill-opacity="0.65"/>
+<line x1="553.0" y1="154" x2="677.0" y2="66" stroke="#1f6fb4" stroke-width="3"/>
+<line x1="553.0" y1="66" x2="677.0" y2="154" stroke="white" stroke-width="10"/>
+<line x1="553.0" y1="66" x2="677.0" y2="154" stroke="#1f6fb4" stroke-width="3"/>
+<rect x="606.2" y="76.1" width="17.6" height="7.7" rx="2" fill="white"/>
+<rect x="608.2" y="78.1" width="13.6" height="3.7" fill="#222222"/>
+<line x1="615" y1="120" x2="615" y2="150" stroke="#222222" stroke-width="1.8" marker-end="url(#arrow-222222)"/>
+<text x="615.0" y="25.0" font-size="17" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">'d'</text>
+<text x="615.0" y="45.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">points down</text>
+<text x="615.0" y="183.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">negative corner</text>
+<text x="615.0" y="201.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">on the bottom boundary</text>
+<text x="615.0" y="218.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">disk in the upper quadrant</text>
+<rect x="20" y="236" width="14" height="14" fill="#f2c14e" fill-opacity="0.65"/>
+<text x="40.0" y="243.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">positive (left and right quadrants)</text>
+<rect x="250" y="236" width="14" height="14" fill="#7fc8f8" fill-opacity="0.65"/>
+<text x="270.0" y="243.0" font-size="12" fill="#222222" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">negative (upper and lower quadrants)</text>
+<text x="505.0" y="243.0" font-size="12" fill="#777777" text-anchor="start" font-weight="normal" font-style="normal" dominant-baseline="middle">over-strand: the descending one</text>
 </svg>
