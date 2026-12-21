@@ -1161,7 +1161,7 @@ K(xy) = K(x)\,\varepsilon_2(y) + (-1)^{|x|}\varepsilon_1(x)\,K(y).
 - For links (one base point per component), DGA homotopy is still an equivalence relation, and homotopic
   augmentations still have isomorphic linearized homology. But the code does not claim that its classes are the
   isomorphism classes of $`\mathcal{A}ug_+`$, and `nrss_check` (below) is for knots only. NRSSZ prove
-  Proposition 5.19 only for a knot with one base point, from the model of their Proposition 4.26. Their
+  Proposition 5.19 (v3) only for a knot with one base point, from the model of their Proposition 4.26. Their
   Proposition 4.24 shows that $`\mathcal{A}ug_+`$ itself does not depend on the number of base points, but they do
   not compare isomorphism with DGA homotopy for links or for several base points.
 
@@ -1217,9 +1217,24 @@ variable $`t`$ must have degree 0.
   regraded the same way, which only the tests do (see `lch_dga` in `tests/test_homotopy.py`; `test_rotating_knot`
   uses $`7_1`$, with $`\mathrm{rot} = 3`$, graded mod 1 over $`\mathbb{F}_2`$).
 
-<!-- AUTHOR: sections 6.5 and 6.6 introduce a dozen public functions and show none of them run. A short doctest (the
-trefoil, or m(9_45) where |Aut| = 2 occurs) showing are_homotopy_equivalent, cohomology_dimensions,
-endomorphism_algebra and automorphism_count would help both kinds of reader more than any rewording. -->
+On the trefoil over $`\mathbb{Z}/3`$, each of the 10 augmentations is homotopic only to itself, and each has
+$`|\mathrm{Aut}\,\varepsilon| = 2`$:
+
+```pycon
+>>> from legendrian_links.algebra import aug_category
+>>> pd_aut = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+>>> pd_aut.set_lch(coeff_mod=3, lazy_bilin=True)
+>>> dga_aut = pd_aut.lch_dga
+>>> dga_aut.n_augs
+10
+>>> sum(dga_aut.are_homotopy_equivalent(e_1, e_2) for e_1 in dga_aut.augmentations for e_2 in dga_aut.augmentations)
+10
+>>> base = pd_aut.lch_base_pointed_dga(coeff_mod=3)
+>>> {aug_category.automorphism_count(base, aug_category.augmentation_from_dga(base, dga_aut, e))
+...  for e in dga_aut.augmentations}
+{2}
+
+```
 
 **The model: the DGA of a copy, written as matrices.** The operations come from copies of the knot.
 Proposition 4.26 of NRSSZ ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939)) writes the DGA of the $`m`$-copy
@@ -1335,7 +1350,7 @@ $`t^{-1}\{1\}\{2\}\{3\}`$.*
   below).
 - `are_isomorphic(dga, e_1, e_2)` decides isomorphism in $`H^0 \mathcal{A}ug_+`$. It lists the elements of
   $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ and solves for left and right inverses. It is a slower
-  cross-check of section 6.5: for a knot with one base point, isomorphism is DGA homotopy (NRSSZ, Proposition 5.19).
+  cross-check of section 6.5: for a knot with one base point, isomorphism is DGA homotopy (NRSSZ v3, Proposition 5.19).
   Nothing in the library calls it; use `DGA.are_homotopy_equivalent`.
 
 **Counting invertible elements.** For a commutative algebra $`R`$ of dimension $`d`$ over $`\mathbb{F}_p`$, the count
@@ -1883,8 +1898,9 @@ In the tensor algebra, the differential of `{3,6,5}` is the sum of the three ter
 
 ### 9.5 Which algebra?
 
-Avdek defines the PDA as a quotient of the tensor algebra $`T(V)`$ on the words, and also its graded commutative and
-cyclic quotients $`PDA^{\mathrm{com}}`$ and $`PDA^{\mathrm{cyc}}`$. The code computes the differential in $`T(V)`$ and then projects it with
+Avdek defines the PDA as the tensor algebra $`T(V)`$ on the words, and also its graded commutative and cyclic
+quotients $`PDA^{\mathrm{com}}`$ and $`PDA^{\mathrm{cyc}}`$ ([arXiv:2205.13031](https://arxiv.org/abs/2205.13031) v5,
+section 1.2). The code computes the differential in $`T(V)`$ and then projects it with
 `pda.to_algebra`, according to the `rsft_algebra` argument:
 
 - `'tensor'`: words do not commute.
@@ -2995,12 +3011,12 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Hand computations | computations by hand, including 1-handle cases | `test_hand_computations.py`, `test_one_handles.py` |
 | Grid input | tables that do not come from the converter: the $`tb`$ numbers of Chongchitmate and Ng's link atlas and the Jones polynomials of the Knot Atlas; the atlas knots and the web arguments; the $`tb`$ and rotation numbers of Petkova and Schwartz's atlas (on a sample, or on the whole file when `PETKOVA_LAYER1_CSV` points to it) | `test_atlas_links.py`, `test_grid_input.py`, `test_petkova_atlas.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
-| Augmentation counts | a brute force search over all assignments | |
+| Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples | `test_homotopy.py` |
 | The augmentation category (section 6.6) | a literal construction of the 2- and 3-copies of NRSSZ's Proposition 4.26 (`tests/aug_category_reference.py`); NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$ | `test_aug_category.py` |
-| Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | |
-| Invariance | different diagrams of the same link | |
+| Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
+| Invariance | different diagrams of the same link | `test_lch_invariants.py`, `test_handle_augmentations.py`, `test_homotopy.py`, `test_aug_category.py`, `test_rulings.py`, `test_surgery_homology.py` |
 | The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
 | Augmentations and linearized homology with 1-handles | | `test_handle_augmentations.py` |
 | LCH of a sample of Petkova and Schwartz's atlas | the run over all 2,696 of its diagrams | `test_petkova_lch.py` |
