@@ -94,8 +94,8 @@ class CappingPath:
     The rotation number counts each change of direction (cusp) along the path as +1 or -1 and adds 1/2 for the turns
     at the two chord endpoints; see _set_rotation_number.
 
-    Capping paths do not work well for gradings in #^k(S^1xS^2), so RSFT gradings there come from Maslov potentials
-    instead (RSFTMixin).
+    RSFT gradings always come from Maslov potentials (RSFTMixin.rsft_word_grading). Capping paths are only a
+    cross-check of them, in the tests (RSFTMixin.rsft_capping_path_grading).
     """
 
     def __init__(self, start_chord: Chord, end_chord: Chord, line_segments: list[LineSegment], t_label: bool) -> None:
