@@ -23,7 +23,7 @@ def free_dga(chords):
     return QuiverDGA.from_terms([(f'c{i}', d, a, b) for i, (d, a, b) in enumerate(chords)], {})
 
 
-# The four necklace cases of the plan doc, with their counts of good cyclic words in degrees 0 to 7
+# Four small sets of chords, as (degree, top, bottom), with their counts of good cyclic words in degrees 0 to 7
 NECKLACE_CASES = {
     'unknot': ([(1, 0, 0)], [0, 1, 0, 1, 0, 1, 0, 1]),
     'knot 1,2,1,3': ([(1, 0, 0), (2, 0, 0), (1, 0, 0), (3, 0, 0)], [0, 2, 2, 7, 11, 23, 44, 101]),

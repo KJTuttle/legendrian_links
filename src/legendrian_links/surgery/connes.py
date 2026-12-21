@@ -17,8 +17,9 @@ subcomplex, and reduced cyclic homology HC^red is the homology of the quotient, 
 them out.
 
 b and B keep the weight and the internal differential lowers it, so the chains of weight <= W span a subcomplex, and
-HC^red_k at cap W means the homology of that subcomplex. The proof in the LCH plan doc says it equals H_k(F_W) of the
-cyclic complex at every W.
+HC^red_k at cap W means the homology of that subcomplex. tests/test_surgery_connes.py checks that its
+dimension equals dim H_k(F_W) of the cyclic complex, over ranges of k and W, on unknots, the Hopf link, the trefoil
+and the figure eight.
 """
 from __future__ import annotations
 
