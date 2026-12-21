@@ -238,6 +238,25 @@ class TestHandExamples(unittest.TestCase):
         self.assertEqual(check.cardinality.value, 5)
         self.assertTrue(check.agrees(), check)
 
+    def test_refusal_comes_before_the_classes(self):
+        """A refused call does not first compute the homotopy classes, for a short list or a homology_max_degree.
+        Without any decompressed augmentations the error still says so."""
+        trefoil = lch_dga(4, [1, 1, 1], 3)
+        trefoil.decompress_augmentations(fill_na=0)
+        with self.assertRaisesRegex(ValueError, 'aug_fill_na'):
+            trefoil.homotopy_cardinality()
+        self.assertIsNone(trefoil.homotopy_classes)
+        trefoil.decompress_augmentations()
+        trefoil.homology_max_degree = 0
+        with self.assertRaisesRegex(ValueError, 'homology_max_degree'):
+            trefoil.homotopy_cardinality()
+        self.assertIsNone(trefoil.homotopy_classes)
+        trefoil.homology_max_degree = None
+        trefoil.set_augmentations(decompress=False)
+        trefoil.augmentations = None
+        with self.assertRaisesRegex(ValueError, 'Set the decompressed augmentations'):
+            trefoil.homotopy_cardinality()
+
     def test_aug_fill_na_in_the_constructor(self):
         """The trefoil over F_3 with aug_fill_na=0 has a short list, which both functions refuse. The unknot has no free
         variables, so its list is complete whatever aug_fill_na is, and both give the same values as without it."""

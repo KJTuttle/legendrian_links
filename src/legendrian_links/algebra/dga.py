@@ -596,7 +596,10 @@ class DGA(DGBase):
 
     def homotopy_cardinality(self, automorphisms: Callable[[int], int | None] | None = None) -> homotopy.Cardinality:
         """The homotopy cardinality of the augmentation category over F_q, q = coeff_mod, or None with the reason
-        (homotopy.homotopy_cardinality, which explains automorphisms). Sets the homotopy classes first if needed."""
+        (homotopy.homotopy_cardinality, which explains automorphisms). Sets the homotopy classes first if needed.
+        Raises ValueError, before any of that, for a short list of augmentations or a homology_max_degree."""
+        if self.augmentations is not None:      # otherwise set_homotopy_classes says what is missing
+            homotopy.check_cardinality_data(self)
         if self.homotopy_classes is None:
             self.set_homotopy_classes()
         assert self.augmentations is not None and self.homotopy_classes is not None

@@ -265,6 +265,15 @@ def homology_dimensions(poly: Expr) -> dict[int, int]:
     return {d: n for d, n in dims.items() if n}
 
 
+def check_cardinality_data(dga: DGA) -> None:
+    """Raise ValueError unless dga has what homotopy_cardinality needs: every augmentation, decompressed, and no
+    homology_max_degree. DGA.homotopy_cardinality also calls it first, before computing the homotopy classes."""
+    if dga.homology_max_degree is not None or not dga.has_all_augmentations():
+        raise ValueError("The homotopy cardinality needs all the augmentations (decompressed, with no free variables "
+                         "filled by aug_fill_na or fill_na) and their whole linearized homology (no "
+                         "homology_max_degree)")
+
+
 def homotopy_cardinality(
     dga: DGA,
     classes: Sequence[Sequence[int]],
@@ -286,10 +295,7 @@ def homotopy_cardinality(
     :param linearized_polys: linearized Poincare polynomial of each augmentation, indexed as in classes
     :param automorphisms: |Aut e| of the augmentation with this index, for classes with dim LCH^e_1 > 1
     """
-    if dga.homology_max_degree is not None or not dga.has_all_augmentations():
-        raise ValueError("The homotopy cardinality needs all the augmentations (decompressed, with no free variables "
-                         "filled by aug_fill_na or fill_na) and their whole linearized homology (no "
-                         "homology_max_degree)")
+    check_cardinality_data(dga)
     if dga.grading_mod:
         return Cardinality(None, f"the homotopy cardinality needs Z gradings, not grading_mod {dga.grading_mod}")
     q = sympy.Integer(dga.coeff_mod)
