@@ -179,8 +179,8 @@ def fig_one_handle_gompf():
     # Left: the front.
     f1 = Frame(ox1, oy, sx, sy)
     body += text(ox1 + sx * n_cols / 2, 85, 'Front: what you type', size=15, weight='bold')
-    body += handle_box(f1, 0, 0, 1, 'left', '1')
-    body += handle_box(f1, n_cols, 0, 1, 'right', '1')
+    body += handle_box(f1, 0, 0, 1, 'left', '0')
+    body += handle_box(f1, n_cols, 0, 1, 'right', '0')
     for s, curve in pieces:
         color = COLORS[knot_of_height[s] % len(COLORS)]
         body += (f'<path d="{path_d(f1, curve)}" fill="none" stroke="{color}" stroke-width="3" '
@@ -196,8 +196,8 @@ def fig_one_handle_gompf():
     f2 = Frame(ox2, oy, sx2, sy)
     body += text(ox2 + w2 / 2, 85, 'Resolved diagram: chords and a disk', size=15, weight='bold')
     body += f'<path d="{closed_disk_path(f2, disk)}" fill="{DISK_FILLS[0]}" fill-opacity="0.7" stroke="none"/>\n'
-    body += handle_box(f2, 0, 0, 1, 'left', '1')
-    body += handle_box(f2, pd.max_x_right, 0, 1, 'right', '1')
+    body += handle_box(f2, 0, 0, 1, 'left', '0')
+    body += handle_box(f2, pd.max_x_right, 0, 1, 'right', '0')
     body += draw_resolved(pd, f2, chord_label_side=lambda c: 'above' if c.y == 0 else 'below', label_size=12)
     body += f'<path d="{closed_disk_path(f2, disk)}" fill="none" stroke="{INK}" stroke-width="1.3"/>\n'
     for dc in disk.disk_corners:

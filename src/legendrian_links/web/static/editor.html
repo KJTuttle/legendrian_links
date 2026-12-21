@@ -124,8 +124,8 @@
       const boxTop = y(first) - 11;
       const boxHeight = (count - 1) * U + 22;
       for (const bx of [x0 + U * 0.1, xr + U * 0.45]) {
-        boxes.push(`<g class="handle-box"><title>1-handle ${i + 1}</title><rect x="${bx}" y="${boxTop}" width="${U * 0.45}" height="${boxHeight}" rx="5" fill="${TINTS[i % TINTS.length]}" stroke="#444" stroke-width="1.5" />` +
-          `<text x="${bx + U * 0.225}" y="${boxTop + boxHeight / 2 + 5}" font-size="13" font-family="Arial" text-anchor="middle" fill="#222">${i + 1}</text></g>`);
+        boxes.push(`<g class="handle-box"><title>1-handle ${i}</title><rect x="${bx}" y="${boxTop}" width="${U * 0.45}" height="${boxHeight}" rx="5" fill="${TINTS[i % TINTS.length]}" stroke="#444" stroke-width="1.5" />` +
+          `<text x="${bx + U * 0.225}" y="${boxTop + boxHeight / 2 + 5}" font-size="13" font-family="Arial" text-anchor="middle" fill="#222">${i}</text></g>`);
       }
       first += count;
     });

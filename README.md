@@ -447,7 +447,7 @@ Bilinearized homology and the rest then work as usual. With very many augmentati
 
 - **Output:** a dict from Poincaré polynomial to number of augmentations. The polynomials are those of `bilin_poincare_poly(aug, aug)`, and the counts add up to `n_augs`.
 - **Speed:** it handles 64 augmentations per machine word and skips free generators absent from the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`).
-- **Only $\mathbb{Z}/2$,** by design: one bit per augmentation.
+- **Only $\mathbb{Z}/2$** for now, since it stores one bit per augmentation. $\mathbb{Z}/p$ is on the [to do list](#to-do-list).
 - The ungraded lists of the Petkova–Schwartz atlas grids can be recomputed exactly this way. [docs/results.md](docs/results.md) reports lists from a random sample, which are lower bounds.
 
 ### Ruling polynomials
@@ -610,7 +610,7 @@ The package installs two commands (`src/legendrian_links/cli.py`); `--help` list
 
 ### Indices and coordinates
 
-- **Indices** of components, strands, handles and `t_j` start at 0, in the code and on the web page. The one exception is the handle numbers in the drawing's boxes, which start at 1. The cited papers count from 1.
+- **Indices** of components, strands, handles and `t_j` start at 0, in the code and on the web page, including the handle numbers in the drawing's boxes. The cited papers count from 1.
 - **x** names both a column and a vertical line. Column x is the strip between the lines x and x + 1, numbered from 0 at the left, as along the bottom of the drawing. Its chord, if any, is labeled `{x}`. The left edge is the line x = 0, and a column-0 segment ends on the line x = 1.
 - **y** is a strand's position at the left edge: 0 at the top, increasing downwards, so `i < j` means strand `i` is above strand `j`.
 
@@ -689,13 +689,13 @@ Legendrians in $\#^k(S^1\times S^2)$ are drawn in Gompf standard form with `k = 
 - The 1-handle strands occupy the top `sum(num_strands_per_handle)` positions in consecutive blocks: handle 0 the first `num_strands_per_handle[0]`, handle 1 the next, and so on.
 - The other `n_strands - sum(num_strands_per_handle)` strands close with cusps, so this number must be even. (`n_strands` counts all strands, and `crossings` may involve 1-handle strands.)
 - Strands are matched in reverse order across each handle: the top strand at its right returns as the bottom strand at its left. The Lagrangian resolution inserts a [half twist](#where-the-chords-come-from) for each handle with more than one strand.
-- Each handle is drawn as a pair of boxes around its strands, one on each edge. The number inside counts from 1, so handle 0 (of the generators `C0_i_j_0`) is box 1.
+- Each handle is drawn as a pair of boxes around its strands, one on each edge. The number inside is the handle's index, the last index of its generators: box 0 is handle 0, of the generators `C0_i_j_0`.
 
 Example: `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through one 1-handle and closes the bottom two with cusps.
 
-![The drawing for this example: the boxes labeled 1 (handle 0) at the left and right edges around strands 0 and 1, the base points t0 and t1 of the two components, the crossing at column 4 from the half twist, and the bottom two strands closed by cusps; tb and rot are shown as undefined](./src/legendrian_links/web/static/screenshot_one_handle.png)
+![The drawing for this example: the boxes labeled 0 (handle 0) at the left and right edges around strands 0 and 1, the base points t0 and t1 of the two components, the crossing at column 4 from the half twist, and the bottom two strands closed by cusps; tb and rot are shown as undefined](./src/legendrian_links/web/static/screenshot_one_handle.png)
 
-<img src="docs/figures/one_handle_gompf.svg" width="100%" alt="The same example drawn from the code's data. Left, the front: strands 0 and 1 run from the box labeled 1 at the left edge to the box labeled 1 at the right edge, three crossings sit between strands 1 and 2, and strands 2 and 3 close with cusps. Right, the resolved diagram: the base points t0 and t1, the crossings {1}, {2}, {3}, the half twist crossing {4} between the two handle strands, the right cusp crossing {5}, and a yellow disk from its positive corner at {4} into the right box, labeled C0_0_1_0, one of the 4 terms of the differential of {4}">
+<img src="docs/figures/one_handle_gompf.svg" width="100%" alt="The same example drawn from the code's data. Left, the front: strands 0 and 1 run from the box labeled 0 at the left edge to the box labeled 0 at the right edge, three crossings sit between strands 1 and 2, and strands 2 and 3 close with cusps. Right, the resolved diagram: the base points t0 and t1, the crossings {1}, {2}, {3}, the half twist crossing {4} between the two handle strands, the right cusp crossing {5}, and a yellow disk from its positive corner at {4} into the right box, labeled C0_0_1_0, one of the 4 terms of the differential of {4}">
 
 *Left: the front you type, with the handle strands leaving through the right box and returning through the left box. Right: the resolved diagram, where the half twist `{4}` reverses the order of the handle strands. A disk can end inside a handle; its word then contains a handle generator such as `C0_0_1_0`.*
 
@@ -1068,6 +1068,7 @@ For anyone with old pickles or results:
 - Capping paths store too much information. We really only need them for rotation numbers.
 - Normalized Euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?
+- `DGA.linearized_poincare_counts` over $\mathbb{Z}/p$ for odd primes $p$. It now works over $\mathbb{Z}/2$ only, with one bit per augmentation, and $\mathbb{Z}/p$ needs more bits for each value.
 - Tools for decompressing augmentations. We want to control the order of augmentations so that we can track them by indices.
 - How do we store augmentations more efficiently? Maybe as `SubsNode`s? Currently it appears that compressed augmentations can expand enormously.
 - Is there any way to speed up the computations of Poincaré polynomials? This should boil down to speeding up `rref` computations.
@@ -1079,7 +1080,7 @@ For anyone with old pickles or results:
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`).
   - The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
-  - `DGA.set_all_bilin` checks `d^2 = 0` for each (bi)linearized complex and logs a warning when it fails, listing the pairs in `bilin_d_squared_failures`: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5). The polynomials are still computed.
+  - `DGA.set_all_bilin` checks `d^2 = 0` for each (bi)linearized complex and logs a warning when it fails, listing the pairs in `bilin_d_squared_failures`; the results page says how many pairs fail: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5). The polynomials are still computed.
 - In the web interface, users could flip components or mirror on the drawing.
 
 ### Cleanup, performance, and testing

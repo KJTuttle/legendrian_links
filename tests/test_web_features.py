@@ -412,9 +412,11 @@ class TestPages(unittest.TestCase):
         plat = f'n_strands=8&crossings={crossings}&num_strands_per_handle=2,2'
         with app_config():
             _, html = self.get(f'/?{plat}&lazy_disks=true')
-            # Each handle has a box at each end, with its number, and the drawing starts above y = 0 to fit them
+            # Each handle has a box at each end, with its number counted from 0 as in the generators C0_i_j_<handle>,
+            # and the drawing starts above y = 0 to fit them
             self.assertEqual(html.count('<g class="handle-box">'), 4)
-            self.assertEqual(len(re.findall(r'<title>1-handle 2, (left|right) end</title>', html)), 2)
+            self.assertEqual(len(re.findall(r'<title>1-handle 1, (left|right) end</title>', html)), 2)
+            self.assertEqual(len(re.findall(r'<title>1-handle 0, (left|right) end</title>', html)), 2)
             self.assertIn('viewBox="0 -6 ', html)
             self.assertIn('tb and rot are left undefined with 1-handles.', html)
             # The plat can be opened in the editor, which draws the handles too

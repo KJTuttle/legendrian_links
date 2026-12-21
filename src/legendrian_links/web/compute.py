@@ -150,7 +150,7 @@ def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) 
                 handle_boxes.append({
                     "x": x, "y": top, "width": HANDLE_BOX_WIDTH, "height": box_height,
                     "label_x": x + HANDLE_BOX_WIDTH / 2, "label_y": top + box_height / 2 + 5,
-                    "handle_index": i + 1,  # 1-based for display
+                    "handle_index": i,  # as in the generators C0_i_j_<handle_index>
                     "side": side,
                     "tint": HANDLE_TINTS[i % len(HANDLE_TINTS)],
                 })
@@ -227,6 +227,9 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
             output["deg_0_gens"] = []
             output["augs"] = []
         output["bilin_polys"] = dga.bilin_polys or {}
+        # Pairs whose (bi)linearized differential has d^2 != 0 (set_all_bilin checks; older pickles have no record)
+        output["d_squared_failures"] = len(getattr(dga, "bilin_d_squared_failures", None) or [])
+        output["n_bilin_pairs"] = len(output["bilin_polys"])
     return output
 
 

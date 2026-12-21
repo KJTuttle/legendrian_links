@@ -88,12 +88,13 @@ the log messages, which the code prints for every step:
     - [6.4 Rulings: counting augmentations without solving](#64-rulings-counting-augmentations-without-solving)
     - [6.5 Homotopy of augmentations](#65-homotopy-of-augmentations)
     - [6.6 The augmentation category](#66-the-augmentation-category)
+    - [6.7 Homotopy cardinality](#67-homotopy-cardinality)
 7. [Linearized and bilinearized homology](#7-linearized-and-bilinearized-homology)
     - [7.1 The idea](#71-the-idea)
     - [7.2 How the code computes it](#72-how-the-code-computes-it)
     - [7.3 A second example: the figure eight knot](#73-a-second-example-the-figure-eight-knot)
 8. [Links in connected sums of $`S^1 \times S^2`$ (1-handles)](#8-links-in-connected-sums-of-s1-x-s2-1-handles)
-9. [RSFT: the planar diagram algebra](#9-rsft-the-planar-diagram-algebra)
+9. [The planar diagram algebra (RSFT in the code)](#9-the-planar-diagram-algebra-rsft-in-the-code)
     - [9.1 What "RSFT" means in this code](#91-what-rsft-means-in-this-code)
     - [9.2 Generators: admissible cyclic words](#92-generators-admissible-cyclic-words)
     - [9.3 The differential: inscribing disks into PD(w)](#93-the-differential-inscribing-disks-into-pdw)
@@ -1191,27 +1192,6 @@ $`M`$ over $`\mathbb{Z}/p`$, and `homotopy.homotopy` returns $`K`$ from the chai
 
   The orbit method is used when there is an action order and there are at most $`\min(2^{16}, n)`$ maps $`K`$, where
   $`n`$ is the number of augmentations.
-- `DGA.homotopy_cardinality()` computes the homotopy cardinality of $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$
-  (Ng, Rutherford, Shende and Sivek, [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); *NRSS* below). It reads
-  every dimension it needs from linearized *homology*, through the duality of NRSSZ,
-  $`H^{-i}\mathrm{Hom}_+(\varepsilon,\varepsilon) \cong LCH^\varepsilon_{i+1}`$ (their Proposition 5.4 and
-  Corollary 5.6, with the degrees of their section 5.2 and Remark 5.11, which write it as
-  $`LCH^\varepsilon_* \cong H^{1-*}\mathrm{Hom}_+(\varepsilon, \varepsilon)`$). It sums
-  $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$ over the classes, where $`LCH_k`$ is the
-  linearized homology of any augmentation $`\varepsilon`$ in the class.
-  - $`|\mathrm{Aut}\,\varepsilon| = q - 1`$ when $`\dim LCH_1^\varepsilon = 1`$. (By the duality, $`LCH_1^\varepsilon`$
-    is $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, which contains the identity morphism; when it has
-    dimension 1 it is the field itself, with $`q - 1`$ invertible elements.)
-  - Otherwise $`|\mathrm{Aut}\,\varepsilon|`$ needs the product on $`H^0\,\mathrm{Hom}_+`$, which the DGA alone does
-    not have. The result is then `None` with the reason, unless the argument `automorphisms` gives
-    $`|\mathrm{Aut}\,\varepsilon|`$ (section 6.6 computes it).
-- `rulings.nrss_check(pd)` takes the counts $`|\mathrm{Aut}\,\varepsilon|`$ from the augmentation category (section
-  6.6) and passes them on. It compares the homotopy cardinality with NRSS's two formulas, in exact arithmetic:
-  - $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$, and
-  - $`q^{tb/2} R(q^{1/2} - q^{-1/2})`$, where their $`R`$ is $`z^{-1}`$ times the ruling polynomial of section 6.4.
-
-  The unknot, the trefoil, $`m(8_{21})`$ (16 augmentations in 10 classes over $`\mathbb{F}_2`$) and $`m(9_{45})`$
-  (5 classes, with $`|\mathrm{Aut}| = 1, 1, 1, 2, 2`$) reproduce NRSS's examples.
 
 ### 6.6 The augmentation category
 
@@ -1224,7 +1204,7 @@ augmentations of section 6.1.
 - The higher operations $`m_3, m_4, \dots`$ are not built.
 
 The code uses the category for two things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
-homotopy cardinality of section 6.5 needs, and to decide isomorphism of augmentations a second way, as a cross-check.
+homotopy cardinality of section 6.7 needs, and to decide isomorphism of augmentations a second way, as a cross-check.
 It lives in `algebra/aug_category.py`.
 
 **Scope.** A knot with one base point, without 1-handles; only $`m_1`$ and $`m_2`$ (section 14). The base point
@@ -1337,8 +1317,8 @@ $`t^{-1}\{1\}\{2\}\{3\}`$.*
   and the result is the composite
   $`\alpha_2 \circ \alpha_1`$, with $`\alpha_1`$ applied first and $`b_1`$ taken from $`\alpha_1`$.
 - `cohomology` and `cohomology_dimensions` give $`H^* \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. For
-  $`\varepsilon_1 = \varepsilon_2 = \varepsilon`$, $`\dim H^k = \dim LCH^\varepsilon_{1-k}`$ (the duality of section
-  6.5). For $`\varepsilon_1 \neq \varepsilon_2`$ the same holds for bilinearized homology with the pair swapped:
+  $`\varepsilon_1 = \varepsilon_2 = \varepsilon`$, $`\dim H^k = \dim LCH^\varepsilon_{1-k}`$ (the duality in
+  the parenthesis below). For $`\varepsilon_1 \neq \varepsilon_2`$ the same holds for bilinearized homology with the pair swapped:
   $`\dim H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ is the coefficient of $`q^{1-k}`$ in
   `bilin_poincare_poly(e_2, e_1)`. (This is NRSSZ's duality
   $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) \cong \mathrm{Hom}_-(\varepsilon_2, \varepsilon_1)^\dagger[-2]`$,
@@ -1390,6 +1370,35 @@ on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$.
   grids become fronts by another convention, but it differs from the code's by a symmetry of the grid that takes
   cyclic permutations to cyclic permutations. $`\mathcal{A}ug_+`$ is invariant up to equivalence (NRSSZ,
   Theorem 4.20), so the multisets must agree.
+
+### 6.7 Homotopy cardinality
+
+The homotopy classes of section 6.5 and the automorphism counts of section 6.6 together give the homotopy
+cardinality of $`\mathcal{A}ug_+`$, which Ng, Rutherford, Shende and Sivek relate to the number of augmentations
+and to the ruling polynomial.
+
+- `DGA.homotopy_cardinality()` computes the homotopy cardinality of $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$
+  (here $`q = p`$, the prime `coeff_mod`; Ng, Rutherford, Shende and Sivek,
+  [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); *NRSS* below). It reads every dimension it needs from
+  linearized *homology*, through the duality of NRSSZ (section 6.6),
+  $`\dim H^k\mathrm{Hom}_+(\varepsilon,\varepsilon) = \dim LCH^\varepsilon_{1-k}`$ (their Proposition 5.4 and
+  Corollary 5.6, with the degrees of their section 5.2 and Remark 5.11, which write it as
+  $`LCH^\varepsilon_* \cong H^{1-*}\mathrm{Hom}_+(\varepsilon, \varepsilon)`$). It sums
+  $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$ over the classes, where $`LCH_k`$ is the
+  linearized homology of any augmentation $`\varepsilon`$ in the class.
+  - $`|\mathrm{Aut}\,\varepsilon| = q - 1`$ when $`\dim LCH_1^\varepsilon = 1`$. (By the duality, $`LCH_1^\varepsilon`$
+    is $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, which contains the identity morphism; when it has
+    dimension 1 it is the field itself, with $`q - 1`$ invertible elements.)
+  - Otherwise $`|\mathrm{Aut}\,\varepsilon|`$ needs the product on $`H^0\,\mathrm{Hom}_+`$, which the DGA alone does
+    not have. The result is then `None` with the reason, unless the argument `automorphisms` gives
+    $`|\mathrm{Aut}\,\varepsilon|`$ (section 6.6 computes it).
+- `rulings.nrss_check(pd)` takes the counts $`|\mathrm{Aut}\,\varepsilon|`$ from the augmentation category (section
+  6.6) and passes them on. It compares the homotopy cardinality with NRSS's two formulas, in exact arithmetic:
+  - $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$, and
+  - $`q^{tb/2} R(q^{1/2} - q^{-1/2})`$, where their $`R`$ is $`z^{-1}`$ times the ruling polynomial of section 6.4.
+
+  The unknot, the trefoil, $`m(8_{21})`$ (16 augmentations in 10 classes over $`\mathbb{F}_2`$) and $`m(9_{45})`$
+  (5 classes, with $`|\mathrm{Aut}| = 1, 1, 1, 2, 2`$) reproduce NRSS's examples.
 
 ## 7. Linearized and bilinearized homology
 
@@ -1655,7 +1664,7 @@ Both components of this example have Gompf rotation number 0, so its DGA is $`\m
 of section 11 also uses 1-handles, for symplectic homology: it builds its own copy of this DGA with as many of the
 $`c^p_{ij;l}`$ as the computation needs (section 11.6).
 
-## 9. RSFT: the planar diagram algebra
+## 9. The planar diagram algebra (RSFT in the code)
 
 ### 9.1 What "RSFT" means in this code
 
@@ -2019,7 +2028,8 @@ So
 - and so on.
 
 The code computes pages up to the length of the filtration, so the coefficient of the last power of $`r`$ is the
-homology of the whole complex, even when the pages stopped changing earlier. (This is not the Leray–Serre indexing.)
+homology of the whole complex, even when the pages stopped changing earlier. (Here the exponent $`d`$ of $`q`$ is the
+total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
 
 **A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex. The README's
 example is the Morse complex of a heart-shaped sphere, filtered by height, with
@@ -2893,7 +2903,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/linear.py` | `Differential` (one generator's differential, with `linearize` and `bilinearize`), `Matrix` (row reduction mod $`p`$), `LinearMap`. |
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
-| `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and the homotopy cardinality (section 6.5). |
+| `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/aug_category.py` | The augmentation category of a knot: $`\mathrm{Hom}_+`$ with $`m_1`$ and $`m_2`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
@@ -2986,7 +2996,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
-| Homotopy of augmentations and homotopy cardinality (section 6.5) | a brute force search over all maps $`K`$; NRSS's examples | `test_homotopy.py` |
+| Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples | `test_homotopy.py` |
 | The augmentation category (section 6.6) | a literal construction of the 2- and 3-copies of NRSSZ's Proposition 4.26 (`tests/aug_category_reference.py`); NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$ | `test_aug_category.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | |
 | Invariance | different diagrams of the same link | |
@@ -3074,7 +3084,7 @@ section, but readers jumping between sections should watch for these.
 | superscripts | a copy index in $`a_k^{ij}`$ and $`t^1, \dots, t^m`$ (section 6.6), not a power; the handle level $`p`$ of $`c^p_{ij;l}`$ (section 8) |
 | $`t`$, $`\tau`$ | $`t_j`$ is the base point variable of component $`j`$ (section 5.3); `('t', i)`, written $`\tau_i`$, is the empty loop of the Hochschild complex (section 11.6) |
 | $`p`$ | a prime (`coeff_mod=p`); the handle level of $`c^p_{ij;l}`$ (section 8); the filtration variable of spectral sequence polynomials (section 10.2); a word in handle letters (section 11.7) |
-| $`q`$ | the degree variable of Poincaré polynomials; the size of a finite field $`\mathbb{F}_q`$ (sections 6.4 and 6.5); a word in handle letters (section 11.7); the name of a `QuiverDGA` in the examples of section 11.3 |
+| $`q`$ | the degree variable of Poincaré polynomials; the size of a finite field $`\mathbb{F}_q`$ (sections 6.4 and 6.7); a word in handle letters (section 11.7); the name of a `QuiverDGA` in the examples of section 11.3 |
 | $`r`$ | the page variable (section 10.2); a growth profile $`r(W)`$ (section 11.5); $`2r`$ in a grading mod $`2r`$ (section 8) |
 | $`\mathrm{rot}`$ | the rotation number; the rotation $`\mathrm{rot}(w, i)`$ of a word (section 11.6) |
 | $`R`$ | Henry and Rutherford's ruling polynomial; the rank count $`R(a, b)`$ (section 10.3); the ring of idempotents (section 11.6); a relator (section 11.8) |
@@ -3185,7 +3195,7 @@ section, but readers jumping between sections should watch for these.
   category (Proposition 4.26 and Lemma 5.16, section 6.6).
 - L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724). The homotopy cardinality of
-  $`\mathcal{A}ug_+`$ (section 6.5).
+  $`\mathcal{A}ug_+`$ (section 6.7).
 
 **The planar diagram algebra (RSFT in the code)**
 

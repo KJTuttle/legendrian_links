@@ -17,6 +17,11 @@
   <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% endif %}
 </ul>
+{% if ctx["d_squared_failures"] %}
+<p class="note">For {{ ctx["d_squared_failures"] }} of the {{ ctx["n_bilin_pairs"] }} pairs of augmentations, the
+  (bi)linearized differential does not square to zero, so their polynomials are not the ranks of a homology. This can
+  happen in the tensor algebra (rsft_algebra=tensor).</p>
+{% endif %}
 <details {% if ctx["n_augs"] <= fold_rows %}open{% endif %}>
 <summary>Table of polynomials by pair of augmentations ({{ ctx["n_augs"] }} by {{ ctx["n_augs"] }})</summary>
 <div class="scroll">
