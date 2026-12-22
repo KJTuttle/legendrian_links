@@ -1202,14 +1202,16 @@ augmentations of section 6.1.
 - For two augmentations $`\varepsilon_1, \varepsilon_2`$, the morphisms form a cochain complex
   $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, with differential $`m_1`$.
 - The composition $`m_2`$ multiplies morphisms.
-- The higher operations $`m_3, m_4, \dots`$ are not built.
+- The higher operations $`m_3, m_4, \dots`$ continue the list: $`m_2`$ is associative up to a homotopy given by
+  $`m_3`$. All of them together satisfy the $`A_\infty`$ relations (NRSSZ, equation (2.1)).
 
 The code uses the category for two things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
 homotopy cardinality of section 6.7 needs, and to decide isomorphism of augmentations a second way, as a cross-check.
-It lives in `algebra/aug_category.py`.
+Both need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
+The category lives in `algebra/aug_category.py`.
 
-**Scope.** A knot or link with one base point on each component, without 1-handles; only $`m_1`$ and $`m_2`$
-(section 14). The base point variables $`t_j`$ must have degree 0.
+**Scope.** A knot or link with one base point on each component, without 1-handles
+(section 14), and $`m_k`$ for every $`k \geq 1`$. The base point variables $`t_j`$ must have degree 0.
 
 - When every component has $`\mathrm{rot} = 0`$, this holds with the default `grading_mod=0`, which is what
   `nrss_check` uses (for knots only).
@@ -1346,7 +1348,7 @@ indices, and the figure follows the one whose off-diagonal letters step from cop
 the diagonal subwords into their values under $`\varepsilon_1, \varepsilon_2, \varepsilon_3`$, and step 2 keeps
 the word of off-diagonal letters. Here $`\lambda`$ is the coefficient of the term.*
 
-**The code never builds the 2- and 3-copies.** The module docstring expands the formulas above into the coefficients of
+**The code never builds the copies.** The module docstring expands the formulas above into the coefficients of
 $`m_1`$ and $`m_2`$. As with the bilinearized slots of section 7.2, these come from the places in each word of the
 knot's differential where all the other letters have degree 0.
 
@@ -1355,6 +1357,33 @@ knot's differential where all the other letters have degree 0.
   $`m_1(b^+) = \sum_a \mathrm{Coeff}_b(\partial^{\varepsilon_1, \varepsilon_2} a)\, a^+`$ for chords $`a, b`$.
   The only sign is that of each disk, already in $`\partial a`$ (NRSSZ, Lemma 5.16).
 - The base point letters give the $`x^+`$ terms ($`t_j`$ gives $`x_j^+`$).
+
+For any $`k`$, `m_k` reads each word of $`\partial a`$ once from left to right and keeps track of $`i`$, the number of
+inputs used so far. In the matrices of the $`(k + 1)`$-copy this is a step from row $`i + 1`$.
+
+- A letter $`w`$ can use no input. Its factor is $`\varepsilon_{i+1}(w)`$.
+- A chord $`b`$ can use $`\alpha_{i+1}`$, by the coefficient of $`b^+`$ in it. So can $`t_j`$, by the coefficient of
+  $`x_j^+`$ times $`\varepsilon_{i+1}(t_j)`$.
+- $`t_j^{-1}`$ can use any number $`s \geq 1`$ of inputs at once, by their coefficients of $`x_j^+`$ times
+  $`(-1)^s \varepsilon_{i+s+1}(t_j)^{-1}`$, because
+  $`\Phi(t_j^{-1}) = X_j^{-1} \Delta_j^{-1}`$ and $`X_j^{-1} = \sum_s (I - X_j)^s`$.
+
+The sum over the ways that use all $`k`$ inputs is the coefficient of $`a^+`$. The sign $`(-1)^\sigma`$ is collected one
+input at a time, so inputs of mixed degree work too. The terms with $`Y`$ have at most two letters, so they only enter
+$`m_1`$ and $`m_2`$. For $`k \geq 3`$, $`m_k`$ is therefore a combination of the $`a^+`$, and it is 0 when an input is
+$`y_j^+`$. For the unknot, $`\partial a = 1 + t^{-1}`$, and
+$`m_3(x^+, x^+, x^+) = -a^+`$ (NRSSZ, section 4.4.2). Here $`a^+`$ is the basis element 0, and $`-1`$ is 2 mod 3:
+
+```pycon
+>>> pd_unknot = ll.PlatDiagram(n_strands=2, front_crossings=[], lazy_lch=True)
+>>> pd_unknot.set_lch(coeff_mod=3, lazy_bilin=True)
+>>> base_unknot = pd_unknot.lch_base_pointed_dga(coeff_mod=3)
+>>> e = aug_category.augmentation_from_dga(base_unknot, pd_unknot.lch_dga, pd_unknot.lch_dga.augmentations[0])
+>>> x_plus = {base_unknot.x: 1}
+>>> aug_category.m_k(base_unknot, [e] * 4, [x_plus] * 3)
+{0: 2}
+
+```
 
 **Where each disk passes the base point.** The formulas need to know where in each word a disk passes the base point.
 `lch_dga` forgets this, because there $`t`$ commutes with everything (section 5.3). So
@@ -1374,7 +1403,8 @@ $`t^{-1}\{1\}\{2\}\{3\}`$.*
 
 **What the code offers.** The functions take the `BasePointedDGA` (the argument `dga`) and augmentations as
 `Augmentation`s, named tuples of `values` and `units` (one unit for each $`t_j`$; for a knot, `t` is the only one);
-`augmentation_from_dga` converts an augmentation dict of `lch_dga` or `lch_dga_with_shifts`. Vectors are sparse dicts in the numbering of the basis above.
+`augmentation_from_dga` converts an augmentation dict of `lch_dga` or `lch_dga_with_shifts`. Vectors are sparse dicts
+in the numbering of the basis above.
 
 - `m1_columns` gives $`m_1`$ as `{b: {a: coefficient}}`, meaning $`m_1(b^+) = \sum_a \text{coefficient} \cdot a^+`$.
   Zero columns are left out.
@@ -1384,6 +1414,10 @@ $`t^{-1}\{1\}\{2\}\{3\}`$.*
   $`\alpha_1 \in \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, $`\alpha_2 \in \mathrm{Hom}_+(\varepsilon_2, \varepsilon_3)`$,
   and the result is the composite
   $`\alpha_2 \circ \alpha_1`$, with $`\alpha_1`$ applied first and $`b_1`$ taken from $`\alpha_1`$.
+- `m_k(dga, augmentations, alphas)` is $`m_k(\alpha_k, \dots, \alpha_1)`$ with its sign, for any $`k \geq 1`$, with
+  `augmentations` $`= (\varepsilon_1, \dots, \varepsilon_{k+1})`$ and `alphas` $`= (\alpha_k, \dots, \alpha_1)`$, in the
+  same order as `m2`. It evaluates on the given vectors and builds no table of coefficients, which would grow quickly
+  with $`k`$.
 - `cohomology` and `cohomology_dimensions` give $`H^* \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. For
   $`\varepsilon_1 = \varepsilon_2 = \varepsilon`$, $`\dim H^k = \dim LCH^\varepsilon_{1-k}`$ (the duality in
   the parenthesis below). For $`\varepsilon_1 \neq \varepsilon_2`$ the same holds for bilinearized homology with the pair swapped:
@@ -1434,6 +1468,10 @@ on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$.
   hand for the Hopf link and the unlink of two unknots, and checks $`m_1^2 = 0`$, the Leibniz rule with its signs, the
   strict unit, associativity on $`H^0`$ and the duality for augmentations with different values on the $`t_j`$, also
   with shifted potentials and for $`m(L4a1)`$ #2, with rotation numbers $`-1`$ and $`1`$, graded mod 2;
+- compares `m_k` with `m1_columns` and `m2`, with the 4- and 5-copies, with NRSSZ's section 4.4.2 for the unknot
+  ($`k \leq 6`$) and with a table worked out by hand for the Hopf link ($`k \leq 7`$), and checks the
+  $`A_\infty`$ relations with 3, 4 and 5 inputs, linearity, the degree $`2 - k`$ and that $`m_k`$ is 0 on the unit
+  for $`k \geq 3`$;
 - checks that the words of the two-component atlas links are composable and that $`\partial^2 = 0`$ with the $`t_j`$ not
   commuting (a sample; the slow run takes all 215 links, with both orientations of the second component);
 - checks invariance under cyclic permutation of a grid. It forms one pair (linearized polynomial,
@@ -2979,7 +3017,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes (section 6.5) and the homotopy cardinality (section 6.7). |
-| `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$ and $`m_2`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
+| `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` (section 6.5). |
@@ -3072,7 +3110,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples | `test_homotopy.py` |
-| The augmentation category (section 6.6) | a literal construction of the 2- and 3-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand | `test_aug_category.py` |
+| The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand | `test_aug_category.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
 | Invariance | different diagrams of the same link | `test_lch_invariants.py`, `test_handle_augmentations.py`, `test_homotopy.py`, `test_aug_category.py`, `test_rulings.py`, `test_surgery_homology.py` |
 | The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
@@ -3205,11 +3243,11 @@ section, but readers jumping between sections should watch for these.
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
-- **Augmentation category.** `aug_category` builds $`m_1`$ and $`m_2`$ only, for knots and links with one base point
-  on each component and no 1-handles, after Propositions 4.14 and 4.26 of NRSSZ. The higher $`m_k`$ are not built, and
-  `nrss_check` is for knots only. Counting the invertible elements of a non-commutative
-  $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, and `are_isomorphic`, list elements, so they refuse more than
-  $`2^{16}`$ (dimension 16 over $`\mathbb{F}_2`$, section 6.6).
+- **Augmentation category.** `aug_category` is for knots and links with one base point on each component and no
+  1-handles, after Propositions 4.14 and 4.26 of NRSSZ. `m_k` evaluates the higher operations on given vectors, and
+  nothing else in the library uses them. `nrss_check` is for knots only. Counting the invertible elements of a
+  non-commutative $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, and `are_isomorphic`, list elements, so they refuse
+  more than $`2^{16}`$ (dimension 16 over $`\mathbb{F}_2`$, section 6.6).
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
   $`x_H`$ of each generator, built so that an augmentation of it is two augmentations of the original DGA (on the
   $`x_L`$ and on the $`x_R`$) together with a homotopy between them (on the $`x_H`$). It inserts no Koszul signs, so

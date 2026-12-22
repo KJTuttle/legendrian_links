@@ -1,6 +1,6 @@
 """The augmentation category Aug_+ of a Legendrian knot or link in R^3 with one base point on each component: the
-morphism complexes Hom_+(e_1, e_2) with their differential m_1 and composition m_2, the endomorphism algebras
-H^0 Hom_+(e, e), their unit groups Aut e, and isomorphism of augmentations.
+morphism complexes Hom_+(e_1, e_2) with their differential m_1, composition m_2 and higher operations m_k, the
+endomorphism algebras H^0 Hom_+(e, e), their unit groups Aut e, and isomorphism of augmentations.
 
 Everything follows Ng-Rutherford-Shende-Sivek-Zaslow, Augmentations are sheaves (NRSSZ, arXiv:1502.04939v3), Proposition
 4.14, which describes the m-copies of a link directly from its Chekanov-Eliashberg DGA A, and Definitions 3.16 and 4.3,
@@ -28,8 +28,11 @@ e_i(a) on a^{ii}, e_i(t_j) on t_j^i and 0 on every other generator; d_e = phi_e 
     sigma = k(k-1)/2 + sum_{p<q} |alpha_p^+||alpha_q^+| + |alpha_{k-1}^+| + |alpha_{k-3}^+| + ...
 
 with a over the chords a_k, the x_j and the y_j, alpha_1 in Hom_+(e_1, e_2) and alpha_k in Hom_+(e_k, e_{k+1}). The unit
-of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). Only m_1 and m_2 are built here, which is all that
-H^0 Hom_+(e, e) and isomorphism of objects need.
+of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). The operations satisfy the A-infinity relations (NRSSZ (2.1)).
+
+m1_columns and m2_coefficients list all coefficients of m_1 and m_2, which is all that H^0 Hom_+(e, e) and isomorphism
+of objects need. m_k evaluates the operation on given vectors, for any k >= 1, without a table of coefficients or the
+(k + 1)-copy.
 
 Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t_j)^{+-1}). The (i, k) entry,
 i < k, of the matrix of a letter is a^{ik} for a chord a, t_j^i x_j^{ik} for t_j, and -x_j^{ik} (t_j^k)^-1 for t_j^-1
@@ -46,6 +49,11 @@ x_j^{12} x_j^{23} (t_j^3)^-1.
   from each t_j^-1 letter; plus y_{r(a)}^{12} a^{23} (coefficient 1) and a^{12} y_{c(a)}^{23} (coefficient -(-1)^|a|);
   plus, from d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + ..., the coefficients
   e_1(t_j)^-1 e_2(t_j) of y_j x_j and -1 of x_j y_j; plus y_j^{12} y_j^{23} in d y_j^{13} = (Y_j^2)^{13}.
+- m_k: a word w_1 ... w_n of d a is read from left to right, with the number i of inputs used so far. A letter either
+  uses no input, with the factor e_{i+1}(w), or uses alpha_{i+1} by its (i + 1, i + 2) entry; t_j^-1 can also use s >= 1
+  inputs at once, by the term (-1)^s x_j^{i+1,i+2} ... x_j^{i+s,i+s+1} (t_j^{i+s+1})^-1 of its (i + 1, i + s + 1) entry
+  (_letter_steps). All k inputs must be used at the end. The words from the Y_j have at most two letters, so they only
+  enter m_1 and m_2: for k >= 3, m_k is a combination of the a^+ and is 0 when an input is a y_j^+.
 """
 from __future__ import annotations
 
