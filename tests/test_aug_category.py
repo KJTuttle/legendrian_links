@@ -24,7 +24,7 @@ from legendrian_links.data import LINKS
 from legendrian_links.lch import t_unit_choices
 from legendrian_links.surgery.sparse_rank import SparseMatrix, rank_mod_p
 from test_grid_input import NG_PLATS
-from test_homotopy import M9_45_2, lch_dga
+from test_homotopy import M9_45_2, lch_dga, legendrian_mirror
 from test_rulings import NG_ATLAS
 
 SMALL_KNOTS = {'unknot': (2, []), 'trefoil': (4, [1, 1, 1])} | {
@@ -1090,6 +1090,54 @@ class TestIsomorphismOfLinks(unittest.TestCase):
                                         (ac.are_isomorphic, (e, e))):
                 with self.assertRaisesRegex(ac.TooManyElements, r'3\^2'):
                     function(base, *arguments)
+
+
+def class_representatives(plat, coeff_mod, grading_mod=0):
+    """(BasePointedDGA, one augmentation of each homotopy class, in the order of homotopy_classes, the classes as lists
+    of augmentations) of a knot."""
+    base, dga, augs = knot(plat, coeff_mod, grading_mod)
+    classes = [[augs[i] for i in c] for c in homotopy.homotopy_classes(dga, dga.augmentations)]
+    return base, [c[0] for c in classes], classes
+
+
+# {degree: dimension} of H^* Hom_+ between the 5 classes of augmentations of m(9_45) #2 over F_2, up to the order of the
+# classes
+M9_45_HOMS = {'A': {0: 1, 1: 2}, 'B': {1: 1}, 'C': {-1: 1, 0: 1, 1: 1}, 'D': {1: 1, 2: 1, 3: 1},
+              'E': {-1: 1, 0: 2, 1: 2, 2: 1, 3: 1}, 'F': {-1: 1, 0: 1, 1: 1, 2: 1, 3: 1}}
+M9_45_TABLE = [[M9_45_HOMS[name] for name in row] for row in ('ABBCC', 'BABCC', 'BBACC', 'DDDEF', 'DDDFE')]
+
+
+class TestDimensionTable(unittest.TestCase):
+    """hom_dimension_table and dimension_profiles."""
+
+    @staticmethod
+    def reordered(table, order):
+        """The table with one permutation applied to its rows and columns."""
+        return [[table[i][j] for j in order] for i in order]
+
+    def test_trefoil(self):
+        base, augs, _ = class_representatives('trefoil', 2)
+        self.assertEqual(ac.hom_dimension_table(base, augs),
+                         [[{0: 1, 1: 2} if i == j else {1: 1} for j in range(5)] for i in range(5)])
+
+    def test_mirror(self):
+        """The table of m(9_45) #2, and that of its Legendrian mirror, with rows and columns swapped. Each up to the
+        order of the classes."""
+        transposed = [list(column) for column in zip(*M9_45_TABLE, strict=True)]
+        for plat, expected in ((M9_45_2, M9_45_TABLE), (legendrian_mirror(M9_45_2), transposed)):
+            base, augs, _ = class_representatives(plat, 2)
+            table = ac.hom_dimension_table(base, augs)
+            self.assertIn(expected, [self.reordered(table, order) for order in itertools.permutations(range(5))])
+            self.assertEqual(Counter(ac.dimension_profiles(table)), Counter(ac.dimension_profiles(expected)))
+        self.assertNotEqual(Counter(ac.dimension_profiles(M9_45_TABLE)), Counter(ac.dimension_profiles(transposed)))
+
+    def test_profiles(self):
+        """A profile written out, and the same profiles in every order of the list."""
+        a, b, c, d = (tuple(M9_45_HOMS[name].items()) for name in 'ABCD')
+        profiles = ac.dimension_profiles(M9_45_TABLE)
+        self.assertEqual(profiles[0], ac.DimensionProfile(a, (c, c, a, b, b), (a, b, b, d, d)))
+        for order in itertools.permutations(range(5)):
+            self.assertEqual(ac.dimension_profiles(self.reordered(M9_45_TABLE, order)), [profiles[i] for i in order])
 
 
 class TestFiniteAlgebra(unittest.TestCase):

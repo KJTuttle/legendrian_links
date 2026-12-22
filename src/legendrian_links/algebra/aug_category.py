@@ -647,6 +647,30 @@ def cohomology_dimensions(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentat
     return {k: n for k, n in dims.items() if n}
 
 
+def hom_dimension_table(dga: BasePointedDGA, augmentations: Sequence[Augmentation]) -> list[list[dict[int, int]]]:
+    """The table whose entry [i][j] is cohomology_dimensions(dga, e_i, e_j), the dimensions of H^* Hom_+(e_i, e_j)."""
+    return [[cohomology_dimensions(dga, e_1, e_2) for e_2 in augmentations] for e_1 in augmentations]
+
+
+Dimensions = tuple[tuple[int, int], ...]    # the pairs (degree, dimension) of a cohomology, sorted, dimensions nonzero
+
+
+class DimensionProfile(NamedTuple):
+    """The dimensions of H^* Hom_+ for one augmentation e_i of a list: those of End(e_i), and the sorted multisets of
+    those of its row, Hom_+(e_i, e_j), and of its column, Hom_+(e_j, e_i), over all j. It does not depend on the order
+    of the list. For a Legendrian mirror over F_2 rows and columns swap, so they are kept apart."""
+    end: Dimensions
+    row: tuple[Dimensions, ...]
+    column: tuple[Dimensions, ...]
+
+
+def dimension_profiles(table: Sequence[Sequence[dict[int, int]]]) -> list[DimensionProfile]:
+    """The DimensionProfile of each augmentation, in order, from hom_dimension_table."""
+    entries: list[list[Dimensions]] = [[tuple(sorted(dimensions.items())) for dimensions in row] for row in table]
+    return [DimensionProfile(row[i], tuple(sorted(row)), tuple(sorted(other[i] for other in entries)))
+            for i, row in enumerate(entries)]
+
+
 @dataclass(frozen=True)
 class FiniteAlgebra:
     """A finite-dimensional unital associative algebra over F_p by structure constants: products[i][j] is e_i e_j in
