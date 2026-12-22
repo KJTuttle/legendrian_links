@@ -15,6 +15,7 @@ Compute invariants of Legendrian links from their plat diagrams: Legendrian cont
 | Computation | Web (URL argument) | Python | Details |
 |---|---|---|---|
 | LCH DGA, mod $p$ or over $\mathbb{Z}$ | `auto_dgas=lch`, `lch_signs=True` | `pd.set_lch(...)` | [Conventions](#conventions) |
+| Ng's $L_\infty$ operations on the commutative LCH algebra, over $\mathbb{Q}$ | — | `l_infinity_plat.l_infinity_algebra(pd)` | [L-infinity operations](#l-infinity-operations) |
 | Planar diagram algebra (PDA) | `auto_dgas=rsft` | `PlatDiagram(lazy_rsft=False)` | [Planar diagram algebra](#planar-diagram-algebra-rsft) |
 | Augmentations, (bi)linearized homology, spectral sequences | with `auto_dgas`; `spec_poly`, `lin_only` | `set_augmentations()`, `set_all_bilin()` | [Python interface](#python-interface) |
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
@@ -464,6 +465,25 @@ Bilinearized homology and the rest then work as usual. With very many augmentati
 - For plats in $\mathbb{R}^3$ it also gives their number over each $\mathbb{F}_q$, up to a power of $q^{1/2}$ fixed by the generators (Henry–Rutherford, Theorem 1.1; `rulings.henry_rutherford_number`). Henry and Rutherford let each `t_j` be any unit, while the DGA code fixes `t_j = -1`, so for links the DGA's count can be smaller.
 - It works with or without 1-handles (`src/legendrian_links/rulings.py`). With 1-handles the rulings are Leverson's (Pacific J. Math. 288 (2017), arXiv:1510.06071, Definitions 2.11 and 2.14; docs/code_explanation.md, section 6.4).
 - For links it depends on the Maslov potential of each component; `maslov_shifts` shifts them (see `rulings.py`).
+
+### L-infinity operations
+
+`l_infinity_plat.l_infinity_algebra(pd)` gives Ng's operations $\ell_1, \ell_2, \dots$ on the commutative Chekanov–Eliashberg algebra of a plat in $\mathbb{R}^3$ ([arXiv:2311.14614](https://arxiv.org/abs/2311.14614)). $\ell_1$ is the LCH differential, and $\ell_2$ induces a Poisson bracket on homology (his Corollary 3.7). For the trefoil:
+
+```pycon
+>>> from legendrian_links.l_infinity_plat import l_infinity_algebra
+>>> a = l_infinity_algebra(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]))
+>>> q_1, q_2, q_5 = map(a.element, ("q_1", "q_2", "q_5"))
+>>> print(a.to_string(a.l(q_5)))
+1 + q_1 + q_3 + q_1 q_2 q_3
+>>> print(a.to_string(a.l(q_1, q_2)))
+-1 - q_1 q_2
+```
+
+- Chords and base points are numbered from 1: `q_k` is chord `{k}`, and `t_i` belongs to component i - 1.
+- The signs differ from those of `set_lch`: `q_j` becomes `-q_j` for every chord of even degree.
+- `algebra/l_infinity.py` also takes links given as data, with any number of base points (docs/code_explanation.md, section 5.5).
+- 1-handles are refused, and the bracket on homology is not computed.
 
 ### Homotopy of augmentations
 
@@ -1024,7 +1044,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/` | The package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and PDA methods of `PlatDiagram` are in `lch.py` and `rsft.py`; `pda.py` computes the PDA differential. |
 | `src/legendrian_links/grid_diagrams.py` | Grid diagrams and their conversion to plats. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
-| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), homotopy of augmentations (`homotopy.py`) and the augmentation category (`aug_category.py`). |
+| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`). |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |

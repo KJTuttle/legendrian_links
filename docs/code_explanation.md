@@ -81,6 +81,7 @@ the log messages, which the code prints for every step:
     - [5.2 Signs](#52-signs)
     - [5.3 The variables t_j](#53-the-variables-t_j)
     - [5.4 Example: the Hopf link over Z](#54-example-the-hopf-link-over-z)
+    - [5.5 Ng's L-infinity operations](#55-ngs-l-infinity-operations)
 6. [Augmentations](#6-augmentations)
     - [6.1 What an augmentation is](#61-what-an-augmentation-is)
     - [6.2 Setting t_j = -1](#62-setting-t_j---1)
@@ -811,6 +812,103 @@ Here is the LCH DGA of the Hopf link from section 2.3, over $`\mathbb{Z}`$:
 Each chord from a right cusp has the two "unknot" disks, giving $`1 + 1/t`$, and one more disk with two negative
 corners at the mixed chords. `check_d_squared` applies $`\partial`$ twice to every generator and lists the generators
 where the result is not 0, so the empty list confirms $`\partial^2 = 0`$.
+
+### 5.5 Ng's L-infinity operations
+
+Make the generators of the LCH DGA commute, up to the signs of a graded commutative algebra, and keep the
+$`t_i^{\pm 1}`$ as generators. The result is the *commutative Chekanov–Eliashberg algebra*
+$`\mathcal{A}^{\mathrm{comm}}`$, here over $`\mathbb{Q}`$. Ng
+([arXiv:2311.14614](https://arxiv.org/abs/2311.14614); numbers as in v2) defines operations $`\ell_1, \ell_2, \ell_3,
+\dots`$ on it. $`\ell_k`$ takes $`k`$ inputs and has degree $`k - 2`$, $`\ell_1`$ is the LCH differential, and
+$`\ell_2`$ is a bracket. The core, `algebra/l_infinity.py`, computes them from combinatorial data, and
+`l_infinity_plat.py` makes the data of a plat in $`\mathbb{R}^3`$. The module docstrings give every formula.
+
+**The ingredients.**
+
+- *The data.* Each component is the cyclic list of its chord ends $`a_j^\pm`$ (upper and lower) and base points
+  $`b_i`$ along its orientation. A component can have several base points, but `l_infinity_plat` gives each one.
+- *The letters.* Each chord has two letters: $`q_j`$, the LCH generator, and $`p_j`$ of degree $`-1 - |q_j|`$. The
+  elements of $`\mathcal{A}^{\mathrm{comm}}`$ have no $`p`$.
+- *The Hamiltonian* $`h`$ (Definitions 2.12 and 2.15) is the sum over all disks of a sign times the word of the disk's
+  boundary, with a $`p`$ at each positive corner and a $`q`$ at each negative one. $`h_k`$ is the part with $`k`$
+  letters $`p`$.
+- *The bracket* $`\{\cdot, \cdot\}`$ (Definition 2.21) is the derivation in both inputs with $`\{p_j, q_j\} = 1`$. It
+  pairs each $`p_j`$ with a $`q_j`$ and removes both.
+- *The string coproduct* $`\delta`$ (Definition 2.24) and *the correction* $`B`$ for several base points (Definition
+  2.29) do not involve disks. They only depend on the order of the chord ends and base points along the link.
+
+Then $`\ell_1(x) = \{h_1, x\}`$, $`\ell_2(x_1, x_2)`$ is $`\pm\{\{h_2, x_1\}, x_2\}`$ plus a part made from
+$`\delta`$ and $`B`$, and $`\ell_k(x_1, \dots, x_k) = \pm\{\dots\{\{h_k, x_1\}, x_2\}, \dots, x_k\}`$ for
+$`k \geq 3`$ (Definition 3.3).
+
+**What is proven.**
+
+- For every pointed Legendrian link in $`\mathbb{R}^3`$, over a field of characteristic other than 2, the $`\ell_k`$
+  satisfy graded symmetry, the Leibniz rule and the $`L_\infty`$ relations (Propositions 3.4 and 3.6). So $`\ell_2`$
+  is a Poisson bracket on the homology of $`(\mathcal{A}^{\mathrm{comm}}, \ell_1)`$ (Corollary 3.7).
+- Over a field of characteristic 0, the structure up through $`\ell_2`$, and so the Poisson algebra on homology, is
+  invariant under Legendrian isotopy of pointed links with their Maslov potentials (Propositions 5.3 and 5.4).
+- Moving a base point through a chord endpoint gives an isomorphism of the whole structure (Proposition 5.6 and the end
+  of section 5.2 there).
+- On a plat every disk has one or two positive corners (Avdek,
+  [arXiv:2104.00505](https://arxiv.org/abs/2104.00505), Theorem 1.2 (1); section 2.2). So $`h = h_1 + h_2`$, and
+  $`\ell_k = 0`$ for $`k \geq 3`$ by Definition 3.3. The core computes $`\ell_k`$ for every $`k`$, since its data need
+  not come from a plat.
+
+**Example: Ng's Hopf link** (his Figure 3 and Examples 2.6 and 2.16), entered as data. Chords and base points are
+numbered from 1, and the first component has two base points:
+
+```pycon
+>>> from legendrian_links.algebra.l_infinity import BasePoint, ChordEnd, LInfinityAlgebra, PointedLinkData, parse_word
+>>> def ng_upper(j): return ChordEnd(j, upper=True)
+>>> def ng_lower(j): return ChordEnd(j, upper=False)
+>>> ng_words = ["p_3", "t_1 t_2 p_3", "t_1 q_1 t_3 q_2 p_3", "p_4", "t_3^-1 p_4", "q_2 t_2^-1 q_1 p_4",
+...             "t_2 p_2 t_3^-1 p_1"]
+>>> ng_hopf = LInfinityAlgebra(PointedLinkData(
+...     components=((BasePoint(1), ng_upper(1), BasePoint(2), ng_lower(2), ng_lower(3), ng_upper(3)),
+...                 (BasePoint(3), ng_upper(2), ng_upper(4), ng_lower(4), ng_lower(1))),
+...     chord_degrees=(-2, 0, 1, 1), base_point_degrees=(2, -2, 0),
+...     hamiltonian=tuple((1, parse_word(word)) for word in ng_words)))
+>>> ng_q = [ng_hopf.element(f"q_{j}") for j in (1, 2, 3, 4)]
+>>> print(ng_hopf.to_string(ng_hopf.l(ng_q[2])))
+1 + t_1 t_2 + t_1 t_3 q_1 q_2
+>>> print(ng_hopf.to_string(ng_hopf.l(ng_q[0], ng_q[1])))
+t_2 t_3^-1 - 1/2 q_1 q_2
+>>> print(ng_hopf.to_string(ng_hopf.l(ng_hopf.element("q_1 t_1"), ng_q[1])))
+t_1 t_2 t_3^-1 - t_1 q_1 q_2
+
+```
+
+`l(x_1, ..., x_k)` is $`\ell_k`$, on homogeneous elements without $`p`$. `element` reads the strings that `to_string`
+writes. `PointedLinkData` checks its input: every chord end appears once, each component has a base point, and every
+word of $`h`$ has degree $`-2`$, a letter $`p`$ and is cyclically composable.
+
+**Example: the trefoil as a plat.** $`q_k`$ is the $`k`$-th chord of `pd.chords`, which is the chord `{k}`, and
+$`t_i`$ belongs to component $`i - 1`$, so $`t_1`$ here is the $`t_0`$ of section 5.3:
+
+```pycon
+>>> from legendrian_links.l_infinity_plat import l_infinity_algebra
+>>> trefoil_ops = l_infinity_algebra(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]))
+>>> print(trefoil_ops.to_string(trefoil_ops.h(2)))
+p_1 p_2 + p_2 p_3
+>>> trefoil_q = [trefoil_ops.element(f"q_{j}") for j in (1, 2, 3, 4, 5)]
+>>> for pair in ((0, 1), (1, 2), (0, 2)):
+...     print(trefoil_ops.to_string(trefoil_ops.l(*(trefoil_q[j] for j in pair))))
+-1 - q_1 q_2
+-1 - q_2 q_3
+q_1 q_3
+>>> left, right = trefoil_ops.master_equation_sides()
+>>> left == right, len(left)
+(True, 8)
+
+```
+
+The last lines check the *master equation* $`\delta h = \frac{1}{2}\{h, h\}`$ (Proposition 2.32). It involves every
+sign of $`h`$, $`\delta`$ and the bracket, so it is the main test of the signs.
+
+**Signs.** The signs of $`h`$ (Ng's Figure 6) are not those of section 5.2. The two agree after a change of signs of
+the generators: the differential of `set_lch`, made commutative, becomes $`\ell_1`$ after $`q_j \mapsto -q_j`$ for
+every chord of even degree.
 
 ## 6. Augmentations
 
@@ -3079,6 +3177,8 @@ All paths are under `src/legendrian_links/`.
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
+| `algebra/l_infinity.py` | Ng's operations $`\ell_k`$ on the commutative Chekanov–Eliashberg algebra of a pointed link given by combinatorial data (`PointedLinkData`, `LInfinityAlgebra`): the bracket, $`\delta`$, $`B`$, $`h_k`$, $`\ell_k`$ and the master equation (section 5.5). It does not depend on the rest of the package. |
+| `l_infinity_plat.py` | The pointed link data of a plat in $`\mathbb{R}^3`$, with the signed words of its disks (section 5.5). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
@@ -3172,6 +3272,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links | `test_homotopy.py`, `test_nrss_links.py` |
 | The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements | `test_aug_category.py` |
+| Ng's $`L_\infty`$ operations (section 5.5) | Ng's Hopf link and $`(2, 2n)`$ torus links; the master equation on random plats and on `data/links.json`; $`\ell_1`$ against the LCH differential over $`\mathbb{Z}`$; the part of $`\ell_2`$ without disks against Ng's count of arcs (Proposition 3.8); symmetry, the Leibniz rule and the relations for up to 4 inputs, on algebraic data with $`\ell_3 \neq 0`$; moving base points | `test_l_infinity.py`, `test_l_infinity_plats.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
 | Invariance | different diagrams of the same link | `test_lch_invariants.py`, `test_handle_augmentations.py`, `test_homotopy.py`, `test_aug_category.py`, `test_rulings.py`, `test_surgery_homology.py` |
 | The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
@@ -3213,6 +3314,8 @@ long computation spends its time.
 | $`t_j`$ | Counted when a disk's counterclockwise boundary passes the base point: `+1` with the orientation, `-1` against it. $`\vert t_j \vert = -2\,\mathrm{rot}_j`$. |
 | Disk words | Negative corners in counterclockwise order, starting after the positive corner. |
 | Disk signs (over $`\mathbb{Z}`$) | Product of orientation signs of the corners, as in Etnyre and Ng. |
+| Signs of $`h`$ ($`L_\infty`$ operations) | Ng's (arXiv:2311.14614v2, Definition 2.15), not those of the row above. The LCH differential, made commutative, becomes $`\ell_1`$ after $`q_j \mapsto -q_j`$ for every chord of even degree (section 5.5). |
+| Numbering in the $`L_\infty`$ modules | From 1, as in the paper: $`q_k`$ and $`p_k`$ belong to `pd.chords[k - 1]`, and $`t_i`$ to component $`i - 1`$, so it is $`t_{i-1}`$ of the LCH DGA. |
 | Augmentations | Over $`\mathbb{Z}/p`$, with every $`t_j = -1`$ unless `t_values` says otherwise. `None` in a compressed augmentation means "any value". |
 | Bilinearized differential | $`\varepsilon_1`$ on factors to the left of the kept factor, $`\varepsilon_2`$ on factors to the right. |
 | Poincaré polynomials | $`\sum_k \dim H_k \, q^k`$. |
@@ -3280,6 +3383,12 @@ section, but readers jumping between sections should watch for these.
   components of one block with the components' own Maslov potentials. That is one choice of Avdek's connecting paths
   and framing data (his section 2.4.1); other choices shift those degrees, and the code offers no way to make them
   (the finest partition does not depend on this choice).
+- **$`L_\infty`$ operations.** `algebra/l_infinity.py` and `l_infinity_plat.py` compute Ng's $`\ell_k`$ on the
+  commutative algebra of a pointed link in $`\mathbb{R}^3`$, over $`\mathbb{Q}`$ (section 5.5). They do not cover
+  1-handles, the noncommutative and cyclic versions, more than one base point on a component of a plat, or homology,
+  so the Poisson bracket on homology is not computed. What is proven: symmetry, the Leibniz rule and the relations over
+  a field of characteristic other than 2, and invariance under Legendrian isotopy of the structure up through
+  $`\ell_2`$ over a field of characteristic 0.
 - **Augmentations of links.** By default only augmentations with every $`t_j = -1`$ are found. `t_values='all'`
   tries every choice of units, one DGA each, so bilinearized homology only pairs augmentations with the same $`t`$
   values (section 6.2).
@@ -3321,6 +3430,9 @@ section, but readers jumping between sections should watch for these.
 
 - J. Etnyre and L. Ng, *Legendrian contact homology in R^3*, [arXiv:1811.10966](https://arxiv.org/abs/1811.10966).
   The main reference for LCH, signs, $`t`$ variables, augmentations and linearized homology.
+- L. Ng, *An L-infinity structure for Legendrian contact homology*,
+  [arXiv:2311.14614](https://arxiv.org/abs/2311.14614); numbers as in v2. The operations $`\ell_k`$ of section 5.5,
+  their identities (Propositions 3.4 and 3.6) and their invariance (Propositions 5.3, 5.4 and 5.6).
 - Yu. Chekanov, *Differential algebras of Legendrian links*, Invent. Math. 150 (2002). Destabilization, used for
   cancelling generators (section 11.4).
 - L. Ng, *Computable Legendrian invariants*, [arXiv:math/0011265](https://arxiv.org/abs/math/0011265). Simple fronts
@@ -3375,7 +3487,7 @@ section, but readers jumping between sections should watch for these.
 **The planar diagram algebra (RSFT in the code)**
 
 - R. Avdek, *Simplified SFT moduli spaces for Legendrian links*, [arXiv:2104.00505](https://arxiv.org/abs/2104.00505).
-  Disks with one or two positive corners (Theorem 1.2, section 2.2); in v4, the index formula of Theorem 6.6,
+  Disks with one or two positive corners (Theorem 1.2, sections 2.2 and 5.5); in v4, the index formula of Theorem 6.6,
   Lemma 6.8 and Proposition 6.9 for left-right-simple diagrams, which include resolved plats (section 4.2).
 - R. Avdek, *A filtered generalization of the Chekanov–Eliashberg algebra*,
   [arXiv:2205.13031](https://arxiv.org/abs/2205.13031). The planar diagram algebra, called RSFT in the code.
