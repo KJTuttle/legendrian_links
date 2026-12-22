@@ -29,6 +29,7 @@ from legendrian_links.web.arguments import (
     request_label,
 )
 from legendrian_links.web.compute import (
+    comparable_invariants,
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
@@ -551,6 +552,38 @@ class TestPages(unittest.TestCase):
             status, html = self.get('/?n_strands=4&crossings=1,1,1&lazy_disks=true&rulings=true')
         self.assertEqual(status, 200)
         self.assertIn('ruling', html)
+
+    def test_link_rulings_in_the_verdict(self):
+        """This 2-component link and its reversed front have different 2-graded ruling polynomials, 1 and 1 + z^2,
+        since the relative Maslov potentials differ. For links only the ungraded ones (rho = 1) may count."""
+        link = 'n_strands=6&crossings=1,2,3,3,0,1,1&rulings=true&ruling_rho='
+        both = []
+        for end in ('', '&reverse_front=true'):
+            with app_config():
+                response = self.client.get('/export.json?' + link + '1,2' + end)
+            both.append(json.loads(response.get_data(as_text=True)))
+        self.assertEqual([[row['polynomial'] for row in data['rulings']] for data in both],
+                         [['1 + z^2', '1'], ['1 + z^2', '1 + z^2']])
+        for data in both:
+            self.assertEqual([name for name in comparable_invariants(data) if 'ruling' in name],
+                             ['ruling polynomial, rho = 1'])
+        for rho in ('2', '1,2', '0,1,2'):
+            with self.subTest(rho=rho), app_config():
+                a, b = link + rho, link + rho + '&reverse_front=true'
+                _, html = self.get('/compare?' + urlencode({'a': a, 'b': b}))
+                self.assertIn('They agree on every invariant', html)
+                self.assertNotIn('not Legendrian isotopic', html)
+                self.get('/?' + b)   # saves the result, so that /similar can find it
+                _, html = self.get('/similar?' + a)
+                self.assertIn('front reversed', html)
+
+    def test_n_copy_with_a_list_of_handles(self):
+        for query in ('n_strands=4&crossings=1&num_strands_per_handle=2&n_copy=2',
+                      'n_strands=4&crossings=1&num_strands_per_handle=2&num_one_handle=1&n_copy=2&lazy_disks=true'):
+            with app_config():
+                status, html = self.get('/?' + query)
+            self.assertEqual(status, 400)
+            self.assertIn('not implemented for diagrams with 1-handles', html)
 
 
 if __name__ == '__main__':

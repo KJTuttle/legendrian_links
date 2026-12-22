@@ -442,9 +442,14 @@ class TestOneHandles(unittest.TestCase):
                 ll.PlatDiagram(n_strands=4, front_crossings=[], num_one_handle=count, num_strands_per_handle=handles)
 
     def test_n_copy_is_refused(self):
-        """Copies of strands through a 1-handle would need more strands in the handle."""
-        with self.assertRaisesRegex(ValueError, 'n_copy'):
-            ll.PlatDiagram(n_strands=4, front_crossings=[1], num_strands_per_handle=[2], n_copy=2)
+        """Copies of strands through a 1-handle would need more strands in the handle. The list of handles is enough to
+        refuse them: num_one_handle may be left out."""
+        for handles, n_copy, lazy_disks in itertools.product(([2], [1, 1]), (2, 3), (True, False)):
+            for count in ({}, {'num_one_handle': len(handles)}):
+                with self.subTest(handles=handles, n_copy=n_copy, lazy_disks=lazy_disks, **count), \
+                        self.assertRaisesRegex(ValueError, 'n_copy'):
+                    ll.PlatDiagram(n_strands=4, front_crossings=[1], num_strands_per_handle=handles, n_copy=n_copy,
+                                   lazy_disks=lazy_disks, **count)
 
     def test_polynomials_stop_below_the_cutoff(self):
         """Two opposite strands through one handle: the class in degree 1 shows from handle_max_degree = 2 on."""
