@@ -1,5 +1,7 @@
 """AugTable (algebra/aug_table.py) on its own, and in a DGA that takes its augmentations from a source."""
+import os
 import pickle
+import tempfile
 import unittest
 
 import numpy as np
@@ -169,6 +171,31 @@ class TestSource(unittest.TestCase):
             self.assertEqual(isinstance(dga.augmentations_compressed, AugTable), source is not None)
             self.assertEqual(self.state(dga)[4:], ({}, None, None, None, None))
             self.assertEqual((dga.augmentations, dga.n_augs), (None, 6))
+
+    def test_pickle(self):
+        """With and without the expanded list and polynomials, which come back as they were."""
+        for expanded in (True, False):
+            dga = self.dga(self.source, lazy_augs=True, lazy_bilin=True)
+            dga.set_augmentations(decompress=expanded)
+            if expanded:
+                dga.set_all_bilin()
+            for compress in (True, False):
+                with tempfile.TemporaryDirectory() as d:
+                    dga.pickle(os.path.join(d, 'table.pk'), compress=compress)
+                    loaded, full = (DGA.from_pickle(os.path.join(d, 'table.pk'), decompress=decompress)
+                                    for decompress in (False, True))
+                self.assertIsInstance(loaded.augmentations_compressed, AugTable)
+                self.assertEqual(loaded.augmentations, dga.augmentations if expanded and not compress else None)
+                self.assertEqual((loaded.pickle_format, loaded.n_augs, loaded.n_augs_compressed), (3, 6, 2))
+                self.assertEqual(full.augmentations, self.source().expand(3))
+                self.assertTrue(full.has_all_augmentations())
+                for other in (loaded, full):
+                    self.assertEqual((other.bilin_polys, other.lin_poly_list, other.bilin_poly_list),
+                                     (dga.bilin_polys, dga.lin_poly_list, dga.bilin_poly_list))
+                self.assertIsNone(loaded.aug_source)
+                loaded.set_augmentations()      # by the solver
+                self.assertNotIsInstance(loaded.augmentations_compressed, AugTable)
+                self.assertCountEqual(loaded.augmentations, full.augmentations)
 
 
 if __name__ == "__main__":

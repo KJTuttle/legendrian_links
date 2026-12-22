@@ -24,8 +24,9 @@ if TYPE_CHECKING:
 LOG = utils.get_logger(__name__)
 # The version of what DGA.pickle stores, saved as 'format' in each pickle. Raise it when the stored data, or what it
 # means, changes. Pickles from before the key existed load with pickle_format 0. Format 2 added spec_poly,
-# bilin_d_squared_failures and n_augs.
-PICKLE_FORMAT = 2
+# bilin_d_squared_failures and n_augs. From format 3 on augmentations_compressed can be an AugTable, which code from
+# before it cannot load.
+PICKLE_FORMAT = 3
 
 
 class _Unpickler(pickle.Unpickler):
@@ -279,8 +280,8 @@ class DGA(DGBase):
 
     def pickle(self, file_name: str, compress: bool = True) -> None:
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
-        (with UNSET_VAR for free generators) are stored. aug_fill_na, the homotopy classes and the cylinder are not
-        stored."""
+        (with UNSET_VAR for free generators) are stored, or the table of an aug_source as it is. aug_fill_na, the
+        aug_source itself, the homotopy classes and the cylinder are not stored."""
         storage: dict[str, Any] = {'format': PICKLE_FORMAT}
         # Required for init
         storage['gradings'] = self.gradings
@@ -320,7 +321,8 @@ class DGA(DGBase):
         stored. The stored polynomials are then kept only when they are for that same list, and not when they were
         computed for some of the augmentations (fill_na). dga.pickle_format is the file's format (PICKLE_FORMAT when it
         was saved by this code, 0 when it is older than the format key). Pickles before format 2 do not say whether
-        spec_poly was set or which pairs had d^2 != 0. Python's pickle can run code from the file it opens, so load
+        spec_poly was set or which pairs had d^2 != 0. The DGA has no aug_source: it keeps the stored list, and calling
+        set_augmentations on it runs the solver. Python's pickle can run code from the file it opens, so load
         only files you trust."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
