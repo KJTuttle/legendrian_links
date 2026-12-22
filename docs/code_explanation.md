@@ -82,6 +82,7 @@ the log messages, which the code prints for every step:
     - [5.3 The variables t_j](#53-the-variables-t_j)
     - [5.4 Example: the Hopf link over Z](#54-example-the-hopf-link-over-z)
     - [5.5 Ng's L-infinity operations](#55-ngs-l-infinity-operations)
+    - [5.6 The Poisson bracket on H_0](#56-the-poisson-bracket-on-h_0)
 6. [Augmentations](#6-augmentations)
     - [6.1 What an augmentation is](#61-what-an-augmentation-is)
     - [6.2 Setting t_j = -1](#62-setting-t_j---1)
@@ -909,6 +910,100 @@ sign of $`h`$, $`\delta`$ and the bracket, so it is the main test of the signs.
 **Signs.** The signs of $`h`$ (Ng's Figure 6) are not those of section 5.2. The two agree after a change of signs of
 the generators: the differential of `set_lch`, made commutative, becomes $`\ell_1`$ after $`q_j \mapsto -q_j`$ for
 every chord of even degree.
+
+### 5.6 The Poisson bracket on H_0
+
+By Ng's Corollary 3.7, $`\ell_2`$ is a Poisson bracket on the homology of $`(\mathcal{A}^{\mathrm{comm}}, \ell_1)`$.
+$`\ell_2`$ and the product have degree 0, so the homology in degree 0, $`H_0`$, is a Poisson subalgebra. Over
+$`\mathbb{Q}`$ the Poisson algebra on homology is invariant under Legendrian isotopy of pointed links with their Maslov
+potentials (his Proposition 5.4), and so is $`H_0`$ with its bracket. `algebra/l_infinity_h0.py` computes $`H_0`$ as a
+ring with generators and relations, and the bracket as a table, for the diagrams to which the following method applies.
+
+**The method.** Every $`|t_i|`$ must be 0, which for a plat means rotation number 0 on each component.
+
+- *No chords of negative degree.* Then $`H_0`$ is the ring of polynomials in the $`q_j`$ of degree 0 and the
+  $`t_i^{\pm 1}`$, modulo the relations $`\ell_1(q_a)`$ for $`|q_a| = 1`$. The bracket is $`\ell_2`$ modulo the
+  relations. It is a derivation in each input, so the brackets of the generators determine it.
+- *Removing a pair.* Let $`|q_b| < 0`$ and $`\ell_1(q_a) = u q_b + w`$, where $`u`$ is a nonzero rational number times a
+  monomial in the $`t_i^{\pm 1}`$ and $`w`$ does not contain $`q_b`$. The code changes the other letters $`x`$ to letters
+  $`x' = x - c`$ so that neither $`q_a`$ nor $`\ell_1(q_a)`$ is in $`\ell_1(x')`$. Setting $`q_a = \ell_1(q_a) = 0`$ is then
+  a quasi-isomorphism to the algebra on the letters $`x'`$. The module docstring gives $`c`$ and the proof, which is
+  elementary. This is repeated as long as a pair can be removed.
+- *The bracket in the new letters.* The *lift* of a generator $`x'`$ is its expression in the original letters, which is
+  a cycle. $`\{x', y'\}`$ is $`\ell_2`$ of the two lifts, computed in the original algebra and rewritten in the new
+  letters.
+
+**What is refused.** `H0Refused` is raised if some $`|t_i|`$ is not 0, or if chords of negative degree are left when no
+pair can be removed. A refusal is about the method and the diagram, and does not show anything about the link: the plats
+with crossings 1, 3, 2, 3, 2, 1 and 1, 3, 3, 2, 3, 1 on 6 strands differ by a braid relation, and only the first one works.
+Refusals are common. Of the 96 two-component atlas links with rotation numbers 0, the method works on the plats of 13. Of
+the links without 1-handles in `links.json`, it only works on `m3_1`.
+
+**Example: two plats of the trefoil.** In the plat of section 5.5 there is nothing to remove. In the second plat the pair
+$`(q_2, q_1)`$ is removed:
+
+```pycon
+>>> from legendrian_links.algebra.l_infinity_h0 import DegreeZeroHomology, check_map
+>>> first_h0 = DegreeZeroHomology(trefoil_ops)
+>>> second_h0 = DegreeZeroHomology(l_infinity_algebra(
+...     ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 0, 2, 0, 2, 1])))
+>>> print(second_h0.summary())
+Removed pairs: (q_2, q_1)
+Generators: new letter = its lift in the original letters
+  q_3 = t_1^-1 q_2 + q_3
+  q_4 = q_4
+  q_5 = q_5
+  q_6 = q_6
+  t_1 = t_1
+Relations, in the new letters:
+  1 + q_3 q_5 + q_4 q_6 + t_1^-1 q_5 q_6 + q_3 q_4 q_5 q_6 = 0
+  1 - q_3 - t_1^-1 q_6 - q_3 q_4 q_6 = 0
+  1 - q_4 - t_1^-1 q_5 - q_3 q_4 q_5 = 0
+Brackets of the generators, in the new letters, before reducing modulo the relations:
+  {q_3, q_4} = -t_1^-1 - q_3 q_4
+  {q_3, q_5} = 1 + q_3 q_5
+  {q_3, q_6} = q_3 q_6
+  {q_4, q_5} = -q_4 q_5
+  {q_4, q_6} = -1 - q_4 q_6
+  {q_5, q_6} = -q_5 q_6
+  every other bracket of two generators is 0
+
+```
+
+A new letter is written like the letter that it replaces, so $`q_3`$ means two things here: on the left of its lift it is
+the new letter, on the right the original one. Each method says in its docstring which letters it takes and gives.
+`class_of` takes a cycle in the original letters and gives its class in the new ones. The relations simplify with a
+Groebner basis, which is computed when it is first needed, since it can take much longer than the table:
+
+```pycon
+>>> for x in second_h0.groebner_basis:
+...     print(second_h0.algebra.to_string(x))
+1 + q_6 + q_3 q_5
+1 + q_5 + q_4 q_6
+1 + t_1
+1 + t_1^-1
+
+```
+
+So $`t_1 = -1`$ in $`H_0`$ for this example.
+
+**Comparing two results.** `check_map` takes the images of the generators under a map and, if there is one, under a map
+back. It checks that the images of the $`t_i`$ are units, that the relations go to 0, that the map respects the brackets,
+and that both compositions are the identity on the generators:
+
+```pycon
+>>> trefoil_check = check_map(first_h0, second_h0, {"q_1": "-q_3", "q_2": "q_4", "q_3": "q_6", "t_1": "t_1"},
+...     back={"q_3": "-q_1", "q_4": "q_2", "q_5": "-1 - q_2 q_3", "q_6": "q_3", "t_1": "t_1"})
+>>> trefoil_check.is_isomorphism
+True
+>>> wrong_check = check_map(first_h0, second_h0, {"q_1": "q_3", "q_2": "q_4", "q_3": "q_6", "t_1": "t_1"})
+>>> wrong_check.units, wrong_check.relations, wrong_check.brackets
+(True, False, False)
+
+```
+
+If `is_isomorphism` is True, the two Poisson algebras are isomorphic. If it is False, this only says that these two maps
+are not inverse isomorphisms, and nothing about the algebras. The code does not search for maps.
 
 ## 6. Augmentations
 
@@ -3178,6 +3273,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
 | `algebra/l_infinity.py` | Ng's operations $`\ell_k`$ on the commutative Chekanov–Eliashberg algebra of a pointed link given by combinatorial data (`PointedLinkData`, `LInfinityAlgebra`): the bracket, $`\delta`$, $`B`$, $`h_k`$, $`\ell_k`$ and the master equation (section 5.5). It does not depend on the rest of the package. |
+| `algebra/l_infinity_h0.py` | $`H_0`$ of the commutative Chekanov–Eliashberg algebra over $`\mathbb{Q}`$ with Ng's Poisson bracket, for the diagrams to which the method applies (`DegreeZeroHomology`, `H0Refused`), and maps between two results (`check_map`) (section 5.6). It uses sympy for Groebner bases. |
 | `l_infinity_plat.py` | The pointed link data of a plat in $`\mathbb{R}^3`$, with the signed words of its disks (section 5.5). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
@@ -3273,6 +3369,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links | `test_homotopy.py`, `test_nrss_links.py` |
 | The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements | `test_aug_category.py` |
 | Ng's $`L_\infty`$ operations (section 5.5) | Ng's Hopf link and $`(2, 2n)`$ torus links; the master equation on random plats and on `data/links.json`; $`\ell_1`$ against the LCH differential over $`\mathbb{Z}`$; the part of $`\ell_2`$ without disks against Ng's count of arcs (Proposition 3.8); symmetry, the Leibniz rule and the relations for up to 4 inputs, on algebraic data with $`\ell_3 \neq 0`$; moving base points | `test_l_infinity.py`, `test_l_infinity_plats.py` |
+| $`H_0`$ with its Poisson bracket (section 5.6) | the ring, lifts and brackets of plats of the unknot, the trefoil, the Hopf link and others; isomorphisms between plats of one link; refusals and bad data; the change of letters on algebraic data and on atlas links; on random plats: the Jacobi identity, the brackets with the relations, the classes of boundaries, of products and of $`\ell_2`$, and two orders of removing the pairs; which atlas links and links of `data/links.json` work | `test_l_infinity_h0.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
 | Invariance | different diagrams of the same link | `test_lch_invariants.py`, `test_handle_augmentations.py`, `test_homotopy.py`, `test_aug_category.py`, `test_rulings.py`, `test_surgery_homology.py` |
 | The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
@@ -3385,10 +3482,14 @@ section, but readers jumping between sections should watch for these.
   (the finest partition does not depend on this choice).
 - **$`L_\infty`$ operations.** `algebra/l_infinity.py` and `l_infinity_plat.py` compute Ng's $`\ell_k`$ on the
   commutative algebra of a pointed link in $`\mathbb{R}^3`$, over $`\mathbb{Q}`$ (section 5.5). They do not cover
-  1-handles, the noncommutative and cyclic versions, more than one base point on a component of a plat, or homology,
-  so the Poisson bracket on homology is not computed. What is proven: symmetry, the Leibniz rule and the relations over
-  a field of characteristic other than 2, and invariance under Legendrian isotopy of the structure up through
-  $`\ell_2`$ over a field of characteristic 0.
+  1-handles, the noncommutative and cyclic versions, or more than one base point on a component of a plat. What is
+  proven: symmetry, the Leibniz rule and the relations over a field of characteristic other than 2, and invariance under
+  Legendrian isotopy of the structure up through $`\ell_2`$ over a field of characteristic 0.
+- **The Poisson bracket on homology.** `algebra/l_infinity_h0.py` computes it in degree 0 only (section 5.6). It refuses
+  links with some $`|t_i| \neq 0`$ (for a plat, a component with rotation number other than 0) and diagrams where chords
+  of negative degree are left after removing pairs, which is common. A refusal does not show anything about the link, and
+  another diagram of it can work. A pair is only removed when the coefficient of $`q_b`$ in $`\ell_1(q_a)`$ is a rational
+  number times a monomial in the $`t_i^{\pm 1}`$. `check_map` checks given maps and does not search for isomorphisms.
 - **Augmentations of links.** By default only augmentations with every $`t_j = -1`$ are found. `t_values='all'`
   tries every choice of units, one DGA each, so bilinearized homology only pairs augmentations with the same $`t`$
   values (section 6.2).
@@ -3432,7 +3533,8 @@ section, but readers jumping between sections should watch for these.
   The main reference for LCH, signs, $`t`$ variables, augmentations and linearized homology.
 - L. Ng, *An L-infinity structure for Legendrian contact homology*,
   [arXiv:2311.14614](https://arxiv.org/abs/2311.14614); numbers as in v2. The operations $`\ell_k`$ of section 5.5,
-  their identities (Propositions 3.4 and 3.6) and their invariance (Propositions 5.3, 5.4 and 5.6).
+  their identities (Propositions 3.4 and 3.6), the Poisson bracket on homology of section 5.6 (Corollary 3.7) and their
+  invariance (Propositions 5.3, 5.4 and 5.6).
 - Yu. Chekanov, *Differential algebras of Legendrian links*, Invent. Math. 150 (2002). Destabilization, used for
   cancelling generators (section 11.4).
 - L. Ng, *Computable Legendrian invariants*, [arXiv:math/0011265](https://arxiv.org/abs/math/0011265). Simple fronts

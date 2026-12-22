@@ -16,6 +16,7 @@ Compute invariants of Legendrian links from their plat diagrams: Legendrian cont
 |---|---|---|---|
 | LCH DGA, mod $p$ or over $\mathbb{Z}$ | `auto_dgas=lch`, `lch_signs=True` | `pd.set_lch(...)` | [Conventions](#conventions) |
 | Ng's $L_\infty$ operations on the commutative LCH algebra, over $\mathbb{Q}$ | — | `l_infinity_plat.l_infinity_algebra(pd)` | [L-infinity operations](#l-infinity-operations) |
+| $H_0$ of that algebra with Ng's Poisson bracket, for some diagrams | — | `algebra/l_infinity_h0.py` | [L-infinity operations](#l-infinity-operations) |
 | Planar diagram algebra (PDA) | `auto_dgas=rsft` | `PlatDiagram(lazy_rsft=False)` | [Planar diagram algebra](#planar-diagram-algebra-rsft) |
 | Augmentations, (bi)linearized homology, spectral sequences | with `auto_dgas`; `spec_poly`, `lin_only` | `set_augmentations()`, `set_all_bilin()` | [Python interface](#python-interface) |
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
@@ -483,7 +484,34 @@ Bilinearized homology and the rest then work as usual. With very many augmentati
 - Chords and base points are numbered from 1: `q_k` is chord `{k}`, and `t_i` belongs to component i - 1.
 - The signs differ from those of `set_lch`: `q_j` becomes `-q_j` for every chord of even degree.
 - `algebra/l_infinity.py` also takes links given as data, with any number of base points (docs/code_explanation.md, section 5.5).
-- 1-handles are refused, and the bracket on homology is not computed.
+- 1-handles are refused.
+
+`algebra/l_infinity_h0.py` computes the homology in degree 0, $H_0$, as a ring over $\mathbb{Q}$ with generators and relations, and Ng's Poisson bracket on it as a table:
+
+```pycon
+>>> from legendrian_links.algebra.l_infinity_h0 import DegreeZeroHomology
+>>> h = DegreeZeroHomology(a)
+>>> print(h.summary())
+Removed pairs: none
+Generators: new letter = its lift in the original letters
+  q_1 = q_1
+  q_2 = q_2
+  q_3 = q_3
+  t_1 = t_1
+Relations, in the new letters:
+  1 - t_1^-1 q_1 - t_1^-1 q_3 - t_1^-1 q_1 q_2 q_3 = 0
+  1 + q_1 + q_3 + q_1 q_2 q_3 = 0
+Brackets of the generators, in the new letters, before reducing modulo the relations:
+  {q_1, q_2} = -1 - q_1 q_2
+  {q_1, q_3} = q_1 q_3
+  {q_2, q_3} = -1 - q_2 q_3
+  every other bracket of two generators is 0
+>>> print(h.algebra.to_string(h.normal_form(a.element("t_1 q_2"))))
+-q_2
+```
+
+- It needs rotation number 0 on each component, and it removes pairs of chords until no chord of negative degree is left. If that fails it raises `H0Refused`. This is common, depends on the diagram, and does not show anything about the link.
+- `check_map` checks whether given maps between two results are inverse isomorphisms of Poisson algebras (docs/code_explanation.md, section 5.6).
 
 ### Homotopy of augmentations
 
@@ -1044,7 +1072,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/` | The package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and PDA methods of `PlatDiagram` are in `lch.py` and `rsft.py`; `pda.py` computes the PDA differential. |
 | `src/legendrian_links/grid_diagrams.py` | Grid diagrams and their conversion to plats. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
-| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`). |
+| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |
