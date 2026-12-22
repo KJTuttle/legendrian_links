@@ -8,7 +8,10 @@ linear map K: A -> Z/p of degree +1 with
     K(xy) = K(x) e_2(y) + (-1)^|x| e_1(x) K(y)    and    e_1 - e_2 = K d.
 
 For a knot with one base point this is isomorphism in the augmentation category Aug_+ (Ng-Rutherford-Shende-Sivek-
-Zaslow, arXiv:1502.04939v3, Proposition 5.19). It reduces to linear algebra over Z/p:
+Zaslow, arXiv:1502.04939v3, Proposition 5.19), unless grading_mod is 1. There t has degree -1 mod 1, so a homotopy can
+be nonzero on t, while this module takes K(t) = 0, so its classes can be finer.
+
+Homotopy reduces to linear algebra over Z/p:
 
 1. Generators suffice: for augmentations e_1, e_2 and an (e_1, e_2)-derivation K, both sides of e_1 - e_2 = K d are
    (e_1, e_2)-derivations, so they agree on A once they agree on generators.

@@ -579,8 +579,9 @@ class DGA(DGBase):
     def are_homotopy_equivalent(self, aug_1: dict[Symbol, Any], aug_2: dict[Symbol, Any]) -> bool:
         """Whether aug_1 and aug_2 are DGA homotopic: e_1 - e_2 = K d for an (e_1, e_2)-derivation K of degree +1. This
         is a linear system over Z/coeff_mod, the bilinearized differential from degree 0 to degree -1 (the argument is
-        in algebra/homotopy.py; for a knot it is isomorphism in Aug_+, NRSSZ arXiv:1502.04939v3, Proposition 5.19).
-        homotopy.homotopy gives the K."""
+        in algebra/homotopy.py). For a knot with one base point it is isomorphism in Aug_+ (NRSSZ arXiv:1502.04939v3,
+        Proposition 5.19), unless grading_mod is 1: t then has degree -1 mod 1, so a homotopy can be nonzero on t, while
+        K(t) = 0 here, so the classes can be finer. homotopy.homotopy gives the K."""
         return homotopy.homotopy(self, aug_1, aug_2) is not None
 
     @utils.log_start_stop

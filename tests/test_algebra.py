@@ -309,6 +309,19 @@ class TestLinearHelpers(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive integers"):
             linear.word_factors(x**-1 * y)
 
+    def test_fractions_mod_p(self):
+        """A coefficient a/b is a b^-1 mod p, in the constant term and in the others, and is refused when p divides
+        b."""
+        x = sympy.Symbol('x', commutative=False)
+        half = sympy.Rational(1, 2)
+        for expression, expected in ((half, 3), (-half, 2), (half * x, 3 * x), (half + half * x, 3 + 3 * x),
+                                     (sympy.Rational(5, 2), 0), (6.0, 1), (6.0 * x, x)):
+            self.assertEqual(linear.Differential(expression, coeff_mod=5).expression, expected)
+        for factor, message in ((sympy.Rational(3, 5), 'denominator 5 is not'), (0.5, 'not a rational number')):
+            for expression in (factor, factor * x):
+                with self.assertRaisesRegex(ValueError, message):
+                    linear.Differential(expression, coeff_mod=5)
+
 
 if __name__ == '__main__':
     unittest.main()

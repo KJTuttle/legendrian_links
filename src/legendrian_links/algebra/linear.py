@@ -1,6 +1,7 @@
 """Differentials of single generators, and matrices and linear maps over Z or Z/m."""
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any, overload
 
@@ -52,6 +53,20 @@ def num_inverse(n: Expr | int64 | int, coeff_mod: int) -> Expr | int:
     if coeff_mod == 0:
         return sympy.Rational(n)**(-1)
     return pow(int(n), -1, coeff_mod)
+
+
+def residue(number: Any, coeff_mod: int) -> int:
+    """A rational number a/b mod coeff_mod, as a b^-1 in 0, ..., coeff_mod - 1. A float must be a whole number. Raises
+    ValueError when b is not invertible mod coeff_mod, so when p divides b for a prime coeff_mod = p."""
+    value = sympy.sympify(number)
+    if value.is_Float and float(value).is_integer():
+        value = sympy.Integer(int(value))
+    if not value.is_Rational:
+        raise ValueError(f"The coefficient {number} is not a rational number, so it has no value mod {coeff_mod}")
+    if math.gcd(int(value.q), coeff_mod) != 1:
+        raise ValueError(f"The coefficient {number} has no value mod {coeff_mod}: its denominator {value.q} is not "
+                         f"invertible")
+    return int(value.p) * pow(int(value.q), -1, coeff_mod) % coeff_mod
 
 
 def _rational_array(a: ndarray) -> ndarray:
@@ -120,26 +135,13 @@ class Differential:
         return Differential(expression=output, coeff_mod=self.coeff_mod)
 
     def _reduce_mod(self, expr: Any) -> Expr:
+        """expr with each coefficient reduced mod coeff_mod (see residue)."""
         poly = sympy.sympify(expr)
-        # constant term
         if poly.is_number:
-            return sympy.Integer(int(poly) % self.coeff_mod)
-        # reduce each coefficient mod p
-        coeff_dict = dict(poly.as_coefficients_dict())
+            return sympy.Integer(residue(poly, self.coeff_mod))
         terms = []
-        for monom, coeff in coeff_dict.items():
-            try:
-                # integers
-                if getattr(coeff, 'q', 1) == 1:
-                    c = int(coeff) % self.coeff_mod
-                else:
-                    # rationals a/b -> a * b^{-1} mod p (rare here)
-                    a = int(coeff.p)
-                    b = int(coeff.q)
-                    inv_b = num_inverse(b, self.coeff_mod)
-                    c = (a * inv_b) % self.coeff_mod
-            except Exception:
-                c = int(sympy.Integer(coeff) % self.coeff_mod)
+        for monom, coeff in dict(poly.as_coefficients_dict()).items():
+            c = residue(coeff, self.coeff_mod)
             if c != 0:
                 terms.append(c * monom)
         return sympy.Add(*terms)
