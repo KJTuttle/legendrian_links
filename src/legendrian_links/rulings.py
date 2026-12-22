@@ -39,12 +39,13 @@ from typing import TYPE_CHECKING, NamedTuple
 import sympy
 
 from .algebra import aug_category
+from .algebra.homotopy import Cardinality
+from .lch import t_unit_choices
 
 if TYPE_CHECKING:
     from sympy.core.expr import Expr
 
     from .algebra.dga import DGA
-    from .algebra.homotopy import Cardinality
     from .front import LineSegment
     from .plat_diagram import PlatDiagram
 
@@ -238,14 +239,15 @@ def shifted_euler_characteristic(gradings: Sequence[int]) -> int:
     """chi* = sum_{i >= 0} (-1)^i r_i + sum_{i < 0} (-1)^(i+1) r_i, r_i the number of generators of degree i
     (Ng-Sabloff arXiv:math/0503168; Ng-Rutherford-Shende-Sivek arXiv:1511.06724, Section 1). Unknot: -1, right
     trefoil: 1."""
-    return sum((-1) ** i if i >= 0 else (-1) ** (i + 1) for i in gradings)
+    # the sign from the parity: (-1) ** n is a float for negative n
+    return sum(1 if (i % 2 == 0) == (i >= 0) else -1 for i in gradings)
 
 
 class NRSSCheck(NamedTuple):
-    """The three sides of Ng-Rutherford-Shende-Sivek's count for a Legendrian knot over F_q (arXiv:1511.06724,
-    Theorem 1 and Corollary 2), as exact sympy numbers; they agree by those results."""
-    cardinality: Cardinality   # the homotopy cardinality, from the homotopy classes (homotopy.homotopy_cardinality)
-    from_count: Expr           # q^((tb - chi*)/2) (q - 1)^-1 #Aug (Theorem 1)
+    """The three sides of Ng-Rutherford-Shende-Sivek's count for a Legendrian knot or link with l components over F_q
+    (arXiv:1511.06724v1, Theorem 1 and Corollary 2), as exact sympy numbers; they agree by those results."""
+    cardinality: Cardinality   # the homotopy cardinality, a sum over the isomorphism classes of augmentations
+    from_count: Expr           # q^((tb - chi*)/2) (q - 1)^-l #Aug (Theorem 1)
     from_rulings: Expr         # q^(tb/2) R(q^(1/2) - q^(-1/2)) with R in NRSS's normalization (Corollary 2)
 
     def agrees(self) -> bool | None:
@@ -271,8 +273,8 @@ def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
     :param dga: the Z-graded LCH DGA of pd with its augmentations decompressed (default pd.lch_dga)
     """
     if pd.has_one_handles() or pd.n_components != 1:
-        raise ValueError("nrss_check is for knots in R^3; for links the classes are not the isomorphism classes of "
-                         "Aug_+ (one base point per component)")
+        raise ValueError("nrss_check is for knots in R^3; for links in R^3, where the homotopy classes are not the "
+                         "isomorphism classes of Aug_+, use nrss_check_link")
     if pd.knots[0]['rot'] != 0:
         raise ValueError(f"nrss_check needs rotation number 0 (Z-graded augmentations), not {pd.knots[0]['rot']}")
     dga = pd.lch_dga if dga is None else dga
@@ -301,4 +303,74 @@ def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
         cardinality=dga.homotopy_cardinality(automorphisms),
         from_count=q ** sympy.Rational(tb - chi_star, 2) * dga.n_augs / (q - 1),
         from_rulings=q ** sympy.Rational(tb, 2) * sum(c * z ** (e - 1) for e, c in polynomial.items()),
+    )
+
+
+def _all_augmentations(
+        pd: PlatDiagram, base: aug_category.BasePointedDGA, maslov_shifts: Sequence[int] | None,
+) -> list[aug_category.Augmentation]:
+    """The Z-graded augmentations of base = pd.lch_base_pointed_dga(p, maslov_shifts=maslov_shifts) at every choice of
+    units t_j. Raises ValueError when aug_fill_na leaves some out."""
+    augmentations = []
+    for units in t_unit_choices(pd.n_components, base.coeff_mod):
+        dga = pd.lch_dga_with_shifts(maslov_shifts, units)
+        if dga.augmentations is None or not dga.has_all_augmentations():
+            raise ValueError("nrss_check_link needs all the augmentations: build the diagram without aug_fill_na, "
+                             "which keeps only some of them")
+        augmentations += [aug_category.augmentation_from_dga(base, dga, aug) for aug in dga.augmentations]
+    return augmentations
+
+
+def _link_cardinality(
+        base: aug_category.BasePointedDGA, augmentations: Sequence[aug_category.Augmentation]) -> Expr:
+    """The homotopy cardinality of Aug_+ over F_q for all the Z-graded augmentations of base (NRSS arXiv:1511.06724v1,
+    Section 1): the sum over isomorphism classes [e] of q^(dim H^-1 - dim H^-2 + dim H^-3 - ...) / |Aut e|, with
+    H^k = H^k Hom_+(e, e)."""
+    q = sympy.Integer(base.coeff_mod)
+    total = sympy.Integer(0)
+    for members in aug_category.isomorphism_classes(base, augmentations):
+        e = augmentations[members[0]]
+        dimensions = aug_category.cohomology_dimensions(base, e, e)
+        exponent = sum(n if k % 2 else -n for k, n in dimensions.items() if k < 0)
+        total += q ** exponent / aug_category.automorphism_count(base, e)
+    return total
+
+
+def nrss_check_link(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None) -> NRSSCheck:
+    """nrss_check for a link in R^3 with l components, one base point on each and every rotation number 0, over F_q with
+    q the coeff_mod of set_lch, which must be called first (lazy_augs=True is enough). The sides are
+
+        sum over isomorphism classes = q^((tb - chi*)/2) (q - 1)^-l #Aug = q^(tb/2) R(q^(1/2) - q^(-1/2)),
+
+    (NRSS arXiv:1511.06724v1, Theorem 1 and Corollary 2). For a knot they are those of nrss_check.
+
+    - #Aug and the classes are those of the Z-graded augmentations at every choice of units t_j, not only t_j = -1.
+    - maslov_shifts[j] is added to the Maslov potential of component j, in the DGA and in the rulings alike. All three
+      sides depend on it. An odd difference of shifts is refused unless q = 2 (PlatDiagram.lch_base_pointed_dga).
+    - tb is the sum of (-1)^|a| over the chords a: the tb of the whole link, in the orientation that matches these
+      gradings. It is not the sum of the tb of the components, and an odd shift, which reverses a component, changes it.
+    - NRSS's R is the sum of z^(#switches - #right cusps), which is z^-l times this module's.
+
+    Raises ValueError with 1-handles, for a nonzero rotation number and when aug_fill_na leaves out augmentations, and
+    aug_category.TooManyElements when the isomorphisms are too many to list."""
+    if pd.has_one_handles():
+        raise ValueError("nrss_check_link is for links in R^3, without 1-handles")
+    rotation_numbers = [knot['rot'] for knot in pd.knots]
+    if any(rotation_numbers):
+        raise ValueError(f"nrss_check_link needs every rotation number to be 0 (Z-graded augmentations), not "
+                         f"{rotation_numbers}")
+    if pd.lch_dga is None or not pd.lch_dga.coeff_mod:
+        raise ValueError("nrss_check_link needs the LCH DGA over a field: call set_lch with a prime coeff_mod first")
+    base = pd.lch_base_pointed_dga(pd.lch_dga.coeff_mod, maslov_shifts=maslov_shifts)
+    augmentations = _all_augmentations(pd, base, maslov_shifts)
+    polynomial = ruling_polynomial(pd, rho=0, maslov_shifts=maslov_shifts)
+    assert polynomial is not None   # every rot is 0, so Z-graded rulings are defined
+    q, n_components = sympy.Integer(base.coeff_mod), pd.n_components
+    tb = sum(-1 if grading % 2 else 1 for grading in base.gradings)
+    chi_star = shifted_euler_characteristic(base.gradings)
+    z = sympy.sqrt(q) - 1 / sympy.sqrt(q)
+    return NRSSCheck(
+        cardinality=Cardinality(_link_cardinality(base, augmentations), ""),
+        from_count=q ** sympy.Rational(tb - chi_star, 2) * len(augmentations) / (q - 1) ** n_components,
+        from_rulings=q ** sympy.Rational(tb, 2) * sum(c * z ** (e - n_components) for e, c in polynomial.items()),
     )
