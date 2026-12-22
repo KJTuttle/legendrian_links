@@ -790,23 +790,104 @@ def endomorphism_algebra(dga: BasePointedDGA, e: Augmentation) -> FiniteAlgebra:
     return FiniteAlgebra(products, identity, p)
 
 
+def _y_part(dga: BasePointedDGA, vector: Vector) -> Vector:
+    """The coordinates {j: d_j} of the y_j^+ in a vector of Hom_+, zeros left out."""
+    first = dga.y_index(0)
+    return {b - first: c for b, c in vector.items() if b >= first}
+
+
+class _DegreeZero(NamedTuple):
+    """The closed elements Z of degree 0 in Hom_+(e_1, e_2), for the test of isomorphism on their y_j^+ coordinates."""
+    lifts: list[Vector]     # elements of Z whose y parts are a basis of W, the projection of Z to the y_j^+
+    kernel_dimension: int   # dim Z - dim W
+    coboundary_dimension: int
+
+
+def _degree_zero(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> _DegreeZero:
+    """_DegreeZero for Hom_+(e_1, e_2)."""
+    h0 = cohomology(dga, m1_columns(dga, e_1, e_2), 0)
+    cocycles = h0.representatives + h0.coboundaries
+    leads, _ = reduce_with_chains(_sparse([_y_part(dga, v) for v in cocycles], dga.n_components), dga.coeff_mod)
+    lifts = [v for v, lead in zip(cocycles, leads, strict=True) if lead is not None]
+    return _DegreeZero(lifts, len(cocycles) - len(lifts), len(h0.coboundaries))
+
+
+def _isomorphisms_mod_kernel(dga: BasePointedDGA, lifts: Sequence[Vector]) -> Iterator[tuple[int, ...]]:
+    """The coefficients of every combination of the lifts whose y_j^+ coordinates are all nonzero, one for each such
+    vector of W. Lists the p^(dim W) elements of W, and raises TooManyElements above MAX_ENUMERATION."""
+    p = dga.coeff_mod
+    if p ** len(lifts) > MAX_ENUMERATION:
+        raise TooManyElements(f"The isomorphisms are found by listing the {p}^{len(lifts)} values that closed elements "
+                              f"take on the y_j^+, more than {MAX_ENUMERATION}")
+    parts = [_y_part(dga, v) for v in lifts]
+    rows = [[part.get(j, 0) for part in parts] for j in range(dga.n_components)]
+    for coefficients in itertools.product(range(p), repeat=len(lifts)):
+        if all(sum(c * d for c, d in zip(coefficients, row, strict=True)) % p for row in rows):
+            yield coefficients
+
+
 def automorphism_count(dga: BasePointedDGA, e: Augmentation) -> int:
-    """|Aut e|, the number of units of H^0 Hom_+(e, e) (Ng-Rutherford-Shende-Sivek, arXiv:1511.06724, Section 1)."""
+    """|Aut e|, the number of units of H^0 Hom_+(e, e) (Ng-Rutherford-Shende-Sivek, NRSS, arXiv:1511.06724v1, Section
+    1). Unless grading_mod is 1, a closed element of degree 0 is a unit exactly when its coefficients on the y_j^+ are
+    all nonzero (NRSS Proposition 7, see isomorphism). With N the number of such vectors in the projection W of the
+    closed elements Z of degree 0, and B the coboundaries, which have no y_j^+ term, that gives
+
+        |Aut e| = N p^(dim Z - dim W - dim B).
+
+    With grading_mod 1 it comes from automorphism_count_from_algebra. Raises TooManyElements when W, or the list there,
+    has more than MAX_ENUMERATION elements."""
+    if dga.grading_mod == 1:
+        return automorphism_count_from_algebra(dga, e)
+    data = _degree_zero(dga, e, e)
+    n_unit_vectors = sum(1 for _ in _isomorphisms_mod_kernel(dga, data.lifts))
+    return n_unit_vectors * dga.coeff_mod ** (data.kernel_dimension - data.coboundary_dimension)
+
+
+def automorphism_count_from_algebra(dga: BasePointedDGA, e: Augmentation) -> int:
+    """|Aut e| from the products of H^0 Hom_+(e, e), for any grading_mod (the reference for automorphism_count). Raises
+    TooManyElements for a non-commutative algebra with more than MAX_ENUMERATION elements."""
     return endomorphism_algebra(dga, e).count_units()
 
 
+def isomorphism(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> Vector | None:
+    """A closed element of degree 0 in Hom_+(e_1, e_2) whose class is an isomorphism e_1 -> e_2 in H^0 Aug_+, or None
+    if there is none.
+
+    When grading_mod is not 1, the elements of degree 0 are the sum_j d_j y_j^+ + sum_a k_a a^+, with a over the chords
+    of degree -1. A closed one is an isomorphism exactly when every d_j is nonzero (NRSS arXiv:1511.06724v1, Proposition
+    7 and Corollary 8), and the one returned is found by linear algebra from that. When grading_mod is 1 the x_j^+ have
+    degree 0 too, so that criterion is not used: the element comes from isomorphism_by_enumeration, and nothing is
+    claimed about its coefficients.
+
+    Isomorphic augmentations have the same values on the t_j (proof of NRSS Proposition 7), so other pairs give None at
+    once. Raises TooManyElements when more than MAX_ENUMERATION elements would be listed."""
+    if e_1.units != e_2.units:
+        return None
+    if dga.grading_mod == 1:
+        return isomorphism_by_enumeration(dga, e_1, e_2)
+    lifts = _degree_zero(dga, e_1, e_2).lifts
+    coefficients = next(_isomorphisms_mod_kernel(dga, lifts), None)
+    return None if coefficients is None else _apply(lifts, dict(enumerate(coefficients)), dga.coeff_mod)
+
+
 def are_isomorphic(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> bool:
-    """Whether e_1 and e_2 are isomorphic in H^0 Aug_+: some class f in H^0 Hom_+(e_1, e_2) has a g in
-    H^0 Hom_+(e_2, e_1) with g f = 1 and f g = 1, found by listing the classes f.
-    For a knot with one base point this is DGA homotopy (NRSSZ v3, Proposition 5.19), which algebra/homotopy.py decides
-    by linear algebra; this is the check against it. Raises TooManyElements above MAX_ENUMERATION classes."""
+    """Whether e_1 and e_2 are isomorphic in H^0 Aug_+ (see isomorphism). For a knot with one base point and Z gradings
+    this is DGA homotopy (NRSSZ v3, Proposition 5.19), as in algebra/homotopy.py. For a link it is not: the Hopf link
+    over F_3 has 4 isomorphism classes and 7 homotopy classes."""
+    return isomorphism(dga, e_1, e_2) is not None
+
+
+def isomorphism_by_enumeration(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> Vector | None:
+    """isomorphism for any grading_mod, from the definition: a class f in H^0 Hom_+(e_1, e_2) with a g in
+    H^0 Hom_+(e_2, e_1) such that g f = 1 and f g = 1, found by listing the classes f. Raises TooManyElements above
+    MAX_ENUMERATION classes."""
     p = dga.coeff_mod
     forward = cohomology(dga, m1_columns(dga, e_1, e_2), 0)
     backward = cohomology(dga, m1_columns(dga, e_2, e_1), 0)
     if len(forward.representatives) != len(backward.representatives):
-        return False
+        return None
     if p ** len(forward.representatives) > MAX_ENUMERATION:
-        raise TooManyElements(f"are_isomorphic lists {p}^{len(forward.representatives)} classes, more than "
+        raise TooManyElements(f"isomorphism_by_enumeration lists {p}^{len(forward.representatives)} classes, more than "
                          f"{MAX_ENUMERATION}")
     end_1 = cohomology(dga, m1_columns(dga, e_1, e_1), 0)
     end_2 = cohomology(dga, m1_columns(dga, e_2, e_2), 0)
@@ -821,8 +902,32 @@ def are_isomorphic(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) ->
         left = [end_1.coordinates(m2(dga, back_then_forth, g, f), p) for g in backward.representatives]
         right = [end_2.coordinates(m2(dga, forth_then_back, f, g), p) for g in backward.representatives]
         if _solvable(left, unit_1, p) and _solvable(right, unit_2, p):
-            return True
-    return False
+            return f
+    return None
+
+
+def isomorphism_classes(dga: BasePointedDGA, augmentations: Sequence[Augmentation]) -> list[list[int]]:
+    """The isomorphism classes in H^0 Aug_+ of the given augmentations, as sorted lists of their indices, ordered by
+    smallest index. A partial list gives the classes restricted to it. Raises ValueError for repeats and
+    TooManyElements as isomorphism does.
+
+    Each augmentation is tested against one member of each class found so far with the same values on the t_j and the
+    same dimensions of H^* Hom_+(e, e), which isomorphic augmentations share."""
+    if len(set(augmentations)) != len(augmentations):
+        raise ValueError("The list of augmentations has repeats")
+    candidates: dict[Any, list[list[int]]] = {}
+    classes: list[list[int]] = []
+    for i, e in enumerate(augmentations):
+        invariant = e.units, tuple(sorted(cohomology_dimensions(dga, e, e).items()))
+        similar = candidates.setdefault(invariant, [])
+        for members in similar:
+            if are_isomorphic(dga, augmentations[members[0]], e):
+                members.append(i)
+                break
+        else:
+            similar.append([i])
+            classes.append(similar[-1])
+    return classes
 
 
 def _solvable(columns: list[list[int]], target: list[int], p: int) -> bool:
