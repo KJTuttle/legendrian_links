@@ -10,7 +10,7 @@ import pytest
 import sympy
 
 from legendrian_links import PlatDiagram, aug_sweep, rulings
-from legendrian_links.algebra import DGA, bitsliced
+from legendrian_links.algebra import DGA, bitsliced, homotopy
 from legendrian_links.algebra.aug_table import AugTable
 from legendrian_links.aug_sweep import SweepLimitError, SweepSource
 from test_aug_sweep import (
@@ -152,6 +152,23 @@ class TestAgainstSolver(unittest.TestCase):
                     ours, theirs = rulings.nrss_check(pd, sweep), rulings.nrss_check(pd, solver)
                     self.assertTrue(ours.agrees())
                     self.assertEqual((ours.cardinality.value, *ours[1:]), (theirs.cardinality.value, *theirs[1:]))
+
+    def test_homotopy_class_counts(self):
+        """The numbers of homotopy classes by linearized polynomial, over F_2 also from a table that is never
+        expanded."""
+        for case, over_f2 in ((TREFOIL, {Q + 2: 5}), (M8_21, {Q + 2: 6, 2*Q + 4 + 1/Q: 4})):
+            for p in (2, 3):
+                with self.subTest(case=case, p=p):
+                    pd = lazy_diagram(case, p)
+                    solver, sweep = (homotopy.homotopy_class_counts(dga) for dga in both(pd))
+                    self.assertEqual(sweep, solver)
+                    self.assertGreater(len(sweep), 0)
+                    if p == 2:
+                        self.assertEqual(sweep, over_f2)
+                        table_only = pd.lch_dga_with_shifts(aug_method='sweep', lazy_augs=True)
+                        table_only.set_augmentations(decompress=False)
+                        self.assertEqual(homotopy.homotopy_class_counts(table_only), over_f2)
+                        self.assertIsNone(table_only.augmentations)
 
 
 class TestLinearizedCounts(unittest.TestCase):
