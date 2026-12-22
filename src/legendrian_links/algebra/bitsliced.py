@@ -118,7 +118,8 @@ def linearized_poincare_counts(
 
     Each key is the tuple of (degree, dimension) pairs that _poincare_poly_from_dims turns into the Poincare polynomial
     that dga.bilin_poincare_poly(aug, aug) gives, and the counts add up to dga.n_augs. Uses the compressed augmentations
-    (dga.set_augmentations(decompress=False) is run first if they are missing), never the expanded list.
+    (dga.get_compressed_augmentations finds them first if they are missing), never the expanded list, which stays as it
+    is.
 
     :param dga: a DGA with coeff_mod 2
     :param lane_bits: at most 2^lane_bits augmentations are handled at once (memory grows with 2^lane_bits times the
@@ -126,9 +127,7 @@ def linearized_poincare_counts(
     """
     if dga.coeff_mod != 2:
         raise ValueError("linearized_poincare_counts works over Z/2 only")
-    if dga.augmentations_compressed is None:
-        dga.set_augmentations(decompress=False)
-    assert dga.augmentations_compressed is not None
+    found = dga.get_compressed_augmentations()
     symbols = list(dga.gradings)
     position = {g: i for i, g in enumerate(symbols)}
     gradings, degrees, m = _layout(dga)
@@ -147,7 +146,7 @@ def linearized_poincare_counts(
     read = {y for _, _, word in slots for y in word}
 
     counts: Counter[tuple[tuple[int, int], ...]] = Counter()
-    for compressed in dga.augmentations_compressed:
+    for compressed in found:
         free = [s for s, v in compressed.items() if v is polynomials.UNSET_VAR]
         solved = polynomials._solve_in_free_variables(compressed, free)
         free_set = set(free)

@@ -9,14 +9,17 @@ import sympy
 
 from .. import polynomials, utils
 from . import homotopy
+from .aug_table import AugTable
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod, word_factors
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from sympy.core.expr import Expr
     from sympy.core.symbol import Symbol
+
+    from .aug_table import AugSource
 
 LOG = utils.get_logger(__name__)
 # The version of what DGA.pickle stores, saved as 'format' in each pickle. Raise it when the stored data, or what it
@@ -71,6 +74,7 @@ class DGA(DGBase):
         commutative: bool = False,
         lin_only: bool = False,
         homology_max_degree: int | None = None,
+        aug_source: AugSource | None = None,
     ) -> None:
         """
         :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
@@ -87,6 +91,10 @@ class DGA(DGBase):
             truncated by degree, as the LCH DGA with 1-handles keeps only the internal generators up to
             handle_max_degree, homology is only right in the degrees d whose generators in degrees d - 1, d and d + 1
             are all there.
+        :param aug_source: Where set_augmentations takes the augmentations from in place of the solver (None): a
+            callable that returns every augmentation as an aug_table.AugTable whose columns are generators of this DGA.
+            It is kept as the attribute aug_source, which may be changed before the next set_augmentations. Neither
+            pickle nor get_cylinder passes it on.
         """
         super().__init__(
             gradings=gradings,
@@ -118,7 +126,9 @@ class DGA(DGBase):
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
         self.augmentations: list[dict[Symbol, int]] | None = None
-        self.augmentations_compressed: list[dict[Symbol, Any]] | None = None
+        # The solver's compressed solutions, or the table of aug_source, both keyed by the commutative symbols
+        self.augmentations_compressed: Sequence[dict[Symbol, Any]] | None = None
+        self.aug_source = aug_source
         self.n_augs: int | None = None
         self.n_augs_compressed: int | None = None
         self.bilin_polys: dict[tuple[int, int], Expr] = {}
@@ -716,49 +726,97 @@ class DGA(DGBase):
         self._aug_vars_set = True
 
     @utils.log_start_stop
-    def set_augmentations(self, batch_size: int | None = None, filtered: bool = False, decompress: bool = True) -> None:
-        """Find the augmentations by solving the polynomial equations in self.aug_polys over Z/coeff_mod.
+    def set_augmentations(self, batch_size: int | None = None, filtered: bool = False, decompress: bool = True,
+                          **source_options: Any) -> None:
+        """Find the augmentations by solving the polynomial equations in self.aug_polys over Z/coeff_mod, or take them
+        from self.aug_source when it is set.
 
-        :param batch_size: solve in batches of this many polys (batch_zero_set)
-        :param filtered: solve one filtration level at a time (filtered_zero_set); not together with batch_size
+        The new list replaces the old one, so this clears self.augmentations and everything numbered by it, also with
+        decompress=False. If the search or the source raises, the DGA keeps what it had. A source that raises is never
+        replaced by the solver.
+
+        :param batch_size: solve in batches of this many polys (batch_zero_set); not with an aug_source
+        :param filtered: solve one filtration level at a time (filtered_zero_set); not together with batch_size, and
+            not with an aug_source
         :param decompress: expand the compressed solutions into self.augmentations; otherwise only count them
+        :param source_options: passed to self.aug_source, such as the limits of aug_sweep.SweepSource (max_rows=...)
         """
-        # this pattern is bad, because we allow 0 coeff_mod upon instance creation and then this method always runs
-        if self.coeff_mod == 0:
-            raise ValueError("We cannot search for augmentations over ZZ. It's too difficult :(")
-        if filtered and batch_size is not None:
-            raise ValueError("Cannot do batch and filtered simultaneously")
-        if not self._aug_vars_set:
-            self.set_aug_data()
-        comm_symbols = list(self.aug_symbols_to_comm_symbols.values())
-        if batch_size is not None:
-            comm_augmentations = polynomials.batch_zero_set(
-                polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod, batch_size=batch_size)
-        elif filtered:
-            comm_filtration_levels = {
-                v: self.filtration_levels[k]
-                for k, v in self.aug_symbols_to_comm_symbols.items()
-            }
-            comm_augmentations = polynomials.filtered_zero_set(
-                polys=self.aug_polys, symbols=comm_symbols,
-                filtration_levels=comm_filtration_levels, modulus=self.coeff_mod)
-        else:
-            comm_augmentations = polynomials.zero_set(
-                polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod)
-        self.augmentations_compressed = comm_augmentations
-        self.n_augs_compressed = len(self.augmentations_compressed)
-        LOG.info(f"Found {self.n_augs_compressed} compressed augmentations of DGA")
+        found = self._find_augmentations(batch_size=batch_size, filtered=filtered, **source_options)
+        self._store_compressed(found)
+        self._clear_augmentations()
         if decompress:
             self.decompress_augmentations()
         else:
             self._set_n_augs_from_compressed()
             LOG.info(f"Found {self.n_augs} (uncompressed) augmentations of DGA")
 
+    def _find_augmentations(self, batch_size: int | None = None, filtered: bool = False,
+                            **source_options: Any) -> Sequence[dict[Symbol, Any]]:
+        """What set_augmentations stores in self.augmentations_compressed, without storing it."""
+        # this pattern is bad, because we allow 0 coeff_mod upon instance creation and then this method always runs
+        if self.coeff_mod == 0:
+            raise ValueError("We cannot search for augmentations over ZZ. It's too difficult :(")
+        if filtered and batch_size is not None:
+            raise ValueError("Cannot do batch and filtered simultaneously")
+        if self.aug_source is not None and (filtered or batch_size is not None):
+            raise ValueError("batch_size and filtered are options of the solver, and this DGA takes its augmentations "
+                             "from its aug_source. Set aug_source to None to use the solver")
+        if self.aug_source is None and source_options:
+            raise TypeError(f"set_augmentations got the options {sorted(source_options)}, which only an aug_source "
+                            "can take, and this DGA has none")
+        if not self._aug_vars_set:
+            self.set_aug_data()
+        if self.aug_source is not None:
+            table = self.aug_source(**source_options)
+            table.validate(self.aug_symbols_to_comm_symbols, self.coeff_mod)
+            return table.relabeled(self.aug_symbols_to_comm_symbols)
+        return self._solve_for_augmentations(batch_size, filtered)
+
+    def _solve_for_augmentations(self, batch_size: int | None, filtered: bool) -> list[dict[Symbol, Any]]:
+        """The compressed solutions of self.aug_polys."""
+        comm_symbols = list(self.aug_symbols_to_comm_symbols.values())
+        if batch_size is not None:
+            return polynomials.batch_zero_set(
+                polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod, batch_size=batch_size)
+        if filtered:
+            comm_filtration_levels = {
+                v: self.filtration_levels[k]
+                for k, v in self.aug_symbols_to_comm_symbols.items()
+            }
+            return polynomials.filtered_zero_set(
+                polys=self.aug_polys, symbols=comm_symbols,
+                filtration_levels=comm_filtration_levels, modulus=self.coeff_mod)
+        return polynomials.zero_set(polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod)
+
+    def _store_compressed(self, found: Sequence[dict[Symbol, Any]]) -> None:
+        """Set self.augmentations_compressed and self.n_augs_compressed."""
+        self.augmentations_compressed = found
+        self.n_augs_compressed = len(found)
+        LOG.info(f"Found {self.n_augs_compressed} compressed augmentations of DGA")
+
+    def _clear_augmentations(self) -> None:
+        """Forget the expanded list and everything numbered by it."""
+        self.augmentations = self.n_augs = None
+        self.homotopy_classes = self.n_homotopy_classes = None
+        self._clear_bilin_polys()
+
+    def get_compressed_augmentations(self) -> Sequence[dict[Symbol, Any]]:
+        """self.augmentations_compressed, found first if it is missing. A DGA from an old pickle can have only the
+        expanded list. Finding the compressed one then replaces nothing, so the expanded list, its number n_augs and
+        everything numbered by it stay."""
+        if self.augmentations_compressed is None:
+            self._store_compressed(self._find_augmentations())
+            if self.augmentations is None:
+                self._set_n_augs_from_compressed()
+        assert self.augmentations_compressed is not None
+        return self.augmentations_compressed
+
     def get_decompressed_augmentations(
         self, start_i: int | None = None, end_i: int | None = None, fill_na: int | None = None
     ) -> list[Any]:
         """Expand the compressed augmentations start_i to end_i into augmentations keyed by generator. Free
-        generators (UNSET_VAR) take every value, or only fill_na (default self.aug_fill_na) when it is set."""
+        generators (UNSET_VAR) take every value, or only fill_na (default self.aug_fill_na) when it is set. The solver
+        and a table (aug_source) can leave different generators free, and then fill_na keeps different subsets."""
         if fill_na is None:
             fill_na = self.aug_fill_na
         if fill_na is not None:
@@ -770,8 +828,10 @@ class DGA(DGBase):
         if end_i is None:
             end_i = len(self.augmentations_compressed)
         augs_compressed = self.augmentations_compressed[start_i:end_i]
+        if isinstance(augs_compressed, AugTable):
+            return augs_compressed.relabeled(self.aug_comm_symbols_to_symbols).expand(self.coeff_mod, fill_na)
         comm_augmentations = polynomials.expand_zero_set_from_unset(
-            augs_compressed, modulus=self.coeff_mod, fill_na=fill_na
+            list(augs_compressed), modulus=self.coeff_mod, fill_na=fill_na
         )
         return [{self.aug_comm_symbols_to_symbols[k]: v for k, v in aug.items()} for aug in comm_augmentations]
 
@@ -783,10 +843,10 @@ class DGA(DGBase):
         # We need to switch them back!
         if fill_na is None:
             fill_na = self.aug_fill_na
-        self.augmentations = self.get_decompressed_augmentations(fill_na=fill_na)
-        self.n_augs = len(self.augmentations)
-        self.homotopy_classes = self.n_homotopy_classes = None
-        self._clear_bilin_polys()
+        augmentations = self.get_decompressed_augmentations(fill_na=fill_na)
+        self._clear_augmentations()
+        self.augmentations = augmentations
+        self.n_augs = len(augmentations)
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
     def _count_augs_from_compressed(self) -> int:
@@ -794,6 +854,8 @@ class DGA(DGBase):
         This is the full count even when aug_fill_na is set."""
         if self.augmentations_compressed is None:
             raise ValueError("Find the compressed augmentations (set_augmentations) first")
+        if isinstance(self.augmentations_compressed, AugTable):
+            return self.augmentations_compressed.n_augmentations(self.coeff_mod)
         count = 0
         for aug_c in self.augmentations_compressed:
             n_unset_vars = len([k for k, v in aug_c.items() if v is polynomials.UNSET_VAR])
