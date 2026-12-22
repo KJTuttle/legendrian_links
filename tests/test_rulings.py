@@ -353,6 +353,13 @@ class TestRulingPolynomial(unittest.TestCase):
             for rho in rhos(pd):
                 self.assertEqual(pd.ruling_polynomial(rho), mirrored.ruling_polynomial(rho), f"{front_crossings}")
 
+    def test_lazy_disks(self):
+        """Rulings need the front and its Maslov potentials, but no disks."""
+        for rho in (0, 1, 2):
+            lazy = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True)
+            full = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+            self.assertEqual(lazy.ruling_polynomial(rho), full.ruling_polynomial(rho))
+
 
 class TestHenryRutherford(unittest.TestCase):
     """Henry-Rutherford (arXiv:1308.4662, Thm 1.1): the number of rho-graded augmentations over F_q is

@@ -53,6 +53,11 @@ class TestCommands(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cli.run_atlas_scan(['L99z1_1'])
 
+    def test_surgery_link_has_no_handles(self):
+        with self.assertRaises(SystemExit) as stopped:
+            cli.run_surgery(['--link', 'm3_1', '--strands-per-handle', '2', '--sh'])
+        self.assertIn('--strands-per-handle', str(stopped.exception))
+
 
 class TestPickledRun(unittest.TestCase):
 
