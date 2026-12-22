@@ -2765,6 +2765,31 @@ True
 
 ```
 
+**Removing certified components.** One certificate already helps. Let $`S`$ be a set of components with certificates
+$`x_i`$, and let $`I \subset \mathcal{A}`$ be spanned by the words that visit $`S`$: that start or end on $`S`$, or have
+a component of $`S`$ between two letters. The quotient $`\mathcal{B} = \mathcal{A}/I`$ has the generators with neither
+end on $`S`$, and its differential leaves out the words that visit $`S`$. Then $`\mathcal{A} \to \mathcal{B}`$ is a
+quasi-isomorphism over $`\mathbb{Q}`$, so $`HH(\mathcal{A}) \cong HH(\mathcal{B})`$.
+
+1. $`I`$ is a two-sided ideal with $`\partial I \subset I`$, since $`\partial`$ replaces a letter by words with the same
+   ends.
+2. Cut each word of $`I`$ at its first visit to $`S`$. It is $`uv`$ in one way only, where $`u`$ visits $`S`$ only at its
+   end $`i`$, and $`v`$ is any word of $`e_i\mathcal{A}`$.
+3. Filter $`I`$ by the action weight of $`u`$ (section 11.2). In
+   $`\partial(uv) = (\partial u) v + (-1)^{\vert u \vert} u \, \partial v`$, every word of $`\partial u`$ still ends
+   on $`S`$ and is lighter than $`u`$. So after cutting $`(\partial u) v`$ at its first visits, the first factors are
+   lighter than $`u`$.
+4. So the graded pieces are sums of copies of $`e_i\mathcal{A}`$, one for each $`u`$, with the differential
+   $`\pm\partial`$. They are acyclic, since $`\partial(x_i v) + x_i \, \partial v = v`$. By induction on the weight,
+   $`I`$ is acyclic.
+5. Quasi-isomorphic DGAs over a field have the same Hochschild homology, and the small complex of section 11.6 computes
+   it for both, since both are free on their generators and have the weight filtration.
+
+For a link in $`\mathbb{R}^3`$, $`\mathcal{B}`$ is the DGA of the sublink without $`S`$: a disk whose word does not
+visit $`S`$ has no boundary there. `remove_components(dga, certificates)` checks each certificate and returns
+$`\mathcal{B}`$. This is for $`HH`$ only. The cyclic complex of section 11.3 leaves out the empty words, so
+`compute_surgery_ch` removes nothing.
+
 #### Growth rates
 
 In a stable degree the rank of $`H_k(F_W) \to H_k(F_{W'})`$ appears to have settled, and its value is the best
@@ -2941,9 +2966,31 @@ lower is 0.
 - For the Hopf link, degrees $`j = 3, 4`$ give 2 and 2 too, stable from cap 20 with window 6 (2 seconds;
   timings from December 2026). Degrees 5 and 6 are 2 and stable at cap 30 (21 minutes, 2 GB). There, degrees 7 and 8 also give 2, not yet stable.
 
-**Proven zeros.** When every component has an acyclicity certificate (section 11.5), $`\mathcal{A}`$ is acyclic and
-$`HH(\mathcal{A}) = 0`$. `compute_symplectic_homology` looks for certificates of small weight first, and then reports
-0 as proven without computing ranks. This holds for every window: with `window=0` it returns 0, and not
+**Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight and removes
+the components that have one (section 11.5). It repeats this until no certificate is found, since removing one component
+can make another's certificate lighter. The result names the removed components. For example, let one component pass
+twice through a 1-handle, beside a standard unknot. Only the first has a certificate, and without it the ranks are those
+of $`T^*S^2`$:
+
+```pycon
+>>> beside = ll.PlatDiagram(n_strands=4, front_crossings=[0], num_strands_per_handle=[2])
+>>> ranks = compute_symplectic_homology(beside, degrees=range(0, 5), max_weight=8, window=2)
+>>> ranks.h, [certificate.component for certificate in ranks.removed]
+({0: 1, 1: 1, 2: 1, 3: 1, 4: 1}, [0])
+>>> ranks.warnings[0]
+'removed component 0: the empty loop there is a boundary, so SH does not change. The ranks are computed from the other components.'
+>>> whole = compute_symplectic_homology(beside, degrees=range(0, 2), max_weight=8, window=2, certificate_weight=0)
+>>> whole.h, whole.h_stable
+({0: 2, 1: 2}, {0: True, 1: True})
+
+```
+
+The ranks of the components that are left are still truncated, so stable is still evidence there and not proof. In the
+Laurent model (section 11.7), nothing is removed when `loop_class` or `conjugacy_class` is given, unless every component
+is, because the classes are those of the whole link. A warning then names the components that have a certificate.
+
+**Proven zeros.** When every component is removed, $`\mathcal{A}`$ is acyclic and $`HH(\mathcal{A}) = 0`$. Then
+`compute_symplectic_homology` reports 0 as proven without computing ranks. This holds for every window: with `window=0` it returns 0, and not
 $`\dim H_j(F_W)`$ for the weight cap $`W`$. One component that passes twice through a 1-handle shows why this helps.
 With the certificates switched off, its ranks at cap 8 and window 2 look stable at 1:
 

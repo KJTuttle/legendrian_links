@@ -285,16 +285,20 @@ class TestHandlesWithMoreStrands(unittest.TestCase):
 
     def test_settles_earlier(self):
         """One 3-strand handle: the recomputed weights give 1, 1 in degrees 0, 1 at cap 7, where 'etgu-lekili' still
-        shows 2 in degree 0 (stable over a window of 3) and needs cap 12, window 6, to get there."""
+        shows 2 in degree 0 (stable over a window of 3) and needs cap 12, window 6, to get there. All this is
+        without removing the two components that have certificates, which settles it at once."""
         pd = handle_plat(5, [0], [3])
-        laurent = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='laurent', certify_below=0)
+        laurent = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='laurent', certify_below=0,
+                                              certificate_weight=0)
         self.assertEqual(laurent.h, {-1: 0, 0: 1, 1: 1})
         short = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='etgu-lekili',
-                                            simplify=True, certify_below=0)
+                                            simplify=True, certify_below=0, certificate_weight=0)
         self.assertEqual(short.h[0], 2)
         long = compute_symplectic_homology(pd, range(-1, 2), 12, window=6, handle_model='etgu-lekili',
-                                           simplify=True, certify_below=0)
+                                           simplify=True, certify_below=0, certificate_weight=0)
         self.assertEqual(long.h, laurent.h)
+        removed = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='etgu-lekili')
+        self.assertEqual((len(removed.removed), removed.h), (2, laurent.h))
 
 
 T_STAR_T2_FRONT = [3, 4, 2, 3, 1, 2, 0, 1, 1, 3, 2, 4, 3, 5, 4, 6, 5, 1, 3, 4, 1, 0, 2, 1, 3, 2, 4, 3, 0, 2, 1]

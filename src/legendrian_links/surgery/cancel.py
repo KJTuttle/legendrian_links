@@ -1,4 +1,4 @@
-"""Cancelling pairs of generators of a quiver DGA, and a certificate that a component is acyclic.
+"""Cancelling pairs of generators of a quiver DGA, and removing components with a certificate that they are acyclic.
 
 The cancellation lemma. Suppose a generator a has
 
@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Any
 
@@ -293,10 +293,46 @@ def acyclicity_certificate(dga: QuiverDGA, max_weight: int, weights: Sequence[in
 
 
 def check_certificate(dga: QuiverDGA, certificate: AcyclicityCertificate) -> bool:
-    """Whether d x = e_i holds exactly for the certificate, recomputed from the DGA."""
+    """Whether x is a sum of loops at the certificate's component i and d x = e_i holds exactly, recomputed from the
+    DGA."""
     index = {g.name: c for c, g in enumerate(dga.generators)}
+    ends = (certificate.component, certificate.component)
     total: defaultdict[tuple[int, ...], Fraction] = defaultdict(Fraction)
-    for coeff, word in certificate.x:
-        for w, v in dga.apply_differential(tuple(index[x] for x in word)).items():
+    for coeff, names in certificate.x:
+        if not names or any(x not in index for x in names):
+            return False
+        word = tuple(index[x] for x in names)
+        if not dga.is_composable_word(word) or dga.word_ends(word) != ends:
+            return False
+        for w, v in dga.apply_differential(word).items():
             total[w] += coeff * v
     return {w: v for w, v in total.items() if v} == {(): Fraction(1)}
+
+
+def remove_components(dga: QuiverDGA, certificates: Iterable[AcyclicityCertificate]) -> QuiverDGA:
+    """The quotient B of the DGA A by the ideal I of all words that visit a certified component. B has the generators
+    with neither end on a certified component, and d of B leaves out the words that visit one. The other components are
+    renumbered in order.
+
+    A -> B is a quasi-isomorphism over Q, so HH(A) = HH(B). Cut each word of I at its first visit to a certified
+    component i, as u v, and filter I by the action weight of u. Since d lowers weights, d only changes v on the graded
+    pieces, and they are acyclic: x_i v is a contraction, as d x_i = e_i. So I is acyclic (docs/code_explanation.md,
+    section 11.5).
+
+    :raises ValueError: for a certificate that check_certificate refuses
+    """
+    removed = set()
+    for certificate in certificates:
+        if not check_certificate(dga, certificate):
+            raise ValueError(f"not an acyclicity certificate for component {certificate.component} of this DGA")
+        removed.add(certificate.component)
+    number = {i: k for k, i in enumerate(i for i in range(dga.n_components) if i not in removed)}
+    kept = [c for c, g in enumerate(dga.generators) if g.top in number and g.bottom in number]
+    index = {c: k for k, c in enumerate(kept)}
+    generators = tuple(replace(dga.generators[c], top=number[dga.generators[c].top],
+                               bottom=number[dga.generators[c].bottom]) for c in kept)
+    differential = tuple(tuple((coeff, tuple(index[x] for x in word)) for coeff, word in dga.differential[c]
+                               if all(x in index for x in word)) for c in kept)
+    out = QuiverDGA(generators, differential, len(number))
+    out.validate()
+    return out

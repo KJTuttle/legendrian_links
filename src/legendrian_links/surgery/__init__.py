@@ -31,6 +31,7 @@ from .cancel import (
     cancel,
     carry_weights,
     check_certificate,
+    remove_components,
 )
 from .cyclic_complex import CyclicComplex
 from .hochschild import HochschildComplex
@@ -83,4 +84,5 @@ __all__ = [
     'one_relator_prediction',
     'one_relator_shape',
     'parse_degrees',
+    'remove_components',
 ]
