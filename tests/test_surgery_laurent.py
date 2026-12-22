@@ -226,6 +226,36 @@ class TestGradedHandles(unittest.TestCase):
                                                  certify_below=0)
             self.assertEqual(result.h, {-1: 0, 0: 2, 1: 2, 2: 2}, model)
 
+    def test_substitution_signs(self):
+        """Clearing c^0 from the differential of a chord takes a sign from the word before it. Without that sign,
+        d^2 != 0 on the last chord of this knot."""
+        ranks = {}
+        for model in ('laurent', 'etgu-lekili'):
+            pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 0, 0, 1, 1], num_strands_per_handle=[2])
+            result = compute_symplectic_homology(pd, range(3), 6, window=4, handle_model=model)
+            self.assertTrue(all(result.h_stable.values()))
+            ranks[model] = result.h
+        self.assertEqual(ranks['laurent'], ranks['etgu-lekili'])
+
+    def test_marked_inverse_letter(self):
+        """d^2 = 0 on the Hochschild complex with d(c) = u^-1, for u of degree 1, -1, 3 and 2: the terms that mark
+        u^-1 carry the sign of its degree."""
+        for degree in (1, -1, 3, 2):
+            dga = LaurentDGA((Generator('c', 1 - degree, 0, 0),), (((1, (2,)),),),
+                             (HandleLetter('u0', 0, 0, 'C0_0_1_0', degree),), 1)
+            dga.validate()
+            complex_ = LaurentHochschildComplex(dga)
+            n_checked = 0
+            for k in range(-4, 5):
+                for element in complex_.basis(k, 7):
+                    total = defaultdict(int)
+                    for x, v in complex_.boundary(element).items():
+                        for y, w in complex_.boundary(x).items():
+                            total[y] += v * w
+                    self.assertFalse(any(total.values()), (degree, element))
+                    n_checked += 1
+            self.assertGreater(n_checked, 0)
+
 
 def handle_plat(n_strands, front_crossings, strands_per_handle):
     return ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings,

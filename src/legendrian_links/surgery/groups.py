@@ -17,8 +17,8 @@ picks one of three cases and refuses the rest:
     conjugate, are conjugate by a piece after cyclic permutations: the reduced annular diagram joining them has a
     region meeting both boundaries (Lyndon-Schupp, Theorem V.5.4), hence a single layer of regions, each meeting both
     boundaries (Theorem V.5.5), so the radial edges between regions are interior edges, labelled by pieces, and one of
-    them joins a cyclic permutation of u to one of v.
-    is_conjugate tries every piece.
+    them joins a cyclic permutation of u to one of v. Where the boundaries touch, no conjugator is needed.
+    is_conjugate tries the empty word and every piece.
 
   The tests compare is_conjugate with a brute-force search over short conjugators on short words.
 """
@@ -174,8 +174,9 @@ class SmallCancellationGroup:
             for k in range(len(r) // 2 + 1, len(r) + 1):
                 self._half.setdefault(r[:k], invert(r[k:]))
         self._half_lengths = sorted({len(s) for s in self._half}, reverse=True)
-        # radial edges of a one-layer annular diagram are interior edges, so pieces
-        self._conjugators = sorted({r[:k] for r in self.symmetrized for k in range(1, self.max_piece() + 1)})
+        # radial edges of a one-layer annular diagram are interior edges, so pieces; the empty word is for a diagram
+        # whose boundaries touch, as for a^2 and a^-2 in <a | a^4>
+        self._conjugators = sorted({r[:k] for r in self.symmetrized for k in range(self.max_piece() + 1)})
         self._conjugate = lru_cache(maxsize=200000)(self._conjugate_uncached)
 
     def __repr__(self) -> str:
@@ -249,7 +250,8 @@ class SmallCancellationGroup:
         return least_rotation(self.cyclic_dehn_reduce(word))
 
     def is_conjugate(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
-        """Whether `u` and `v` are conjugate, by trying every piece as a conjugator (see the module docstring)."""
+        """Whether `u` and `v` are conjugate, by trying the empty word and every piece as a conjugator (see the
+        module docstring)."""
         return self._conjugate(self.conjugacy_key(u), self.conjugacy_key(v))
 
     def _conjugate_uncached(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
