@@ -1,21 +1,26 @@
-"""The augmentation category Aug_+ of a knot (algebra/aug_category.py): Hom_+ with m_1 and m_2 after
-Ng-Rutherford-Shende-Sivek-Zaslow (NRSSZ, arXiv:1502.04939, Proposition 4.26), |Aut e| and isomorphism of augmentations.
+"""The augmentation category Aug_+ of knots and links (algebra/aug_category.py): Hom_+ with m_1 and m_2 after
+Ng-Rutherford-Shende-Sivek-Zaslow (NRSSZ, arXiv:1502.04939v3, Proposition 4.26 for knots and 4.14 for links),
+|Aut e| and isomorphism of augmentations.
 
-The reference is aug_category_reference.py, which writes out the 2- and 3-copy DGAs of Proposition 4.26 as
+The reference is aug_category_reference.py, which writes out the 2- and 3-copy DGAs of Proposition 4.14 as
 non-commutative polynomials and reads m_1 and m_2 off the conjugated differential. The worked examples are NRSSZ's
-unknot and trefoil (Sections 4.4.2 and 4.4.3) and Ng-Rutherford-Shende-Sivek's m(9_45) (arXiv:1511.06724, Section 1)."""
+unknot and trefoil (Sections 4.4.2 and 4.4.3), Ng-Rutherford-Shende-Sivek's m(9_45) (arXiv:1511.06724, Section 1), and
+the Hopf link and the unlink of two unknots, worked out by hand."""
 import itertools
 import random
 import unittest
+from collections import Counter
 
 import pytest
 import sympy
 
 import legendrian_links as ll
 from aug_category_reference import MCopy, reference_m1_columns, reference_m2_coefficients
-from legendrian_links import rulings
-from legendrian_links.algebra import aug_category as ac, homotopy
+from legendrian_links import atlas, rulings
+from legendrian_links.algebra import DGA, Differential, aug_category as ac, homotopy
 from legendrian_links.data import LINKS
+from legendrian_links.lch import t_unit_choices
+from legendrian_links.surgery.sparse_rank import SparseMatrix, rank_mod_p
 from test_grid_input import NG_PLATS
 from test_homotopy import M9_45_2, lch_dga
 from test_rulings import NG_ATLAS
@@ -34,8 +39,86 @@ def knot(name_or_plat, coeff_mod, grading_mod=0):
     return base, dga, [ac.augmentation_from_dga(base, dga, aug) for aug in dga.augmentations]
 
 
+# (n_strands, front_crossings, orientation_flips) of small links with rotation numbers 0, apart from m(L4a1)_2 with
+# (-1, 1)
+SMALL_LINKS = {'hopf': (4, [1, 1], [True, False]), 'unlink': (4, [], None),
+               'chain': (6, [1, 1, 3, 3], [True, False, True])} | {
+    name: (atlas.ATLAS_LINKS[name]['n_strands'], atlas.ATLAS_LINKS[name]['front_crossings'], None)
+    for name in ('L2a1_1', 'L4a1_1', 'm(L4a1)_2')}
+
+
+def link(name, coeff_mod):
+    """The PlatDiagram of a small link, with its LCH DGA but no augmentations."""
+    n_strands, crossings, flips = SMALL_LINKS[name]
+    pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, orientation_flips=flips, lazy_lch=True)
+    pd.set_lch(coeff_mod=coeff_mod, lazy_augs=True, lazy_bilin=True)
+    return pd
+
+
+def link_augmentations(pd, coeff_mod, grading_mod=0, maslov_shifts=None):
+    """(BasePointedDGA, its augmentations at every choice of units), the augmentations from lch_dga_with_shifts."""
+    base = pd.lch_base_pointed_dga(coeff_mod, grading_mod, maslov_shifts)
+    augs = []
+    for units in t_unit_choices(pd.n_components, coeff_mod):
+        dga = pd.lch_dga_with_shifts(maslov_shifts, units, grading_mod)
+        augs += [ac.augmentation_from_dga(base, dga, aug) for aug in dga.augmentations]
+    return base, augs
+
+
+def hopf_dga(coeff_mod):
+    """The DGA of the Hopf link PlatDiagram(4, [1, 1], orientation_flips=[True, False]), written out by hand: a_0 from
+    component 1 up to component 0 and a_1 from 0 up to 1 in degree 0, b_0 and b_1 on each component in degree 1, with
+    d b_0 = 1 + t_0 + t_0 a_0 a_1 and d b_1 = 1 + t_1^-1 + a_1 a_0 t_1^-1."""
+    t_0, t_1_inv = ac.t_letter(0), ac.t_inverse_letter(1)
+    return ac.BasePointedDGA(
+        gradings=(0, 0, 1, 1),
+        differentials=((), (), ((1, ()), (1, (t_0,)), (1, (t_0, 0, 1))),
+                       ((1, ()), (1, (t_1_inv,)), (1, (1, 0, t_1_inv)))),
+        coeff_mod=coeff_mod, upper_components=(0, 1, 0, 1), lower_components=(1, 0, 0, 1), n_components=2)
+
+
+def unlink_dga(coeff_mod):
+    """The DGA of the two-component unlink PlatDiagram(4, []), written out by hand: d a_j = 1 + t_j^-1."""
+    differentials = tuple(((1, ()), (1, (ac.t_inverse_letter(j),))) for j in range(2))
+    return ac.BasePointedDGA(gradings=(1, 1), differentials=differentials, coeff_mod=coeff_mod,
+                             upper_components=(0, 1), lower_components=(0, 1), n_components=2)
+
+
+def all_augmentations(base):
+    """Every augmentation of a BasePointedDGA, at every choice of units, by trying all values in degree 0."""
+    p = base.coeff_mod
+    choices = [range(p) if degree == 0 else (0,) for degree in base.gradings]
+    augs = []
+    for values, units in itertools.product(itertools.product(*choices),
+                                           itertools.product(range(1, p), repeat=base.n_components)):
+        try:
+            augs.append(base.augmentation_from_values(values, units))
+        except ValueError:
+            continue
+    return augs
+
+
 def basis_vector(b):
     return {b: 1}
+
+
+def as_matrix(base, columns):
+    """The columns of m1_columns as a list with one for each basis element."""
+    return [columns.get(b, {}) for b in range(base.hom_dimension)]
+
+
+def bilinearized_dimensions(base, left, right):
+    """{degree: dimension} of the bilinearized homology with left and right augmentations, nonzero dimensions only. Its
+    differential d(a) = sum_b Coeff_b(d_e a^{12}) b on the chords is the transpose of the chord part of m1_columns(base,
+    left, right)."""
+    r = base.n_generators
+    columns = ac.m1_columns(base, left, right)
+    # rank[k] is the rank of d into degree k, from the chords of degree k + 1
+    rank = {k: rank_mod_p(SparseMatrix([{a: c for a, c in columns.get(b, {}).items() if a < r}
+                                        for b in range(r) if base.gradings[b] == k], r), base.coeff_mod)
+            for k in set(base.gradings)}
+    dimensions = {k: base.gradings.count(k) - rank[k] - rank.get(base.reduce_degree(k - 1), 0) for k in rank}
+    return {k: n for k, n in dimensions.items() if n}
 
 
 def with_t_inverted(base):
@@ -90,6 +173,149 @@ class TestReference(unittest.TestCase):
                              label)
 
 
+class TestLinkDGA(unittest.TestCase):
+    """BasePointedDGA and Augmentation for links."""
+
+    def test_m_copies(self):
+        """d^2 = 0 on the m-copies (NRSSZ Proposition 4.14) of the Hopf link and the unlink, for m up to 5. It fails
+        when a mixed chord gets the Y of the wrong component."""
+        for build, p, m in itertools.product((hopf_dga, unlink_dga), (2, 3), range(1, 6)):
+            self.assertEqual(MCopy(build(p), m).d_squared(), {}, (build.__name__, p, m))
+        wrong = hopf_dga(3)
+        object.__setattr__(wrong, 'upper_components', wrong.lower_components)    # Y_{c(a)} A instead of Y_{r(a)} A
+        self.assertNotEqual(MCopy(wrong, 2).d_squared(), {})
+
+    def test_letters_and_basis(self):
+        """T and T_INV are the letters of component 0; the basis is the chords, then the x_j^+, then the y_j^+."""
+        self.assertEqual([ac.t_letter(0), ac.t_inverse_letter(0), ac.t_letter(1), ac.t_inverse_letter(1)],
+                         [ac.T, ac.T_INV, -3, -4])
+        base = hopf_dga(3)
+        self.assertEqual([base.letter_components(w) for w in (0, 1, 2, -1, -2, -3, -4)],
+                         [(0, 1), (1, 0), (0, 0), (0, 0), (0, 0), (1, 1), (1, 1)])
+        self.assertEqual([base.x_index(0), base.x_index(1), base.y_index(0), base.y_index(1)], [4, 5, 6, 7])
+        self.assertEqual(base.hom_dimension, 8)
+        self.assertEqual([base.hom_basis(k) for k in (0, 1, 2)], [[6, 7], [0, 1, 4, 5], [2, 3]])
+        trefoil, _, augs = knot('trefoil', 3)
+        self.assertEqual((trefoil.x_index(0), trefoil.y_index(0)), (trefoil.x, trefoil.y))
+        self.assertEqual(augs[0].units, (augs[0].t,))
+        self.assertEqual(set(trefoil.upper_components + trefoil.lower_components), {0})
+
+    def test_units_in_component_order(self):
+        """With 11 components, augmentation_from_dga gives t_10 its place after t_9, not after t_1."""
+        units = tuple(1 + j % 4 for j in range(11))
+        pd = ll.PlatDiagram(n_strands=22, front_crossings=[], lazy_lch=True)
+        pd.set_lch(coeff_mod=5, lazy_augs=True, lazy_bilin=True, t_values=units)
+        a = sympy.Symbol('a', commutative=False)
+        dga = DGA(gradings={a: 0}, differentials={a: Differential(0, coeff_mod=5)}, coeff_mod=5,
+                  coefficient_subs=pd.lch_dga.coefficient_subs, lazy_augs=True, lazy_bilin=True)
+        base = ac.BasePointedDGA((0,), ((),), 5, upper_components=(0,), lower_components=(10,), n_components=11)
+        self.assertEqual(ac.augmentation_from_dga(base, dga, {a: 2}), ac.Augmentation((2,), units))
+
+    def test_refusals(self):
+        """Words that are not composable, components that do not exist, and the knot-only x, y and t."""
+        def two_components(terms, upper=(0, 1), lower=(1, 0), n_components=2):
+            return ac.BasePointedDGA((0, 0), (terms, ()), 2, 0, upper, lower, n_components)
+
+        two_components(((1, (ac.t_letter(0), 0, 1, 0, ac.t_letter(1))),))
+        for word in ((), (1,), (0, 0), (ac.t_letter(1), 0), (0, ac.t_inverse_letter(0)), (0, 1)):
+            with self.assertRaisesRegex(ValueError, 'composable'):
+                two_components(((1, word),))
+        with self.assertRaisesRegex(ValueError, 'Words'):
+            two_components(((1, (ac.t_letter(2), 0)),))
+        for upper, lower in (((), ()), ((0,), (1, 0)), ((0, 2), (1, 0)), ((0, 1), (-1, 0))):
+            with self.assertRaisesRegex(ValueError, 'one component'):
+                two_components((), upper, lower)
+        with self.assertRaisesRegex(ValueError, 'at least one component'):
+            ac.BasePointedDGA((), (), 2, n_components=0)
+        base = hopf_dga(3)
+        with self.assertRaisesRegex(ValueError, 'x_index'):
+            _ = base.x
+        with self.assertRaisesRegex(ValueError, 'y_index'):
+            _ = base.y
+        for index, component in itertools.product((base.x_index, base.y_index), (-1, 2)):
+            with self.assertRaisesRegex(ValueError, 'no component'):
+                index(component)
+        e = base.augmentation_from_values([0, 0, 0, 0], (-1, -1))
+        with self.assertRaisesRegex(ValueError, 'units'):
+            _ = e.t
+        for units in (-1, (-1,), (-1, -1, -1), (-1, 3)):
+            with self.assertRaisesRegex(ValueError, 'unit value'):
+                base.augmentation_from_values([0, 0, 0, 0], units)
+        with self.assertRaisesRegex(ValueError, 'not an augmentation'):
+            base.augmentation_from_values([0, 0, 0, 0], (1, -1))
+
+
+class TestLinkPlats(unittest.TestCase):
+    """The DGAs of links from PlatDiagram: lch_base_pointed_dga and lch_dga_with_shifts."""
+
+    def test_hand_written_dgas(self):
+        """The plats of the Hopf link and the unlink give the DGAs written out by hand, up to the order of the terms."""
+        for (name, build), p in itertools.product((('hopf', hopf_dga), ('unlink', unlink_dga)), (2, 3, 5)):
+            base, expected = link(name, p).lch_base_pointed_dga(p), build(p)
+            for field in ('gradings', 'upper_components', 'lower_components', 'n_components'):
+                self.assertEqual(getattr(base, field), getattr(expected, field), (name, p, field))
+            self.assertEqual([sorted(terms) for terms in base.differentials],
+                             [sorted(terms) for terms in expected.differentials], (name, p))
+
+    def test_default_shifts(self):
+        """With no arguments, lch_dga_with_shifts has the gradings, differentials and augmentations of lch_dga."""
+        plats = list(SMALL_KNOTS.values()) + [SMALL_LINKS[name] for name in ('hopf', 'chain', 'L2a1_1', 'L4a1_1')]
+        for (n_strands, crossings, *flips), p in itertools.product(plats, (2, 3)):
+            pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, lazy_lch=True,
+                                orientation_flips=flips[0] if flips else None)
+            pd.set_lch(coeff_mod=p, lazy_bilin=True)
+            dga = pd.lch_dga_with_shifts()
+            self.assertIsNot(dga, pd.lch_dga)
+            self.assertEqual(list(dga.gradings.items()), list(pd.lch_dga.gradings.items()))
+            self.assertEqual({g: d.expression for g, d in dga.differentials.items()},
+                             {g: d.expression for g, d in pd.lch_dga.differentials.items()})
+            self.assertEqual(dga.coefficient_subs, pd.lch_dga.coefficient_subs)
+            self.assertEqual(dga.coefficient_gradings, pd.lch_dga.coefficient_gradings)
+            self.assertEqual(dga.n_augs, pd.lch_dga.n_augs)
+            self.assertEqual(dga.augmentations, pd.lch_dga.augmentations)
+
+    def test_augmentations_at_every_unit(self):
+        """lch_dga_with_shifts at every choice of units gives all the augmentations of the BasePointedDGA, found by
+        trying all values, and at each choice those of set_lch(t_values='all')."""
+        for name, p in itertools.product(('hopf', 'unlink', 'chain', 'L2a1_1'), (2, 3)):
+            pd = link(name, p)
+            base, augs = link_augmentations(pd, p)
+            self.assertEqual(len(set(augs)), len(augs))
+            self.assertEqual(set(augs), set(all_augmentations(base)), (name, p))
+            pd.set_lch(coeff_mod=p, lazy_bilin=True, t_values='all')
+            for units, expected in pd.lch_dgas_by_t.items():
+                dga = pd.lch_dga_with_shifts(t_values=units)
+                self.assertEqual(dga.coefficient_subs, expected.coefficient_subs, (name, p))
+                self.assertEqual(dga.augmentations, expected.augmentations, (name, p, units))
+
+    def test_maslov_shifts(self):
+        """PlatDiagram(4, [1, 1]) without a flip has mixed chords in degrees -1 and 1 and one augmentation over F_2.
+        The shifts [1, 0] move both to degree 0, as rulings.crossing_degrees does, and give 3. Even shifts work over
+        F_3, and a knot's gradings never change."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], lazy_lch=True)
+        pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        for shifts, gradings, n_augs in ((None, (-1, 1), 1), ([1, 0], (0, 0), 3), ([0, 3], (-4, 4), 1)):
+            base, augs = link_augmentations(pd, 2, maslov_shifts=shifts)
+            self.assertEqual(base.gradings, (*gradings, 1, 1))
+            self.assertEqual(list(gradings), rulings.crossing_degrees(pd, shifts))
+            self.assertEqual(len(augs), n_augs)
+            self.assertEqual(MCopy(base, 2).d_squared(), {})
+        shifted = link('hopf', 3).lch_base_pointed_dga(3, maslov_shifts=[5, 3])
+        self.assertEqual(shifted.gradings, (2, -2, 1, 1))
+        self.assertEqual(MCopy(shifted, 2).d_squared(), {})
+        trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+        trefoil.set_lch(coeff_mod=3, lazy_augs=True, lazy_bilin=True)
+        self.assertEqual(trefoil.lch_base_pointed_dga(3, maslov_shifts=[7]), trefoil.lch_base_pointed_dga(3))
+
+    def test_nonzero_rotation_numbers(self):
+        """m(L4a1)_2 has rotation numbers (-1, 1). Graded mod 2 over F_3 it has 36 augmentations, 18 with
+        t = (-1, -1) and 18 with t = (1, 1)."""
+        pd = link('m(L4a1)_2', 3)
+        self.assertEqual([knot['rot'] for knot in pd.knots], [-1, 1])
+        _, augs = link_augmentations(pd, 3, grading_mod=2)
+        self.assertEqual(Counter(e.units for e in augs), {(2, 2): 18, (1, 1): 18})
+
+
 class TestWorkedExamples(unittest.TestCase):
 
     def test_unknot(self):
@@ -109,6 +335,84 @@ class TestWorkedExamples(unittest.TestCase):
                 product = ac.m2(base, coefficients, basis_vector(b_2), basis_vector(b_1))
                 self.assertEqual(product, expected, (p, b_2, b_1))
             self.assertEqual(ac.automorphism_count(base, e), p - 1)
+
+    def check_tables(self, base, augs, m1, m2):
+        """m_1 and m_2 for the augmentations augs = (e_1, e_2, e_3) are the tables m1 = {b: m_1(b^+)} and
+        m2 = {(second, first): m_2(second^+, first^+)}, reduced mod p, and 0 where the tables have no entry."""
+        def nonzero(table):
+            reduced = {key: {a: c % base.coeff_mod for a, c in v.items() if c % base.coeff_mod}
+                       for key, v in table.items()}
+            return {key: v for key, v in reduced.items() if v}
+
+        self.assertEqual(ac.m1_columns(base, *augs[:2]), nonzero(m1), augs)
+        coefficients = ac.m2_coefficients(base, *augs)
+        products = {(second, first): ac.m2(base, coefficients, basis_vector(second), basis_vector(first))
+                    for second, first in itertools.product(range(base.hom_dimension), repeat=2)}
+        self.assertEqual(nonzero(products), nonzero(m2), augs)
+
+    def test_unlink(self):
+        """The unlink of two unknots: two copies of NRSSZ Section 4.4.2, with no mixed terms."""
+        for p in (3, 5):
+            base = unlink_dga(p)
+            (e,) = augs = all_augmentations(base)
+            self.assertEqual(e.units, (p - 1, p - 1))
+            m1, m2 = {}, {}
+            for a in range(2):
+                x, y = base.x_index(a), base.y_index(a)
+                m1[x] = {a: 1}
+                m2 |= {(x, x): {a: 1}, (a, y): {a: -1}, (y, a): {a: -1}, (x, y): {x: -1}, (y, x): {x: -1},
+                       (y, y): {y: -1}}
+            self.check_tables(base, augs * 3, m1, m2)
+            self.assertEqual(ac.cohomology_dimensions(base, e, e), {0: 2})
+            self.assertEqual(ac.automorphism_count(base, e), (p - 1) ** 2)
+
+    def test_hopf_tables(self):
+        """m_1 and m_2 of the Hopf link, worked out by hand from hopf_dga for u_i = e_i(a_0), v_i = e_i(a_1),
+        s_i = e_i(t_0) and w_i = e_i(t_1), on every triple of augmentations over F_3 and a sample over F_5."""
+        a_0, a_1, b_0, b_1, x_0, x_1, y_0, y_1 = range(8)
+        for p in (3, 5):
+            base = hopf_dga(p)
+            augs = all_augmentations(base)
+            triples = list(itertools.product(augs, repeat=3))
+            for triple in triples if p == 3 else random.Random(6).sample(triples, 300):
+                (u_1, v_1, _, _), (u_2, v_2, _, _), (_, v_3, _, _) = (e.values for e in triple)
+                (s_1, w_1), (s_2, w_2), (_, w_3) = (e.units for e in triple)
+                s_1_inv, s_2_inv, w_1_inv, w_2_inv, w_3_inv = (pow(c, -1, p) for c in (s_1, s_2, w_1, w_2, w_3))
+                m1 = {a_0: {b_0: s_1 * v_2, b_1: v_1 * w_2_inv}, a_1: {b_0: s_1 * u_1, b_1: u_2 * w_2_inv},
+                      x_0: {b_0: -s_1 * s_2_inv}, x_1: {b_1: w_1 * w_2_inv},
+                      y_0: {a_0: u_2, a_1: -v_1, x_0: s_1_inv * s_2 - 1},
+                      y_1: {a_0: -u_1, a_1: v_2, x_1: w_1_inv * w_2 - 1}}
+                m2 = {(a_1, a_0): {b_0: -s_1}, (a_0, a_1): {b_1: -w_3_inv},
+                      (a_0, x_0): {b_0: -s_1 * v_3}, (a_1, x_0): {b_0: -s_1 * u_2},
+                      (x_1, a_1): {b_1: u_2 * w_3_inv}, (x_1, a_0): {b_1: v_1 * w_3_inv},
+                      (x_1, x_1): {b_1: w_1 * w_3_inv},
+                      (x_0, y_0): {x_0: -s_1_inv * s_2}, (x_1, y_1): {x_1: -w_1_inv * w_2}}
+                m2 |= {(y, g): {g: -1} for y, g in ((y_0, x_0), (y_1, x_1), (y_0, y_0), (y_1, y_1),
+                                                    (y_1, a_0), (y_0, a_1), (y_0, b_0), (y_1, b_1))}
+                m2 |= {(g, y): {g: -1} for g, y in ((a_0, y_0), (a_1, y_1), (b_0, y_0), (b_1, y_1))}
+                self.check_tables(base, triple, m1, m2)
+
+    def test_hopf_augmentations(self):
+        """The p^2 - p + 1 augmentations of the Hopf link, u and v with w = -(1 + uv) a unit and s = w^-1; over F_3,
+        five have t_0 = t_1 = -1, and H^* Hom_+ and |Aut| are as worked out by hand."""
+        for p in (2, 3, 5):
+            augs = all_augmentations(hopf_dga(p))
+            expected = {(u, v, 0, 0): -(1 + u * v) % p for u, v in itertools.product(range(p), repeat=2)
+                        if (1 + u * v) % p}
+            self.assertEqual({e.values: e.units[1] for e in augs}, expected)
+            self.assertTrue(all(e.units[0] * e.units[1] % p == 1 for e in augs))
+            self.assertEqual(len(augs), p ** 2 - p + 1)
+        base = hopf_dga(3)
+        by_uv = {e.values[:2]: e for e in all_augmentations(base)}
+        self.assertEqual(sum(e.units == (2, 2) for e in by_uv.values()), 5)
+        for uv, e in by_uv.items():
+            dimensions, automorphisms = ({0: 2, 1: 2}, 4) if uv == (0, 0) else ({0: 1, 1: 1}, 2)
+            self.assertEqual(ac.cohomology_dimensions(base, e, e), dimensions)
+            self.assertEqual(ac.automorphism_count(base, e), automorphisms)
+            self.assertTrue(ac.are_isomorphic(base, e, e))
+        self.assertEqual(ac.cohomology_dimensions(base, by_uv[0, 0], by_uv[1, 1]), {})
+        self.assertEqual(ac.cohomology_dimensions(base, by_uv[0, 0], by_uv[1, 0]), {0: 1, 1: 1})
+        self.assertFalse(ac.are_isomorphic(base, by_uv[0, 0], by_uv[1, 0]))
 
     def test_trefoil(self):
         """NRSSZ Section 4.4.3, over Z/2: H^0 Hom_+(e, e) is the unit's line and H^1 has dimension 2; for e_i != e_j,
@@ -215,6 +519,153 @@ class TestStructure(unittest.TestCase):
                 for u in basis:
                     self.assertEqual(algebra.multiply(algebra.unit, u), u)
                     self.assertEqual(algebra.multiply(u, algebra.unit), u)
+
+
+class TestLinkStructure(unittest.TestCase):
+    """The checks of TestReference and TestStructure for links, with augmentations of different values on the t_j."""
+
+    # (link, p, grading_mod, maslov_shifts)
+    CASES = [(name, p, 0, None) for name in ('hopf', 'unlink', 'chain', 'L2a1_1', 'L4a1_1') for p in (2, 3)] + [
+        ('hopf', 5, 0, None), ('m(L4a1)_2', 3, 2, None), ('L2a1_1', 2, 1, None), ('L4a1_1', 2, 0, [1, 0]),
+        ('L4a1_1', 3, 0, [2, 0]), ('chain', 3, 2, [0, 2, 0])]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.links = []
+        for name, p, grading_mod, shifts in cls.CASES:
+            base, augs = link_augmentations(link(name, p), p, grading_mod, shifts)
+            cls.links.append(((name, p, grading_mod, shifts), base, augs))
+
+    def samples(self, size, count, seed):
+        """(label, base, size augmentations) for each case: count random choices, each with as many different values on
+        the t_j as there are, up to size."""
+        rng = random.Random(seed)
+        for label, base, augs in self.links:
+            by_units = {}
+            for e in augs:
+                by_units.setdefault(e.units, []).append(e)
+            for _ in range(count):
+                units = rng.sample(sorted(by_units), min(size, len(by_units)))
+                units += rng.choices(sorted(by_units), k=size - len(units))
+                rng.shuffle(units)
+                yield label, base, [rng.choice(by_units[u]) for u in units]
+
+    def test_values_on_t(self):
+        """The samples do have augmentations with different values on the t_j, except where there is only one."""
+        several = {label[:2] for label, _, augs in self.links if len({e.units for e in augs}) > 1}
+        self.assertEqual(several, {('hopf', 3), ('hopf', 5), ('chain', 3), ('L2a1_1', 3), ('L4a1_1', 3),
+                                   ('m(L4a1)_2', 3)})
+
+    def test_m_copies(self):
+        """d^2 = 0 on the m-copies of NRSSZ Proposition 4.14, for m up to 3."""
+        for label, base, _ in self.links:
+            for m in (1, 2, 3):
+                self.assertEqual(MCopy(base, m).d_squared(), {}, (label, m))
+
+    def test_m1_and_m2_match_reference(self):
+        for label, base, (e_1, e_2, e_3) in self.samples(3, 4, seed=7):
+            self.assertEqual(ac.m1_columns(base, e_1, e_2), reference_m1_columns(base, e_1, e_2), label)
+            self.assertEqual(ac.m2_coefficients(base, e_1, e_2, e_3), reference_m2_coefficients(base, e_1, e_2, e_3),
+                             label)
+
+    def test_leibniz(self):
+        """m_1^2 = 0 and m_1(m_2(a, b)) = m_2(m_1(a), b) + (-1)^|a| m_2(a, m_1(b)) (NRSSZ Section 2.3) on the chain
+        level, for basis elements a of Hom_+(e_2, e_3) and b of Hom_+(e_1, e_2)."""
+        for label, base, (e_1, e_2, e_3) in self.samples(3, 6, seed=8):
+            p = base.coeff_mod
+            m1_12, m1_23, m1_13 = (ac.m1_columns(base, *pair) for pair in ((e_1, e_2), (e_2, e_3), (e_1, e_3)))
+            for column in m1_12.values():
+                self.assertEqual(ac._apply(as_matrix(base, m1_12), column, p), {}, label)
+            coefficients = ac.m2_coefficients(base, e_1, e_2, e_3)
+            for a, b in itertools.product(range(base.hom_dimension), repeat=2):
+                left = ac._apply(as_matrix(base, m1_13), ac.m2(base, coefficients, {a: 1}, {b: 1}), p)
+                right = ac.m2(base, coefficients, m1_23.get(a, {}), {b: 1})
+                sign = (-1) ** (base.hom_degree(a) % 2)
+                for g, c in ac.m2(base, coefficients, {a: 1}, m1_12.get(b, {})).items():
+                    ac._add(right, g, sign * c, p)
+                self.assertEqual(left, right, (label, a, b))
+
+    def test_strict_unit(self):
+        """-sum_j y_j^+ is a strict unit (NRSSZ Proposition 3.28), on Hom_+(e_1, e_2) with e_1 and e_2 different."""
+        for label, base, (e_1, e_2) in self.samples(2, 5, seed=9):
+            unit = ac.unit(base)
+            self.assertEqual(ac._apply(as_matrix(base, ac.m1_columns(base, e_1, e_1)), unit, base.coeff_mod), {})
+            left, right = ac.m2_coefficients(base, e_1, e_2, e_2), ac.m2_coefficients(base, e_1, e_1, e_2)
+            for b in range(base.hom_dimension):
+                self.assertEqual(ac.m2(base, left, unit, {b: 1}), {b: 1}, (label, b))
+                self.assertEqual(ac.m2(base, right, {b: 1}, unit), {b: 1}, (label, b))
+
+    def test_associative_on_cohomology(self):
+        """m_2(m_2(c, b), a) - m_2(c, m_2(b, a)) is a coboundary for degree 0 cocycles a, b, c in Hom_+(e_1, e_2),
+        Hom_+(e_2, e_3) and Hom_+(e_3, e_4)."""
+        n_products = 0
+        for label, base, augs in self.samples(4, 6, seed=10):
+            for e_1, e_2, e_3, e_4 in (augs, augs[:1] * 4, augs[:1] * 2 + augs[1:2] * 2):
+                p = base.coeff_mod
+                h0 = {(i, j): ac.cohomology(base, ac.m1_columns(base, e, f), 0)
+                      for i, j, e, f in ((1, 2, e_1, e_2), (2, 3, e_2, e_3), (3, 4, e_3, e_4), (1, 4, e_1, e_4))}
+                m2_123, m2_234, m2_134, m2_124 = (ac.m2_coefficients(base, *triple) for triple in (
+                    (e_1, e_2, e_3), (e_2, e_3, e_4), (e_1, e_3, e_4), (e_1, e_2, e_4)))
+                for a, b, c in itertools.product(*(h0[i, i + 1].representatives for i in (1, 2, 3))):
+                    first = ac.m2(base, m2_124, ac.m2(base, m2_234, c, b), a)
+                    second = ac.m2(base, m2_134, c, ac.m2(base, m2_123, b, a))
+                    self.assertEqual(h0[1, 4].coordinates(first, p), h0[1, 4].coordinates(second, p), label)
+                    n_products += any(h0[1, 4].coordinates(first, p))
+        self.assertGreater(n_products, 50)
+
+    def test_duality(self):
+        """dim H^k Hom_+(e_1, e_2) is the dimension in degree 1 - k of the bilinearized homology with e_2 on the left
+        and e_1 on the right (NRSSZ Corollary 5.6, with the degrees of Section 5.2). The bilinearized differential is
+        the transpose of the chord part of m_1 on Hom_+(e_2, e_1)."""
+        for label, base, (e_1, e_2) in self.samples(2, 12, seed=11):
+            expected = {}
+            for degree, n in bilinearized_dimensions(base, e_2, e_1).items():
+                expected[base.reduce_degree(1 - degree)] = n
+            self.assertEqual(ac.cohomology_dimensions(base, e_1, e_2), expected, label)
+
+    def test_duality_with_dga(self):
+        """The same with DGA.bilin_poincare_poly, for pairs with the same values on the t_j."""
+        rng = random.Random(12)
+        for name, p, grading_mod, shifts in self.CASES:
+            pd = link(name, p)
+            base = pd.lch_base_pointed_dga(p, grading_mod, shifts)
+            for units in t_unit_choices(pd.n_components, p):
+                dga = pd.lch_dga_with_shifts(shifts, units, grading_mod)
+                for _ in range(4 if dga.augmentations else 0):
+                    aug_1, aug_2 = rng.choice(dga.augmentations), rng.choice(dga.augmentations)
+                    e_1, e_2 = (ac.augmentation_from_dga(base, dga, aug) for aug in (aug_1, aug_2))
+                    homology = homotopy.homology_dimensions(dga.bilin_poincare_poly(aug_2, aug_1))
+                    self.assertEqual(ac.cohomology_dimensions(base, e_1, e_2),
+                                     {base.reduce_degree(1 - degree): n for degree, n in homology.items() if n}, name)
+
+
+class TestAtlasLinks(unittest.TestCase):
+    """The words of the two-component links of data/atlas_two_component_links.json, with both orientations of the second
+    component."""
+
+    def check_words(self, names):
+        """Words are composable (which BasePointedDGA checks), d^2 = 0 over F_3 with the t_j not commuting (the 1-copy
+        is the DGA itself), and a disk passes at most one base point. Links with a nonzero rotation number are graded
+        mod 2."""
+        for name, flips in itertools.product(names, ([False, False], [False, True])):
+            pd = atlas.plat(name, orientation_flips=flips)
+            pd.set_lch(coeff_mod=3, lazy_augs=True, lazy_bilin=True)
+            base = pd.lch_base_pointed_dga(3, grading_mod=2 if any(knot['rot'] for knot in pd.knots) else 0)
+            self.assertEqual(MCopy(base, 1).d_squared(), {}, (name, flips))
+            for disk in pd.disks:
+                letters = pd._base_point_letters(disk)
+                self.assertLessEqual(len(letters), 1, (name, flips))
+                exponents = [letters.count(ac.t_letter(j)) - letters.count(ac.t_inverse_letter(j)) for j in range(2)]
+                self.assertEqual(exponents, pd.get_disk_base_point_exponents(disk), (name, flips))
+
+    def test_words(self):
+        """Every 15th link, and m(L4a1)_2, which has nonzero rotation numbers."""
+        self.check_words(list(atlas.ATLAS_LINKS)[::15] + ['m(L4a1)_2'])
+
+    @pytest.mark.slow
+    def test_words_all(self):
+        self.assertEqual(len(atlas.ATLAS_LINKS), 215)
+        self.check_words(atlas.ATLAS_LINKS)
 
 
 class TestAutAndIsomorphism(unittest.TestCase):
@@ -334,9 +785,24 @@ class TestFiniteAlgebra(unittest.TestCase):
 class TestRefusals(unittest.TestCase):
 
     def test_refusals(self):
-        hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], lazy_lch=True)
-        with self.assertRaisesRegex(ValueError, 'knots'):
-            hopf.lch_base_pointed_dga(2)
+        with_handle = ll.PlatDiagram(n_strands=2, front_crossings=[], num_strands_per_handle=[2], lazy_lch=True)
+        with_handle.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        hopf = link('hopf', 3)
+        rotating_link = link('m(L4a1)_2', 3)
+        for method in ('lch_base_pointed_dga', 'lch_dga_with_shifts'):
+            arguments = {'coeff_mod': 3} if method == 'lch_base_pointed_dga' else {}
+            with self.assertRaisesRegex(ValueError, '1-handles'):
+                getattr(with_handle, method)(**arguments)
+            with self.assertRaisesRegex(ValueError, 'component 0 has degree -2 rot'):
+                getattr(rotating_link, method)(**arguments)
+            with self.assertRaisesRegex(ValueError, 'must be even'):
+                getattr(hopf, method)(maslov_shifts=[1, 0], **arguments)
+            with self.assertRaisesRegex(ValueError, 'one entry per component'):
+                getattr(hopf, method)(maslov_shifts=[2], **arguments)
+        with self.assertRaisesRegex(ValueError, 'one value per component'):
+            hopf.lch_dga_with_shifts(t_values=(-1,))
+        with self.assertRaisesRegex(ValueError, 'units'):
+            hopf.lch_dga_with_shifts(t_values=(-1, 3))
         rotating = ll.PlatDiagram(n_strands=4, front_crossings=[0, 1, 2], lazy_lch=True)    # a knot with rot -2
         rotating.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
         for grading_mod in (0, 3):
@@ -346,6 +812,8 @@ class TestRefusals(unittest.TestCase):
         unset = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
         with self.assertRaisesRegex(ValueError, 'set_lch'):
             unset.lch_base_pointed_dga(2)
+        with self.assertRaisesRegex(ValueError, 'set_lch'):
+            unset.lch_dga_with_shifts()
         with self.assertRaisesRegex(ValueError, 'prime'):
             ac.BasePointedDGA((0,), ((),), coeff_mod=4)
         with self.assertRaisesRegex(ValueError, 'odd'):

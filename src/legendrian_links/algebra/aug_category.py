@@ -1,43 +1,51 @@
-"""The augmentation category Aug_+ of a Legendrian knot with one base point: the morphism complexes Hom_+(e_1, e_2)
-with their differential m_1 and composition m_2, the endomorphism algebras H^0 Hom_+(e, e), their unit groups Aut e,
-and isomorphism of augmentations.
+"""The augmentation category Aug_+ of a Legendrian knot or link in R^3 with one base point on each component: the
+morphism complexes Hom_+(e_1, e_2) with their differential m_1 and composition m_2, the endomorphism algebras
+H^0 Hom_+(e, e), their unit groups Aut e, and isomorphism of augmentations.
 
-Everything follows Ng-Rutherford-Shende-Sivek-Zaslow, Augmentations are sheaves (NRSSZ, arXiv:1502.04939), Proposition
-4.26, which describes Aug_+ of a knot with a single base point directly from its Chekanov-Eliashberg DGA A. The DGA is
-semi-free (NRSSZ Definition 3.1): generators a_1, ..., a_r (the Reeb chords) and t^{+-1} of degree 0 with d t = 0, where
-t does not commute with the a_k, so each word of a differential has its t letters in place. BasePointedDGA holds it.
+Everything follows Ng-Rutherford-Shende-Sivek-Zaslow, Augmentations are sheaves (NRSSZ, arXiv:1502.04939v3), Proposition
+4.14, which describes the m-copies of a link directly from its Chekanov-Eliashberg DGA A, and Definitions 3.16 and 4.3,
+which make Aug_+ from them. Proposition 4.26 is the case of a knot with a single base point. The DGA is semi-free (NRSSZ
+Definition 3.1): generators a_1, ..., a_r (the Reeb chords) and t_j^{+-1} of degree 0 with d t_j = 0, one for each
+component j, where the t_j commute with nothing, so each word of a differential has its t letters in place.
+BasePointedDGA holds it. A chord a goes from the component c(a) of its lower end up to the component r(a) of its upper
+end, and the words of d a are composable from r(a) to c(a) (NRSSZ Definition 3.5).
 
-The m-copy DGA A^m (NRSSZ Propositions 3.25 and 4.26) has generators a_k^{ij} (1 <= i, j <= m) of degree |a_k|, x^{ij}
-of degree 0 and y^{ij} of degree -1 (i < j), and (t^i)^{+-1}. With the m x m matrices A_k = (a_k^{ij}), the unipotent
-upper triangular X and the strictly upper triangular Y, Delta = Diag(t^1, ..., t^m) and the algebra map Phi(a_k) = A_k,
-Phi(t) = Delta X, its differential is
+The m-copy DGA A^m has generators a_k^{ij} (1 <= i, j <= m) of degree |a_k|, x_j^{ik} of degree 0 and y_j^{ik} of degree
+-1 (i < k), and (t_j^i)^{+-1}. With the m x m matrices A_k = (a_k^{ij}), the unipotent upper triangular X_j and the
+strictly upper triangular Y_j, Delta_j = Diag(t_j^1, ..., t_j^m) and the algebra map Phi(a_k) = A_k,
+Phi(t_j) = Delta_j X_j, its differential is
 
-    d A_k = Phi(d a_k) + Y A_k - (-1)^|a_k| A_k Y,    d X = Delta^-1 Y Delta X - X Y,    d Y = Y^2.
+    d A_k = Phi(d a_k) + Y_{r(a_k)} A_k - (-1)^|a_k| A_k Y_{c(a_k)},
+    d X_j = Delta_j^-1 Y_j Delta_j X_j - X_j Y_j,    d Y_j = Y_j^2.
 
-Hom_+(e_1, e_2) has the basis a_k^+ (degree |a_k| + 1), x^+ (degree 1) and y^+ (degree 0), dual to the generators
-a_k^{12}, x^{12}, y^{12} of A^2. For augmentations e_1, ..., e_{k+1} of A, the diagonal augmentation e of A^{k+1} is
-e_i(a) on a^{ii}, e_i(t) on t^i and 0 on every other generator; d_e = phi_e d phi_e^-1 with phi_e(a) = a + e(a), and
+For a knot there is one X, Y and Delta.
+
+Hom_+(e_1, e_2) has the basis a_k^+ (degree |a_k| + 1), x_j^+ (degree 1) and y_j^+ (degree 0), dual to the generators
+a_k^{12}, x_j^{12}, y_j^{12} of A^2. For augmentations e_1, ..., e_{k+1} of A, the diagonal augmentation e of A^{k+1} is
+e_i(a) on a^{ii}, e_i(t_j) on t_j^i and 0 on every other generator; d_e = phi_e d phi_e^-1 with phi_e(a) = a + e(a), and
 
     m_k(alpha_k, ..., alpha_1) = (-1)^sigma sum_a a^+ Coeff_{alpha_1^{12} ... alpha_k^{k,k+1}}(d_e a^{1,k+1}),
     sigma = k(k-1)/2 + sum_{p<q} |alpha_p^+||alpha_q^+| + |alpha_{k-1}^+| + |alpha_{k-3}^+| + ...
 
-with a over the chords a_k, x and y, alpha_1 in Hom_+(e_1, e_2) and alpha_k in Hom_+(e_k, e_{k+1}). The unit of
-Hom_+(e, e) is -y^+ (NRSSZ Proposition 3.28). Only m_1 and m_2 are built here, which is all that H^0 Hom_+(e, e) and
-isomorphism of objects need.
+with a over the chords a_k, the x_j and the y_j, alpha_1 in Hom_+(e_1, e_2) and alpha_k in Hom_+(e_k, e_{k+1}). The unit
+of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). Only m_1 and m_2 are built here, which is all that
+H^0 Hom_+(e, e) and isomorphism of objects need.
 
-Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t)^{+-1}). The (i, j) entry,
-i < j, of the matrix of a letter is a^{ij} for a chord a, t^i x^{ij} for t, and -x^{ij} (t^j)^-1 for t^-1 when j = i + 1
-(_off_diagonal_entry); the (1, 3) entry of the matrix of t^-1 also has the term x^{12} x^{23} (t^3)^-1.
+Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t_j)^{+-1}). The (i, k) entry,
+i < k, of the matrix of a letter is a^{ik} for a chord a, t_j^i x_j^{ik} for t_j, and -x_j^{ik} (t_j^k)^-1 for t_j^-1
+when k = i + 1 (_off_diagonal_entry); the (1, 3) entry of the matrix of t_j^-1 also has the term
+x_j^{12} x_j^{23} (t_j^3)^-1.
 
 - m_1(b^+) = sum_a Coeff_b(d_e a^{12}) a^+. A term c w_1 ... w_n of d a contributes, for each letter w_p, its (1, 2)
   entry times c e_1(w_1 ... w_{p-1}) e_2(w_{p+1} ... w_n). The chord part is the bilinearized differential with e_1 on
-  the left and e_2 on the right; t letters give x^{12}. From Y A - (-1)^|a| A Y, Coeff_y(d_e a^{12}) = e_2(a) - e_1(a)
-  (e_i vanish outside degree 0); from d X, Coeff_y(d_e x^{12}) = e_1(t)^-1 e_2(t) - 1.
+  the left and e_2 on the right; t_j letters give x_j^{12}. From Y_{r(a)} A - (-1)^|a| A Y_{c(a)}, Coeff_{y_j}(d_e
+  a^{12}) is e_2(a) if j = r(a), minus e_1(a) if j = c(a) (e_i vanish outside degree 0); from d X_j,
+  Coeff_{y_j}(d_e x_j^{12}) = e_1(t_j)^-1 e_2(t_j) - 1.
 - m_2: Coeff_{b_1 b_2}(d_e a^{13}) with b_1 from the (1, 2) entry of a letter w_p and b_2 from the (2, 3) entry of a
-  later letter w_q, times c e_1(w_1 ... w_{p-1}) e_2(w_{p+1} ... w_{q-1}) e_3(w_{q+1} ... w_n); plus x^{12} x^{23} from
-  each t^-1 letter; plus y^{12} a^{23} (coefficient 1) and a^{12} y^{23} (coefficient -(-1)^|a|) from Y A - A Y;
-  plus, from d x^{13} = (t^1)^-1 y^{12} t^2 x^{23} - x^{12} y^{23} + ..., the coefficients e_1(t)^-1 e_2(t) of y x and
-  -1 of x y; plus y^{12} y^{23} in d y^{13} = (Y^2)^{13}.
+  later letter w_q, times c e_1(w_1 ... w_{p-1}) e_2(w_{p+1} ... w_{q-1}) e_3(w_{q+1} ... w_n); plus x_j^{12} x_j^{23}
+  from each t_j^-1 letter; plus y_{r(a)}^{12} a^{23} (coefficient 1) and a^{12} y_{c(a)}^{23} (coefficient -(-1)^|a|);
+  plus, from d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + ..., the coefficients
+  e_1(t_j)^-1 e_2(t_j) of y_j x_j and -1 of x_j y_j; plus y_j^{12} y_j^{23} in d y_j^{13} = (Y_j^2)^{13}.
 """
 from __future__ import annotations
 
@@ -56,8 +64,8 @@ if TYPE_CHECKING:
 
     from .dga import DGA
 
-T = -1      # the letter t in a word of a BasePointedDGA
-T_INV = -2  # the letter t^-1
+T = -1      # the letter t = t_0 in a word of a BasePointedDGA
+T_INV = -2  # the letter t^-1 = t_0^-1
 
 # Units of a non-commutative H^0 Hom_+(e, e), and isomorphisms, are found by listing elements: at most this many
 MAX_ENUMERATION = 2 ** 16
@@ -70,11 +78,36 @@ Word = tuple[int, ...]
 Vector = dict[int, int]     # {basis index: nonzero coefficient mod p}
 
 
+def t_letter(component: int) -> int:
+    """The letter t_j of the base point of component j in a word of a BasePointedDGA: -(2j + 1), so T for j = 0."""
+    return -(2 * component + 1)
+
+
+def t_inverse_letter(component: int) -> int:
+    """The letter t_j^-1 of the base point of component j in a word of a BasePointedDGA: -(2j + 2), so T_INV for
+    j = 0."""
+    return -(2 * component + 2)
+
+
+def _base_point(letter: int) -> tuple[int, int]:
+    """(j, 1) for the letter t_j and (j, -1) for t_j^-1 (a negative letter)."""
+    component, inverse = divmod(-letter - 1, 2)
+    return component, -1 if inverse else 1
+
+
 class Augmentation(NamedTuple):
-    """An augmentation of a BasePointedDGA: its values on the generators, in order, and its value on t (a unit). Build
-    it with BasePointedDGA.augmentation_from_values (or augmentation_from_dga), which checks it."""
+    """An augmentation of a BasePointedDGA: its values on the generators, in order, and its values on the t_j (units),
+    one for each component j. Build it with BasePointedDGA.augmentation_from_values (or augmentation_from_dga), which
+    checks it."""
     values: tuple[int, ...]
-    t: int
+    units: tuple[int, ...]
+
+    @property
+    def t(self) -> int:
+        """The value on t, for a knot. A link has one value for each component (units), so this raises ValueError."""
+        if len(self.units) != 1:
+            raise ValueError(f"This augmentation has {len(self.units)} values on the t_j, one per component: use units")
+        return self.units[0]
 
 
 class _LinearSlot(NamedTuple):
@@ -100,14 +133,24 @@ class _QuadraticSlot(NamedTuple):
 
 @dataclass(frozen=True)
 class BasePointedDGA:
-    """A semi-free DGA over Z/p of a Legendrian knot with one base point (NRSSZ arXiv:1502.04939, Definition 3.1):
-    generators 0, ..., r - 1 with gradings, and the letters T = t and T_INV = t^-1 of degree 0 kept in place in each
-    word. differentials[g] lists the terms (coefficient, word) of d(g); a word is a tuple of generators and T, T_INV,
-    and the empty word is the constant 1. Gradings are reduced mod grading_mod (0 for Z gradings)."""
+    """A semi-free DGA over Z/p of a Legendrian link with one base point on each component (NRSSZ arXiv:1502.04939v3,
+    Definition 3.1): generators 0, ..., r - 1 with gradings, and the letters t_j and t_j^-1 (t_letter,
+    t_inverse_letter) of degree 0 kept in place in each word, for the components j = 0, ..., n_components - 1. The t_j
+    commute with nothing. For a knot the letters are T = t and T_INV = t^-1. differentials[g] lists the terms
+    (coefficient, word) of d(g); a word is a tuple of letters, and the empty word is the constant 1. Gradings are
+    reduced mod grading_mod (0 for Z gradings).
+
+    upper_components[g] = r(g) and lower_components[g] = c(g) are the components of the upper and lower ends of the
+    chord g, the link grading of NRSSZ Definition 3.5, with r(t_j) = c(t_j) = j. Every word w_1 ... w_n of d(g) must be
+    composable: r(w_1) = r(g), c(w_i) = r(w_{i+1}) and c(w_n) = c(g), so a constant term needs r(g) = c(g). For a knot
+    both can be left out, and are then all 0."""
     gradings: tuple[int, ...]
     differentials: tuple[tuple[tuple[int, Word], ...], ...]
     coeff_mod: int
     grading_mod: int = 0
+    upper_components: tuple[int, ...] = ()
+    lower_components: tuple[int, ...] = ()
+    n_components: int = 1
 
     def __post_init__(self) -> None:
         p = self.coeff_mod
@@ -122,8 +165,47 @@ class BasePointedDGA:
         if len(self.differentials) != len(self.gradings):
             raise ValueError("BasePointedDGA needs one differential per generator")
         letters = {x for terms in self.differentials for _, word in terms for x in word}
-        if not letters <= set(range(len(self.gradings))) | {T, T_INV}:
-            raise ValueError(f"Words may only hold generators 0..{len(self.gradings) - 1}, T and T_INV")
+        if not letters <= set(range(-2 * self.n_components, len(self.gradings))):
+            raise ValueError(f"Words may only hold generators 0..{len(self.gradings) - 1} and the letters t_j, t_j^-1 "
+                             f"of {self.n_components} component(s), T and T_INV for a knot")
+        self._check_link_grading()
+
+    def _check_link_grading(self) -> None:
+        """Fill in the components of the chords of a knot, and check that they and the words are as the class docstring
+        says."""
+        if self.n_components < 1:
+            raise ValueError(f"A link has at least one component, not {self.n_components}")
+        if self.n_components == 1 and not self.upper_components and not self.lower_components:
+            object.__setattr__(self, 'upper_components', (0,) * self.n_generators)
+            object.__setattr__(self, 'lower_components', (0,) * self.n_generators)
+        ends = self.upper_components + self.lower_components
+        if not len(self.upper_components) == len(self.lower_components) == self.n_generators or any(
+                not 0 <= j < self.n_components for j in ends):
+            raise ValueError("upper_components and lower_components need one component, from 0 to n_components - 1, "
+                             "per generator")
+        for g, terms in enumerate(self.differentials):
+            for _, word in terms:
+                if not self._is_composable(g, word):
+                    raise ValueError(f"The word {word} of d({g}) is not composable from component "
+                                     f"{self.upper_components[g]} to component {self.lower_components[g]}")
+
+    def _is_composable(self, g: int, word: Word) -> bool:
+        """Whether a word is composable from r(g) to c(g)."""
+        component = self.upper_components[g]
+        for letter in word:
+            upper, lower = self.letter_components(letter)
+            if upper != component:
+                return False
+            component = lower
+        return component == self.lower_components[g]
+
+    def letter_components(self, letter: int) -> tuple[int, int]:
+        """(r(w), c(w)) for a letter w of a word: the components of the upper and lower ends of a chord, and (j, j) for
+        t_j and t_j^-1."""
+        if letter < 0:
+            component, _ = _base_point(letter)
+            return component, component
+        return self.upper_components[letter], self.lower_components[letter]
 
     @property
     def n_generators(self) -> int:
@@ -131,31 +213,61 @@ class BasePointedDGA:
         return len(self.gradings)
 
     @property
+    def hom_dimension(self) -> int:
+        """The number of basis elements of Hom_+: the chords a_k^+ are 0, ..., r - 1, then x_0^+, ..., x_{l-1}^+ and
+        y_0^+, ..., y_{l-1}^+ for the l components."""
+        return self.n_generators + 2 * self.n_components
+
+    def x_index(self, component: int) -> int:
+        """The index of x_j^+ in the basis of Hom_+, for the component j."""
+        return self.n_generators + self._checked_component(component)
+
+    def y_index(self, component: int) -> int:
+        """The index of y_j^+ in the basis of Hom_+, for the component j."""
+        return self.n_generators + self.n_components + self._checked_component(component)
+
+    def _checked_component(self, component: int) -> int:
+        """The component, or ValueError if there is none with this number."""
+        if not 0 <= component < self.n_components:
+            raise ValueError(f"There is no component {component}: they are 0..{self.n_components - 1}")
+        return component
+
+    @property
     def x(self) -> int:
-        """The index of x^+ in the basis of Hom_+: the chords a_k^+ are 0, ..., r - 1, then x^+ and y^+."""
-        return self.n_generators
+        """The index of x^+ in the basis of Hom_+, for a knot (x_index for a link)."""
+        self._require_knot('x')
+        return self.x_index(0)
 
     @property
     def y(self) -> int:
-        """The index of y^+ in the basis of Hom_+."""
-        return self.n_generators + 1
+        """The index of y^+ in the basis of Hom_+, for a knot (y_index for a link)."""
+        self._require_knot('y')
+        return self.y_index(0)
+
+    def _require_knot(self, name: str) -> None:
+        """Raise ValueError for a link, which has one x_j^+ and one y_j^+ for each component."""
+        if self.n_components != 1:
+            raise ValueError(f"{name} is for a knot; this link has {self.n_components} components: use "
+                             f"{name}_index(component)")
 
     def reduce_degree(self, degree: int) -> int:
         """A degree reduced mod grading_mod."""
         return degree % self.grading_mod if self.grading_mod else degree
 
     def letter_degree(self, letter: int) -> int:
-        """The degree of a letter of a word; t and t^-1 have degree 0."""
+        """The degree of a letter of a word; t_j and t_j^-1 have degree 0."""
         return 0 if letter < 0 else self.gradings[letter]
 
     def hom_degree(self, b: int) -> int:
-        """The degree of the basis element b of Hom_+: |a_k^+| = |a_k| + 1, |x^+| = 1, |y^+| = 0 (NRSSZ Prop. 4.26)."""
-        degree = self.gradings[b] + 1 if b < self.n_generators else 1 if b == self.x else 0
+        """The degree of the basis element b of Hom_+: |a_k^+| = |a_k| + 1, |x_j^+| = 1, |y_j^+| = 0 (NRSSZ
+        Definition 3.16 with Proposition 4.14)."""
+        r = self.n_generators
+        degree = self.gradings[b] + 1 if b < r else 1 if b < r + self.n_components else 0
         return self.reduce_degree(degree)
 
     def hom_basis(self, degree: int) -> list[int]:
         """The basis elements of Hom_+ of this degree (mod grading_mod)."""
-        return [b for b in range(self.n_generators + 2) if self.hom_degree(b) == self.reduce_degree(degree)]
+        return [b for b in range(self.hom_dimension) if self.hom_degree(b) == self.reduce_degree(degree)]
 
     @cached_property
     def linear_slots(self) -> tuple[_LinearSlot, ...]:
@@ -185,17 +297,20 @@ class BasePointedDGA:
 
     @cached_property
     def t_inverse_slots(self) -> tuple[_LinearSlot, ...]:
-        """The t^-1 letters of terms whose other letters all have degree 0: the (1, 3) entry of Phi(t^-1) =
-        X^-1 Delta^-1 has the term x^{12} x^{23} (t^3)^-1, so each contributes to m_2(x^+, x^+)."""
-        return tuple(slot for slot in self.linear_slots if slot.letter == T_INV)
+        """The t_j^-1 letters of terms whose other letters all have degree 0: the (1, 3) entry of Phi(t_j^-1) =
+        X_j^-1 Delta_j^-1 has the term x_j^{12} x_j^{23} (t_j^3)^-1, so each contributes to m_2(x_j^+, x_j^+)."""
+        return tuple(slot for slot in self.linear_slots if slot.letter < 0 and _base_point(slot.letter)[1] == -1)
 
-    def augmentation_from_values(self, values: Sequence[int], t: int) -> Augmentation:
-        """An Augmentation from its values on the generators and on t, reduced mod p. Raises ValueError unless it is
-        graded (zero outside degree 0), t is a unit and e(d a) = 0 for every generator a."""
+    def augmentation_from_values(self, values: Sequence[int], t: int | Sequence[int]) -> Augmentation:
+        """An Augmentation from its values on the generators and on the t_j, reduced mod p: t is one unit for a knot, or
+        a sequence with one unit for each component. Raises ValueError unless it is graded (zero outside degree 0), the
+        t_j go to units and e(d a) = 0 for every generator a."""
         p = self.coeff_mod
-        aug = Augmentation(tuple(v % p for v in values), t % p)
-        if len(values) != self.n_generators or not aug.t:
-            raise ValueError("An augmentation needs one value per generator and a unit value on t")
+        units = tuple(t) if isinstance(t, Sequence) else (t,)
+        aug = Augmentation(tuple(v % p for v in values), tuple(u % p for u in units))
+        if len(values) != self.n_generators or len(units) != self.n_components or not all(aug.units):
+            raise ValueError(f"An augmentation needs one value per generator and a unit value on t_j for each of the "
+                             f"{self.n_components} component(s)")
         if any(v and self.gradings[g] != 0 for g, v in enumerate(aug.values)):
             raise ValueError("An augmentation vanishes outside degree 0")
         if any(sum(c * _word_value(aug, word, p) for c, word in terms) % p for terms in self.differentials):
@@ -204,22 +319,21 @@ class BasePointedDGA:
 
 
 def augmentation_from_dga(base: BasePointedDGA, dga: DGA, aug: dict[Symbol, Any]) -> Augmentation:
-    """The Augmentation of base for an augmentation of dga, the same DGA with t a commuting coefficient (as
-    PlatDiagram.lch_dga and lch_base_pointed_dga): its values in the order of dga.gradings and its t from
-    dga.coefficient_subs."""
-    if len(dga.coefficient_subs) != 1:
-        raise ValueError("The DGA of a knot with one base point has one coefficient t")
-    (t,) = dga.coefficient_subs.values()
-    return base.augmentation_from_values(dga.augmentation_values(aug), t)
+    """The Augmentation of base for an augmentation of dga, the same DGA with the t_j commuting coefficients (as
+    PlatDiagram.lch_dga and lch_base_pointed_dga): its values in the order of dga.gradings, and its units from
+    dga.coefficient_subs, which lists the t_j in the order of the components."""
+    if len(dga.coefficient_subs) != base.n_components:
+        raise ValueError(f"The DGA of a link with one base point on each component has one coefficient t_j for each: "
+                         f"{base.n_components}, not {len(dga.coefficient_subs)}")
+    return base.augmentation_from_values(dga.augmentation_values(aug), tuple(dga.coefficient_subs.values()))
 
 
 def _letter_value(aug: Augmentation, letter: int, p: int) -> int:
-    """The value of an augmentation on a letter: e(a), e(t) or e(t)^-1."""
-    if letter == T:
-        return aug.t
-    if letter == T_INV:
-        return pow(aug.t, -1, p)
-    return aug.values[letter]
+    """The value of an augmentation on a letter: e(a), e(t_j) or e(t_j)^-1."""
+    if letter >= 0:
+        return aug.values[letter]
+    component, exponent = _base_point(letter)
+    return pow(aug.units[component], exponent, p)
 
 
 def _word_value(aug: Augmentation, word: Word, p: int) -> int:
@@ -234,14 +348,14 @@ def _word_value(aug: Augmentation, word: Word, p: int) -> int:
 
 def _off_diagonal_entry(dga: BasePointedDGA, letter: int, left: Augmentation, right: Augmentation) -> tuple[int, int]:
     """The (i, i + 1) entry of Phi(letter) after the diagonal augmentation, as (basis element of Hom_+, factor), with
-    left = e_i and right = e_{i+1}: a^{i,i+1} for a chord a, t^i x^{i,i+1} for t and -x^{i,i+1} (t^{i+1})^-1 for t^-1
-    (Phi(t) = Delta X, NRSSZ Prop. 4.26)."""
+    left = e_i and right = e_{i+1}: a^{i,i+1} for a chord a, t_j^i x_j^{i,i+1} for t_j and -x_j^{i,i+1} (t_j^{i+1})^-1
+    for t_j^-1 (Phi(t_j) = Delta_j X_j, NRSSZ Prop. 4.14)."""
+    if letter >= 0:
+        return letter, 1
     p = dga.coeff_mod
-    if letter == T:
-        return dga.x, left.t
-    if letter == T_INV:
-        return dga.x, -pow(right.t, -1, p) % p
-    return letter, 1
+    component, exponent = _base_point(letter)
+    factor = left.units[component] if exponent == 1 else -pow(right.units[component], -1, p) % p
+    return dga.x_index(component), factor
 
 
 def _add(vector: Vector, index: int, value: int, p: int) -> None:
@@ -255,19 +369,23 @@ def _add(vector: Vector, index: int, value: int, p: int) -> None:
 
 def m1_columns(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> dict[int, Vector]:
     """The differential m_1 of Hom_+(e_1, e_2) as {b: m_1(b^+)}, with m_1(b^+) = sum_a Coeff_b(d_e a^{12}) a^+ (NRSSZ
-    Prop. 4.26 with k = 1, sigma = 0). The coefficients are in the module docstring. Zero columns are left out."""
+    Definition 3.16 with k = 1, sigma = 0, on the 2-copy of Prop. 4.14). The coefficients are in the module docstring.
+    Zero columns are left out."""
     p = dga.coeff_mod
     columns: dict[int, Vector] = {}
     for a, letter, c, before, after in dga.linear_slots:
         b, factor = _off_diagonal_entry(dga, letter, e_1, e_2)
         value = c * factor * _word_value(e_1, before, p) * _word_value(e_2, after, p)
         _add(columns.setdefault(b, {}), a, value, p)
-    y_column = columns.setdefault(dga.y, {})
     for a in range(dga.n_generators):
-        # Y A - (-1)^|a| A Y gives y^{12} a^{22} - (-1)^|a| a^{11} y^{12}
-        _add(y_column, a, e_2.values[a] - (-1) ** (dga.gradings[a] % 2) * e_1.values[a], p)
-    # d x^{12} = (t^1)^-1 y^{12} t^2 - y^{12}
-    _add(y_column, dga.x, pow(e_1.t, -1, p) * e_2.t - 1, p)
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{22} - (-1)^|a| a^{11} y_{c(a)}^{12}
+        upper, lower = dga.letter_components(a)
+        _add(columns.setdefault(dga.y_index(upper), {}), a, e_2.values[a], p)
+        _add(columns.setdefault(dga.y_index(lower), {}), a, -(-1) ** (dga.gradings[a] % 2) * e_1.values[a], p)
+    for j in range(dga.n_components):
+        # d x_j^{12} = (t_j^1)^-1 y_j^{12} t_j^2 - y_j^{12}
+        value = pow(e_1.units[j], -1, p) * e_2.units[j] - 1
+        _add(columns.setdefault(dga.y_index(j), {}), dga.x_index(j), value, p)
     return {b: column for b, column in columns.items() if column}
 
 
@@ -284,18 +402,23 @@ def m2_coefficients(
         value = c * factor_1 * factor_2 * _word_value(e_1, before, p) * _word_value(e_2, middle, p) * _word_value(
             e_3, after, p)
         _add(coefficients.setdefault((b_1, b_2), {}), a, value, p)
-    for a, _, c, before, after in dga.t_inverse_slots:
-        # the term x^{12} x^{23} (t^3)^-1 of the (1, 3) entry of Phi(t^-1) = X^-1 Delta^-1
-        value = c * _word_value(e_1, before, p) * pow(e_3.t, -1, p) * _word_value(e_3, after, p)
-        _add(coefficients.setdefault((dga.x, dga.x), {}), a, value, p)
+    for a, letter, c, before, after in dga.t_inverse_slots:
+        # the term x_j^{12} x_j^{23} (t_j^3)^-1 of the (1, 3) entry of Phi(t_j^-1) = X_j^-1 Delta_j^-1
+        x = dga.x_index(_base_point(letter)[0])
+        value = c * _word_value(e_1, before, p) * _letter_value(e_3, letter, p) * _word_value(e_3, after, p)
+        _add(coefficients.setdefault((x, x), {}), a, value, p)
     for a in range(dga.n_generators):
-        # Y A - (-1)^|a| A Y gives y^{12} a^{23} - (-1)^|a| a^{12} y^{23}
-        _add(coefficients.setdefault((dga.y, a), {}), a, 1, p)
-        _add(coefficients.setdefault((a, dga.y), {}), a, -(-1) ** (dga.gradings[a] % 2), p)
-    # d x^{13} = (t^1)^-1 y^{12} t^2 x^{23} - x^{12} y^{23} + (terms with x^{13}, y^{13}); d y^{13} = y^{12} y^{23}
-    _add(coefficients.setdefault((dga.y, dga.x), {}), dga.x, pow(e_1.t, -1, p) * e_2.t, p)
-    _add(coefficients.setdefault((dga.x, dga.y), {}), dga.x, -1, p)
-    _add(coefficients.setdefault((dga.y, dga.y), {}), dga.y, 1, p)
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{23} - (-1)^|a| a^{12} y_{c(a)}^{23}
+        upper, lower = dga.letter_components(a)
+        _add(coefficients.setdefault((dga.y_index(upper), a), {}), a, 1, p)
+        _add(coefficients.setdefault((a, dga.y_index(lower)), {}), a, -(-1) ** (dga.gradings[a] % 2), p)
+    for j in range(dga.n_components):
+        # d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + (terms with x_j^{13}, y_j^{13});
+        # d y_j^{13} = y_j^{12} y_j^{23}
+        x, y = dga.x_index(j), dga.y_index(j)
+        _add(coefficients.setdefault((y, x), {}), x, pow(e_1.units[j], -1, p) * e_2.units[j], p)
+        _add(coefficients.setdefault((x, y), {}), x, -1, p)
+        _add(coefficients.setdefault((y, y), {}), y, 1, p)
     return {key: vector for key, vector in coefficients.items() if vector}
 
 
@@ -304,7 +427,8 @@ def m2(
 ) -> Vector:
     """m_2(alpha_2, alpha_1) in Hom_+(e_1, e_3) for alpha_1 in Hom_+(e_1, e_2) and alpha_2 in Hom_+(e_2, e_3), from
     m2_coefficients(dga, e_1, e_2, e_3): the sum over basis elements b_1 of alpha_1 and b_2 of alpha_2 of
-    (-1)^sigma Coeff_{b_1 b_2}(d_e a^{13}) a^+ with sigma = 1 + |b_1^+||b_2^+| + |b_1^+| (NRSSZ Prop. 4.26, k = 2)."""
+    (-1)^sigma Coeff_{b_1 b_2}(d_e a^{13}) a^+ with sigma = 1 + |b_1^+||b_2^+| + |b_1^+| (NRSSZ Definition 3.16,
+    k = 2)."""
     p = dga.coeff_mod
     result: Vector = {}
     for b_1, c_1 in alpha_1.items():
@@ -320,8 +444,8 @@ def m2(
 
 
 def unit(dga: BasePointedDGA) -> Vector:
-    """The unit -y^+ of Hom_+(e, e) (NRSSZ Proposition 3.28)."""
-    return {dga.y: dga.coeff_mod - 1}
+    """The unit -sum_j y_j^+ of Hom_+(e, e), over the components j: -y^+ for a knot (NRSSZ Proposition 3.28)."""
+    return {dga.y_index(j): dga.coeff_mod - 1 for j in range(dga.n_components)}
 
 
 def _sparse(vectors: Sequence[Vector], n_rows: int) -> SparseMatrix:
@@ -359,7 +483,7 @@ def cohomology(dga: BasePointedDGA, columns: dict[int, Vector], degree: int) -> 
     independent of the coboundaries, the images of the basis of degree - 1."""
     p = dga.coeff_mod
     basis = dga.hom_basis(degree)
-    size = dga.n_generators + 2
+    size = dga.hom_dimension
     leads, chains = reduce_with_chains(_sparse([columns.get(b, {}) for b in basis], size), p)
     cocycles = [{basis[j]: c for j, c in chain.items()} for lead, chain in zip(leads, chains, strict=True)
                 if lead is None]
@@ -374,8 +498,8 @@ def cohomology_dimensions(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentat
     """{k: dim H^k Hom_+(e_1, e_2)} for the degrees with nonzero cohomology (mod grading_mod), from the ranks of m_1."""
     p = dga.coeff_mod
     columns = m1_columns(dga, e_1, e_2)
-    degrees = sorted({dga.hom_degree(b) for b in range(dga.n_generators + 2)})
-    size = dga.n_generators + 2
+    degrees = sorted({dga.hom_degree(b) for b in range(dga.hom_dimension)})
+    size = dga.hom_dimension
     rank = {k: rank_mod_p(_sparse([columns.get(b, {}) for b in dga.hom_basis(k)], size), p) for k in degrees}
     dims = {k: len(dga.hom_basis(k)) - rank[k] - rank.get(dga.reduce_degree(k - 1), 0) for k in degrees}
     return {k: n for k, n in dims.items() if n}
@@ -515,7 +639,7 @@ def _field_degrees(fixed_dimensions: Sequence[int]) -> dict[int, int]:
 
 def endomorphism_algebra(dga: BasePointedDGA, e: Augmentation) -> FiniteAlgebra:
     """H^0 Hom_+(e, e) with the product [a][b] = [m_2(a, b)] (composition), in a basis of cohomology classes. m_2 is
-    a chain map for m_1 and associative on cohomology (NRSSZ Section 3.3), and -y^+ is its unit (Prop. 3.28)."""
+    a chain map for m_1 and associative on cohomology (NRSSZ Section 3.3), and -sum_j y_j^+ is its unit (Prop. 3.28)."""
     p = dga.coeff_mod
     h0 = cohomology(dga, m1_columns(dga, e, e), 0)
     coefficients = m2_coefficients(dga, e, e, e)
