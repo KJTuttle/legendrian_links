@@ -41,8 +41,9 @@ all +1. So e(dc) = 1 + D[2i][2i+1].
 
 HR have this recursion in their conventions (Lemma 5.4 with formula (11)), and the bijection between augmentations and
 A-form Morse complex sequences (Theorem 5.2), for fronts in nearly plat position. They put the base points at right
-cusps, start with 1 at every left cusp and give negative signs to other quadrants. The argument above is for the
-conventions of this package, with base points at left cusps and the signs of DiskCorner, and needs no translation.
+cusps, start with 1 at every left cusp and give negative signs to the quadrants on the right of the understrand at every
+crossing. The argument above is for the conventions of this package, with base points at left cusps and the signs of
+DiskCorner, and needs no translation.
 
 One sign for each strand. D^2 need not be 0 when s_u = s_d and v is not 0, which happens for odd grading_mod and odd p.
 Let g_i = 1 if the strand at height i points right and -1 if it points left, G the diagonal matrix of the g_i, and
@@ -51,6 +52,13 @@ B = (1 + s_d v E) P: as D[k][k+1] = 0, the recursion is D' = A D B with A = P (1
 directions, so G' = P G P and G' A = P (1 + g_k g_(k+1) s_u v E) G. In each case of CORNER_SIGNS g_k g_(k+1) s_u = -s_d,
 so G' A = P (1 - s_d v E) G = B^-1 G. At the start M is nonzero only at places (2i, 2i + 1), so M^2 = 0 there, and then
 before every column. The sweep itself works with D and does not need G.
+
+M is the matrix of HR's sequences for the chord values e_R(q) = e(q) if the overstrand (the upper one on the left of the
+crossing) points left and the understrand right, and e_R(q) = -e(q) otherwise: this is (8) and (11) of HR, where the
+handleslide before q has coefficient -s_d v. M starts with g_(2i) times the start value of left cusp i and ends with
+-g_(2i). Multiplying the strands by units that are constant between cusps turns the starts into 1, as in HR, moves the
+signs and monomials to the marked right cusps and rescales the chord values. So over all units t_j together the
+augmentations for the two conventions correspond one to one.
 
 Dropping matrices that cannot finish. M is strictly upper triangular with M^2 = 0 and has no homology, as every strand
 is paired with another at the start and conjugation keeps this. So the strands pair up in a unique way: some triangular
