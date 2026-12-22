@@ -1394,6 +1394,43 @@ $`M`$ over $`\mathbb{Z}/p`$, and `homotopy.homotopy` returns $`K`$ from the chai
 
   The orbit method is used when there is an action order and there are at most $`\min(2^{16}, n)`$ maps $`K`$, where
   $`n`$ is the number of augmentations.
+- `homotopy.homotopy_class_counts(dga)` gives the number of homotopy classes with each linearized Poincaré polynomial,
+  without listing the classes, for the $`\mathbb{Z}`$-graded LCH DGA of a knot in $`\mathbb{R}^3`$ with one base point.
+
+**Sizes and numbers of classes.** Take $`\mathbb{Z}`$ gradings and coefficients $`\mathbb{F}_q`$, $`q = p`$.
+$`\mathrm{Hom}^0`$ is the degree 0 part of the complex $`\mathrm{Hom}_+(\varepsilon, \varepsilon)`$ of section 6.6,
+$`Z^0`$ its closed elements and $`B^0`$ its coboundaries.
+
+1. *The size of an isomorphism class.* For a link in $`\mathbb{R}^3`$ with $`l`$ components and one base point on each,
+   the number of augmentations isomorphic to $`\varepsilon`$ in $`\mathcal{A}ug_+`$, over every choice of units $`t_j`$,
+   is (NRSS, [arXiv:1511.06724](https://arxiv.org/abs/1511.06724) v1, Corollary 11)
+
+```math
+q^{\dim \mathrm{Hom}^0 - \dim B^0 - l}\, \frac{(q - 1)^l}{|\mathrm{Aut}\,\varepsilon|}.
+```
+
+   `aug_category.isomorphism_class_size(dga, e)` computes this.
+
+2. *The case of a knot.* Here isomorphism is DGA homotopy. The unit $`-y^+`$ is closed, so the coefficient of $`y^+`$ in
+   a closed element takes every value, and the closed elements where it is nonzero are the isomorphisms (NRSS,
+   Proposition 7). There are $`(q - 1) q^{\dim Z^0 - 1}`$ of them, so
+   $`|\mathrm{Aut}\,\varepsilon| = (q - 1) q^{\dim Z^0 - 1 - \dim B^0}`$, and the size of the class is
+   $`q^{\dim \mathrm{Hom}^0 - \dim Z^0} = q^{\rho(\varepsilon)}`$, where $`\rho(\varepsilon)`$ is the rank of $`m_1`$ on
+   $`\mathrm{Hom}^0`$. Since $`y^+`$ is closed, this is the rank of the linearized differential of $`\varepsilon`$ from
+   the chords of degree 0 to those of degree $`-1`$.
+3. *$`\rho`$ from the homology.* Let $`c_k`$ be the number of chords of degree $`k`$, $`d_k`$ the linearized differential
+   from degree $`k`$ to degree $`k - 1`$, and $`H_k`$ the linearized homology. Then
+   $`\dim H_k = c_k - \mathrm{rank}\, d_k - \mathrm{rank}\, d_{k+1}`$. This gives every rank from the top degree down, and
+   $`\rho = \mathrm{rank}\, d_0`$ (`homotopy.rank_to_degree_minus_one`). So all augmentations with one linearized
+   polynomial have classes of the same size, and
+
+```math
+\#\{\text{classes with this polynomial}\} = \#\{\text{augmentations with this polynomial}\} \,/\, q^{\rho}.
+```
+
+`homotopy_class_counts` counts the augmentations with `DGA.linearized_poincare_counts` over $`\mathbb{F}_2`$ (section
+7.2), which does not expand the compressed ones, and otherwise goes through the list of all augmentations. Both functions
+raise an `ArithmeticError` if a division is not exact.
 
 ### 6.6 The augmentation category
 
@@ -1406,8 +1443,9 @@ augmentations of section 6.1.
 - The higher operations $`m_3, m_4, \dots`$ continue the list: $`m_2`$ is associative up to a homotopy given by
   $`m_3`$. All of them together satisfy the $`A_\infty`$ relations (NRSSZ, equation (2.1)).
 
-The code uses the category for two things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
-homotopy cardinality of section 6.7 needs, and to decide isomorphism of augmentations. For knots the second is a
+The code uses the category for three things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
+homotopy cardinality of section 6.7 needs, to decide isomorphism of augmentations, and to tell knots apart (*Telling two
+knots apart* below). For knots the second is a
 cross-check of section 6.5, unless `grading_mod` is 1; for links it gives the classes that section 6.7 sums over.
 Both need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
 The category lives in `algebra/aug_category.py`.
@@ -1682,6 +1720,72 @@ A non-commutative algebra is counted by listing its elements. That is limited to
 most 16 over $`\mathbb{F}_2`$, 10 over $`\mathbb{F}_3`$ and 6 over $`\mathbb{F}_5`$. `isomorphism_by_enumeration` has the
 same limit on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, and the linear algebra has it on $`W`$.
 
+**Dimensions and products in every degree.** Beyond $`H^0`$, the code gives the dimensions of all
+$`H^*\mathrm{Hom}_+`$ and the products between them, and the numbers in them that do not depend on choices.
+
+- `hom_dimension_table(dga, augmentations)` is the table of the dimensions of
+  $`H^*\mathrm{Hom}_+(\varepsilon_i, \varepsilon_j)`$, with $`i`$ the row. `dimension_profiles(table)` gives a
+  `DimensionProfile` for each $`\varepsilon_i`$: the dimensions of
+  $`\mathrm{End}(\varepsilon_i) = H^*\mathrm{Hom}_+(\varepsilon_i, \varepsilon_i)`$, the sorted multiset of its row and that
+  of its column. It does not depend on the order of the list.
+- `composition(dga, e_1, e_2, e_3, i, j)` is the product
+  $`H^i\mathrm{Hom}_+(\varepsilon_2, \varepsilon_3) \times H^j\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) \to
+  H^{i+j}\mathrm{Hom}_+(\varepsilon_1, \varepsilon_3)`$, $`(b, a) \mapsto ba`$, that $`m_2`$ induces, as structure
+  constants. The later morphism is the first factor, as in `endomorphism_algebra`, which is the case
+  $`\varepsilon_1 = \varepsilon_2 = \varepsilon_3`$, $`i = j = 0`$.
+- The structure constants depend on bases. `Composition.rank_profile()` gives numbers that do not:
+  - the dimensions of $`H^i`$, $`H^j`$ and $`H^{i+j}`$;
+  - `span`, the dimension of the span of all products;
+  - `left`: for each rank, how many $`b \in H^i`$ give a map $`a \mapsto ba`$ of that rank;
+  - `right`: for each rank, how many $`a \in H^j`$ give a map $`b \mapsto ba`$ of that rank.
+
+  It lists the elements of $`H^i`$ and $`H^j`$, and raises `TooManyElements` when one of them has more than $`2^{16}`$.
+- `product_profile(dga, e)` lists the rank profiles of the products on $`\mathrm{End}(\varepsilon)`$ for all pairs of
+  degrees where the product is not 0.
+
+Isomorphic augmentations have the same values: composing with an isomorphism on either side is a linear isomorphism of
+$`H^*\mathrm{Hom}_+`$ that respects the products.
+
+**Telling two knots apart.** If two links are Legendrian isotopic, their categories $`\mathcal{A}ug_+`$ are
+$`A_\infty`$ equivalent (NRSSZ, Theorem 4.20), with gradings mod $`m`$ for $`m \mid 2r`$ as in *Scope* above (Remark 4.4). An
+equivalence gives a bijection of isomorphism classes, and degree-preserving linear isomorphisms of all
+$`H^*\mathrm{Hom}_+(\varepsilon, \varepsilon')`$ that respect composition. So the number of isomorphism classes with a given
+dimension profile, or with a given product profile, is an invariant.
+
+`aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0)` compares these numbers for two knots in
+$`\mathbb{R}^3`$, over the field of `set_lch`.
+
+1. It lists all the augmentations of each knot, at every unit $`t`$ (`augmentations_by_unit`).
+2. It keeps one augmentation of each isomorphism class. Unless `grading_mod` is 1 these are the homotopy classes of
+   section 6.5, which are faster to find.
+3. It compares how many classes have each dimension profile.
+4. Only if these agree, it compares how many classes have each product profile.
+
+It returns the smallest value whose counts differ, with its kind and the two counts, or `None`. Chekanov's two knots of
+type $`m(5_2)`$, both with $`tb = 1`$ and rotation number 0, have 1 and 3 classes over $`\mathbb{F}_2`$, and the
+class of the first has an $`\mathrm{End}(\varepsilon)`$ with the dimensions below, which no class of the second has:
+
+```pycon
+>>> from legendrian_links.aug_invariants import distinguishing_value
+>>> chekanov = [ll.PlatDiagram(n_strands=6, front_crossings=[1, 2, 0, 2, 0, 1, 3, 4, 2, 3, 3, 1], lazy_lch=True),
+...             ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 0, 2, 0, 1, 1, 0, 2, 2, 1], lazy_lch=True)]
+>>> for pd_chekanov in chekanov:
+...     pd_chekanov.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+>>> difference = distinguishing_value(*chekanov)
+>>> difference.kind, difference.counts
+('dimensions', (1, 0))
+>>> difference.value.end
+((-1, 1), (0, 1), (3, 1))
+
+```
+
+**What `None` means.** Only that these values agree. It does not show that the knots are isotopic. The function also does
+not check that the knots have the same smooth type, $`tb`$ or rotation number.
+
+*Mirrors.* For the Legendrian mirror every word of the DGA is reversed, so over $`\mathbb{F}_2`$ the category is the opposite
+one: the rows and columns of the dimension table swap, and so do $`(i, \mathrm{left})`$ and $`(j, \mathrm{right})`$ in the
+rank profiles. This is why the profiles keep rows and columns, and left and right, apart.
+
 **Tests.** `tests/test_aug_category.py`
 
 - compares $`m_1`$ and $`m_2`$ with a literal construction of the 2- and 3-copies of Proposition 4.26
@@ -1712,7 +1816,16 @@ same limit on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, and the line
   permutation is a sequence of commutations and of the grid (de)stabilizations that give Legendrian isotopies). Their
   grids become fronts by another convention, but it differs from the code's by a symmetry of the grid that takes
   cyclic permutations to cyclic permutations. $`\mathcal{A}ug_+`$ is invariant up to equivalence (NRSSZ,
-  Theorem 4.20), so the multisets must agree.
+  Theorem 4.20), so the multisets must agree;
+- checks the dimension table on the trefoil and on two Legendrian mirrors, and for `composition` the unit, associativity
+  in all degrees, $`H^0`$ against `endomorphism_algebra`, that the rank profile is the same for isomorphic
+  augmentations, and rank profiles worked out by hand.
+
+`tests/test_aug_invariants.py` checks `distinguishing_value` on Chekanov's pair and on Legendrian mirrors, and the swaps of
+the mirror above. It also checks that the function finds no difference between a knot and itself with the other
+orientation or after cyclic permutations of a grid. `tests/test_nrss_links.py` compares `isomorphism_class_size` with the
+classes that `isomorphism_classes` lists, and `tests/test_homotopy.py` compares `homotopy_class_counts` with
+`homotopy_classes`.
 
 ### 6.7 Homotopy cardinality
 
@@ -3355,8 +3468,9 @@ All paths are under `src/legendrian_links/`.
 | `algebra/linear.py` | `Differential` (one generator's differential, with `linearize` and `bilinearize`), `Matrix` (row reduction mod $`p`$), `LinearMap`. |
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
-| `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes (section 6.5) and the homotopy cardinality (section 6.7). |
-| `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
+| `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and their numbers (section 6.5) and the homotopy cardinality (section 6.7). |
+| `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$, isomorphism of augmentations and the sizes of the classes, and the dimensions and products of $`H^*\mathrm{Hom}_+`$ with their profiles (section 6.6). |
+| `aug_invariants.py` | `distinguishing_value`, which compares two knots by their augmentation categories, and the loop over all augmentations of a link at every choice of units (section 6.6). |
 | `algebra/l_infinity.py` | Ng's operations $`\ell_k`$ on the commutative Chekanov–Eliashberg algebra of a pointed link given by combinatorial data (`PointedLinkData`, `LInfinityAlgebra`): the bracket, $`\delta`$, $`B`$, $`h_k`$, $`\ell_k`$ and the master equation (section 5.5). It does not depend on the rest of the package. |
 | `algebra/l_infinity_h0.py` | $`H_0`$ of the commutative Chekanov–Eliashberg algebra over $`\mathbb{Q}`$ with Ng's Poisson bracket, for the diagrams to which the method applies (`DegreeZeroHomology`, `H0Refused`), and maps between two results (`check_map`) (section 5.6). It uses sympy for Groebner bases. |
 | `l_infinity_plat.py` | The pointed link data of a plat in $`\mathbb{R}^3`$, with the signed words of its disks (section 5.5). |
@@ -3452,8 +3566,9 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
-| Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links | `test_homotopy.py`, `test_nrss_links.py` |
-| The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements | `test_aug_category.py` |
+| Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links; the sizes and numbers of classes against the classes listed one by one | `test_homotopy.py`, `test_nrss_links.py` |
+| The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements; the unit and associativity of the products in every degree | `test_aug_category.py` |
+| Telling knots apart by the augmentation category (section 6.6) | tables of dimensions and products of Legendrian mirrors; Chekanov's $`m(5_2)`$ pair; a knot against itself, with the other orientation and after cyclic permutations of a grid | `test_aug_invariants.py` |
 | Ng's $`L_\infty`$ operations (section 5.5) | Ng's Hopf link and $`(2, 2n)`$ torus links; the master equation on random plats and on `data/links.json`; $`\ell_1`$ against the LCH differential over $`\mathbb{Z}`$; the part of $`\ell_2`$ without disks against Ng's count of arcs (Proposition 3.8); symmetry, the Leibniz rule and the relations for up to 4 inputs, on algebraic data with $`\ell_3 \neq 0`$; moving base points | `test_l_infinity.py`, `test_l_infinity_plats.py` |
 | $`H_0`$ with its Poisson bracket (section 5.6) | the ring, lifts and brackets of plats of the unknot, the trefoil, the Hopf link and others; isomorphisms between plats of one link; refusals and bad data; the change of letters on algebraic data and on atlas links; on random plats: the Jacobi identity, the brackets with the relations, the classes of boundaries, of products and of $`\ell_2`$, and two orders of removing the pairs; which atlas links and links of `data/links.json` work | `test_l_infinity_h0.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
@@ -3605,7 +3720,10 @@ section, but readers jumping between sections should watch for these.
   nothing else in the library uses them. `nrss_check` is for knots and `nrss_check_link` for links, both with rotation
   numbers 0 and $`\mathbb{Z}`$ gradings. Isomorphisms and $`|\mathrm{Aut}\,\varepsilon|`$ are found by listing at most
   $`2^{16}`$ elements, and refused above that. Unless `grading_mod` is 1 the list has at most $`p^l`$ elements for $`l`$
-  components; with `grading_mod` 1 it can be all of $`H^0\,\mathrm{Hom}_+`$ (section 6.6).
+  components; with `grading_mod` 1 it can be all of $`H^0\,\mathrm{Hom}_+`$ (section 6.6). `isomorphism_class_size` and
+  `homotopy_class_counts` need $`\mathbb{Z}`$ gradings. `distinguishing_value` is for knots. It compares the dimensions and
+  the products on each $`\mathrm{End}(\varepsilon)`$, but not products of different augmentations or Massey products, and
+  when it finds no difference that shows nothing about the knots.
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
   $`x_H`$ of each generator, built so that an augmentation of it is two augmentations of the original DGA (on the
   $`x_L`$ and on the $`x_R`$) together with a homotopy between them (on the $`x_H`$). It inserts no Koszul signs, so
@@ -3672,8 +3790,9 @@ section, but readers jumping between sections should watch for these.
   in $`\mathcal{A}ug_+`$ for a knot with one base point (Proposition 5.19; section 6.5, which leaves out
   `grading_mod` 1), and the matrix model of the copies used by the augmentation category (Propositions 4.14 and 4.26 and Lemma 5.16, section 6.6).
 - L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
-  Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724). The homotopy cardinality of
-  $`\mathcal{A}ug_+`$ (section 6.7).
+  Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); numbers as in v1. The homotopy
+  cardinality of $`\mathcal{A}ug_+`$ (Theorem 1 and Corollary 2; section 6.7), isomorphisms by their coefficients on the
+  $`y_j^+`$ (Proposition 7 and Corollary 8; section 6.6) and the size of an isomorphism class (Corollary 11; section 6.5).
 
 **The planar diagram algebra (RSFT in the code)**
 

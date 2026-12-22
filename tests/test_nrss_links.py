@@ -12,6 +12,7 @@ import legendrian_links as ll
 from legendrian_links import atlas, rulings
 from legendrian_links.algebra import aug_category as ac
 from test_aug_category import ISOMORPHISM_LINKS, SMALL_KNOTS, SMALL_LINKS, link_augmentations
+from test_homotopy import M9_45_2
 
 LINKS = ISOMORPHISM_LINKS | {'unlink': SMALL_LINKS['unlink']}
 
@@ -61,6 +62,38 @@ class TestNRSSLinks(unittest.TestCase):
             self.assertEqual(len(augs), n_augs, label)
             self.assertEqual(Counter(len(c) for c in classes), sizes, label)
             self.assertEqual(Counter(ac.automorphism_count(base, augs[c[0]]) for c in classes), automorphisms, label)
+
+    def test_class_sizes(self):
+        """aug_category.isomorphism_class_size (NRSS Corollary 11) is the size of the class of every augmentation."""
+        for name, shifts, q, *_ in VALUES:
+            n_strands, crossings, flips = LINKS[name]
+            base, augs = link_augmentations(plat(n_strands, crossings, q, orientation_flips=flips), q,
+                                            maslov_shifts=shifts)
+            for members in ac.isomorphism_classes(base, augs):
+                self.assertEqual({ac.isomorphism_class_size(base, augs[i]) for i in members}, {len(members)},
+                                 (name, shifts, q))
+
+    def test_class_sizes_with_coboundaries(self):
+        """The same on a knot and a link with coboundaries of degree 0, which those of VALUES do not have."""
+        shifted = atlas.plat('m(L5a1)_1')
+        shifted.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        for pd, q, shifts in ((plat(*M9_45_2, 2), 2, None), (plat(*M9_45_2, 3), 3, None), (shifted, 2, [2, 0])):
+            base, augs = link_augmentations(pd, q, maslov_shifts=shifts)
+            self.assertTrue(any(ac.cohomology(base, ac.m1_columns(base, e, e), 0).coboundaries for e in augs))
+            for members in ac.isomorphism_classes(base, augs):
+                self.assertEqual({ac.isomorphism_class_size(base, augs[i]) for i in members}, {len(members)}, q)
+
+    def test_class_size_refusals(self):
+        """Corollary 11 is for Z gradings; a count of automorphisms that does not divide the numerator raises."""
+        trefoil = plat(4, [1, 1, 1], 3)
+        base, augs = link_augmentations(trefoil, 3, grading_mod=2)
+        with self.assertRaisesRegex(ValueError, 'grading_mod 0.*use isomorphism_classes'):
+            ac.isomorphism_class_size(base, augs[0])
+        base, augs = link_augmentations(trefoil, 3)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(ac, 'automorphism_count', lambda dga, e: 5)
+            with self.assertRaisesRegex(ArithmeticError, 'not an integer'):
+                ac.isomorphism_class_size(base, augs[0])
 
     def test_knots(self):
         """For a knot, with any shift, the sides are those of nrss_check."""
