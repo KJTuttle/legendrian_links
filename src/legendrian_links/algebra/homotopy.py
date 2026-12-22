@@ -29,7 +29,8 @@ from __future__ import annotations
 
 import graphlib
 import itertools
-from collections.abc import Callable, Iterator, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import sympy
@@ -266,6 +267,76 @@ def homology_dimensions(poly: Expr) -> dict[int, int]:
             raise ValueError(f"{poly} is not a Laurent polynomial in {DEGREE_VAR}")
         dims[degree] = dims.get(degree, 0) + int(coefficient)
     return {d: n for d, n in dims.items() if n}
+
+
+def rank_to_degree_minus_one(gradings: Iterable[int], homology: dict[int, int]) -> int:
+    """The rank of the linearized differential d_0 from the chords of degree 0 to those of degree -1, from the Z
+    gradings of the chords and the dimensions {degree: dim H_k} of the linearized homology.
+
+    With c_k chords of degree k, dim H_k = c_k - rank d_k - rank d_{k+1}. So rank d_k = c_k - dim H_k - rank d_{k+1}
+    gives every rank from the top degree down. Raises ArithmeticError if one of them would be negative."""
+    n_chords = Counter(gradings)
+    rank = 0
+    for k in range(max(n_chords, default=-1), -1, -1):
+        rank = n_chords[k] - homology.get(k, 0) - rank
+        if rank < 0:
+            raise ArithmeticError(f"The homology {homology} does not fit the numbers of chords {dict(n_chords)}: the "
+                                  f"differential from degree {k} would have rank {rank}")
+    return rank
+
+
+def _check_class_count_data(dga: DGA) -> None:
+    """Raise ValueError unless homotopy_class_counts applies to dga."""
+    _check_supported(dga)
+    if dga.grading_mod:
+        raise ValueError(f"homotopy_class_counts needs Z gradings (grading_mod 0), not grading_mod {dga.grading_mod}: "
+                         f"use homotopy_classes, which lists the classes")
+    if len(dga.coefficient_gradings) != 1:
+        raise ValueError(f"homotopy_class_counts is for a knot with one base point, whose DGA has one entry in "
+                         f"coefficient_gradings, not {len(dga.coefficient_gradings)}: for a link use "
+                         f"aug_category.isomorphism_classes")
+    if dga.homology_max_degree is not None:
+        raise ValueError("homotopy_class_counts needs the whole linearized homology: use a DGA without "
+                         "homology_max_degree (which a plat with 1-handles sets)")
+    if dga.spec_poly:
+        raise ValueError("homotopy_class_counts counts by linearized Poincare polynomials, not by those of a spectral "
+                         "sequence: use a DGA without spec_poly")
+
+
+def homotopy_class_counts(dga: DGA) -> dict[Expr, int]:
+    """{linearized Poincare polynomial: number of homotopy classes of augmentations with it}, for the Z-graded LCH DGA
+    of a knot in R^3 with one base point, without grouping the augmentations into classes. A DGA does not know where it
+    comes from, so this is not checked.
+
+    By Ng-Rutherford-Shende-Sivek (arXiv:1511.06724v1), Proposition 7 and Corollary 11, and because homotopy is
+    isomorphism in Aug_+ for a knot (NRSSZ arXiv:1502.04939v3, Proposition 5.19), the class of e has q^rho(e)
+    augmentations, q = coeff_mod, with rho(e) the rank of the linearized differential of e from degree 0 to degree -1
+    (docs/code_explanation.md, section 6.5). The linearized homology of e determines rho(e)
+    (rank_to_degree_minus_one). So the number of classes with a polynomial is the number of augmentations with it
+    divided by q^rho.
+
+    Over F_2 with compressed augmentations, DGA.linearized_poincare_counts counts the augmentations without expanding
+    them, and the count is the full one also with aug_fill_na. Otherwise dga.augmentations must list all of them.
+
+    Raises ValueError for a commutative DGA, coefficients Z, grading_mod other than 0, a number of base points other
+    than one, homology_max_degree, spec_poly and an incomplete list of augmentations, and ArithmeticError if a number of
+    augmentations is not a multiple of the size of its classes."""
+    _check_class_count_data(dga)
+    if dga.coeff_mod == 2 and dga.augmentations_compressed is not None:
+        n_augs = dga.linearized_poincare_counts()
+    elif dga.augmentations is not None and dga.has_all_augmentations():
+        n_augs = Counter(dga.bilin_poincare_poly(aug, aug) for aug in dga.augmentations)
+    else:
+        raise ValueError("homotopy_class_counts needs all the augmentations: call set_augmentations first, without "
+                         "aug_fill_na or fill_na (over F_2 the compressed ones are enough)")
+    counts: dict[Expr, int] = {}
+    for poly, n in n_augs.items():
+        size = dga.coeff_mod ** rank_to_degree_minus_one(dga.gradings.values(), homology_dimensions(poly))
+        counts[poly], remainder = divmod(n, size)
+        if remainder:
+            raise ArithmeticError(f"{n} augmentations have the linearized polynomial {poly}, not a multiple of the "
+                                  f"size {size} of their homotopy classes")
+    return counts
 
 
 def check_cardinality_data(dga: DGA) -> None:
