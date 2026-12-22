@@ -1134,6 +1134,8 @@ For anyone with old pickles or results:
 
 ## Credits
 
+- Again thank you to Russell Avdek for the original python code and his advice and communication concerning this project.
 - Much of this recreates [Sivek's lch.sage](https://www.ma.imperial.ac.uk/~ssivek/code/lch.sage) so that it will be applicable to PDA and be able to handle heavy computations.
 - We've also benefited from studying code written by Josh Sabloff and collaborators which extends [gridlink](https://github.com/3-manifolds/gridlink).
 - LCH differentials over the integers were added by Flore Le Roux as part of her M2 thesis.
+- Thank you to Claude code for all the hours of work and checking.
