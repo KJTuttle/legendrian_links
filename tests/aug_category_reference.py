@@ -1,7 +1,7 @@
 """A literal reference for the augmentation category (algebra/aug_category.py): the m-copy DGA of
 Ng-Rutherford-Shende-Sivek-Zaslow (arXiv:1502.04939v3, Proposition 4.14; Proposition 4.26 for a knot) written out as
-non-commutative polynomials, its differential squared, and the coefficients of m_1 and m_2 read off the conjugated
-differential d_e = phi_e d phi_e^-1.
+non-commutative polynomials, its differential squared, and the coefficients of m_1 and m_2, and m_k for any k, read off
+the conjugated differential d_e = phi_e d phi_e^-1.
 
 Polynomials are dicts {word: coefficient mod p}; a word is a tuple of letters ('a', k, i, j), ('x', c, i, j),
 ('y', c, i, j), ('t', c, i) and ('t_inv', c, i), with components c numbered from 0 as in BasePointedDGA and copies i, j
@@ -210,3 +210,26 @@ def reference_m2_coefficients(dga, e_1, e_2, e_3):
             if c:
                 coefficients.setdefault((b_1, b_2), {})[a] = c
     return coefficients
+
+
+def reference_sigma(degrees):
+    """sigma of NRSSZ (3.1) for the degrees (|alpha_1|, ..., |alpha_k|) in Hom_+:
+    k(k-1)/2 + sum_{p<q} |alpha_p||alpha_q| + |alpha_{k-1}| + |alpha_{k-3}| + ..."""
+    k = len(degrees)
+    alternate = sum(degrees[i - 1] for i in range(k - 1, 0, -2))
+    return k * (k - 1) // 2 + sum(c * d for c, d in itertools.combinations(degrees, 2)) + alternate
+
+
+def reference_mk(copy, augs):
+    """{(b_1, ..., b_k): m_k(b_k^+, ..., b_1^+)}, the nonzero ones, for the (k + 1)-copy and augs = (e_1, ..., e_{k+1}):
+    the words b_1^{12} b_2^{23} ... b_k^{k,k+1} of each d_e g^{1,k+1}, with the sign (-1)^sigma."""
+    dga, k = copy.dga, copy.m - 1
+    steps = [{hom_letter(dga, b, i, i + 1): b for b in range(dga.hom_dimension)} for i in range(1, k + 1)]
+    table = {}
+    for g in range(dga.hom_dimension):
+        for word, c in copy.conjugated(hom_letter(dga, g, 1, k + 1), augs).items():
+            if len(word) == k and all(x in step for x, step in zip(word, steps, strict=True)):
+                basis = tuple(step[x] for x, step in zip(word, steps, strict=True))
+                sign = (-1) ** (reference_sigma([dga.hom_degree(b) for b in basis]) % 2)
+                table.setdefault(basis, {})[g] = sign * c % dga.coeff_mod
+    return table

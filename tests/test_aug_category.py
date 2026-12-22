@@ -5,8 +5,10 @@ Ng-Rutherford-Shende-Sivek-Zaslow (NRSSZ, arXiv:1502.04939v3, Proposition 4.26 f
 The reference is aug_category_reference.py, which writes out the 2- and 3-copy DGAs of Proposition 4.14 as
 non-commutative polynomials and reads m_1 and m_2 off the conjugated differential. The worked examples are NRSSZ's
 unknot and trefoil (Sections 4.4.2 and 4.4.3), Ng-Rutherford-Shende-Sivek's m(9_45) (arXiv:1511.06724, Section 1), and
-the Hopf link and the unlink of two unknots, worked out by hand."""
+the Hopf link and the unlink of two unknots, worked out by hand. m_k for k >= 3 is compared with the (k + 1)-copy, and
+checked against the A-infinity relations (NRSSZ (2.1))."""
 import itertools
+import math
 import random
 import unittest
 from collections import Counter
@@ -15,7 +17,7 @@ import pytest
 import sympy
 
 import legendrian_links as ll
-from aug_category_reference import MCopy, reference_m1_columns, reference_m2_coefficients
+from aug_category_reference import MCopy, reference_m1_columns, reference_m2_coefficients, reference_mk
 from legendrian_links import atlas, rulings
 from legendrian_links.algebra import DGA, Differential, aug_category as ac, homotopy
 from legendrian_links.data import LINKS
@@ -637,6 +639,233 @@ class TestLinkStructure(unittest.TestCase):
                     homology = homotopy.homology_dimensions(dga.bilin_poincare_poly(aug_2, aug_1))
                     self.assertEqual(ac.cohomology_dimensions(base, e_1, e_2),
                                      {base.reduce_degree(1 - degree): n for degree, n in homology.items() if n}, name)
+
+
+class TestHigherOperations(unittest.TestCase):
+    """aug_category.m_k, for every k >= 1."""
+
+    @staticmethod
+    def build(name, p, grading_mod=0):
+        """(BasePointedDGA, augmentations) of a small knot or link."""
+        if name in SMALL_KNOTS:
+            base, _, augs = knot(name, p, grading_mod)
+            return base, augs
+        return link_augmentations(link(name, p), p, grading_mod)
+
+    @staticmethod
+    def on_basis(base, augs, basis):
+        """m_k(b_k^+, ..., b_1^+) for basis = (b_k, ..., b_1)."""
+        return ac.m_k(base, augs, [basis_vector(b) for b in basis])
+
+    @staticmethod
+    def random_vector(base, rng, degree=None):
+        """A random nonzero vector, of this degree if it is given."""
+        indices = range(base.hom_dimension) if degree is None else base.hom_basis(degree)
+        vector = {}
+        while not vector:
+            vector = {b: c for b in indices if (c := rng.randrange(base.coeff_mod))}
+        return vector
+
+    def test_m1_and_m2(self):
+        """m_1 and m_2 are those of m1_columns and m2, on all basis inputs."""
+        rng = random.Random(20)
+        cases = [(name, p, m) for name in SMALL_KNOTS for p, m in ((2, 0), (3, 0), (2, 1))]
+        cases += [(name, p, 0) for name in SMALL_LINKS if name != 'm(L4a1)_2' for p in (2, 3)]
+        for name, p, m in cases + [('hopf', 5, 0), ('m(L4a1)_2', 3, 2)]:
+            base, all_augs = self.build(name, p, m)
+            augs = rng.choices(all_augs, k=3)
+            columns, coefficients = ac.m1_columns(base, *augs[:2]), ac.m2_coefficients(base, *augs)
+            for a in range(base.hom_dimension):
+                self.assertEqual(self.on_basis(base, augs[:2], (a,)), columns.get(a, {}), (name, p, m, a))
+                for b in range(base.hom_dimension):
+                    self.assertEqual(self.on_basis(base, augs, (a, b)), ac.m2(base, coefficients, {a: 1}, {b: 1}),
+                                     (name, p, m, a, b))
+
+    def test_literal_copies(self):
+        """m_3 and m_4 agree with the literal 4- and 5-copies on all basis inputs. m(L4a1)_2, graded mod 2, has many
+        nonzero m_3 with an input of even degree."""
+        rng = random.Random(21)
+        cases = [(name, 3) for name in ('hopf', 'unlink', 'trefoil', 'L2a1_1')] + [('hopf', 4), ('unlink', 4)]
+        cases = [(name, k, p, 0) for name, k in cases for p in (2, 3)] + [('m(L4a1)_2', 3, 3, 2)]
+        for name, k, p, grading_mod in cases:
+            base, all_augs = self.build(name, p, grading_mod)
+            copy = MCopy(base, k + 1)
+            for _ in range(3):
+                augs = rng.choices(all_augs, k=k + 1)
+                table = reference_mk(copy, augs)
+                self.assertTrue(table)
+                for basis in itertools.product(range(base.hom_dimension), repeat=k):
+                    self.assertEqual(self.on_basis(base, augs, basis), table.get(basis[::-1], {}), (name, p, basis))
+
+    def relation_terms(self, base, augs, inputs):
+        """The nonzero terms of the A-infinity relation (NRSSZ (2.1), with the Koszul signs) for inputs =
+        (a_1, ..., a_n), a_1 in Hom_+(e_n, e_{n+1}) and a_n in Hom_+(e_1, e_2): (-1)^(r + st + s(|a_1| + ... + |a_r|))
+        m_{r+1+t}(a_1, ..., a_r, m_s(a_{r+1}, ..., a_{r+s}), a_{r+s+1}, ..., a_n) for r + s + t = n."""
+        n = len(inputs)
+        degrees = [base.hom_degree(next(iter(a))) for a in inputs]
+        terms = []
+        for r, t in itertools.product(range(n), repeat=2):
+            s = n - r - t
+            if s < 1:
+                continue
+            inner = ac.m_k(base, augs[t:t + s + 1], inputs[r:r + s])
+            outer = ac.m_k(base, augs[:t + 1] + augs[t + s:], [*inputs[:r], inner, *inputs[r + s:]])
+            sign = (-1) ** ((r + s * t + s * sum(degrees[:r])) % 2)
+            if outer:
+                terms.append({g: sign * c for g, c in outer.items()})
+        return terms
+
+    def test_a_infinity_relations(self):
+        """The relations for n = 3, 4 and 5 over F_3, on random homogeneous vectors, most of degree 1. Most samples give
+        0 = 0 on the first links, so the samples with a nonzero term are counted. m_3 enters n = 5 only as
+        m_3(.., m_3, ..), so its sign is seen by n = 3 and 4."""
+        for name, grading_mod, count, enough in (('m(L4a1)_2', 2, 80, 20), ('L2a1_1', 0, 200, 15),
+                                                 ('L4a1_1', 0, 200, 15)):
+            base, all_augs = self.build(name, 3, grading_mod)
+            degrees = sorted({base.hom_degree(b) for b in range(base.hom_dimension)})
+            for n in (3, 4, 5):
+                rng, n_nonzero = random.Random(n), 0
+                for _ in range(count):
+                    augs = rng.choices(all_augs, k=n + 1)
+                    inputs = [self.random_vector(base, rng, 1 if rng.random() < 0.8 else rng.choice(degrees))
+                              for _ in range(n)]
+                    terms = self.relation_terms(base, augs, inputs)
+                    total = Counter()
+                    for term in terms:
+                        total.update(term)
+                    self.assertFalse(any(c % 3 for c in total.values()), (name, n, augs, inputs))
+                    n_nonzero += bool(terms)
+                self.assertGreater(n_nonzero, enough, (name, n))
+
+    def test_linear(self):
+        """m_k is linear in each input, also when the inputs mix degrees."""
+        rng, n_nonzero = random.Random(23), 0
+        for (name, m), k in itertools.product((('hopf', 0), ('L2a1_1', 0), ('m(L4a1)_2', 2)), (1, 2, 3, 4)):
+            base, all_augs = self.build(name, 3, m)
+            for i in list(range(k)) * 5:
+                augs = rng.choices(all_augs, k=k + 1)
+                inputs = [self.random_vector(base, rng) for _ in range(k)]
+                other, factor = self.random_vector(base, rng), rng.choice((1, 2))
+                expected = ac.m_k(base, augs, inputs)
+                for g, c in ac.m_k(base, augs, [*inputs[:i], other, *inputs[i + 1:]]).items():
+                    ac._add(expected, g, factor * c, 3)
+                combined = dict(inputs[i])
+                for b, c in other.items():
+                    ac._add(combined, b, factor * c, 3)
+                self.assertEqual(ac.m_k(base, augs, [*inputs[:i], combined, *inputs[i + 1:]]), expected, (name, k, i))
+                n_nonzero += bool(expected)
+        self.assertGreater(n_nonzero, 50)
+
+    def test_mixed_degrees(self):
+        """m_k of inputs that mix degrees is the sum over their basis elements, each with its own sign."""
+        rng = random.Random(24)
+        for (name, m), k in itertools.product((('hopf', 0), ('m(L4a1)_2', 2)), (2, 3)):
+            base, all_augs = self.build(name, 3, m)
+            for _ in range(3):
+                augs = rng.choices(all_augs, k=k + 1)
+                inputs = [self.random_vector(base, rng) for _ in range(k)]
+                expected = {}
+                for terms in itertools.product(*(vector.items() for vector in inputs)):
+                    coefficient = math.prod(c for _, c in terms)
+                    for g, c in self.on_basis(base, augs, [b for b, _ in terms]).items():
+                        ac._add(expected, g, coefficient * c, 3)
+                self.assertEqual(ac.m_k(base, augs, inputs), expected, (name, k))
+
+    def test_strict_unit(self):
+        """m_k is 0 for k >= 3 when one input is the unit -sum_j y_j^+ (NRSSZ Proposition 3.28)."""
+        rng = random.Random(25)
+        for (name, m), k in itertools.product((('trefoil', 0), ('L2a1_1', 0), ('m(L4a1)_2', 2)), (3, 4, 5)):
+            base, all_augs = self.build(name, 3, m)
+            for i in list(range(k)) * 3:
+                augs = rng.choices(all_augs, k=k)
+                augs.insert(k - i, augs[k - i - 1])     # inputs[i] is alpha_{k-i}, in Hom_+(e_{k-i}, e_{k-i+1})
+                inputs = [self.random_vector(base, rng) for _ in range(k)]
+                inputs[i] = ac.unit(base)
+                self.assertEqual(ac.m_k(base, augs, inputs), {}, (name, k, i))
+
+    def test_degree(self):
+        """m_k has degree 2 - k."""
+        rng, n_nonzero = random.Random(26), 0
+        for (name, m), k in itertools.product((('L2a1_1', 0), ('L4a1_1', 0), ('m(L4a1)_2', 2)), (1, 2, 3, 4)):
+            base, all_augs = self.build(name, 3, m)
+            for _ in range(40):
+                degrees = [rng.choice((0, 1, 1, 1, 1, 2)) for _ in range(k)]
+                inputs = [self.random_vector(base, rng, d) for d in degrees]
+                output = ac.m_k(base, rng.choices(all_augs, k=k + 1), inputs)
+                expected = base.reduce_degree(sum(degrees) + 2 - k)
+                self.assertTrue(all(base.hom_degree(g) == expected for g in output), (name, k, degrees))
+                n_nonzero += bool(output)
+        self.assertGreater(n_nonzero, 100)
+
+    def test_unknot_and_unlink(self):
+        """NRSSZ Section 4.4.2: m_k(x^+, ..., x^+) = (-1)^floor((k-1)/2) a^+, and m_k = 0 on all other basis inputs for
+        k >= 3. The unlink is two copies, with no mixed terms. With the opposite orientation, whose words have t,
+        m_k = 0 for k >= 3 (NRSSZ Remark 4.28)."""
+        for p in (3, 5):
+            base, _, (e,) = knot('unknot', p)
+            opposite = with_t_inverted(base)
+            for k in range(3, 7):
+                for basis in itertools.product(range(3), repeat=k):
+                    expected = {0: (-1) ** ((k - 1) // 2) % p} if set(basis) == {base.x} else {}
+                    self.assertEqual(self.on_basis(base, [e] * (k + 1), basis), expected, (p, basis))
+                    self.assertEqual(self.on_basis(opposite, [e] * (k + 1), basis), {}, (p, basis))
+            base = unlink_dga(p)
+            (e,) = all_augmentations(base)
+            for k in range(3, 5):
+                for basis in itertools.product(range(6), repeat=k):
+                    a = next((j for j in range(2) if set(basis) == {base.x_index(j)}), None)
+                    expected = {} if a is None else {a: (-1) ** ((k - 1) // 2) % p}
+                    self.assertEqual(self.on_basis(base, [e] * (k + 1), basis), expected, (p, basis))
+
+    @staticmethod
+    def hopf_table(augs, p):
+        """{(b_k, ..., b_1): m_k(b_k^+, ..., b_1^+)} for the Hopf link, worked out by hand from hopf_dga: all
+        the nonzero ones for k >= 3, and four of them for k = 2."""
+        a_0, a_1, b_0, b_1, x_0, x_1 = range(6)
+        k = len(augs) - 1
+        sign, w_inv = (-1) ** ((k - 1) // 2), pow(augs[k].units[1], -1, p)
+        (_, v_1, _, _), (u_2, _, _, _) = augs[0].values, augs[1].values
+        s_1, w_1 = augs[0].units
+        table = {(x_1,) * k: {b_1: sign * w_1 * w_inv},
+                 (x_1,) * (k - 1) + (a_1,): {b_1: sign * u_2 * w_inv},
+                 (x_1,) * (k - 1) + (a_0,): {b_1: sign * v_1 * w_inv},
+                 (x_1,) * (k - 2) + (a_0, a_1): {b_1: -sign * w_inv}}
+        if k == 3:
+            table[a_1, a_0, x_0] = {b_0: -s_1}
+        return {key: {g: c % p for g, c in v.items() if c % p} for key, v in table.items()}
+
+    def test_hopf(self):
+        """The Hopf link over F_3 and F_5: all basis inputs for k = 3 and 4, and the nonzero ones for k up to 7."""
+        rng = random.Random(27)
+        for p in (3, 5):
+            base = hopf_dga(p)
+            all_augs = all_augmentations(base)
+            for k, count in ((3, 6), (4, 2)):
+                for _ in range(count):
+                    augs = rng.choices(all_augs, k=k + 1)
+                    table = self.hopf_table(augs, p)
+                    for basis in itertools.product(range(base.hom_dimension), repeat=k):
+                        self.assertEqual(self.on_basis(base, augs, basis), table.get(basis, {}), (p, augs, basis))
+            for k in range(2, 8):
+                for _ in range(20):
+                    augs = rng.choices(all_augs, k=k + 1)
+                    for basis, expected in self.hopf_table(augs, p).items():
+                        self.assertEqual(self.on_basis(base, augs, basis), expected, (p, augs, basis))
+
+    def test_refusals(self):
+        base = hopf_dga(3)
+        e = base.augmentation_from_values([0, 0, 0, 0], (-1, -1))
+        with self.assertRaisesRegex(ValueError, 'at least one input'):
+            ac.m_k(base, [e], [])
+        for n_augs in (0, 3, 5):
+            with self.assertRaisesRegex(ValueError, 'm_3 needs 4 augmentations'):
+                ac.m_k(base, [e] * n_augs, [{0: 1}] * 3)
+        for index in (-1, base.hom_dimension):
+            with self.assertRaisesRegex(ValueError, 'no basis element'):
+                ac.m_k(base, [e] * 3, [{0: 1}, {index: 1}])
+        x = base.x_index(1)
+        self.assertEqual(ac.m_k(base, [e] * 4, [{x: 4}, {x: -2, 0: 3}, {x: 1}]),
+                         ac.m_k(base, [e] * 4, [{x: 1}] * 3))     # coefficients are read mod p
 
 
 class TestAtlasLinks(unittest.TestCase):

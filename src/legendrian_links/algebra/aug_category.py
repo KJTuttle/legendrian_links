@@ -1,6 +1,6 @@
 """The augmentation category Aug_+ of a Legendrian knot or link in R^3 with one base point on each component: the
-morphism complexes Hom_+(e_1, e_2) with their differential m_1 and composition m_2, the endomorphism algebras
-H^0 Hom_+(e, e), their unit groups Aut e, and isomorphism of augmentations.
+morphism complexes Hom_+(e_1, e_2) with their differential m_1, composition m_2 and higher operations m_k, the
+endomorphism algebras H^0 Hom_+(e, e), their unit groups Aut e, and isomorphism of augmentations.
 
 Everything follows Ng-Rutherford-Shende-Sivek-Zaslow, Augmentations are sheaves (NRSSZ, arXiv:1502.04939v3), Proposition
 4.14, which describes the m-copies of a link directly from its Chekanov-Eliashberg DGA A, and Definitions 3.16 and 4.3,
@@ -28,8 +28,11 @@ e_i(a) on a^{ii}, e_i(t_j) on t_j^i and 0 on every other generator; d_e = phi_e 
     sigma = k(k-1)/2 + sum_{p<q} |alpha_p^+||alpha_q^+| + |alpha_{k-1}^+| + |alpha_{k-3}^+| + ...
 
 with a over the chords a_k, the x_j and the y_j, alpha_1 in Hom_+(e_1, e_2) and alpha_k in Hom_+(e_k, e_{k+1}). The unit
-of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). Only m_1 and m_2 are built here, which is all that
-H^0 Hom_+(e, e) and isomorphism of objects need.
+of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). The operations satisfy the A-infinity relations (NRSSZ (2.1)).
+
+m1_columns and m2_coefficients list all coefficients of m_1 and m_2, which is all that H^0 Hom_+(e, e) and isomorphism
+of objects need. m_k evaluates the operation on given vectors, for any k >= 1, without a table of coefficients or the
+(k + 1)-copy.
 
 Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t_j)^{+-1}). The (i, k) entry,
 i < k, of the matrix of a letter is a^{ik} for a chord a, t_j^i x_j^{ik} for t_j, and -x_j^{ik} (t_j^k)^-1 for t_j^-1
@@ -46,12 +49,17 @@ x_j^{12} x_j^{23} (t_j^3)^-1.
   from each t_j^-1 letter; plus y_{r(a)}^{12} a^{23} (coefficient 1) and a^{12} y_{c(a)}^{23} (coefficient -(-1)^|a|);
   plus, from d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + ..., the coefficients
   e_1(t_j)^-1 e_2(t_j) of y_j x_j and -1 of x_j y_j; plus y_j^{12} y_j^{23} in d y_j^{13} = (Y_j^2)^{13}.
+- m_k: a word w_1 ... w_n of d a is read from left to right, with the number i of inputs used so far. A letter either
+  uses no input, with the factor e_{i+1}(w), or uses alpha_{i+1} by its (i + 1, i + 2) entry; t_j^-1 can also use s >= 1
+  inputs at once, by the term (-1)^s x_j^{i+1,i+2} ... x_j^{i+s,i+s+1} (t_j^{i+s+1})^-1 of its (i + 1, i + s + 1) entry
+  (_letter_steps). All k inputs must be used at the end. The words from the Y_j have at most two letters, so they only
+  enter m_1 and m_2: for k >= 3, m_k is a combination of the a^+ and is 0 when an input is a y_j^+.
 """
 from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -367,6 +375,41 @@ def _add(vector: Vector, index: int, value: int, p: int) -> None:
         vector.pop(index, None)
 
 
+def _linear_y_part(
+    dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation
+) -> Iterator[tuple[tuple[int], int, int]]:
+    """((b,), g, c) for the terms c b^{12} of d_e g^{12} that come from the matrices Y_j (NRSSZ Prop. 4.14), where b is
+    a y_j. The same (b,) and g can occur twice, and c can be 0 mod p."""
+    p = dga.coeff_mod
+    for a in range(dga.n_generators):
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{22} - (-1)^|a| a^{11} y_{c(a)}^{12}
+        upper, lower = dga.letter_components(a)
+        yield (dga.y_index(upper),), a, e_2.values[a]
+        yield (dga.y_index(lower),), a, -(-1) ** (dga.gradings[a] % 2) * e_1.values[a]
+    for j in range(dga.n_components):
+        # d x_j^{12} = (t_j^1)^-1 y_j^{12} t_j^2 - y_j^{12}
+        yield (dga.y_index(j),), dga.x_index(j), pow(e_1.units[j], -1, p) * e_2.units[j] - 1
+
+
+def _quadratic_y_part(
+    dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation
+) -> Iterator[tuple[tuple[int, int], int, int]]:
+    """((b_1, b_2), g, c) for the terms c b_1^{12} b_2^{23} of d_e g^{13} that come from the matrices Y_j (NRSSZ Prop.
+    4.14), where b_1 or b_2 is a y_j. They do not depend on e_3."""
+    for a in range(dga.n_generators):
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{23} - (-1)^|a| a^{12} y_{c(a)}^{23}
+        upper, lower = dga.letter_components(a)
+        yield (dga.y_index(upper), a), a, 1
+        yield (a, dga.y_index(lower)), a, -(-1) ** (dga.gradings[a] % 2)
+    for j in range(dga.n_components):
+        # d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + (terms with x_j^{13}, y_j^{13});
+        # d y_j^{13} = y_j^{12} y_j^{23}
+        x, y = dga.x_index(j), dga.y_index(j)
+        yield (y, x), x, pow(e_1.units[j], -1, dga.coeff_mod) * e_2.units[j]
+        yield (x, y), x, -1
+        yield (y, y), y, 1
+
+
 def m1_columns(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> dict[int, Vector]:
     """The differential m_1 of Hom_+(e_1, e_2) as {b: m_1(b^+)}, with m_1(b^+) = sum_a Coeff_b(d_e a^{12}) a^+ (NRSSZ
     Definition 3.16 with k = 1, sigma = 0, on the 2-copy of Prop. 4.14). The coefficients are in the module docstring.
@@ -377,15 +420,8 @@ def m1_columns(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> dic
         b, factor = _off_diagonal_entry(dga, letter, e_1, e_2)
         value = c * factor * _word_value(e_1, before, p) * _word_value(e_2, after, p)
         _add(columns.setdefault(b, {}), a, value, p)
-    for a in range(dga.n_generators):
-        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{22} - (-1)^|a| a^{11} y_{c(a)}^{12}
-        upper, lower = dga.letter_components(a)
-        _add(columns.setdefault(dga.y_index(upper), {}), a, e_2.values[a], p)
-        _add(columns.setdefault(dga.y_index(lower), {}), a, -(-1) ** (dga.gradings[a] % 2) * e_1.values[a], p)
-    for j in range(dga.n_components):
-        # d x_j^{12} = (t_j^1)^-1 y_j^{12} t_j^2 - y_j^{12}
-        value = pow(e_1.units[j], -1, p) * e_2.units[j] - 1
-        _add(columns.setdefault(dga.y_index(j), {}), dga.x_index(j), value, p)
+    for (b,), g, value in _linear_y_part(dga, e_1, e_2):
+        _add(columns.setdefault(b, {}), g, value, p)
     return {b: column for b, column in columns.items() if column}
 
 
@@ -407,18 +443,8 @@ def m2_coefficients(
         x = dga.x_index(_base_point(letter)[0])
         value = c * _word_value(e_1, before, p) * _letter_value(e_3, letter, p) * _word_value(e_3, after, p)
         _add(coefficients.setdefault((x, x), {}), a, value, p)
-    for a in range(dga.n_generators):
-        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{23} - (-1)^|a| a^{12} y_{c(a)}^{23}
-        upper, lower = dga.letter_components(a)
-        _add(coefficients.setdefault((dga.y_index(upper), a), {}), a, 1, p)
-        _add(coefficients.setdefault((a, dga.y_index(lower)), {}), a, -(-1) ** (dga.gradings[a] % 2), p)
-    for j in range(dga.n_components):
-        # d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + (terms with x_j^{13}, y_j^{13});
-        # d y_j^{13} = y_j^{12} y_j^{23}
-        x, y = dga.x_index(j), dga.y_index(j)
-        _add(coefficients.setdefault((y, x), {}), x, pow(e_1.units[j], -1, p) * e_2.units[j], p)
-        _add(coefficients.setdefault((x, y), {}), x, -1, p)
-        _add(coefficients.setdefault((y, y), {}), y, 1, p)
+    for pair, g, value in _quadratic_y_part(dga, e_1, e_2):
+        _add(coefficients.setdefault(pair, {}), g, value, p)
     return {key: vector for key, vector in coefficients.items() if vector}
 
 
@@ -440,6 +466,119 @@ def m2(
             sign = (-1) ** ((1 + d_1 * dga.hom_degree(b_2) + d_1) % 2)
             for a, c in vector.items():
                 _add(result, a, sign * c_1 * c_2 * c, p)
+    return result
+
+
+def _use_input(dga: BasePointedDGA, k: int, used: int, parity: int, b: int) -> tuple[int, int]:
+    """The sign from using the input alpha_{used+1} of m_k on the basis element b, and the new parity. parity is that of
+    |alpha_1| + ... + |alpha_used|. Over all k inputs these signs give (-1)^(sigma - k(k-1)/2), with sigma as in m_k:
+    |b| times the earlier degrees gives sum_{p<q} |alpha_p||alpha_q|, and |b| counts once more for alpha_{k-1},
+    alpha_{k-3}, ..."""
+    degree = dga.hom_degree(b)
+    return (-1) ** (degree * (parity + k - used - 1) % 2), (parity + degree) % 2
+
+
+def _letter_steps(
+    dga: BasePointedDGA, values: Sequence[Vector], inputs: Sequence[Vector], letter: int, used: int, parity: int
+) -> Iterator[tuple[int, int, int]]:
+    """(new_used, new_parity, factor) for each way to read a letter of a word of d a in the state (used, parity) of
+    _word_coefficient. The factor is the entry (used + 1, new_used + 1) of Phi(letter), with values[i] = e_{i+1} on the
+    diagonal generators and the inputs, with their signs, on the ones above the diagonal:
+
+    - the diagonal entry e_{used+1}(letter), which uses no input;
+    - a^{i,i+1} for a chord a and t_j^i x_j^{i,i+1} for t_j, i = used + 1, which use one input;
+    - (-1)^s x_j^{i,i+1} ... x_j^{i+s-1,i+s} (t_j^{i+s})^-1 for t_j^-1, i = used + 1, which uses s >= 1 inputs
+      (Phi(t_j^-1) = X_j^-1 Delta_j^-1)."""
+    k = len(inputs)
+    yield used, parity, values[used][letter]
+    if letter >= 0:
+        if used < k:
+            sign, parity = _use_input(dga, k, used, parity, letter)
+            yield used + 1, parity, sign * inputs[used].get(letter, 0)
+        return
+    component, exponent = _base_point(letter)
+    x = dga.x_index(component)
+    if exponent == 1:
+        if used < k:
+            sign, parity = _use_input(dga, k, used, parity, x)
+            yield used + 1, parity, sign * values[used][letter] * inputs[used].get(x, 0)
+        return
+    product = 1
+    for i in range(used, k):
+        sign, parity = _use_input(dga, k, i, parity, x)
+        product = -product * sign * inputs[i].get(x, 0) % dga.coeff_mod
+        yield i + 1, parity, product * values[i + 1][letter]
+
+
+def _word_coefficient(dga: BasePointedDGA, values: Sequence[Vector], inputs: Sequence[Vector], word: Word) -> int:
+    """The contribution of a word of d a to the coefficient of a^+ in m_k, for inputs = (alpha_1, ..., alpha_k), without
+    the coefficient of the word and the sign (-1)^(k(k-1)/2). values[i] is e_{i+1} on every letter.
+
+    The word is read from left to right. The state (used, parity) means that alpha_1, ..., alpha_used have been used,
+    and that |alpha_1| + ... + |alpha_used| has this parity. So the cost is linear in the length of the word."""
+    p = dga.coeff_mod
+    states = {(0, 0): 1}
+    for letter in word:
+        new: dict[tuple[int, int], int] = {}
+        for (used, parity), value in states.items():
+            for new_used, new_parity, factor in _letter_steps(dga, values, inputs, letter, used, parity):
+                state = new_used, new_parity
+                new[state] = (new.get(state, 0) + value * factor) % p
+        states = {state: value for state, value in new.items() if value}
+    return sum(value for (used, _), value in states.items() if used == len(inputs)) % p
+
+
+def _tuple_coefficient(dga: BasePointedDGA, inputs: Sequence[Vector], basis: Sequence[int]) -> int:
+    """The product of the coefficients of b_i^+ in alpha_i, for basis = (b_1, ..., b_k) and inputs = (alpha_1, ...,
+    alpha_k), with the signs of _use_input."""
+    coefficient, parity = 1, 0
+    for i, b in enumerate(basis):
+        sign, parity = _use_input(dga, len(inputs), i, parity, b)
+        coefficient = coefficient * sign * inputs[i].get(b, 0) % dga.coeff_mod
+    return coefficient
+
+
+def _checked_vector(dga: BasePointedDGA, vector: Vector) -> Vector:
+    """The vector with its coefficients reduced mod p, or ValueError if an index is not one of the basis of Hom_+."""
+    for b in vector:
+        if not 0 <= b < dga.hom_dimension:
+            raise ValueError(f"There is no basis element {b} of Hom_+: they are 0..{dga.hom_dimension - 1}")
+    return {b: c % dga.coeff_mod for b, c in vector.items() if c % dga.coeff_mod}
+
+
+def m_k(dga: BasePointedDGA, augmentations: Sequence[Augmentation], alphas: Sequence[Vector]) -> Vector:
+    """m_k(alpha_k, ..., alpha_1) in Hom_+(e_1, e_{k+1}), of degree 2 - k, for any k >= 1: augmentations =
+    (e_1, ..., e_{k+1}) and alphas = (alpha_k, ..., alpha_1) with alpha_i in Hom_+(e_i, e_{i+1}), in the paper's order
+    and that of m2. It is
+
+        (-1)^sigma sum_g g^+ Coeff_{alpha_1^{12} ... alpha_k^{k,k+1}}(d_e g^{1,k+1}),
+        sigma = k(k-1)/2 + sum_{p<q} |alpha_p||alpha_q| + |alpha_{k-1}| + |alpha_{k-3}| + ...
+
+    on homogeneous inputs, with their degrees in Hom_+ (NRSSZ arXiv:1502.04939v3, equation (3.1) and Definition 3.16, on
+    the (k + 1)-copy of Prop. 4.14), and linear in each input, so an input may mix degrees. The terms from Phi(d a) are
+    read off the words of d a (_word_coefficient). Those from the matrices Y_j have at most two letters, so they only
+    enter m_1 and m_2.
+
+    Raises ValueError for no inputs, for a number of augmentations other than k + 1 and for an index that is not in the
+    basis of Hom_+."""
+    k, p = len(alphas), dga.coeff_mod
+    if k == 0:
+        raise ValueError("m_k needs at least one input")
+    if len(augmentations) != k + 1:
+        raise ValueError(f"m_{k} needs {k + 1} augmentations, not {len(augmentations)}")
+    inputs = [_checked_vector(dga, alpha) for alpha in reversed(alphas)]
+    letters = range(-2 * dga.n_components, dga.n_generators)
+    values = [{letter: _letter_value(e, letter, p) for letter in letters} for e in augmentations]
+    overall_sign = (-1) ** (k * (k - 1) // 2 % 2)
+    result: Vector = {}
+    for a, terms in enumerate(dga.differentials):
+        for c, word in terms:
+            _add(result, a, overall_sign * c * _word_coefficient(dga, values, inputs, word), p)
+    y_part: Iterable[tuple[tuple[int, ...], int, int]] = ()
+    if k <= 2:
+        y_part = (_linear_y_part if k == 1 else _quadratic_y_part)(dga, augmentations[0], augmentations[1])
+    for basis, g, c in y_part:
+        _add(result, g, overall_sign * c * _tuple_coefficient(dga, inputs, basis), p)
     return result
 
 
