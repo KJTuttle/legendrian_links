@@ -22,6 +22,7 @@
   main { max-width: 42rem; margin: 0 auto; padding: 1rem; overflow-y: auto; }
   h1 { font-size: 1.6rem; line-height: 1.2; }
   iframe { flex: 1; width: 100%; border: 0; }
+  footer { margin-top: auto; padding: 0.25rem 1rem; border-top: 1px solid #8886; font-size: 0.8rem; text-align: center; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -47,10 +48,17 @@
   </ul>
   <p>For larger links, install the code from
     <a href="https://github.com/KJTuttle/legendrian_links#quick-start">its GitHub page</a>.</p>
+  <p>The software is provided "as is", without warranty of any kind. The authors do not claim that its results are
+    correct, so check any result you rely on.</p>
   <p>By Kevin Tuttle, extending <a href="https://github.com/RAvdek/legendrian_links">Russell Avdek's code</a>, with many
     thanks to him. <a href="licenses.txt">Licenses</a></p>
   <p><button type="button" id="close-about" style="color: inherit" hidden>Back to the app</button></p>
 </main>
+<footer>
+  By Kevin Tuttle, based on Russell Avdek's code ·
+  <a href="licenses.txt">MIT License</a> ·
+  <a href="https://github.com/KJTuttle/legendrian_links">Source code</a>
+</footer>
 <script>
 'use strict';
 (() => {
@@ -119,7 +127,7 @@
     const next = document.createElement('iframe');
     next.title = 'Legendrian links';
     next.srcdoc = html;
-    if (frame) frame.replaceWith(next); else document.body.append(next);
+    if (frame) frame.replaceWith(next); else document.querySelector('footer').before(next);
     frame = next;
     showAbout(false);
   }

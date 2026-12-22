@@ -6,6 +6,8 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 
 > **Status:** under active development. If you have pickles or results from before December 2026, read [Changes that affect old results](#changes-that-affect-old-results).
 
+> **No warranty:** the software is provided "as is", without warranty of any kind (see the [license](LICENSE)). The authors do not claim that its results are correct, so check any result you rely on.
+
 ![The polyfillable link, a two-component Legendrian link given as a plat. Left: its front, with crossings 3,1,2,2,1,3,3. Right: the resolved diagram the program computes with, its chords labeled {1} to {10}, a base point t0 or t1 on each component, and arrows for the orientations](docs/figures/polyfillable.svg)
 
 **Contents:** [Overview](#overview) · [Quick start](#quick-start) · [Web interface](#web-interface) · [Python interface](#python-interface) · [Command line](#command-line) · [Conventions](#conventions) · [1-handles](#1-handles) · [Planar diagram algebra](#planar-diagram-algebra-rsft) · [Surgery contact homology](#surgery-contact-homology) · [Symplectic homology](#symplectic-homology) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Changes that affect old results](#changes-that-affect-old-results) · [To do list](#to-do-list) · [Credits](#credits)
@@ -142,7 +144,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 
 | Page | What it does |
 |---|---|
-| `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. |
+| `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. The LaTeX opens with a comment that credits this project. |
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/editor` | Draw a plat by tapping the front projection, then compute it. Starts from `n_strands` and `crossings`, or `link`. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
