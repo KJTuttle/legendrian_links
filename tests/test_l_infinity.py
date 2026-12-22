@@ -352,6 +352,7 @@ class TestInput(unittest.TestCase):
         for text in ("", "q_1 +", "q_1 - - q_2", "q_1 2", "q_9", "x_1", "q_1^-1", "1.5 q_1", "q_1q_2"):
             with self.subTest(text=text):
                 self.assert_refused(".", a.element, text)
+        self.assert_refused("denominator 0", a.element, "q_1 + 1/0 q_2")
         self.assert_refused("not a letter such as", parse_word, "q_1 r_2")
 
     def test_even_letters_p_have_powers(self):

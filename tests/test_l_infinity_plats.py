@@ -38,9 +38,10 @@ def plat_of(name):
     return PlatDiagram(LINKS[name]['n_strands'], LINKS[name]['front_crossings'])
 
 
-def in_r3(max_crossings, min_crossings=0):
+def in_r3(larger):
+    """The links of links.json without 1-handles that have more than 24 crossings (larger), or at most 24."""
     return [name for name, link in LINKS.items() if not link.get('num_strands_per_handle')
-            and min_crossings <= len(link['front_crossings']) <= max_crossings]
+            and (len(link['front_crossings']) > 24) == larger]
 
 
 class TestMasterEquation(unittest.TestCase):
@@ -76,13 +77,13 @@ class TestMasterEquation(unittest.TestCase):
         self.assertGreater(rotating, 20)
 
     def test_links(self):
-        for name in in_r3(24):
+        for name in in_r3(larger=False):
             with self.subTest(link=name):
                 self.assertGreater(self.check(plat_of(name)), 0)
 
     @pytest.mark.slow
     def test_larger_links(self):
-        names = in_r3(31, min_crossings=25)
+        names = in_r3(larger=True)
         self.assertIn('K13n3158', names)
         for name in names:
             with self.subTest(link=name):
