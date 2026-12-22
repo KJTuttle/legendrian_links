@@ -2,6 +2,8 @@
 
 Compute invariants of Legendrian links from their plat diagrams: Legendrian contact homology (LCH), Avdek's planar diagram algebra (PDA), their augmentations and (bi)linearized homology, ruling polynomials, and the contact and symplectic homology of the 4-manifold obtained by Legendrian surgery on the link. Use it from a web application (no coding needed) or from Python.
 
+This project is a fork of Russell Avdek's legendrian_links, extended to Legendrian links in #^k(S^1×S^2). Many thanks to Russell for making the original code available.
+
 > **Status:** under active development. If you have pickles or results from before December 2026, read [Changes that affect old results](#changes-that-affect-old-results).
 
 ![The polyfillable link, a two-component Legendrian link given as a plat. Left: its front, with crossings 3,1,2,2,1,3,3. Right: the resolved diagram the program computes with, its chords labeled {1} to {10}, a base point t0 or t1 on each component, and arrows for the orientations](docs/figures/polyfillable.svg)
