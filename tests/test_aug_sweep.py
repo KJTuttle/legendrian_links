@@ -214,6 +214,14 @@ class TestDropping(unittest.TestCase):
         self.assertEqual(aug_sweep.layer_sizes(trefoil_front(2)), [1, 2, 3, 2])
         self.assertEqual(aug_sweep.layer_sizes(trefoil_front(2), prune=False), [1, 2, 3, 3])
 
+    def test_completable_pairings_of_the_hopf_link(self):
+        """Both crossings have odd degree, so only an ungraded ruling can switch there, at both of them."""
+        cusps, crossed = (1, 0, 3, 2), (2, 3, 0, 1)
+        for grading_mod, expected in [(0, [{cusps}, {crossed}, {cusps}]),
+                                      (1, [{cusps, crossed}, {cusps, crossed}, {cusps}])]:
+            front = plain_front([1, 1], 3, grading_mod)
+            self.assertEqual(aug_sweep._completable_pairings(front, NO_LIMITS), expected)
+
     def test_same_counts(self):
         """Counts with and without the dropping agree for fronts [1, ..., 1] at every choice of start values."""
         n_positive = 0
@@ -245,15 +253,18 @@ class TestDropping(unittest.TestCase):
 
 
     def test_same_counts_on_random_links(self):
-        """Counts with and without the dropping agree, over even and odd p and grading_mod."""
+        """Counts with and without the dropping agree, over even and odd p and grading_mod. The dropping leaves the
+        start matrix exactly when the front has a graded normal ruling."""
         rng, positive, smaller = random.Random(40), Counter(), 0
         while min(positive[key] for key in itertools.product((0, 1), repeat=2)) < 15:
             pd = random_plat(rng, max_strands=6)
             p, grading_mod = rng.choice([2, 3, 5]), rng.choice(rhos(pd))
             shifts = random_shifts(rng, pd, p)
-            if not pd.ruling_polynomial(grading_mod, shifts) and rng.random() < 0.9:
-                continue
             front = plat_front(pd, p, grading_mod, maslov_shifts=shifts)
+            has_ruling = bool(pd.ruling_polynomial(grading_mod, shifts))
+            self.assertEqual(aug_sweep.layer_sizes(front)[0], has_ruling, front)
+            if not has_ruling and rng.random() < 0.9:
+                continue
             count = aug_sweep.count_augmentations(front)
             self.assertEqual(count, aug_sweep.count_augmentations(front, prune=False), front)
             positive[p % 2, grading_mod % 2] += count > 0
