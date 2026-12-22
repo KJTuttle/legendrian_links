@@ -1,5 +1,7 @@
 import itertools
 import random
+import signal
+import time
 import unittest
 from contextlib import contextmanager
 from unittest import mock
@@ -193,6 +195,33 @@ class TestGroebnerTimeoutEscape(unittest.TestCase):
         self.assertEqual(comparable_list_of_dicts(got), comparable_list_of_dicts(expected))
         self.assertEqual(comparable_list_of_dicts(polynomials.expand_zero_set_from_unset(got, modulus=2)),
                          comparable_list_of_dicts([{a: 1, b: 1, c: 1}]))
+
+    @unittest.skipUnless(hasattr(signal, 'SIGALRM'), 'needs SIGALRM')
+    def test_alarm_of_the_caller_survives(self):
+        """timeout_ctx puts back the caller's SIGALRM handler and the time left on its timer."""
+        fired = []
+
+        def handler(signum, frame):
+            fired.append(signum)
+
+        old_handler = signal.signal(signal.SIGALRM, handler)
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 100)
+            with polynomials.timeout_ctx(0.01):
+                time.sleep(1)
+            left, _ = signal.setitimer(signal.ITIMER_REAL, 0)
+            self.assertTrue(90 < left < 100, left)
+            self.assertIs(signal.getsignal(signal.SIGALRM), handler)
+            # A timer that runs out inside the block fires after it, once
+            signal.setitimer(signal.ITIMER_REAL, 0.01)
+            with polynomials.timeout_ctx(10):
+                time.sleep(0.05)
+                self.assertEqual(fired, [])
+            time.sleep(0.05)
+            self.assertEqual(fired, [signal.SIGALRM])
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, old_handler)
 
 
 class TestZeroSetBruteForce(unittest.TestCase):

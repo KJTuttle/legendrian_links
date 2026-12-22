@@ -11,6 +11,7 @@ import threading
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from time import monotonic
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import sympy
@@ -97,6 +98,9 @@ def in_main_thread() -> bool:
 def timeout_ctx(time: float) -> Iterator[None]:
     """Stop the body of the with block, without an error, after time seconds.
 
+    An alarm the caller had set is put on hold and set again afterwards, with the time that is left, and the caller's
+    SIGALRM handler is put back.
+
     The alarm can arrive just as the body finishes, before the cleanup below runs; the TimeoutError then comes out of
     the with statement. Callers should also catch TimeoutError around the with block (see _simplify_polys).
 
@@ -106,8 +110,11 @@ def timeout_ctx(time: float) -> Iterator[None]:
         raise RuntimeError("timeout_ctx needs SIGALRM, which only POSIX systems have.")
     if not in_main_thread():
         raise RuntimeError("Trying to use timeout_ctx outside of main thread.")
+    # Stop the caller's timer first, so that it cannot fire while our handler is in place.
+    held_time, held_interval = signal.setitimer(signal.ITIMER_REAL, 0)
+    started = monotonic()
     # Register a function to raise a TimeoutError on the signal.
-    signal.signal(signal.SIGALRM, raise_timeout_error)
+    held_handler = signal.signal(signal.SIGALRM, raise_timeout_error)
     # Schedule the signal to be sent after ``time``.
     # Using signal.alarm(time) requires time to be int while signal.setitimer allows float.
     # This is essential as waiting 1 second can be extremely expensive.
@@ -117,15 +124,19 @@ def timeout_ctx(time: float) -> Iterator[None]:
     except TimeoutError:
         LOG.debug(f"Timeout reached at {time}s")
     finally:
-        # Cancel the timer and unregister the signal so it won't be triggered if the timeout is not reached.
+        # Cancel the timer and put the caller's handler back, so ours won't be triggered if the timeout is not reached.
+        # The handler is None when it was not set from Python, and then it cannot be put back.
         # The alarm can still arrive while this runs; retry until both calls have gone through.
         while True:
             try:
                 signal.setitimer(signal.ITIMER_REAL, 0)
-                signal.signal(signal.SIGALRM, signal.SIG_IGN)
+                signal.signal(signal.SIGALRM, signal.SIG_IGN if held_handler is None else held_handler)
                 break
             except TimeoutError:
                 continue
+        if held_time:
+            # A time that ran out meanwhile gives an alarm at once (0 would cancel it)
+            signal.setitimer(signal.ITIMER_REAL, max(held_time - (monotonic() - started), 1e-6), held_interval)
 
 
 def raise_timeout_error(signum: int, frame: Any) -> NoReturn:
