@@ -7,6 +7,7 @@ non-commutative polynomials and reads m_1 and m_2 off the conjugated differentia
 unknot and trefoil (Sections 4.4.2 and 4.4.3), Ng-Rutherford-Shende-Sivek's m(9_45) (arXiv:1511.06724, Section 1), and
 the Hopf link and the unlink of two unknots, worked out by hand. m_k for k >= 3 is compared with the (k + 1)-copy, and
 checked against the A-infinity relations (NRSSZ (2.1))."""
+import functools
 import itertools
 import math
 import random
@@ -1138,6 +1139,102 @@ class TestDimensionTable(unittest.TestCase):
         self.assertEqual(profiles[0], ac.DimensionProfile(a, (c, c, a, b, b), (a, b, b, d, d)))
         for order in itertools.permutations(range(5)):
             self.assertEqual(ac.dimension_profiles(self.reordered(M9_45_TABLE, order)), [profiles[i] for i in order])
+
+
+class TestComposition(unittest.TestCase):
+    """composition, its rank profile and product_profile."""
+
+    CASES = [(M9_45_2, 2, 0), (M9_45_2, 3, 0), (M9_45_2, 2, 2), ('trefoil', 3, 0)]    # (plat, p, grading_mod)
+
+    @staticmethod
+    def degrees(base, e_1, e_2):
+        return sorted(ac.cohomology_dimensions(base, e_1, e_2))
+
+    def test_unit(self):
+        """The unit of End(e) is the identity on both sides, in every degree."""
+        for plat, p, m in self.CASES:
+            base, augs, _ = class_representatives(plat, p, m)
+            for e_1, e_2 in itertools.product(augs, repeat=2):
+                one_1, one_2 = (ac.endomorphism_algebra(base, e).unit for e in (e_1, e_2))
+                for i in self.degrees(base, e_1, e_2):
+                    left = ac.composition(base, e_1, e_2, e_2, 0, i).products
+                    right = ac.composition(base, e_1, e_1, e_2, i, 0).products
+                    n = len(right)
+                    self.assertEqual([ac._apply([row[a] for row in left], one_2, p) for a in range(n)],
+                                     [{a: 1} for a in range(n)], (plat, p, m))
+                    self.assertEqual([ac._apply(list(row), one_1, p) for row in right], [{b: 1} for b in range(n)])
+
+    def test_associative(self):
+        """(c b) a = c (b a) on every fourfold choice from four random classes, in all degrees where the three factors
+        and the target have nonzero cohomology."""
+        rng, n_nonzero = random.Random(6), 0
+        for plat, p, m in self.CASES:
+            base, augs, _ = class_representatives(plat, p, m)
+            augs = rng.sample(augs, 4)
+            products = functools.cache(lambda e_1, e_2, e_3, i, j: ac.composition(base, e_1, e_2, e_3, i, j).products)
+            for e in itertools.product(augs, repeat=4):
+                target = self.degrees(base, e[0], e[3])
+                for i, j, k in itertools.product(*(self.degrees(base, e[n], e[n + 1]) for n in (2, 1, 0))):
+                    if base.reduce_degree(i + j + k) not in target:
+                        continue
+                    cb, ba = products(*e[1:], i, j), products(*e[:3], j, k)
+                    cb_a, c_ba = products(e[0], e[1], e[3], i + j, k), products(e[0], e[2], e[3], i, j + k)
+                    for x, y, z in itertools.product(range(len(cb)), range(len(ba)), range(len(ba[0]))):
+                        product = ac._apply([row[z] for row in cb_a], cb[x][y], p)
+                        self.assertEqual(product, ac._apply(list(c_ba[x]), ba[y][z], p), (plat, p, m, i, j, k))
+                        n_nonzero += bool(product)
+        self.assertGreater(n_nonzero, 400)
+
+    def test_endomorphism_algebra(self):
+        """In degrees (0, 0) on End(e) the products are those of endomorphism_algebra."""
+        for plat, p, m in self.CASES:
+            base, augs, _ = class_representatives(plat, p, m)
+            for e in augs:
+                products = ac.composition(base, e, e, e, 0, 0).products
+                self.assertEqual(products, ac.endomorphism_algebra(base, e).products, (plat, p, m))
+
+    def test_isomorphic_augmentations(self):
+        """The rank profile does not change when each augmentation is replaced by a random member of its class."""
+        rng = random.Random(7)
+        for plat, p, m in self.CASES:
+            base, _, classes = class_representatives(plat, p, m)
+            for _ in range(12):
+                chosen = [rng.choice(classes) for _ in range(3)]
+                e = [c[0] for c in chosen]
+                i, j = (rng.choice(self.degrees(base, e[n], e[n + 1])) for n in (1, 0))
+                others = [rng.choice(c) for c in chosen]
+                self.assertEqual(ac.composition(base, *e, i, j).rank_profile(),
+                                 ac.composition(base, *others, i, j).rank_profile(), (plat, p, m, i, j))
+
+    def test_rank_profile_by_hand(self):
+        """Over F_3, with b_0 a_0 = c_0, b_0 a_1 = c_1, b_1 a_0 = c_1 and b_1 a_1 = 0: b = s b_0 + t b_1 has rank 2 if
+        s != 0 (6 of them) and 1 if s = 0 and t != 0 (2 of them). With b_1 a_0 = 0 instead, b has rank 0 when s = 0,
+        and a = u a_0 + v a_1 has rank 1 unless it is 0."""
+        product = ac.Composition((({0: 1}, {1: 1}), ({1: 1}, {})), (2, 2, 2), 3)
+        ranks = ((0, 1), (1, 2), (2, 6))
+        self.assertEqual(product.rank_profile(), ac.RankProfile((2, 2, 2), 2, ranks, ranks))
+        product = ac.Composition((({0: 1}, {1: 1}), ({}, {})), (2, 2, 2), 3)
+        self.assertEqual(product.rank_profile(), ac.RankProfile((2, 2, 2), 2, ((0, 3), (2, 6)), ((0, 1), (1, 8))))
+        empty = ac.Composition((), (0, 1, 1), 3)
+        self.assertEqual(empty.rank_profile(), ac.RankProfile((0, 1, 1), 0, ((0, 1),), ((0, 3),)))
+
+    def test_too_many_elements(self):
+        """rank_profile and product_profile refuse to list too many elements; composition lists none. On the trefoil
+        H^1 Hom_+(e, e) has 3^2 elements, as the first factor (i = 1) and as the second (j = 1)."""
+        base, augs, _ = class_representatives('trefoil', 3)
+        e = augs[0]
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(ac, 'MAX_ENUMERATION', 9)
+            expected = ac.product_profile(base, e)
+            self.assertEqual([pair for pair, _ in expected], [(0, 0), (0, 1), (1, 0)])
+            patch.setattr(ac, 'MAX_ENUMERATION', 8)
+            for i, j, degree in ((1, 0, 'i'), (0, 1, 'j')):
+                product = ac.composition(base, e, e, e, i, j)
+                self.assertEqual(product.dimensions, (1 + i, 1 + j, 2))
+                with self.assertRaisesRegex(ac.TooManyElements, rf'3\^2 elements of H\^{degree}'):
+                    product.rank_profile()
+            with self.assertRaises(ac.TooManyElements):
+                ac.product_profile(base, e)
 
 
 class TestFiniteAlgebra(unittest.TestCase):

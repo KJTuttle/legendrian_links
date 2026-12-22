@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
@@ -815,6 +816,88 @@ def endomorphism_algebra(dga: BasePointedDGA, e: Augmentation) -> FiniteAlgebra:
         for a in h0.representatives)
     identity = {k: c for k, c in enumerate(h0.coordinates(unit(dga), p)) if c}
     return FiniteAlgebra(products, identity, p)
+
+
+RankCounts = tuple[tuple[int, int], ...]    # pairs (rank, number of elements), sorted
+
+
+class RankProfile(NamedTuple):
+    """Numbers of a Composition H^i Hom_+(e_2, e_3) x H^j Hom_+(e_1, e_2) -> H^{i+j} Hom_+(e_1, e_3) that do not depend
+    on the bases, nor on the choice of e_1, e_2 and e_3 in their isomorphism classes."""
+    dimensions: tuple[int, int, int]    # of H^i, H^j and H^{i+j}
+    span: int                           # the dimension of the span of all products
+    left: RankCounts                    # for each rank, how many b in H^i give a map a -> b a of this rank
+    right: RankCounts                   # for each rank, how many a in H^j give a map b -> b a of this rank
+
+
+def _rank_counts(matrices: Sequence[Sequence[Vector]], n_rows: int, p: int) -> RankCounts:
+    """For each rank, how many of the p^n combinations of these n matrices, each a list of columns, have it. Nonzero
+    multiples have the same rank, so only combinations whose first nonzero coefficient is 1 are listed."""
+    n = len(matrices)
+    counts = Counter({0: 1})    # the zero combination
+    for first in range(n):
+        for rest in itertools.product(range(p), repeat=n - first - 1):
+            coefficients = {first: 1} | {first + 1 + k: c for k, c in enumerate(rest) if c}
+            columns = [_apply(list(column), coefficients, p) for column in zip(*matrices, strict=True)]
+            counts[rank_mod_p(_sparse(columns, n_rows), p)] += p - 1
+    return tuple(sorted(counts.items()))
+
+
+@dataclass(frozen=True)
+class Composition:
+    """The product H^i Hom_+(e_2, e_3) x H^j Hom_+(e_1, e_2) -> H^{i+j} Hom_+(e_1, e_3), (b, a) -> b a, by structure
+    constants: products[k][l] is the product of basis classes k of H^i and l of H^j, as a vector in the basis of
+    H^{i+j}. dimensions are those of H^i, H^j and H^{i+j}, and p is the characteristic."""
+    products: tuple[tuple[Vector, ...], ...]
+    dimensions: tuple[int, int, int]
+    p: int
+
+    def is_zero(self) -> bool:
+        """Whether every product is 0."""
+        return not any(product for row in self.products for product in row)
+
+    def rank_profile(self) -> RankProfile:
+        """The RankProfile, by listing the elements of H^i and of H^j. Raises TooManyElements when one of them has more
+        than MAX_ENUMERATION."""
+        n_left, n_right, n_target = self.dimensions
+        for degree, n in (('i', n_left), ('j', n_right)):
+            if self.p ** n > MAX_ENUMERATION:
+                raise TooManyElements(f"The rank profile lists the {self.p}^{n} elements of H^{degree}, more than "
+                                      f"{MAX_ENUMERATION}")
+        by_right = [[row[k] for row in self.products] for k in range(n_right)]
+        everything = [product for row in self.products for product in row]
+        return RankProfile(self.dimensions, rank_mod_p(_sparse(everything, n_target), self.p),
+                           _rank_counts(self.products, n_target, self.p), _rank_counts(by_right, n_target, self.p))
+
+
+def composition(
+    dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation, e_3: Augmentation, i: int, j: int
+) -> Composition:
+    """The product H^i Hom_+(e_2, e_3) x H^j Hom_+(e_1, e_2) -> H^{i+j} Hom_+(e_1, e_3) that m_2 induces, [b][a] =
+    [m_2(b, a)], in the bases that cohomology returns (m_2 is a chain map for m_1, NRSSZ Section 3.3). The later
+    morphism is the first factor, and i is its degree, as in m2 and endomorphism_algebra, which is the case e_1 = e_2 =
+    e_3 and i = j = 0. Degrees are mod grading_mod."""
+    p = dga.coeff_mod
+    later = cohomology(dga, m1_columns(dga, e_2, e_3), i).representatives
+    earlier = cohomology(dga, m1_columns(dga, e_1, e_2), j).representatives
+    target = cohomology(dga, m1_columns(dga, e_1, e_3), i + j)
+    coefficients = m2_coefficients(dga, e_1, e_2, e_3)
+    products = tuple(
+        tuple({k: c for k, c in enumerate(target.coordinates(m2(dga, coefficients, b, a), p)) if c} for a in earlier)
+        for b in later)
+    return Composition(products, (len(later), len(earlier), len(target.representatives)), p)
+
+
+ProductProfile = tuple[tuple[tuple[int, int], RankProfile], ...]    # pairs ((i, j), RankProfile), sorted by (i, j)
+
+
+def product_profile(dga: BasePointedDGA, e: Augmentation) -> ProductProfile:
+    """The rank profiles of the products H^i x H^j -> H^{i+j} on End(e) = H^* Hom_+(e, e), as pairs ((i, j), profile)
+    sorted by (i, j), for the degrees (mod grading_mod) where the product is not 0. Isomorphic augmentations have the
+    same one. Raises TooManyElements as Composition.rank_profile does."""
+    degrees = sorted(cohomology_dimensions(dga, e, e))
+    products = (((i, j), composition(dga, e, e, e, i, j)) for i in degrees for j in degrees)
+    return tuple((pair, product.rank_profile()) for pair, product in products if not product.is_zero())
 
 
 def _y_part(dga: BasePointedDGA, vector: Vector) -> Vector:
