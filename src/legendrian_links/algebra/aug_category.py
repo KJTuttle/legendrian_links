@@ -852,6 +852,27 @@ def automorphism_count_from_algebra(dga: BasePointedDGA, e: Augmentation) -> int
     return endomorphism_algebra(dga, e).count_units()
 
 
+def isomorphism_class_size(dga: BasePointedDGA, e: Augmentation) -> int:
+    """The number of augmentations isomorphic to e in Aug_+, e included, over every choice of units t_j (NRSS
+    arXiv:1511.06724v1, Corollary 11):
+
+        q^(dim Hom^0 - dim B^0 - l) (q - 1)^l / |Aut e|,
+
+    with q = coeff_mod, l the number of components, Hom^0 the degree 0 part of the complex Hom_+(e, e) and B^0 its
+    coboundaries. Raises ValueError unless grading_mod is 0, since the corollary is stated for Z gradings,
+    ArithmeticError if the division is not exact, and TooManyElements as automorphism_count does."""
+    if dga.grading_mod:
+        raise ValueError(f"isomorphism_class_size needs Z gradings (grading_mod 0), not grading_mod {dga.grading_mod}: "
+                         f"use isomorphism_classes, which lists the classes")
+    q, n_components = dga.coeff_mod, dga.n_components
+    exponent = len(dga.hom_basis(0)) - _degree_zero(dga, e, e).coboundary_dimension - n_components
+    numerator, automorphisms = q ** exponent * (q - 1) ** n_components, automorphism_count(dga, e)
+    size, remainder = divmod(numerator, automorphisms)
+    if remainder:
+        raise ArithmeticError(f"The size of an isomorphism class would be {numerator}/{automorphisms}, not an integer")
+    return size
+
+
 def isomorphism(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> Vector | None:
     """A closed element of degree 0 in Hom_+(e_1, e_2) whose class is an isomorphism e_1 -> e_2 in H^0 Aug_+, or None
     if there is none.
