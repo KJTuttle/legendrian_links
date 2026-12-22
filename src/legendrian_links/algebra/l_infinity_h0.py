@@ -9,7 +9,8 @@ the letters q_j and t_i^{+-1}, with the differential l_1 of degree -1.
 What is proven. l_2 is a Poisson bracket on the homology of (A, l_1), over a field of characteristic other than 2
 (Corollary 3.7). l_2 and the product have degree 0, so H_0 is a Poisson subalgebra. Over a field of characteristic 0 the
 Poisson algebra on homology is invariant under Legendrian isotopy of pointed links with their Maslov potentials
-(Proposition 5.4), and so is H_0 with its bracket. The reduction below is elementary, with its proof.
+(Proposition 5.4), and so is H_0 with its bracket. The reduction below is explained in item 3, with a reference for the
+step on homology.
 
 1. The setting. Every |t_i| must be 0; for a plat this means rotation number 0 on each component. Then a monomial of
 negative degree contains a letter q_j with |q_j| < 0.
