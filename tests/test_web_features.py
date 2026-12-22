@@ -326,7 +326,7 @@ class TestPages(unittest.TestCase):
             self.assertIn(r'\begin{align*}', tex)
             self.assertIn(r'\partial a_{4}', tex)
             # The credit is a comment, so it does not print
-            self.assertRegex(tex, r'^% .*by Kevin Tuttle and Russell Avdek\n% https://\S+\n% ')
+            self.assertRegex(tex, r"^% .*Kevin Tuttle's .*Russell Avdek's code\n% https://\S+\n% ")
             response = self.client.get('/export.json?n_strands=4&crossings=9')
             self.assertEqual(response.status_code, 400)
 

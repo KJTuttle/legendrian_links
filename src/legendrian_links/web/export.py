@@ -10,7 +10,7 @@ from typing import Any
 from legendrian_links.web.arguments import SH_WINDOW, SURGERY_WINDOW, LinkRequest
 
 # The credit in the comment that opens a LaTeX export
-CREDIT = 'computed with Legendrian Links by Kevin Tuttle and Russell Avdek'
+CREDIT = "computed with Kevin Tuttle's Legendrian Links, based on Russell Avdek's code"
 CREDIT_URL = 'https://kjtuttle.github.io/legendrian_links/'
 
 
