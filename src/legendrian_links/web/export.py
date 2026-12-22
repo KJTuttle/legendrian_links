@@ -32,10 +32,13 @@ def to_csv(data: dict[str, Any]) -> str:
             writer.writerow([f"{section} differential", g['name'], g['grading'], g['differential']])
         if 'n_augs' in dga:
             writer.writerow([f"{section} augmentations", 'count', '', dga['n_augs']])
+            if dga['n_augs_in_all'] is not None:
+                writer.writerow([f"{section} augmentations", 'count without aug_fill_na', '', dga['n_augs_in_all']])
+            cut = f"degrees at most {dga['max_degree']}" if dga['max_degree'] is not None else ''
             for p in dga['lin_polys']:
-                writer.writerow([f"{section} linearized polynomial", '', '', p])
+                writer.writerow([f"{section} linearized polynomial", '', cut, p])
             for p in dga['bilin_polys'] or []:
-                writer.writerow([f"{section} bilinearized polynomial", '', '', p])
+                writer.writerow([f"{section} bilinearized polynomial", '', cut, p])
     for row in data.get('rulings') or []:
         writer.writerow(['ruling polynomial', f"rho {row['rho']}", '', row['polynomial'] or row['reason']])
     surgery = data.get('surgery')
@@ -100,9 +103,11 @@ def python_code(req: LinkRequest) -> str:
         lines += ["pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)",
                   "for g, d in pd.lch_dga.differentials.items():", "    print(g, '->', d)"]
     if req.lch:
+        # With 1-handles the degrees stop at handle_max_degree - 1, which is 0 by default
+        label = 'linearized, degrees at most 0' if req.strands_per_handle else 'linearized'
         lines += [f"pd.set_lch(coeff_mod={req.coeff_mod})" if req.coeff_mod != 2 else "pd.set_lch()",
                   "print(len(pd.lch_dga.augmentations), 'augmentations')",
-                  "print('linearized:', pd.lch_dga.lin_poly_list)"]
+                  f"print('{label}:', pd.lch_dga.lin_poly_list)"]
     if req.rsft:
         lines += ["pd.set_rsft()", "print('RSFT linearized:', pd.rsft_dga.lin_poly_list)"]
     for rho in req.ruling_rhos:

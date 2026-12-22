@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from urllib.parse import urlencode
 
 import sympy
 from werkzeug.datastructures import MultiDict
@@ -361,7 +362,7 @@ class TestPages(unittest.TestCase):
         self.assertIn('compares LCH and rulings', html)
         self.assertIn('ruling polynomial', html)
         self.assertIn('it ignored auto_dgas', html)
-        self.assertIn('tb 1, rot 0', html)
+        self.assertIn('tb 1, |rot| 0', html)
 
     def test_unknown_link_suggests_names(self):
         status, html = self.get('/?link=trefoil')
@@ -507,6 +508,49 @@ class TestPages(unittest.TestCase):
             self.assertIn('style="width: max(436px, min(100%, 698px)); height: auto"', html)
             # The drawing alone, as a file, keeps its size
             self.assertNotIn(b'max(', self.client.get('/draw.svg?link=m3_1').data)
+
+    def compared(self, a: str, options: str) -> str:
+        with app_config():
+            status, html = self.get('/compare?' + urlencode({'a': a, 'b': f'{a}&{options}'}))
+        self.assertEqual(status, 200)
+        return html
+
+    def test_compare_the_same_link_twice(self):
+        """Two diagrams, or two orientations, of one Legendrian link are never called different."""
+        link = 'n_strands=6&crossings=3,2,1,1,4,3,3'
+        for a, options in (
+            ('n_strands=4&crossings=2,1&auto_dgas=lch', 'reverse_front=true'),        # the sign of rot
+            ('n_strands=4&crossings=2,1&auto_dgas=lch', 'orientation_flips=true'),
+            (f'{link}&auto_dgas=lch', 'reverse_front=true'),                          # Maslov potentials of a link
+            (f'{link}&rulings=true', 'reverse_front=true'),
+            ('n_strands=4&crossings=1,1&auto_dgas=lch&rulings=true', 'orientation_flips=true,false'),
+            ('n_strands=4&crossings=1,2,2,0,2,1&auto_dgas=lch', 'aug_fill_na=1'),     # some of the augmentations
+            ('n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', 'spec_poly=true'),
+            ('n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', 'rsft_partition=0,1'),
+            ('n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', 'rsft_algebra=cyclic'),
+        ):
+            with self.subTest(a=a, options=options):
+                self.assertNotIn('not Legendrian isotopic', self.compared(a, options))
+
+    def test_compare_shows_dependent_values_for_reference(self):
+        html = self.compared('n_strands=6&crossings=3,2,1,1,4,3,3&auto_dgas=lch', 'reverse_front=true')
+        self.assertIn('for reference', html)
+        self.assertIn('LCH over Z/2: linearized polynomials', html)
+
+    def test_page_says_what_the_polynomials_leave_out(self):
+        with app_config():
+            _, handle = self.get('/?n_strands=2&num_strands_per_handle=2&orientation_flips=true,false&auto_dgas=lch')
+            _, partial = self.get('/?n_strands=4&crossings=1,2,2,0,2,1&auto_dgas=lch&aug_fill_na=1')
+            _, plain = self.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch')
+        self.assertIn('handle_max_degree', handle)
+        self.assertIn('of the 6 augmentations', ' '.join(partial.split()))
+        self.assertNotIn('handle_max_degree', plain)
+
+    def test_rulings_without_disks(self):
+        with app_config():
+            status, html = self.get('/?n_strands=4&crossings=1,1,1&lazy_disks=true&rulings=true')
+        self.assertEqual(status, 200)
+        self.assertIn('ruling', html)
 
 
 if __name__ == '__main__':

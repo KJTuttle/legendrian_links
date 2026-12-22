@@ -177,6 +177,10 @@ pairs of generators{% endif %}.</p>
   </tr>
   {% endfor %}
 </table>
+{% if not sh["acyclic"] %}
+<p class="aside">Stable means that the rank did not change from one window of weights to the next. That is evidence, not
+  proof: a stable rank can be too low or too high.</p>
+{% endif %}
 {% for warning in sh["warnings"] %}<p class="aside">{{ warning }}</p>{% endfor %}
 {% endif %}
 </section>

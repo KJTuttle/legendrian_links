@@ -227,6 +227,11 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
             output["deg_0_gens"] = []
             output["augs"] = []
         output["bilin_polys"] = dga.bilin_polys or {}
+        # With 1-handles the polynomials leave out the degrees above this (None: no degree is left out)
+        output["max_degree"] = dga.homology_max_degree
+        # aug_fill_na can keep only some of the augmentations; None when they are all listed
+        output["n_augs_in_all"] = (dga._count_augs_from_compressed()
+                                   if dga.augmentations is not None and not dga.has_all_augmentations() else None)
         # Pairs whose (bi)linearized differential has d^2 != 0 (set_all_bilin checks; older pickles have no record)
         output["d_squared_failures"] = len(getattr(dga, "bilin_d_squared_failures", None) or [])
         output["n_bilin_pairs"] = len(output["bilin_polys"])
@@ -246,7 +251,7 @@ def format_z_polynomial(polynomial: dict[int, int]) -> str:
 
 def get_rulings_context(pd: ll.PlatDiagram, rhos: list[int]) -> list[dict[str, Any]]:
     """One row for each rho: the rho-graded ruling polynomial and the number of rulings, or why there are none."""
-    rows = []
+    rows: list[dict[str, Any]] = []
     for rho in rhos:
         try:
             polynomial = pd.ruling_polynomial(rho=rho)
@@ -304,8 +309,9 @@ def get_sh_context(pd: ll.PlatDiagram, req: LinkRequest) -> dict[str, Any]:
         return output
     output["rows"] = [
         {"j": j, "sh_degree": result.sh_degree[j], "rank": result.h[j],
-         "stable": "yes" if result.h_stable[j] else "no"}
+         "stable": "proven" if result.acyclic else "yes" if result.h_stable[j] else "no"}
         for j in result.degrees]
+    output["acyclic"] = bool(result.acyclic)
     output["warnings"] = result.warnings
     return output
 
@@ -388,6 +394,9 @@ def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
             lin_polys=[str(p) for p in ctx['lin_poly_list'] or []],
             bilin_polys=(None if ctx['commutative'] or ctx['lin_only']
                          else [str(p) for p in ctx['bilin_poly_list'] or []]),
+            max_degree=ctx['max_degree'],
+            n_augs_in_all=ctx['n_augs_in_all'],
+            d_squared_failures=ctx['d_squared_failures'],
             augmentations=ctx['augs'],
         )
     return jsonable(output)  # type: ignore[no-any-return]
@@ -418,30 +427,69 @@ def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
     return jsonable(data)  # type: ignore[no-any-return]
 
 
+def _tb_and_abs_rot(data: dict[str, Any]) -> list[list[int | None]]:
+    """[tb, |rot|] of each component, in a standard order (None and None with 1-handles). The code picks the
+    orientation of each component from the diagram, and reversing it changes the sign of rot."""
+    return sorted([c['tb'], None if c['rot'] is None else abs(c['rot'])] for c in data['diagram']['components'])
+
+
 def classical_invariants(data: dict[str, Any]) -> str:
-    """The number of components and their (tb, rot), in a standard order, as text: results with equal text can be
+    """The number of components and their (tb, |rot|), in a standard order, as text: results with equal text can be
     the same link. Used to find saved results that may have the same invariants."""
-    pairs = sorted([c['tb'], c['rot']] for c in data['diagram']['components'])
-    return json.dumps(pairs)
+    return json.dumps(_tb_and_abs_rot(data))
+
+
+def _invariant_entries(data: dict[str, Any]) -> list[tuple[str, Any, bool]]:
+    """(name, value, whether it is an invariant of the link) for the components, the (bi)linearized polynomials of each
+    DGA and the ruling polynomials of a summary. The name says which options the value depends on. An entry is not an
+    invariant of the unoriented Legendrian link when it depends on
+
+    - the relative Maslov potentials of the components of a link, which the code reads off the diagram: the LCH
+      polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho other than 1;
+    - which augmentations are listed (aug_fill_na);
+    - complexes with d^2 != 0 (rsft_algebra=tensor), whose polynomials are not homology."""
+    request, pairs = data['request'], _tb_and_abs_rot(data)
+    is_link = len(pairs) > 1
+    entries: list[tuple[str, Any, bool]] = [('components', len(pairs), True)]
+    if all(tb is not None for tb, _ in pairs):
+        entries.append(('tb, |rot|', '; '.join(f"tb {tb}, |rot| {rot}" for tb, rot in pairs), True))
+    for dga in data['dgas']:
+        if dga.get('lin_polys') is None:
+            continue
+        rsft = dga['name'] == 'RSFT'
+        partition = request.get('rsft_partition') if rsft else None
+        algebra = request['rsft_algebra'] if rsft else 'commutative'
+        options = [f"rsft_algebra={algebra}"] if algebra != 'commutative' else []
+        options += ['rsft_h1_coefficients'] if rsft and request.get('rsft_h1_coefficients') else []
+        options += [f"rsft_partition={'|'.join(','.join(map(str, block)) for block in partition)}"] if partition else []
+        options += ['spec_poly'] if request.get('spec_poly') else []
+        options += [f"degrees at most {dga['max_degree']}"] if dga['max_degree'] is not None else []
+        partial = dga['n_augs_in_all'] is not None
+        options += [f"aug_fill_na={request.get('aug_fill_na')}"] if partial else []
+        where = f"{dga['name']} over Z/{dga['coeff_mod']}" if dga['coeff_mod'] else f"{dga['name']} over Z"
+        where += f" ({', '.join(options)})" if options else ''
+        invariant = not (partial or partition or dga['d_squared_failures'] or (is_link and not rsft))
+        if dga['n_augs'] == 0:
+            entries.append((f"{where}: has augmentations", 'no', invariant))
+            continue
+        entries.append((f"{where}: linearized polynomials", ', '.join(sorted(dga['lin_polys'])), invariant))
+        if dga['bilin_polys']:
+            entries.append((f"{where}: bilinearized polynomials", ', '.join(sorted(dga['bilin_polys'])), invariant))
+    entries += [(f"ruling polynomial, rho = {row['rho']}", row['polynomial'] or row['reason'],
+                 not is_link or row['rho'] == 1) for row in data.get('rulings') or []]
+    return entries
 
 
 def comparable_invariants(data: dict[str, Any]) -> dict[str, Any]:
-    """The invariants of a summary that do not depend on the diagram, by name: tb and rot of the components, the
-    linearized and bilinearized polynomials of each DGA (as sorted lists; augmentation counts depend on the diagram),
-    and the ruling polynomials. Two diagrams of the same Legendrian link agree on every one they both have."""
-    pairs = sorted((c['tb'], c['rot']) for c in data['diagram']['components'])
-    output: dict[str, Any] = {'tb, rot': '; '.join(f"tb {tb}, rot {rot}" for tb, rot in pairs)}
-    for dga in data['dgas']:
-        where = f"{dga['name']} over Z/{dga['coeff_mod']}" if dga['coeff_mod'] else f"{dga['name']} over Z"
-        if dga.get('lin_polys') is not None and dga.get('n_augs'):
-            output[f"{where}: linearized polynomials"] = ', '.join(sorted(dga['lin_polys']))
-        if dga.get('bilin_polys') and dga.get('n_augs'):
-            output[f"{where}: bilinearized polynomials"] = ', '.join(sorted(dga['bilin_polys']))
-        if dga.get('n_augs') == 0 and dga.get('lin_polys') is not None:
-            output[f"{where}: has augmentations"] = 'no'
-    for row in data.get('rulings') or []:
-        output[f"ruling polynomial, rho = {row['rho']}"] = row['polynomial'] or row['reason']
-    return output
+    """The invariants of the unoriented Legendrian link in a summary, by name: two diagrams of the same link agree on
+    every one they both have. Augmentation counts depend on the diagram, and _invariant_entries says what else does."""
+    return {name: value for name, value, invariant in _invariant_entries(data) if invariant}
+
+
+def diagram_dependent_values(data: dict[str, Any]) -> dict[str, Any]:
+    """The entries of _invariant_entries that depend on choices the code reads off the diagram, by name. They are
+    shown side by side but never taken as proof that two links differ."""
+    return {name: value for name, value, invariant in _invariant_entries(data) if not invariant}
 
 
 def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:

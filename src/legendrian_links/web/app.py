@@ -63,6 +63,7 @@ from legendrian_links.web.compute import (
     classical_invariants,
     comparable_invariants,
     compute_results,
+    diagram_dependent_values,
     draw_svg,
     looks_like_polynomial,
     polynomial_key,
@@ -437,24 +438,25 @@ def compare() -> Response:
     given = [side for side in sides if side is not None]
     computing = any(side['status'] == 202 for side in given)
     a, b = sides
-    rows = reference = None
+    rows = reference = dependent = None
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
+        dependent = table_rows(diagram_dependent_values(a['data']), diagram_dependent_values(b['data']))
         reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
     failed = [side['status'] for side in given if side['status'] >= 400]
     status = max(failed) if failed else 202 if computing else 200
     ignored = sorted({name for name in request.args if name not in ('a', 'b')})
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
-    page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, reference=reference,
-                                   computing=computing, refresh=REFRESH_SECONDS, notes=notes)
+    page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
+                                   reference=reference, computing=computing, refresh=REFRESH_SECONDS, notes=notes)
     return make_response(page, status)
 
 
 @APP.route('/similar')
 def similar() -> Response:
     """Saved results that agree with the result of the URL arguments on every invariant both have (and have the same
-    tb and rot): candidates for the same Legendrian link, or pairs the computed invariants cannot tell apart."""
+    tb and |rot|): candidates for the same Legendrian link, or pairs the computed invariants cannot tell apart."""
     args = request.args
     try:
         req = request_from(args)
