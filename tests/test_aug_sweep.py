@@ -24,19 +24,6 @@ def trefoil_front(p, **kwargs):
     return plain_front([1, 1, 1], p, start_values=(-1, 1), directions='rllr', potentials=(2, 1, 1, 0), **kwargs)
 
 
-def smallest_max_bytes(front, prune):
-    """The smallest max_bytes with which the count finishes."""
-    low, high = 0, 1 << 40
-    while high - low > 1:
-        middle = (low + high) // 2
-        try:
-            aug_sweep.count_augmentations(front, max_bytes=middle, prune=prune)
-            high = middle
-        except SweepLimitError:
-            low = middle
-    return high
-
-
 def matrices_with_ways(front, layer):
     """{nonzero entries as a string such as '01 23': number of ways} for a layer over F_2."""
     pairs = aug_sweep._Entries(front).pairs
@@ -80,6 +67,47 @@ class TestHandComputations(unittest.TestCase):
             front = plain_front([1] * m, 2, directions='rllr', potentials=(2, 1, 1, 0))
             self.assertEqual({crossing.degree for crossing in front.crossings}, {0}, m)
             self.assertEqual(aug_sweep.count_augmentations(front), count[m], m)
+
+
+class TestList(unittest.TestCase):
+
+    def rows(self, front, **kwargs):
+        """The list as strings of digits, after checking its number of rows against the count and its order."""
+        found = aug_sweep.list_augmentations(front, **kwargs)
+        rows = [''.join(map(str, row)) for row in found.values.tolist()]
+        self.assertEqual(rows, sorted(rows))
+        self.assertEqual(len(rows) * front.p ** found.n_free_cusps, aug_sweep.count_augmentations(front))
+        return rows
+
+    def test_trefoil(self):
+        self.assertEqual(self.rows(trefoil_front(2)), ['001', '011', '100', '110', '111'])
+        self.assertEqual({crossing[2:] for crossing in trefoil_front(3).crossings}, {(-1, 1)})
+        self.assertEqual(self.rows(trefoil_front(3)),
+                         ['001', '011', '021', '100', '110', '120', '121', '122', '202', '221'])
+
+    def test_hopf_link_ungraded(self):
+        for start_values, expected in [((2, 2), ['00', '01', '02', '10', '20']), ((1, 1), ['11', '22']),
+                                       ((1, 2), []), ((2, 1), [])]:
+            front = plain_front([1, 1], 3, 1, start_values)
+            self.assertEqual(self.rows(front), expected)
+            self.assertEqual(aug_sweep.list_augmentations(front).n_free_cusps, 2)
+
+    def test_no_crossings(self):
+        """The unknot has the empty row when its start value is -1, and no row otherwise."""
+        for start_value, n_rows in [(2, 1), (1, 0)]:
+            front = FrontData(2, (), ('r', 'l'), (0, -1), (start_value,), 3)
+            self.assertEqual(aug_sweep.list_augmentations(front).values.shape, (n_rows, 0))
+
+    def test_same_without_dropping(self):
+        for p, grading_mod in itertools.product((2, 3, 5), (0, 1)):
+            front = plain_front([1] * 5, p, grading_mod, (-1, 1), directions='rllr', potentials=(2, 1, 1, 0))
+            self.assertEqual(self.rows(front), self.rows(front, prune=False))
+
+    def test_entry_type(self):
+        """Values up to p - 1 stay nonnegative."""
+        for p, dtype in [(3, np.int8), (131, np.int16)]:
+            values = aug_sweep.list_augmentations(trefoil_front(p)).values
+            self.assertEqual((values.dtype, values.min(), values.max()), (dtype, 0, p - 1))
 
 
 class TestDropping(unittest.TestCase):
@@ -179,6 +207,21 @@ class TestLimits(unittest.TestCase):
         hopf = plain_front([1, 1], 3)      # degrees -1 and 1
         self.assertEqual(aug_sweep.layer_sizes(hopf, max_matrices=1, prune=False), [1, 1, 1])
 
+    def test_max_rows(self):
+        """The count works where the list hits its limit, which uses the exact number of rows."""
+        front = trefoil_front(3)
+        self.assertEqual(len(aug_sweep.list_augmentations(front, max_rows=10).values), 10)
+        with self.assertRaisesRegex(SweepLimitError, 'have 10 rows.*max_rows = 9.*count_augmentations') as caught:
+            aug_sweep.list_augmentations(front, max_rows=9)
+        self.assertEqual((caught.exception.limit, caught.exception.crossing), ('max_rows', None))
+        self.assertEqual(aug_sweep.count_augmentations(front), 10)
+
+    def test_list_needs_more_memory_than_count(self):
+        front = plain_front([1] * 15, 2, directions='rllr', potentials=(2, 1, 1, 0))
+        n_rows = aug_sweep.count_augmentations(front, max_bytes=100_000)
+        with self.assertRaisesRegex(SweepLimitError, f'list of {n_rows} rows .*max_bytes'):
+            aug_sweep.list_augmentations(front, max_bytes=100_000)
+
     def test_max_bytes(self):
         with self.assertRaisesRegex(SweepLimitError, r'crossing 0 .*max_bytes = 100\b.*larger') as caught:
             aug_sweep.count_augmentations(trefoil_front(3), max_bytes=100, prune=False)
@@ -190,19 +233,22 @@ class TestLimits(unittest.TestCase):
             aug_sweep.count_augmentations(trefoil_front(2), max_matrices=1)
 
     def test_memory_estimate(self):
-        """A sweep that stays below max_bytes really uses less, with int64 and with Python integers as counts."""
-        for p, m in [(23, 5), (2, 65)]:
-            front = plain_front([1] * m, p, directions='rllr', potentials=(2, 1, 1, 0))
-            for prune in (True, False):
-                needed = smallest_max_bytes(front, prune)
-                tracemalloc.start()
-                try:
-                    aug_sweep.count_augmentations(front, prune=prune)
-                    peak = tracemalloc.get_traced_memory()[1]
-                finally:
-                    tracemalloc.stop()
-                self.assertLess(peak, needed + 2_000_000, (p, m, prune))   # 2 MB for the fixed costs
-                self.assertLess(needed, 8 * peak + 2_000_000, (p, m, prune))
+        """The estimate is above the memory really used, and below 8 times as much: with a limit just under the measured
+        peak a sweep is refused. The second case counts with Python integers."""
+        count, as_list = aug_sweep.count_augmentations, aug_sweep.list_augmentations
+        braid = FrontData(6, (1, 1, 3, 3, 2, 2, 2, 2) * 6, ('r', 'l') * 3, (0, -1) * 3, (1, 1, 1), 3, 1)   # 3^48 > 2^63
+        for sweep, front in [(count, trefoil_front(101)), (count, braid), (as_list, trefoil_front(101)),
+                             (as_list, plain_front([1] * 17, 2, directions='rllr', potentials=(2, 1, 1, 0)))]:
+            tracemalloc.start()
+            try:
+                sweep(front, prune=False)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            self.assertGreater(peak, 500_000)       # well above the slack below
+            with self.assertRaisesRegex(SweepLimitError, 'max_bytes', msg=(sweep, front, peak)):
+                sweep(front, prune=False, max_bytes=peak - 200_000)     # 0.2 MB for the fixed costs
+            sweep(front, prune=False, max_bytes=8 * peak)
 
     def test_nothing_is_allocated_over_a_limit(self):
         """Over F_46337 the second crossing would make 46337^2 matrices."""

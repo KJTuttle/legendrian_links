@@ -1,8 +1,8 @@
-"""Augmentations of the LCH DGA of a plat in R^3 over F_p, counted by one sweep of the front from left to right.
+"""Augmentations of the LCH DGA of a plat in R^3 over F_p, counted and listed by one sweep of the front.
 
-The sweep builds no differential and solves no equations. It gives the same augmentations as solving the equations
-e(d a) = 0 (polynomials.zero_set). HR below is Henry-Rutherford, "Ruling polynomials and augmentations over finite
-fields", arXiv:1308.4662v2.
+The sweep goes from left to right, builds no differential and solves no equations. It gives the same augmentations as
+solving the equations e(d a) = 0 (polynomials.zero_set). HR below is Henry-Rutherford, "Ruling polynomials and
+augmentations over finite fields", arXiv:1308.4662v2.
 
 The recursion. The n strands are numbered 0 to n - 1 from the top, and D is a strictly upper triangular n x n matrix
 over F_p.
@@ -78,6 +78,7 @@ from .rulings import _is_graded
 # The default limits of a sweep. Each is an argument of the functions that check it.
 MAX_MATRICES = 1 << 22      # matrices made at one crossing, before equal ones are merged
 MAX_BYTES = 1 << 31         # estimated memory
+MAX_ROWS = 10_000_000       # augmentations listed
 
 PAIRING_CHUNK = 1 << 14     # matrices whose pairings are computed at once, which bounds the memory of that step
 
@@ -350,9 +351,11 @@ def _can_finish(entries: np.ndarray, front: FrontData, completable: set[tuple[in
 
 class _Layer(NamedTuple):
     """The distinct matrices after a crossing (or at the start), and the number of ways to reach each: int64 when
-    every count fits, Python integers otherwise."""
+    every count fits, Python integers otherwise. For a list, children[m, v] is the matrix of this layer that matrix m
+    of the layer before goes to with chord value v, or -1 when there is none."""
     entries: np.ndarray
     ways: np.ndarray
+    children: np.ndarray | None = None
 
 
 class _Limits(NamedTuple):
@@ -387,12 +390,17 @@ def _ways_type(front: FrontData) -> tuple[Any, int]:
 def _dropped(layer: _Layer, front: FrontData, completable: set[tuple[int, ...]]) -> _Layer:
     """The layer without the matrices whose pairing is not completable."""
     can = _can_finish(layer.entries, front, completable)
-    return _Layer(layer.entries[:, can], layer.ways[can])
+    children = layer.children
+    if children is not None:
+        renumbered = np.append(np.where(can, np.cumsum(can) - 1, -1), -1)      # the last entry sends -1 to -1
+        children = renumbered[children]
+    return _Layer(layer.entries[:, can], layer.ways[can], children)
 
 
-def _sweep(front: FrontData, limits: _Limits, prune: bool) -> Iterator[_Layer]:
+def _sweep(front: FrontData, limits: _Limits, prune: bool, with_children: bool = False) -> Iterator[_Layer]:
     """The layers of the sweep: the start, then one after each crossing. With prune, matrices whose pairing no graded
-    normal ruling completes are dropped from each."""
+    normal ruling completes are dropped from each. With with_children each layer has its table of children, and the
+    memory estimate assumes that the caller keeps them all."""
     form = _Entries(front)
     ways_type, ways_bytes = _ways_type(front)
     completable = _completable_pairings(front, limits) if prune else []
@@ -400,6 +408,7 @@ def _sweep(front: FrontData, limits: _Limits, prune: bool) -> Iterator[_Layer]:
     if prune:
         layer = _dropped(layer, front, completable[0])
     yield layer
+    kept_bytes = 0      # the tables of children so far
     for c, crossing in enumerate(front.crossings):
         n_values = front.n_values(crossing)
         may_cross = np.flatnonzero(layer.entries[form.position[crossing.k, crossing.k + 1]] == 0)
@@ -407,13 +416,22 @@ def _sweep(front: FrontData, limits: _Limits, prune: bool) -> Iterator[_Layer]:
         # Both layers and the matrices before merging; the codes twice; and the index arrays and temporaries
         n_bytes = ((len(layer.ways) + 2 * made) * (form.matrix_bytes + ways_bytes) + made * form.matrix_bytes
                    + made * (16 * form.n_words + 80))
+        if with_children:
+            kept_bytes += 8 * n_values * len(layer.ways)
+            n_bytes += kept_bytes + 8 * n_values * len(layer.ways) + 24 * made
         limits.check(c, crossing.k, made, n_bytes)
         after = form.cross(layer.entries[:, may_cross], crossing, n_values, front.p)
         merged = _merge(form.pack(after))
         ways = np.tile(layer.ways[may_cross], n_values)[merged.order]
         if made:
             ways = np.add.reduceat(ways, merged.starts)
-        layer = _Layer(after[:, merged.order[merged.starts]], ways)
+        children = None
+        if with_children:
+            group = np.empty(made, dtype=np.int64)
+            group[merged.order] = np.repeat(np.arange(len(merged.starts)), np.diff(merged.starts, append=made))
+            children = np.full((len(layer.ways), n_values), -1, dtype=np.int64)
+            children[may_cross] = group.reshape(n_values, -1).T
+        layer = _Layer(after[:, merged.order[merged.starts]], ways, children)
         if prune:
             layer = _dropped(layer, front, completable[c + 1])
         yield layer
@@ -445,3 +463,62 @@ def layer_sizes(front: FrontData, *, max_matrices: int = MAX_MATRICES, max_bytes
                 prune: bool = True) -> list[int]:
     """The number of distinct matrices kept at the start and after each crossing."""
     return [len(layer.ways) for layer in _sweep(front, _Limits(max_matrices, max_bytes), prune)]
+
+
+class AugmentationList(NamedTuple):
+    """Every augmentation, by its values at the front crossings."""
+    values: np.ndarray      # values[a, c] in 0, ..., p - 1 is the value of augmentation a at front crossing c
+    n_free_cusps: int       # the chords of this many right cusps take any value too, independently (grading_mod 1)
+
+
+def list_augmentations(front: FrontData, *, max_rows: int = MAX_ROWS, max_matrices: int = MAX_MATRICES,
+                       max_bytes: int = MAX_BYTES, prune: bool = True) -> AugmentationList:
+    """All augmentations by their values at the front crossings, one row for each, in lexicographic order. This differs
+    from the order in which polynomials.zero_set finds them.
+
+    The chords of the right cusps go to 0. With grading_mod 1 they are free instead: the array still has one row for
+    each choice of values at the front crossings, and n_free_cusps says how many free chords it leaves out, so
+    count_augmentations is p^n_free_cusps times the number of rows.
+
+    A backward pass finds how many rows each matrix completes to, so only rows that finish are built.
+
+    :param max_rows: the most rows, compared with their exact number before any row is built
+    :param max_matrices: as for count_augmentations
+    :param max_bytes: as for count_augmentations; the list also keeps, for each crossing, where each matrix goes
+    :param prune: as for count_augmentations
+    :raises SweepLimitError: before going over a limit. count_augmentations may still finish
+    """
+    limits = _Limits(max_matrices, max_bytes)
+    tables = []
+    for layer in _sweep(front, limits, prune, with_children=True):
+        last = layer
+        if layer.children is not None:
+            tables.append(layer.children)
+    ends = _satisfies_end(front, last)
+    n_rows = sum(last.ways[ends].tolist())
+    dtype = _entry_type(front.p)
+    n_values = max((table.shape[1] for table in tables), default=1)
+    n_bytes = (n_rows * (len(tables) * np.dtype(dtype).itemsize + 8 * (2 * n_values + 6))
+               + 2 * sum(table.nbytes for table in tables))
+    if n_rows > max_rows:
+        raise SweepLimitError(f"The list would have {n_rows} rows, more than max_rows = {max_rows}. Give a larger "
+                              "max_rows, or use count_augmentations, which lists nothing", 'max_rows')
+    if n_bytes > max_bytes:
+        raise SweepLimitError(f"The list of {n_rows} rows would need about {n_bytes} bytes, more than max_bytes = "
+                              f"{max_bytes}. Give a larger max_bytes if the computer has the memory, or use "
+                              "count_augmentations, which lists nothing", 'max_bytes')
+    # completions[c][m]: the number of ways to finish from matrix m of layer c, with a last entry 0 for "no matrix"
+    completions = [np.append(ends.astype(np.int64), 0)]
+    for table in reversed(tables):
+        completions.append(np.append(completions[-1][table].sum(axis=1), 0))
+    completions.reverse()
+    # Partial rows in lexicographic order, each by its last matrix. A partial row fills as many rows as it completes to.
+    values = np.empty((n_rows, len(tables)), dtype=dtype)
+    matrix = np.zeros(min(n_rows, 1), dtype=np.int64)
+    for c, table in enumerate(tables):
+        following = table[matrix]
+        n_following = completions[c + 1][following]
+        row, value = np.nonzero(n_following)
+        values[:, c] = np.repeat(value, n_following[row, value])
+        matrix = following[row, value]
+    return AugmentationList(values, front.n_free_cusps)
