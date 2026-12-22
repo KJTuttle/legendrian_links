@@ -22,6 +22,7 @@
   main { max-width: 42rem; margin: 0 auto; padding: 1rem; overflow-y: auto; }
   h1 { font-size: 1.6rem; line-height: 1.2; }
   iframe { flex: 1; width: 100%; border: 0; }
+  footer { margin-top: auto; padding: 0.25rem 1rem; border-top: 1px solid #8886; font-size: 0.8rem; text-align: center; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -51,6 +52,11 @@
     thanks to him. <a href="licenses.txt">Licenses</a></p>
   <p><button type="button" id="close-about" style="color: inherit" hidden>Back to the app</button></p>
 </main>
+<footer>
+  © Russell Avdek and Kevin Tuttle ·
+  <a href="licenses.txt">MIT License</a> ·
+  <a href="https://github.com/KJTuttle/legendrian_links">Source code</a>
+</footer>
 <script>
 'use strict';
 (() => {
@@ -119,7 +125,7 @@
     const next = document.createElement('iframe');
     next.title = 'Legendrian links';
     next.srcdoc = html;
-    if (frame) frame.replaceWith(next); else document.body.append(next);
+    if (frame) frame.replaceWith(next); else document.querySelector('footer').before(next);
     frame = next;
     showAbout(false);
   }
