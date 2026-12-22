@@ -138,7 +138,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 | Page | What it does |
 |---|---|
 | `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. |
-| `/similar` | Saved results that agree with this one on every invariant both have. |
+| `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/editor` | Draw a plat by tapping the front projection, then compute it. Starts from `n_strands` and `crossings`, or `link`. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
 | `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). |
@@ -150,6 +150,9 @@ The export pages and `/similar` take the results page's URL arguments.
 - Give each side as a link name, a page's URL or its URL arguments, such as `4_1&auto_dgas=lch`.
 - A side that asks for nothing compares LCH and rulings mod 2 with `ruling_rho` 0 and 1 (it adds `auto_dgas=lch&rulings=true`).
 - In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
+- Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot the polynomials and rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
+- For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`) and for a given `rsft_partition`.
+- An entry's name says which options it was computed with, so results with different options are not compared.
 - Surgery and symplectic homology ranks are for reference only, since they are truncated.
 
 ### Examples
@@ -215,15 +218,15 @@ This is the complete list. Every true/false argument is false by default; for ho
 | `crossings` | Positions from 0 to `n_strands` - 2, left to right | Crossings of the plat in the front projection, resolved by Lagrangian resolution. |
 | `grid_x`, `grid_o` | Comma separated lists | A grid diagram, converted to a plat (see [Grid diagrams](#grid-diagrams)); the page names the grid. Entry i of each list is the row of the X (or O) in column i; columns (from the left) and rows (from the bottom) count from 1, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. Example: `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, the atlas's first m(3_1). |
 | `grid` | Components separated by `\|`; each a list of corners `column,row` separated by `;` | A grid diagram by its corners, in order around each component; columns from the left, rows from the top, from 0. Example: the Hopf link `grid=0,0;2,0;2,2;0,2\|1,1;3,1;3,3;1,3`. A JSON list of lists also works. |
-| `num_one_handle` | Integer; default 0 (a plat in $\mathbb{R}^3$) | Number of 1-handles, for Legendrians in $\#^k(S^1\times S^2)$. |
+| `num_one_handle` | Integer; default 0 (a plat in $\mathbb{R}^3$) | Number of 1-handles, for Legendrians in $\#^k(S^1\times S^2)$. May be left out; if given, it must be the number of entries of `num_strands_per_handle`. |
 | `num_strands_per_handle` | Comma separated positive integers | How many strands pass through each 1-handle; one entry per handle. See [1-handles](#1-handles). |
 
 #### Changing the diagram
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `reverse_front` | True/false | Reverse the order of the front crossings. The result is Legendrian isotopic, so every invariant is the same: use it to test diagram dependence. It is **not** the mirror knot (`m3_1` with `reverse_front=True` is still right-handed, and `crossings=1,1,1` does not change), nor Ng's Legendrian mirror. See [Mirrors](#mirrors). The old name `mirror` still works. |
-| `n_copy` | Positive integer, at most 4 (a web limit; see [Server limits](#server-limits)) | Make the n-copy diagram. |
+| `reverse_front` | True/false | Reverse the order of the front crossings. The result is Legendrian isotopic, so its invariants are the same, up to the choices the code reads off the diagram (the orientation of each component, which can flip the sign of rot, and the relative [Maslov potentials](#maslov-potentials) of a link, which the gradings depend on). Use it to test diagram dependence. It is **not** the mirror knot (`m3_1` with `reverse_front=True` is still right-handed, and `crossings=1,1,1` does not change), nor Ng's Legendrian mirror. See [Mirrors](#mirrors). The old name `mirror` still works. |
+| `n_copy` | Positive integer, at most 4 (a web limit; see [Server limits](#server-limits)) | Make the n-copy diagram. Not available with 1-handles. |
 | `orientation_flips` | Comma separated True/False, one per component | Reverse components. This shifts the component's Maslov potential by 1, to keep it [even on strands oriented left to right](#maslov-potentials), so it changes the parity of the gradings of chords between it and other components. |
 
 #### What to compute
@@ -410,10 +413,13 @@ Reload it, with its computed data, in a new session:
 ```pycon
 $ python
 >>> import legendrian_links as ll
->>> lch = ll.DGA.from_pickle('my_favorite_dga.pk')
+>>> lch = ll.DGA.from_pickle('my_favorite_dga.pk', decompress=True)
 >>> lch.augmentations
 # the list of augmentations computed before pickling
 ```
+
+- By default a pickle stores the augmentations [compressed](#many-augmentations-compressed-representations), and `lch.augmentations` is `None` until they are expanded: `decompress=True` does that. `pickle(..., compress=False)` stores the list itself.
+- Load only pickles you trust: opening one with Python's `pickle` can run code from the file.
 
 - A pickle stores only the DGA's data, so newer code can load it. Nothing is recomputed on loading, so results keep the conventions of the code that computed them (see [Changes that affect old results](#changes-that-affect-old-results)).
 - `scripts/pickled_run.py` computes augmentations in steps (`aug_data`, `augs`, `decompress`, `bilin`) and pickles after each, so long runs can be resumed. For example, `python scripts/pickled_run.py --link m3_1 --dga rsft --pickle m3_1.pk` starts a run, and `python scripts/pickled_run.py --pickle m3_1.pk --resume --steps augs,bilin` resumes it; `--help` lists the options.
@@ -715,7 +721,7 @@ Leverson's paper on links (*Augmentations and rulings of Legendrian links in $\#
 
 ### Mirrors
 
-- **`reverse_front`** (formerly `mirror`, which still works) applies `(x, y, z) -> (-x, -y, z)`, which reverses the order of the front crossings. This map is a rotation by 180° about the z-axis. A front shows no crossing information, which comes from the slopes, so the reversed front is the same knot turned around, not its mirror; a mirror needs a map that reverses orientation. The rotations about the z-axis are contactomorphisms in the rotationally symmetric model of the contact structure, so this map is contact isotopic to the identity, the new diagram is Legendrian isotopic to the old one, and every invariant is the same. Raw augmentation counts can still differ, since the generators' degrees change.
+- **`reverse_front`** (formerly `mirror`, which still works) applies `(x, y, z) -> (-x, -y, z)`, which reverses the order of the front crossings. This map is a rotation by 180° about the z-axis. A front shows no crossing information, which comes from the slopes, so the reversed front is the same knot turned around, not its mirror; a mirror needs a map that reverses orientation. The rotations about the z-axis are contactomorphisms in the rotationally symmetric model of the contact structure, so this map is contact isotopic to the identity, and the new diagram is Legendrian isotopic to the old one. So its invariants are the same, up to the choices the code reads off the diagram: the orientation of each component (which can flip the sign of rot) and the relative [Maslov potentials](#maslov-potentials) of a link's components (which its gradings depend on). Raw augmentation counts can also differ, since the generators' degrees change.
 - **Ng's Legendrian mirror** is `(x, y, z) -> (x, -y, -z)`, which flips the front upside down. For a plat in $\mathbb{R}^3$, give it as `crossings` with each `c` replaced by `n_strands - 2 - c`.
 
 ## 1-handles
@@ -790,7 +796,7 @@ $d^2 = 0$ cannot check these signs (at one end they have the form `s_i s_j`), ye
 
 - Augmentations only see generators of degree 0 and differentials of degree 1. So with `handle_max_degree >= 1` (the default) the search is exact, and it finds the same augmentations for any larger cutoff.
 - `set_lch` refuses `handle_max_degree = 0` unless `lazy_augs` is set.
-- The Poincaré polynomials stop at degree `handle_max_degree - 1`, the last degree whose homology the truncation leaves right.
+- The Poincaré polynomials stop at degree `handle_max_degree - 1`, the last degree whose homology the truncation leaves right. So with the default they show degrees at most 0 only, and the results page and the CSV export say so. Two opposite strands through one handle, `PlatDiagram(n_strands=2, front_crossings=[], num_strands_per_handle=[2], orientation_flips=[True, False])`, give `1` by default and `q + 1` with `handle_max_degree=2`.
 - `tests/test_handle_augmentations.py` checks them against a brute-force search mod 2 and mod 3 and against Reidemeister I moves on the plat strands.
 
 ## Planar diagram algebra (`rsft`)
@@ -932,7 +938,9 @@ Details:
   - The tb = -1 unknot gives rank 1 in every degree j >= 0, which is H_*(LS^2; $\mathbb{Q}$) for X = T\*S^2.
   - A stabilized unknot gives 0.
   - The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree j >= 0).
-  - Stability is not proof: at cap 8 with window 2, the Hopf link reports degrees 3 and 4 as 0 and stable, though the true rank is 2.
+  - Stability is not proof, and a stable rank can be too low: at cap 8 with window 2, the Hopf link reports degrees 3 and 4 as 0 and stable, though the true rank is 2.
+  - A stable rank can also be too high. One component passing twice through a 1-handle (`PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])`) has SH = 0, but at cap 8 with window 2 the ranks in degrees 0 and 1 are 1 and stable. Windows 3 and 4 give 0.
+- **Proven zeros.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8, and only while there are few words). If it finds them, SH = 0: the table shows `proven` in place of `stable`, and `result.acyclic` holds the certificates. The example above is one. `certificate_weight=0` skips this.
 
 <img src="docs/figures/sh_heatmap.svg" width="85%" alt="The rank h_j of symplectic homology of the Hopf link, n_strands=4, crossings=1,1, for degrees j = 0 to 6 and caps 6 to 30 in steps of 2, window 2. Degrees 0 to 2 are 2 at every cap. Degrees 3 and 4 are 0 up to cap 10, 1 at cap 12, and 2 from cap 14. Degrees 5 and 6 are 0 up to cap 18, 1 at cap 20, and 2 from cap 22. From cap 24 every degree is 2 and stable, matching the prediction of 2 in every degree. At cap 8, degrees 3 and 4 are 0 and marked stable, though the true rank is 2">
 
@@ -1096,7 +1104,9 @@ For anyone with old pickles or results:
 
 - **December 2026: `t_j = -1`.** Augmentations, bilinearized homology and cylinders used `t_j = 1` until December 2026, and now use `t_j = -1` (see [Values of t](#values-of-t-used-for-augmentations)). Mod 2 the two are the same.
 - **December 2026: cylinder fixed.** Until December 2026, `d(xL)` and `d(xR)` in the [Baues–Lemaire cylinder](#baueslemaire-cylinder) were wrong: each monomial was added once per factor, so even-length monomials dropped out mod 2. Redo results computed with the cylinder before then. The cylinder is not pickled, so pickles need no redoing for this.
-- **Telling a pickle's side.** Pickles saved from December 21, 2026 on carry a format number, which `DGA.from_pickle` sets as `dga.pickle_format` (1 for now; 0 for an older pickle). For older pickles, a DGA's `coefficient_subs` shows which `t` values it used: `{}` before December 10, 2026 (no `t` variables, in effect `t = 1`), `{t_j: 1}` from December 10 to 14, and `{t_j: -1}` from December 14 on.
+- **December 2026: `handle_model='laurent'`.** Until December 22, 2026, a sign was missing in the Laurent model when a handle's $u$ has odd degree, and a few diagrams with such a handle stopped with `d^2 != 0`.
+- **December 2026: polynomials after a change of augmentations.** Until December 22, 2026, `decompress_augmentations(fill_na=...)` followed by `set_all_bilin()` kept polynomials of the old list when the new one was shorter, also in `scripts/pickled_run.py --resume --steps decompress,bilin` on a pickle that already had polynomials. Redo such lists of polynomials.
+- **Telling a pickle's side.** Pickles saved from December 21, 2026 on carry a format number, which `DGA.from_pickle` sets as `dga.pickle_format` (2 now; 1 for pickles that do not store `spec_poly`, `n_augs` and `bilin_d_squared_failures`; 0 for an older pickle). For older pickles, a DGA's `coefficient_subs` shows which `t` values it used: `{}` before December 10, 2026 (no `t` variables, in effect `t = 1`), `{t_j: 1}` from December 10 to 14, and `{t_j: -1}` from December 14 on.
 
 ## To do list
 

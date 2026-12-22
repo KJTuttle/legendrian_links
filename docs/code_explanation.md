@@ -376,6 +376,9 @@ degree $`k - 1`$ the dimension of $`H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilo
 - every left or right cusp adds the $`n(n-1)/2`$ crossings of a triangle of strands, which twist the copies past each
   other.
 
+With 1-handles `n_copy` raises `ValueError`: the code copies only strands that close up with cusps, and a handle would
+need $`n`$ times as many strands.
+
 For example, the 2-copy of the standard unknot has four strands and the front crossings `[1, 1]`:
 
 ```pycon
@@ -1695,6 +1698,10 @@ augmentations is an invariant of the Legendrian link (Chekanov; Etnyre and Ng, T
 bilinearized homologies over all ordered pairs (Bourgeois and Chantraine, Theorem 1.1). The
 code records each homology as a Poincaré polynomial $`P(q) = \sum_k \dim H_k \, q^k`$.
 
+The signs in $`\partial^{\varepsilon_1, \varepsilon_2}`$ need the parity of each degree. An odd `grading_mod` does not
+give one, so the code then needs `coeff_mod=2` and raises `ValueError` otherwise. This matters: for the knot
+`PlatDiagram(4, [1, 1, 0, 0, 2, 1])` graded mod 1 over $`\mathbb{Z}/3`$, the linearized differentials do not square to 0.
+
 ### 7.2 How the code computes it
 
 - `DGA.bilin_poincare_poly(ε_1, ε_2)` computes the bilinearized homology of one pair of augmentations.
@@ -1912,7 +1919,8 @@ Proposition 3.6.
 - Augmentations only see the generators of degree 0 and the differentials of degree 1, which the default
   `handle_max_degree=1` keeps, so the search is exact.
 - The Poincaré polynomials stop at degree `handle_max_degree - 1` (the DGA's `homology_max_degree`), the last degree
-  the truncation leaves right. Higher degrees are left out of the polynomials.
+  the truncation leaves right. Higher degrees are left out of the polynomials, so by default they show degrees at most
+  0 only.
 
 This diagram has no augmentations to $`\mathbb{Z}/2`$, because of the line `C1_0_0_0 1 -> 1 + C0_0_1_0*C1_1_0_0`
 above. An augmentation sends `C0_0_1_0`, of degree $`-1`$, to 0, so it would send this differential to 1 instead of
@@ -2521,6 +2529,9 @@ and checks it against the rank from 4 to 6.
 leaves out the 53 classes of $`H_0(F_6)`$ that die by weight 8. It differs from the rank 37 one window lower, so
 degree 0 is not stable, as the table in section 11.3 reports.*
 
+A stable rank can be too low, when a class only appears at a larger weight, or too high, when the words that kill a
+class are heavier than the window reaches (section 11.6 has an example).
+
 The same truncation, persistence rank and stability are used for symplectic homology (section 11.6).
 
 ### 11.3 The steps in code
@@ -2928,6 +2939,29 @@ lower is 0.
 - For the Hopf link, degrees $`j = 3, 4`$ give 2 and 2 too, stable from cap 20 with window 6 (2 seconds;
   timings from December 2026). Degrees 5 and 6 are 2 and stable at cap 30 (21 minutes, 2 GB). There, degrees 7 and 8 also give 2, not yet stable.
 
+**Proven zeros.** When every component has an acyclicity certificate (section 11.5), $`\mathcal{A}`$ is acyclic and
+$`HH(\mathcal{A}) = 0`$. `compute_symplectic_homology` looks for certificates of small weight first, and then reports
+0 as proven without computing ranks. One component that passes twice through a 1-handle shows why this helps. With
+the certificates switched off, its ranks at cap 8 and window 2 look stable at 1:
+
+```pycon
+>>> twice = ll.PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])
+>>> ranks = compute_symplectic_homology(twice, degrees=range(0, 2), max_weight=8, window=2, certificate_weight=0)
+>>> ranks.h, ranks.h_stable
+({0: 1, 1: 1}, {0: True, 1: True})
+>>> print(compute_symplectic_homology(twice, degrees=range(0, 2), max_weight=8, window=2).table())
+Symplectic homology of an acyclic DGA
+  j   SH^   rank  stable
+------------------------
+  0     2      0  proven
+  1     1      0  proven
+every rank is 0, proven and not truncated: the DGA is acyclic, since each empty loop e_i is a boundary.
+
+```
+
+By hand: $`\partial \{1\} = c^0`$, $`\partial c^1_{00} = 1 + c^0 c^1_{10}`$ and $`\partial c^1_{10} = 0`$, so
+$`\partial(c^1_{00} - \{1\} c^1_{10}) = 1`$.
+
 #### Symplectic homology with 1-handles
 
 For a link in $`\#^k (S^1 \times S^2)`$, attaching the 2-handles to $`\natural^k (S^1 \times B^3)`$ gives $`X`$. Since
@@ -3067,7 +3101,8 @@ class is the product of its labels, up to conjugacy, and the word of each whole 
   boundaries, and the conjugator can be read along that region's boundary. By Theorem V.5.5, every region then meets
   both boundaries, so the diagram is one layer thick and its radial edges are interior edges, which are labeled by
   pieces.
-  `is_conjugate` tries every piece. The tests compare it with a brute-force search over short conjugators.
+  Where the boundaries of the diagram touch, no conjugator is needed. `is_conjugate` tries the empty word and every
+  piece. The tests compare it with a brute-force search over short conjugators.
 
 **Pruning.** A homomorphism onto a group of permutations (`FiniteQuotient`, found by a random search) prunes the word
 search: a partial word whose image cannot reach the target conjugacy class within the remaining weight is dropped.
