@@ -367,6 +367,41 @@ def _add(vector: Vector, index: int, value: int, p: int) -> None:
         vector.pop(index, None)
 
 
+def _linear_y_part(
+    dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation
+) -> Iterator[tuple[tuple[int], int, int]]:
+    """((b,), g, c) for the terms c b^{12} of d_e g^{12} that come from the matrices Y_j (NRSSZ Prop. 4.14), where b is
+    a y_j. The same (b,) and g can occur twice, and c can be 0 mod p."""
+    p = dga.coeff_mod
+    for a in range(dga.n_generators):
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{22} - (-1)^|a| a^{11} y_{c(a)}^{12}
+        upper, lower = dga.letter_components(a)
+        yield (dga.y_index(upper),), a, e_2.values[a]
+        yield (dga.y_index(lower),), a, -(-1) ** (dga.gradings[a] % 2) * e_1.values[a]
+    for j in range(dga.n_components):
+        # d x_j^{12} = (t_j^1)^-1 y_j^{12} t_j^2 - y_j^{12}
+        yield (dga.y_index(j),), dga.x_index(j), pow(e_1.units[j], -1, p) * e_2.units[j] - 1
+
+
+def _quadratic_y_part(
+    dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation
+) -> Iterator[tuple[tuple[int, int], int, int]]:
+    """((b_1, b_2), g, c) for the terms c b_1^{12} b_2^{23} of d_e g^{13} that come from the matrices Y_j (NRSSZ Prop.
+    4.14), where b_1 or b_2 is a y_j. They do not depend on e_3."""
+    for a in range(dga.n_generators):
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{23} - (-1)^|a| a^{12} y_{c(a)}^{23}
+        upper, lower = dga.letter_components(a)
+        yield (dga.y_index(upper), a), a, 1
+        yield (a, dga.y_index(lower)), a, -(-1) ** (dga.gradings[a] % 2)
+    for j in range(dga.n_components):
+        # d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + (terms with x_j^{13}, y_j^{13});
+        # d y_j^{13} = y_j^{12} y_j^{23}
+        x, y = dga.x_index(j), dga.y_index(j)
+        yield (y, x), x, pow(e_1.units[j], -1, dga.coeff_mod) * e_2.units[j]
+        yield (x, y), x, -1
+        yield (y, y), y, 1
+
+
 def m1_columns(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> dict[int, Vector]:
     """The differential m_1 of Hom_+(e_1, e_2) as {b: m_1(b^+)}, with m_1(b^+) = sum_a Coeff_b(d_e a^{12}) a^+ (NRSSZ
     Definition 3.16 with k = 1, sigma = 0, on the 2-copy of Prop. 4.14). The coefficients are in the module docstring.
@@ -377,15 +412,8 @@ def m1_columns(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> dic
         b, factor = _off_diagonal_entry(dga, letter, e_1, e_2)
         value = c * factor * _word_value(e_1, before, p) * _word_value(e_2, after, p)
         _add(columns.setdefault(b, {}), a, value, p)
-    for a in range(dga.n_generators):
-        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{22} - (-1)^|a| a^{11} y_{c(a)}^{12}
-        upper, lower = dga.letter_components(a)
-        _add(columns.setdefault(dga.y_index(upper), {}), a, e_2.values[a], p)
-        _add(columns.setdefault(dga.y_index(lower), {}), a, -(-1) ** (dga.gradings[a] % 2) * e_1.values[a], p)
-    for j in range(dga.n_components):
-        # d x_j^{12} = (t_j^1)^-1 y_j^{12} t_j^2 - y_j^{12}
-        value = pow(e_1.units[j], -1, p) * e_2.units[j] - 1
-        _add(columns.setdefault(dga.y_index(j), {}), dga.x_index(j), value, p)
+    for (b,), g, value in _linear_y_part(dga, e_1, e_2):
+        _add(columns.setdefault(b, {}), g, value, p)
     return {b: column for b, column in columns.items() if column}
 
 
@@ -407,18 +435,8 @@ def m2_coefficients(
         x = dga.x_index(_base_point(letter)[0])
         value = c * _word_value(e_1, before, p) * _letter_value(e_3, letter, p) * _word_value(e_3, after, p)
         _add(coefficients.setdefault((x, x), {}), a, value, p)
-    for a in range(dga.n_generators):
-        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{23} - (-1)^|a| a^{12} y_{c(a)}^{23}
-        upper, lower = dga.letter_components(a)
-        _add(coefficients.setdefault((dga.y_index(upper), a), {}), a, 1, p)
-        _add(coefficients.setdefault((a, dga.y_index(lower)), {}), a, -(-1) ** (dga.gradings[a] % 2), p)
-    for j in range(dga.n_components):
-        # d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + (terms with x_j^{13}, y_j^{13});
-        # d y_j^{13} = y_j^{12} y_j^{23}
-        x, y = dga.x_index(j), dga.y_index(j)
-        _add(coefficients.setdefault((y, x), {}), x, pow(e_1.units[j], -1, p) * e_2.units[j], p)
-        _add(coefficients.setdefault((x, y), {}), x, -1, p)
-        _add(coefficients.setdefault((y, y), {}), y, 1, p)
+    for pair, g, value in _quadratic_y_part(dga, e_1, e_2):
+        _add(coefficients.setdefault(pair, {}), g, value, p)
     return {key: vector for key, vector in coefficients.items() if vector}
 
 
