@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from urllib.parse import urlencode
 
 import sympy
 from werkzeug.datastructures import MultiDict
@@ -28,6 +29,7 @@ from legendrian_links.web.arguments import (
     request_label,
 )
 from legendrian_links.web.compute import (
+    comparable_invariants,
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
@@ -361,7 +363,7 @@ class TestPages(unittest.TestCase):
         self.assertIn('compares LCH and rulings', html)
         self.assertIn('ruling polynomial', html)
         self.assertIn('it ignored auto_dgas', html)
-        self.assertIn('tb 1, rot 0', html)
+        self.assertIn('tb 1, |rot| 0', html)
 
     def test_unknown_link_suggests_names(self):
         status, html = self.get('/?link=trefoil')
@@ -507,6 +509,98 @@ class TestPages(unittest.TestCase):
             self.assertIn('style="width: max(436px, min(100%, 698px)); height: auto"', html)
             # The drawing alone, as a file, keeps its size
             self.assertNotIn(b'max(', self.client.get('/draw.svg?link=m3_1').data)
+
+    def compared(self, a: str, options: str) -> str:
+        with app_config():
+            status, html = self.get('/compare?' + urlencode({'a': a, 'b': f'{a}&{options}'}))
+        self.assertEqual(status, 200)
+        return html
+
+    def test_compare_the_same_link_twice(self):
+        """Two diagrams, or two orientations, of one Legendrian link are never called different."""
+        link = 'n_strands=6&crossings=3,2,1,1,4,3,3'
+        for a, options in (
+            ('n_strands=4&crossings=2,1&auto_dgas=lch', 'reverse_front=true'),        # the sign of rot
+            ('n_strands=4&crossings=2,1&auto_dgas=lch', 'orientation_flips=true'),
+            (f'{link}&auto_dgas=lch', 'reverse_front=true'),                          # Maslov potentials of a link
+            (f'{link}&rulings=true', 'reverse_front=true'),
+            ('n_strands=4&crossings=1,1&auto_dgas=lch&rulings=true', 'orientation_flips=true,false'),
+            ('n_strands=4&crossings=1,2,2,0,2,1&auto_dgas=lch', 'aug_fill_na=1'),     # some of the augmentations
+            ('n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', 'spec_poly=true'),
+            ('n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', 'rsft_partition=0,1'),
+            ('n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', 'rsft_algebra=cyclic'),
+        ):
+            with self.subTest(a=a, options=options):
+                self.assertNotIn('not Legendrian isotopic', self.compared(a, options))
+
+    def test_compare_shows_dependent_values_for_reference(self):
+        html = self.compared('n_strands=6&crossings=3,2,1,1,4,3,3&auto_dgas=lch', 'reverse_front=true')
+        self.assertIn('for reference', html)
+        self.assertIn('LCH over Z/2: linearized polynomials', html)
+
+    def test_page_says_what_the_polynomials_leave_out(self):
+        with app_config():
+            _, handle = self.get('/?n_strands=2&num_strands_per_handle=2&orientation_flips=true,false&auto_dgas=lch')
+            _, partial = self.get('/?n_strands=4&crossings=1,2,2,0,2,1&auto_dgas=lch&aug_fill_na=1')
+            _, plain = self.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch')
+        self.assertIn('handle_max_degree', handle)
+        self.assertIn('of the 6 augmentations', ' '.join(partial.split()))
+        self.assertNotIn('handle_max_degree', plain)
+
+    def test_rulings_without_disks(self):
+        with app_config():
+            status, html = self.get('/?n_strands=4&crossings=1,1,1&lazy_disks=true&rulings=true')
+        self.assertEqual(status, 200)
+        self.assertIn('ruling', html)
+
+    def test_link_rulings_in_the_verdict(self):
+        """This 2-component link and its reversed front have different 2-graded ruling polynomials, 1 and 1 + z^2,
+        since the relative Maslov potentials differ. For links only the ungraded ones (rho = 1) may count."""
+        link = 'n_strands=6&crossings=1,2,3,3,0,1,1&rulings=true&ruling_rho='
+        both = []
+        for end in ('', '&reverse_front=true'):
+            with app_config():
+                response = self.client.get('/export.json?' + link + '1,2' + end)
+            both.append(json.loads(response.get_data(as_text=True)))
+        self.assertEqual([[row['polynomial'] for row in data['rulings']] for data in both],
+                         [['1 + z^2', '1'], ['1 + z^2', '1 + z^2']])
+        for data in both:
+            self.assertEqual([name for name in comparable_invariants(data) if 'ruling' in name],
+                             ['ruling polynomial, rho = 1'])
+        for rho in ('2', '1,2', '0,1,2'):
+            with self.subTest(rho=rho), app_config():
+                a, b = link + rho, link + rho + '&reverse_front=true'
+                _, html = self.get('/compare?' + urlencode({'a': a, 'b': b}))
+                self.assertIn('They agree on every invariant', html)
+                self.assertNotIn('not Legendrian isotopic', html)
+                self.get('/?' + b)   # saves the result, so that /similar can find it
+                _, html = self.get('/similar?' + a)
+                self.assertIn('front reversed', html)
+
+    def test_n_copy_with_a_list_of_handles(self):
+        for query in ('n_strands=4&crossings=1&num_strands_per_handle=2&n_copy=2',
+                      'n_strands=4&crossings=1&num_strands_per_handle=2&num_one_handle=1&n_copy=2&lazy_disks=true'):
+            with app_config():
+                status, html = self.get('/?' + query)
+            self.assertEqual(status, 400)
+            self.assertIn('not implemented for diagrams with 1-handles', html)
+
+    def test_repeated_pages_are_not_a_difference(self):
+        """spec_poly gives 2pq and 2pqr + 2pq for these two plats of one link: the second repeats its last page."""
+        first = 'n_strands=6&crossings=3&auto_dgas=rsft&spec_poly=true'
+        second = 'n_strands=6&crossings=1,0,2,1,3,1,0,2,1&auto_dgas=rsft&spec_poly=true'
+        other = 'n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=true'
+        with app_config():
+            _, html = self.get('/compare?' + urlencode({'a': first, 'b': second}))
+            self.assertIn('They agree on every invariant', html)
+            self.assertNotIn('not Legendrian isotopic', html)
+            self.assertIn('2*p*q*r + 2*p*q', html)     # both polynomials are still shown in full
+            self.assertIn('<td class="formula">2*p*q</td>', html)
+            self.assertIn('the last page repeats', html)
+            _, html = self.get('/similar?' + second)
+            self.assertIn('crossings=3&amp;', html)
+            _, html = self.get('/compare?' + urlencode({'a': first, 'b': other}))
+            self.assertIn('RSFT over Z/2 (spec_poly): linearized polynomials', html.split('not Legendrian isotopic')[1])
 
 
 if __name__ == '__main__':

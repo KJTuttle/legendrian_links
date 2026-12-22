@@ -67,6 +67,8 @@ def run_surgery(argv: list[str] | None = None) -> SymplecticResult | SurgeryResu
     from .surgery import compute_surgery_ch, compute_symplectic_homology
     args = parse_surgery_args(argv)
     if args.link is not None:
+        if args.handles.strip():
+            sys.exit("--strands-per-handle needs --n-strands: the links of --link have no 1-handles")
         if args.link not in LINKS:
             sys.exit(f"Unknown link {args.link!r}. Known links: {', '.join(sorted(LINKS))}")
         data = {key: value for key, value in LINKS[args.link].items() if key != 'comment'}

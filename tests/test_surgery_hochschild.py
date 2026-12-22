@@ -1,6 +1,7 @@
 """Symplectic homology after surgery as Hochschild homology (surgery/hochschild.py), with and without 1-handles."""
 import logging
 import unittest
+from dataclasses import replace
 
 import pytest
 
@@ -8,9 +9,12 @@ import legendrian_links as ll
 from legendrian_links.surgery import (
     HochschildComplex,
     QuiverDGA,
+    acyclicity_certificate,
     cancel,
+    check_certificate,
     compute_surgery_ch,
     compute_symplectic_homology,
+    remove_components,
 )
 from legendrian_links.surgery.connes import ConnesComplex
 from legendrian_links.surgery.quiver_dga import InvalidDGA
@@ -205,6 +209,19 @@ class TestEntryPoint(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_symplectic_homology(dga, [0], 0)
 
+    def test_diagram_is_not_changed(self):
+        """The surgery code builds its own DGA over Z and leaves the one on the diagram alone."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+        pd.set_lch(coeff_mod=3)
+        dga = pd.lch_dga
+        compute_symplectic_homology(pd, [0], 3)
+        compute_surgery_ch(pd, [0], 3)
+        self.assertIs(pd.lch_dga, dga)
+        with_handle = handle_plat(4, [], [2])
+        compute_symplectic_homology(with_handle, [0], 5)
+        self.assertEqual(with_handle.handle_max_degree, 1)
+        self.assertIsNone(with_handle.lch_dga)
+
 
 class TestOneHandles(unittest.TestCase):
 
@@ -234,7 +251,8 @@ class TestOneHandles(unittest.TestCase):
     def test_cancelling_handle(self):
         """One strand through one handle: X is B^4, so SH = 0. dim H_j(F_9) is not 0 near the cap (7 and 8 in
         degrees 9 and 10), while every persistent rank is."""
-        result = compute_symplectic_homology(handle_plat(1, [], [1]), range(-1, 12), 9, window=3)
+        result = compute_symplectic_homology(handle_plat(1, [], [1]), range(-1, 12), 9, window=3,
+                                             certificate_weight=0)
         self.assertEqual(result.handle_levels, 7)
         self.assertEqual(set(result.h.values()), {0})
         self.assertEqual((result.h_ranks[9][0], result.h_ranks[10][0]), (7, 8))
@@ -254,6 +272,137 @@ class TestOneHandles(unittest.TestCase):
             compute_symplectic_homology(handle_plat(3, [1], [1]), range(3), 5)
         with self.assertRaises(ValueError):
             compute_symplectic_homology(handle_plat(3, [], [1]), range(3), 5, handle_model='other')
+
+    def test_acyclic_is_proven(self):
+        """One component that passes twice through a 1-handle: d(c^1_00 - {1} c^1_10) = 1, so SH = 0. Without the
+        certificates two ranks look stable at 1."""
+        def pd():
+            return handle_plat(2, [0], [2])
+        plain = compute_symplectic_homology(pd(), range(2), 8, window=2, certificate_weight=0)
+        self.assertEqual((plain.h, plain.h_stable, plain.acyclic), ({0: 1, 1: 1}, {0: True, 1: True}, ()))
+        for model in ('truncation', 'etgu-lekili', 'laurent'):
+            result = compute_symplectic_homology(pd(), range(-1, 5), 8, window=2, handle_model=model)
+            self.assertEqual(set(result.h.values()), {0}, model)
+            self.assertEqual(len(result.acyclic), 1)
+            self.assertEqual(result.removed, result.acyclic)
+            self.assertIn('proven', result.table())
+            self.assertEqual(len(result.to_dict()['acyclic']), 1)
+        # Also with window = 0, which otherwise gives dim H_j(F_8)
+        self.assertEqual(compute_symplectic_homology(pd(), range(2), 8).h, {0: 0, 1: 0})
+        truncated = compute_symplectic_homology(pd(), range(2), 8, certificate_weight=0)
+        self.assertGreater(min(truncated.h.values()), 0)
+        certificate = compute_symplectic_homology(pd(), [0], 8).acyclic[0]
+        dga = QuiverDGA.from_plat_diagram(pd(), handle_levels=1)
+        self.assertTrue(check_certificate(dga, certificate))
+
+    def test_zero_needs_every_component(self):
+        """A chord with d(e) = 1 on one component and an unknot on the other: only one empty loop is a boundary, and
+        the ranks are the unknot's."""
+        dga = QuiverDGA.from_terms([('e', 1, 0, 0), ('a', 1, 1, 1)], {'e': [(1, ())]})
+        self.assertEqual(acyclicity_certificate(dga, 4)[1], None)
+        result = compute_symplectic_homology(dga, range(3), 6, window=2, certificate_weight=0)
+        self.assertEqual((result.acyclic, result.removed), ((), ()))
+        self.assertEqual(result.h, {0: 1, 1: 1, 2: 1})
+
+def sublink_plat(pd, removed):
+    """The plat of the components of pd (in R^3) outside `removed`: their strands and the crossings between them."""
+    labels = [pd.get_line_segment_by_left_xy(x=1, y=y).knot_label for y in range(pd.n_strands)]
+    crossings = []
+    for c in pd.front_crossings:
+        if labels[c] not in removed and labels[c + 1] not in removed:
+            crossings.append(sum(label not in removed for label in labels[:c]))
+        labels[c], labels[c + 1] = labels[c + 1], labels[c]
+    return ll.PlatDiagram(n_strands=sum(label not in removed for label in labels), front_crossings=crossings)
+
+
+class TestRemovedComponents(unittest.TestCase):
+    """Components whose empty loop is a boundary are removed before the ranks are computed."""
+
+    def test_ranks_settle(self):
+        """One component passes twice through a 1-handle and has a certificate, the other is an unknot, so SH has rank
+        1 in every degree j >= 0. With both components, the ranks in degrees 0 and 1 look stable at 2."""
+        def pd():
+            return handle_plat(4, [0], [2])
+        whole = compute_symplectic_homology(pd(), range(5), 8, window=2, certificate_weight=0)
+        self.assertEqual([(whole.h[j], whole.h_stable[j]) for j in (0, 1)], [(2, True), (2, True)])
+        for model in ('truncation', 'etgu-lekili', 'laurent'):
+            with self.subTest(model=model):
+                result = compute_symplectic_homology(pd(), range(-1, 5), 8, window=2, handle_model=model)
+                self.assertEqual(result.h, {-1: 0, 0: 1, 1: 1, 2: 1, 3: 1, 4: 1})
+                self.assertTrue(all(result.h_stable.values()))
+                self.assertEqual([c.component for c in result.removed], [0])
+                self.assertEqual(result.acyclic, ())
+                self.assertIn('removed component 0', result.table())
+                self.assertEqual([c['component'] for c in result.to_dict()['removed']], [0])
+
+    def test_sublink_drawn_as_its_own_plat(self):
+        """In R^3 the DGA without a component is the DGA of the sublink, so the ranks at every cap are those of the
+        sublink's own plat. All but the last example have mixed chords at the removed component."""
+        for n_strands, crossings, removed in (
+            (4, [0, 1, 1, 0], [0]),
+            (4, [0, 0, 1, 1], [0]),
+            (4, [2, 1, 1, 2], [1]),
+            (6, [1, 1, 0, 0], [0]),
+            (6, [2, 2, 1, 1], [1]),
+            (6, [0, 0, 3, 3], [0]),
+        ):
+            with self.subTest(n_strands=n_strands, crossings=crossings):
+                pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings)
+                result = compute_symplectic_homology(pd, range(-1, 5), 6, window=2)
+                self.assertEqual([c.component for c in result.removed], removed)
+                own = compute_symplectic_homology(sublink_plat(pd, removed), range(-1, 5), 6, window=2,
+                                                  certificate_weight=0)
+                self.assertEqual(result.h_ranks, own.h_ranks)
+                self.assertGreater(sum(result.h.values()), 0)
+
+    def test_only_certified_components_are_removed(self):
+        """Without certificates nothing is removed, and every removed component has one that check_certificate accepts
+        in the DGA it was removed from."""
+        for name in ('unknot', 'trefoil', 'hopf'):
+            result = compute_symplectic_homology(QuiverDGA.from_terms(*EXAMPLES[name]), range(3), 5)
+            self.assertEqual(result.removed, (), name)
+        # Here only component 0 has one, at weight 3
+        pd = handle_plat(4, [0], [2])
+        dga = QuiverDGA.from_plat_diagram(pd, handle_levels=1)
+        self.assertEqual(compute_symplectic_homology(pd, range(3), 4, certificate_weight=2).removed, ())
+        result = compute_symplectic_homology(pd, range(3), 4, certificate_weight=3)
+        self.assertEqual([c.component for c in result.removed], [0])
+        self.assertTrue(check_certificate(dga, result.removed[0]))
+        # A certificate for one component is refused for another, and so is an x with another boundary
+        certificate = result.removed[0]
+        for wrong in (replace(certificate, component=1), replace(certificate, x=certificate.x[:1]),
+                      replace(certificate, x=()), replace(certificate, x=((1, ('{3}',)),), component=1)):
+            with self.assertRaisesRegex(ValueError, 'not an acyclicity certificate'):
+                remove_components(dga, [wrong])
+
+    def test_second_round(self):
+        """d(b) = 1 + y x, where x and y join the components and d(e) = 1 on component 0. Component 1 has the
+        certificate b - y e x, of weight 5, and after component 0 is removed the lighter b."""
+        dga = QuiverDGA.from_terms([('e', 1, 0, 0), ('x', 0, 0, 1), ('y', 0, 1, 0), ('b', 1, 1, 1)],
+                                   {'e': [(1, ())], 'b': [(1, ()), (1, ('y', 'x'))]})
+        self.assertIsNone(acyclicity_certificate(dga, 2)[1])
+        rest = remove_components(dga, [acyclicity_certificate(dga, 2)[0]])
+        self.assertEqual((rest.n_components, [g.name for g in rest.generators], rest.differential),
+                         (1, ['b'], (((1, ()),),)))
+        result = compute_symplectic_homology(dga, range(3), 6, certificate_weight=2)
+        self.assertEqual([c.component for c in result.removed], [0, 1])
+        self.assertEqual((result.acyclic, set(result.h.values())), (result.removed, {0}))
+
+    def test_laurent_classes_only_warn(self):
+        """With a loop class or a conjugacy class nothing is removed, and a warning names the certified component: the
+        second one, a stabilized unknot below a knot through the handle."""
+        def pd():
+            return handle_plat(6, [1, 0, 2, 1, 4, 4], [2])
+        everything = compute_symplectic_homology(pd(), range(2), 2, window=1, handle_model='laurent')
+        self.assertEqual([c.component for c in everything.removed], [1])
+        for option in ({'loop_class': (0,)}, {'conjugacy_class': '1'}):
+            with self.subTest(option=option):
+                result = compute_symplectic_homology(pd(), range(2), 2, window=1, handle_model='laurent', **option)
+                self.assertEqual(result.removed, ())
+                self.assertIn('component 1 could be removed', result.warnings[0])
+                plain = compute_symplectic_homology(pd(), range(2), 2, window=1, handle_model='laurent',
+                                                    certificate_weight=0, **option)
+                self.assertEqual((result.h, result.warnings[1:]), (plain.h, plain.warnings))
 
 
 if __name__ == '__main__':

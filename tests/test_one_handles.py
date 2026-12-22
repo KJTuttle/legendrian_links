@@ -432,6 +432,35 @@ class TestOneHandles(unittest.TestCase):
         for n, fc, hs in [(6, [1, 1, 4, 3, 4, 2, 3, 3], [4]), (5, [2, 1, 3, 0, 2, 3, 1], [3])]:
             self.assertEqual(self._d_squared_nonzero(self._pd(n, fc, hs, coeff_mod=2)), [])
 
+    def test_number_of_handles_must_match(self):
+        """num_one_handle may be left out, and is otherwise the length of num_strands_per_handle."""
+        for count in (0, 1):
+            pd = ll.PlatDiagram(n_strands=2, front_crossings=[], num_one_handle=count, num_strands_per_handle=[2])
+            self.assertEqual(pd.num_strands_per_handle, [2])
+        for count, handles in ((1, None), (3, [2]), (1, [2, 2])):
+            with self.assertRaisesRegex(ValueError, 'num_one_handle'):
+                ll.PlatDiagram(n_strands=4, front_crossings=[], num_one_handle=count, num_strands_per_handle=handles)
+
+    def test_n_copy_is_refused(self):
+        """Copies of strands through a 1-handle would need more strands in the handle. The list of handles is enough to
+        refuse them: num_one_handle may be left out."""
+        for handles, n_copy, lazy_disks in itertools.product(([2], [1, 1]), (2, 3), (True, False)):
+            for count in ({}, {'num_one_handle': len(handles)}):
+                with self.subTest(handles=handles, n_copy=n_copy, lazy_disks=lazy_disks, **count), \
+                        self.assertRaisesRegex(ValueError, 'n_copy'):
+                    ll.PlatDiagram(n_strands=4, front_crossings=[1], num_strands_per_handle=handles, n_copy=n_copy,
+                                   lazy_disks=lazy_disks, **count)
+
+    def test_polynomials_stop_below_the_cutoff(self):
+        """Two opposite strands through one handle: the class in degree 1 shows from handle_max_degree = 2 on."""
+        q = sympy.Symbol('q')
+        for cutoff, expected in ((1, 1), (2, q + 1), (3, q + 1)):
+            pd = ll.PlatDiagram(n_strands=2, front_crossings=[], num_strands_per_handle=[2],
+                                orientation_flips=[True, False], handle_max_degree=cutoff)
+            pd.set_lch()
+            self.assertEqual(pd.lch_dga.homology_max_degree, cutoff - 1)
+            self.assertEqual([sympy.sympify(str(p)) for p in pd.lch_dga.lin_poly_list], [expected])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -226,6 +226,36 @@ class TestGradedHandles(unittest.TestCase):
                                                  certify_below=0)
             self.assertEqual(result.h, {-1: 0, 0: 2, 1: 2, 2: 2}, model)
 
+    def test_substitution_signs(self):
+        """Clearing c^0 from the differential of a chord takes a sign from the word before it. Without that sign,
+        d^2 != 0 on the last chord of this knot."""
+        ranks = {}
+        for model in ('laurent', 'etgu-lekili'):
+            pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 0, 0, 1, 1], num_strands_per_handle=[2])
+            result = compute_symplectic_homology(pd, range(3), 6, window=4, handle_model=model)
+            self.assertTrue(all(result.h_stable.values()))
+            ranks[model] = result.h
+        self.assertEqual(ranks['laurent'], ranks['etgu-lekili'])
+
+    def test_marked_inverse_letter(self):
+        """d^2 = 0 on the Hochschild complex with d(c) = u^-1, for u of degree 1, -1, 3 and 2: the terms that mark
+        u^-1 carry the sign of its degree."""
+        for degree in (1, -1, 3, 2):
+            dga = LaurentDGA((Generator('c', 1 - degree, 0, 0),), (((1, (2,)),),),
+                             (HandleLetter('u0', 0, 0, 'C0_0_1_0', degree),), 1)
+            dga.validate()
+            complex_ = LaurentHochschildComplex(dga)
+            n_checked = 0
+            for k in range(-4, 5):
+                for element in complex_.basis(k, 7):
+                    total = defaultdict(int)
+                    for x, v in complex_.boundary(element).items():
+                        for y, w in complex_.boundary(x).items():
+                            total[y] += v * w
+                    self.assertFalse(any(total.values()), (degree, element))
+                    n_checked += 1
+            self.assertGreater(n_checked, 0)
+
 
 def handle_plat(n_strands, front_crossings, strands_per_handle):
     return ll.PlatDiagram(n_strands=n_strands, front_crossings=front_crossings,
@@ -255,16 +285,20 @@ class TestHandlesWithMoreStrands(unittest.TestCase):
 
     def test_settles_earlier(self):
         """One 3-strand handle: the recomputed weights give 1, 1 in degrees 0, 1 at cap 7, where 'etgu-lekili' still
-        shows 2 in degree 0 (stable over a window of 3) and needs cap 12, window 6, to get there."""
+        shows 2 in degree 0 (stable over a window of 3) and needs cap 12, window 6, to get there. All this is
+        without removing the two components that have certificates, which settles it at once."""
         pd = handle_plat(5, [0], [3])
-        laurent = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='laurent', certify_below=0)
+        laurent = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='laurent', certify_below=0,
+                                              certificate_weight=0)
         self.assertEqual(laurent.h, {-1: 0, 0: 1, 1: 1})
         short = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='etgu-lekili',
-                                            simplify=True, certify_below=0)
+                                            simplify=True, certify_below=0, certificate_weight=0)
         self.assertEqual(short.h[0], 2)
         long = compute_symplectic_homology(pd, range(-1, 2), 12, window=6, handle_model='etgu-lekili',
-                                           simplify=True, certify_below=0)
+                                           simplify=True, certify_below=0, certificate_weight=0)
         self.assertEqual(long.h, laurent.h)
+        removed = compute_symplectic_homology(pd, range(-1, 2), 7, window=3, handle_model='etgu-lekili')
+        self.assertEqual((len(removed.removed), removed.h), (2, laurent.h))
 
 
 T_STAR_T2_FRONT = [3, 4, 2, 3, 1, 2, 0, 1, 1, 3, 2, 4, 3, 5, 4, 6, 5, 1, 3, 4, 1, 0, 2, 1, 3, 2, 4, 3, 0, 2, 1]

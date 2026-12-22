@@ -20,8 +20,9 @@ if TYPE_CHECKING:
 
 LOG = utils.get_logger(__name__)
 # The version of what DGA.pickle stores, saved as 'format' in each pickle. Raise it when the stored data, or what it
-# means, changes. Pickles from before the key existed load with pickle_format 0.
-PICKLE_FORMAT = 1
+# means, changes. Pickles from before the key existed load with pickle_format 0. Format 2 added spec_poly,
+# bilin_d_squared_failures and n_augs.
+PICKLE_FORMAT = 2
 
 
 class _Unpickler(pickle.Unpickler):
@@ -268,7 +269,8 @@ class DGA(DGBase):
 
     def pickle(self, file_name: str, compress: bool = True) -> None:
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
-        (with UNSET_VAR for free generators) are stored. aug_fill_na, n_augs and the cylinder are not stored."""
+        (with UNSET_VAR for free generators) are stored. aug_fill_na, the homotopy classes and the cylinder are not
+        stored."""
         storage: dict[str, Any] = {'format': PICKLE_FORMAT}
         # Required for init
         storage['gradings'] = self.gradings
@@ -284,6 +286,9 @@ class DGA(DGBase):
         storage['commutative'] = self.commutative
         storage['lin_only'] = self.lin_only
         storage['homology_max_degree'] = self.homology_max_degree
+        storage['spec_poly'] = self.spec_poly
+        storage['bilin_d_squared_failures'] = self.bilin_d_squared_failures
+        storage['n_augs'] = self.n_augs
         # Data we want to set up
         storage['_aug_vars_set'] = self._aug_vars_set
         storage['aug_comm_symbols_to_symbols'] = self.aug_comm_symbols_to_symbols
@@ -302,8 +307,11 @@ class DGA(DGBase):
     def from_pickle(cls, file_name: str, decompress: bool = False) -> DGA:
         """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is
         recomputed; with decompress, the augmentations are expanded from the compressed ones when they were not
-        stored. dga.pickle_format is the file's format (PICKLE_FORMAT when it was saved by this code, 0 when it is
-        older than the format key)."""
+        stored. The stored polynomials are then kept only when they are for that same list, and not when they were
+        computed for some of the augmentations (fill_na). dga.pickle_format is the file's format (PICKLE_FORMAT when it
+        was saved by this code, 0 when it is older than the format key). Pickles before format 2 do not say whether
+        spec_poly was set or which pairs had d^2 != 0. Python's pickle can run code from the file it opens, so load
+        only files you trust."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
         dga = DGA(
@@ -312,6 +320,7 @@ class DGA(DGBase):
             filtration_levels=storage['filtration_levels'],
             coeff_mod=storage['coeff_mod'],
             grading_mod=storage['grading_mod'],
+            spec_poly=storage.get('spec_poly', False),
             lazy_augs=True,
             lazy_bilin=True,
             coefficient_subs=storage.get('coefficient_subs'),
@@ -329,10 +338,23 @@ class DGA(DGBase):
         dga.bilin_polys = storage.get('bilin_polys')
         dga.lin_poly_list = storage.get('lin_poly_list')
         dga.bilin_poly_list = storage.get('bilin_poly_list')
+        dga.bilin_d_squared_failures = storage.get('bilin_d_squared_failures') or []
         dga.augmentations_compressed = storage.get('augmentations_compressed')
+        if dga.augmentations_compressed is not None:
+            dga.n_augs_compressed = len(dga.augmentations_compressed)
         dga.augmentations = storage.get('augmentations')
+        dga.n_augs = storage.get('n_augs')
+        if dga.n_augs is None and dga.augmentations is not None:
+            dga.n_augs = len(dga.augmentations)
         if decompress and dga.augmentations is None:
+            polynomials_stored = (dga.bilin_polys, dga.lin_poly_list, dga.bilin_poly_list,
+                                  dga.bilin_d_squared_failures)
             dga.decompress_augmentations()
+            assert dga.augmentations is not None
+            # A list made with fill_na is shorter than the full one unless no generator is free, when the two are equal
+            if {i for i, _ in polynomials_stored[0] or {}} == set(range(len(dga.augmentations))):
+                (dga.bilin_polys, dga.lin_poly_list, dga.bilin_poly_list,
+                 dga.bilin_d_squared_failures) = polynomials_stored
         return dga
 
     def get_verbose_subs_from_aug(self, aug: dict[Symbol, Expr]) -> dict[Symbol, Expr | int]:
@@ -351,7 +373,9 @@ class DGA(DGBase):
         self, aug_1: dict[Symbol, Expr], aug_2: dict[Symbol, Expr]
     ) -> dict[Symbol, Differential]:
         """The bilinearized differential for the augmentations aug_1 (left factors) and aug_2 (right factors), from
-        the differentials after coefficient_subs, keyed by generator."""
+        the differentials after coefficient_subs, keyed by generator. ValueError where d^2 = 0 can fail
+        (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         subs_1 = self.get_verbose_subs_from_aug(aug_1)
         subs_2 = self.get_verbose_subs_from_aug(aug_2)
         output = {}
@@ -437,13 +461,30 @@ class DGA(DGBase):
             right.append(_word_value(values, after))
         return left, right
 
+    def _check_bilinearization_is_defined(self) -> None:
+        """Raise ValueError when (bi)linearized homology is not defined: with grading_mod odd and coeff_mod not 2. An
+        augmentation can then be nonzero on generators x of odd degree, where the Leibniz sign (-1)^|x| is not defined
+        mod grading_mod, and the linear part of the differential need not square to zero. Example: the knot
+        PlatDiagram(4, [1, 1, 0, 0, 2, 1]) over Z/3 with grading_mod 1. Augmentations and their counts make sense."""
+        if self.grading_mod % 2 and self.coeff_mod != 2:
+            raise ValueError(f"With grading_mod {self.grading_mod} (odd) the signs (-1)^|x| are not defined, so "
+                             f"(bi)linearized homology needs coeff_mod 2, not {self.coeff_mod}")
+
+    def _clear_bilin_polys(self) -> None:
+        """Forget the (bi)linearized polynomials, which are numbered by the current list of augmentations."""
+        self.bilin_polys = {}
+        self.lin_poly_list = self.bilin_poly_list = None
+        self.bilin_d_squared_failures = []
+
     def bilin_poincare_poly(self, aug_1: dict[Symbol, Expr | int], aug_2: dict[Symbol, Expr | int]) -> Expr:
         """The Poincare polynomial of the bilinearized homology for aug_1 (left factors) and aug_2 (right factors).
 
         It equals ChainComplex(self.gradings, self.get_bilin_differential(aug_1, aug_2)).poincare_poly() but works on
         integers: each slot of bilinearized_slots adds c * aug_1(w_1 ... w_{i-1}) * aug_2(w_{i+1} ... w_k) to the
         coefficient of w_i in the bilinearized d(g), and the ranks come from sparse elimination. Generators missing
-        from an augmentation count as 0."""
+        from an augmentation count as 0. ValueError where the homology is not defined
+        (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         return self._bilin_poincare_poly_from_factors(left_1, right_2)
@@ -503,7 +544,9 @@ class DGA(DGBase):
         """The spectral sequence Poincare polynomial of the bilinearized complex for aug_1 (left factors) and aug_2
         (right factors), filtered by self.filtration_levels. It equals SpectralSequence(self.gradings,
         self.get_bilin_differential(aug_1, aug_2), self.filtration_levels, ...).poincare_poly() but works on sparse
-        integer columns (SparseFilteredLayout)."""
+        integer columns (SparseFilteredLayout). ValueError where the homology is not defined
+        (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         return self._bilin_spectral_poly_from_factors(left_1, right_2)
@@ -513,7 +556,9 @@ class DGA(DGBase):
     ) -> dict[tuple[int, int, int], list[dict[Symbol, Any]]]:
         """Chains of generators whose classes form a basis of each page of the spectral sequence that
         bilin_spectral_poly counts: the value at (k, f, d) is a basis of E_{k+1}^{f, d}, one chain ({generator:
-        coefficient}) for each unit of the coefficient of r^k p^f q^d. See SparseFilteredLayout.representatives."""
+        coefficient}) for each unit of the coefficient of r^k p^f q^d. See SparseFilteredLayout.representatives.
+        ValueError where the homology is not defined (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         generators = list(self.gradings)
@@ -540,11 +585,13 @@ class DGA(DGBase):
         ones are computed, and bilin_poly_list is left as None.
 
         Each bilinearized differential is checked for d^2 = 0. The pairs where it fails are kept in
-        bilin_d_squared_failures and reported in a warning: their polynomials are not the ranks of a homology."""
-        bilin_counter = 0
-        self.bilin_d_squared_failures = []
+        bilin_d_squared_failures and reported in a warning: their polynomials are not the ranks of a homology.
+        ValueError for an odd grading_mod over a field of odd characteristic (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         if self.augmentations is None:
             raise ValueError("Set the augmentations (set_augmentations) before the bilinearized polys")
+        bilin_counter = 0
+        self._clear_bilin_polys()
         n_augs = len(self.augmentations)
         factors = [self.bilinearized_factors(self.augmentation_values(aug)) for aug in self.augmentations]
         for i in range(n_augs):
@@ -730,14 +777,16 @@ class DGA(DGBase):
 
     @utils.log_start_stop
     def decompress_augmentations(self, fill_na: int | None = None) -> None:
-        """Set self.augmentations and self.n_augs from all the compressed augmentations."""
+        """Set self.augmentations and self.n_augs from all the compressed augmentations. This clears the (bi)linearized
+        polynomials and the homotopy classes, which are numbered by the old list."""
         # comm_augs will be a list of dicts whose keys are the commutative symbols.
         # We need to switch them back!
         if fill_na is None:
             fill_na = self.aug_fill_na
         self.augmentations = self.get_decompressed_augmentations(fill_na=fill_na)
         self.n_augs = len(self.augmentations)
-        self.homotopy_classes = self.n_homotopy_classes = None   # they index the old list
+        self.homotopy_classes = self.n_homotopy_classes = None
+        self._clear_bilin_polys()
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
     def _count_augs_from_compressed(self) -> int:

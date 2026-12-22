@@ -199,6 +199,25 @@ class TestLinks(unittest.TestCase):
         self.assertEqual({k: pd.lch_dga.gradings[g] for k, g in x.items()}, {1: -1, 2: 1})
         self.assertEqual({k: pd.lch_dga.differentials[g].expression for k, g in x.items()}, {1: 1 / t, 2: 1})
 
+    def test_arguments_out_of_range(self):
+        for arguments, message in (
+            ({'front_crossings': [3]}, 'Crossing 3'),
+            ({'front_crossings': [-1]}, 'Crossing -1'),
+            ({'front_crossings': [3], 'lazy_disks': True}, 'Crossing 3'),
+            ({'front_crossings': [1, 1], 'n_copy': 0}, 'n_copy'),
+            ({'front_crossings': [1, 1], 'orientation_flips': [True]}, 'orientation_flips'),
+        ):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(ValueError, message):
+                ll.PlatDiagram(n_strands=4, **arguments)
+
+    def test_t_values_must_be_units(self):
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
+        for coeff_mod, t_values in ((3, (0, -1)), (3, (3, 1)), (5, (10, 1)), (0, (2, 1))):
+            with self.subTest(coeff_mod=coeff_mod, t_values=t_values), self.assertRaisesRegex(ValueError, 'units'):
+                pd.set_lch(coeff_mod=coeff_mod, t_values=t_values, lazy_augs=True, lazy_bilin=True)
+        for coeff_mod, t_values in ((3, (2, 1)), (5, (3, -1)), (0, (-1, 1))):
+            pd.set_lch(coeff_mod=coeff_mod, t_values=t_values, lazy_augs=True, lazy_bilin=True)
+
 
 if __name__ == '__main__':
     unittest.main()

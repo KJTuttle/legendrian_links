@@ -356,6 +356,16 @@ class TestAgainstBruteForce(unittest.TestCase):
         self.assertEqual(homotopy.homotopy_classes(dga, [dga.augmentations[i] for i in part]),
                          [members for members in restricted if members])
 
+    def test_orbits_with_a_handle(self):
+        """Six components through one 1-handle: the classes found as orbits are those found pair by pair."""
+        pd = ll.PlatDiagram(n_strands=8, front_crossings=[], num_strands_per_handle=[4],
+                            orientation_flips=[True, True, False, False, True, False])
+        pd.set_lch(lazy_bilin=True)
+        dga = pd.lch_dga
+        orbits = homotopy.homotopy_classes(dga, dga.augmentations, method='orbit')
+        self.assertEqual((dga.n_augs, len(orbits)), (8, 3))
+        self.assertEqual(orbits, homotopy.homotopy_classes(dga, dga.augmentations, method='pairs'))
+
 
 class TestInvariance(unittest.TestCase):
 

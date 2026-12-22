@@ -56,9 +56,11 @@ def grid_component_of_knot(name: str, pd: PlatDiagram | None = None) -> dict[int
 
 
 def lin_polys_by_mixed_shift(
-    pd: PlatDiagram, knot_label: int, shifts: Iterable[int], coeff_mod: int = 2
+    pd: PlatDiagram, knot_label: int, shifts: Iterable[int], coeff_mod: int | None = None
 ) -> dict[int, tuple[int | None, list[str]]]:
     """Linearized polynomials of a link's LCH DGA (over Z/coeff_mod at t = -1) for several relative gradings.
+
+    coeff_mod is the prime of pd.lch_dga, and may be left out. For a DGA over Z it is any prime, 2 by default.
 
     The degree of a chord between two components depends on how their Maslov potentials are offset, which is a
     choice (the plat code fixes one). Shifting the potential of component knot_label by s adds s to the degree of
@@ -66,10 +68,22 @@ def lin_polys_by_mixed_shift(
     does not change, but which maps are graded augmentations does.
 
     Returns {s: (number of augmentations, sorted list of linearized polynomials as strings)}. pd must have had
-    set_lch called (lazy_augs=True is enough)."""
+    set_lch called (lazy_augs=True is enough). ValueError for a coeff_mod other than the DGA's prime, and for an odd
+    shift over an odd prime: the disk signs are read from the orientations and the Leibniz signs from the gradings, and
+    an odd shift makes the two disagree."""
     dga = pd.lch_dga
     if dga is None:
         raise ValueError("Build the LCH DGA (set_lch) first")
+    if coeff_mod is None:
+        coeff_mod = dga.coeff_mod or 2
+    if dga.coeff_mod not in (0, coeff_mod):
+        raise ValueError(f"The LCH DGA is over Z/{dga.coeff_mod}, so it cannot give polynomials over Z/{coeff_mod}; "
+                         f"build it with set_lch(coeff_mod={coeff_mod}) or set_lch(coeff_mod=0, lazy_augs=True, "
+                         "lazy_bilin=True)")
+    shifts = list(shifts)
+    if coeff_mod != 2 and any(s % 2 for s in shifts):
+        raise ValueError(f"The shifts must be even over Z/{coeff_mod}: an odd one makes the signs of the gradings "
+                         "disagree with those of the disks")
     out = {}
     for s in shifts:
         gradings = {}

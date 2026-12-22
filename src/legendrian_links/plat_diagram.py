@@ -103,12 +103,18 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         :param rsft_partition: A partition of the components into sublinks for the RSFT DGA, as a list of lists of
             component indices, such as [[0, 1], [2]]. Words visit each block at most once. None (default) is the
             finest partition, each component its own block; one block gives the LCH DGA (mod 2, t = 1).
+        :param num_one_handle: The number of 1-handles. The handles come from num_strands_per_handle, so this is only
+            checked against its length, and may be left out.
+        :raises ValueError: for a crossing outside 0 to n_strands - 2, n_copy < 1, n_copy > 1 with 1-handles, a
+            num_one_handle other than the length of num_strands_per_handle, or fewer orientation_flips than components
+            (extra entries are ignored)
         """
+        front_crossings = list(front_crossings or [])
+        self._check_arguments(n_strands, front_crossings, n_copy, num_one_handle, num_strands_per_handle or [])
         self.lch_dga: DGA | None = None
         self.rsft_dga: DGA | None = None
         self.grid_diagram: GridDiagram | None = None  # set by from_grid
         self.n_strands = n_strands
-        front_crossings = list(front_crossings or [])
         reverse_front = reverse_front or mirror
         self.front_crossings = list(reversed(front_crossings)) if reverse_front else front_crossings
         self.spec_poly = spec_poly
@@ -150,19 +156,36 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_knots()
         self.set_rsft_partition(self._rsft_partition_arg)
         self._set_linking_matrix()
+        self.assign_local_maslov_potentials()   # rulings need the potentials but no disks
         if lazy_disks:
             LOG.debug("lazy_disks=True: skipping disks and DGAs")
             return
-        self.assign_local_maslov_potentials()
         self.set_disks()
         if not lazy_lch:
             self.set_lch()
         if not lazy_rsft:
             self.set_rsft()
 
+    @staticmethod
+    def _check_arguments(n_strands: int, front_crossings: Sequence[int], n_copy: int, num_one_handle: int,
+                         num_strands_per_handle: Sequence[int]) -> None:
+        """Raise ValueError for arguments of __init__ that describe no diagram, or not the one asked for."""
+        for c in front_crossings:
+            if not 0 <= c <= n_strands - 2:
+                raise ValueError(f"Crossing {c} is out of range: a plat with {n_strands} strands has crossings 0 to "
+                                 f"{n_strands - 2}")
+        if num_one_handle and num_one_handle != len(num_strands_per_handle):
+            raise ValueError(f"num_one_handle is {num_one_handle}, but num_strands_per_handle lists "
+                             f"{len(num_strands_per_handle)} handles: {list(num_strands_per_handle)}")
+        if n_copy < 1:
+            raise ValueError(f"n_copy must be at least 1, not {n_copy}")
+        if n_copy > 1 and any(num_strands_per_handle):
+            raise ValueError("n_copy > 1 is not implemented for diagrams with 1-handles")
+
     def copy_front_crossings(self, n: int) -> list[int]:
         """Front crossings of the n-copy of the diagram, which has n * n_strands strands: each cusp and each crossing
-        is replaced by the crossings of n parallel copies."""
+        is replaced by the crossings of n parallel copies. For diagrams in R^3 only: strands through a 1-handle have no
+        cusps."""
         new_front_crossings = []
 
         # Each left cusp creates these new crossings
@@ -517,10 +540,9 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             initial_ls = unlabeled_line_segments[0]
             initial_ls.set_knot_label(knot_label)
             left_right = 'r'
-            if self.orientation_flips is not None:
-                flip_flag = self.orientation_flips[knot_label]
-                if flip_flag:
-                    left_right = 'l'
+            # A list that is too short is reported below, once the components are counted
+            if self.orientation_flips is not None and any(self.orientation_flips[knot_label:knot_label + 1]):
+                left_right = 'l'
             initial_ls.set_orientation(left_right)
             ls = self._label_next_line_segment(initial_ls)
             while ls != initial_ls:
@@ -528,6 +550,9 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             LOG.debug(f"Finished component {knot_label}")
             knot_label += 1
         self.n_components = len({ls.knot_label for ls in self.line_segments})
+        if self.orientation_flips is not None and len(self.orientation_flips) < self.n_components:
+            raise ValueError(f"orientation_flips needs one entry per component ({self.n_components}), not "
+                             f"{len(self.orientation_flips)}")
         # add a t label to exactly one line segment in each component of the link
         for knot_label in range(self.n_components):
             knot = [ls for ls in self.line_segments if ls.knot_label == knot_label]

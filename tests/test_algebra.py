@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 import sympy
 
+import legendrian_links as ll
 from helpers import poly_equal
 from legendrian_links import algebra, utils
 from legendrian_links.algebra import linear
@@ -415,6 +416,43 @@ class TestSparseSpectralSequence(unittest.TestCase):
             spectral = sympy.expand(dga.bilin_spectral_poly(aug, aug))
             last = sympy.expand(spectral.coeff(r, top - 1).subs(f, 1))
             self.assertEqual(sympy.expand(last - dga.bilin_poincare_poly(aug, aug)), 0)
+
+    def test_levels_start_at_1(self):
+        for levels in ({0: 1, 1: 0}, {0: 0, 1: -1}):
+            with self.assertRaisesRegex(ValueError, 'at least 1'):
+                algebra.complexes.SparseFilteredLayout({0: 1, 1: 0}, levels, 2)
+
+    def test_terms_that_raise_the_level_are_dropped(self):
+        """The associated spectral sequence uses only the terms of the differential that do not raise the level."""
+        def poly(columns, levels):
+            return algebra.complexes.SparseFilteredLayout({0: 1, 1: 0}, levels, 2).poincare_poly(columns)
+        self.assertEqual(poly({0: {1: 1}}, {0: 1, 1: 2}), poly({}, {0: 1, 1: 2}))
+        self.assertNotEqual(poly({0: {1: 1}}, {0: 2, 1: 1}), poly({}, {0: 2, 1: 1}))
+
+    def test_trim_repeated_pages(self):
+        p, q, r = algebra.FILTRATION_VAR, algebra.DEGREE_VAR, algebra.PAGE_VAR
+        for polynomial, expected in (
+            (2 * p * q * r + 2 * p * q, 2 * p * q),
+            (p * q * (1 + r + r ** 2), p * q),
+            ((p + p ** 2 / q) + p * r + p * r ** 2, p + p ** 2 / q + p * r),
+            (p + p * q * r, p + p * q * r),                  # the last page differs from the one before it
+            (p + p * q * r + p * r ** 2, p + p * q * r + p * r ** 2),
+            (p * r + p * r ** 2, p * r),                     # an empty page is not equal to the one after it
+            (sympy.Integer(0), 0),
+        ):
+            self.assertEqual(sympy.expand(algebra.trim_repeated_pages(polynomial) - expected), 0, polynomial)
+
+    def test_pages_of_two_diagrams_of_one_link(self):
+        """The number of pages is the number of filtration levels, which here is 1 on one plat of an isotopy class and
+        2 on another. The polynomials agree without the repeated last page."""
+        polys = []
+        for crossings in ([3], [1, 0, 2, 1, 3, 1, 0, 2, 1]):
+            pd = ll.PlatDiagram(n_strands=6, front_crossings=crossings, spec_poly=True, lazy_rsft=False)
+            polys.append(pd.rsft_dga.lin_poly_list)
+        p, q, r = algebra.FILTRATION_VAR, algebra.DEGREE_VAR, algebra.PAGE_VAR
+        self.assertEqual([[sympy.expand(f) for f in fs] for fs in polys],
+                         [[2 * p * q], [2 * p * q * r + 2 * p * q]])
+        self.assertEqual(*[[algebra.trim_repeated_pages(f) for f in fs] for fs in polys])
 
 
 class TestMatrixKernel(unittest.TestCase):

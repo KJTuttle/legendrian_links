@@ -413,6 +413,9 @@ class LCHMixin:
             t_values = minus_ones if t_values is None else tuple(t_values)
             if len(t_values) != self.n_components:
                 raise ValueError(f"t_values needs one value per component ({self.n_components}), not {t_values}")
+            if any(math.gcd(t, coeff_mod) != 1 for t in t_values):
+                ring = f"Z/{coeff_mod}" if coeff_mod else "Z"
+                raise ValueError(f"t_values must be units of {ring}, not {t_values}")
             self.lch_dga = build(t_values)
 
     @property

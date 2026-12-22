@@ -4,7 +4,8 @@
 {% set fold_rows = 12 %}
 {% if not ctx["skip_augs"] %}
 {% if ctx["has_augs"] %}
-<p>Poincare polynomials for {{ ctx["name"] }} augmentations:</p>
+<p>Poincare polynomials for {{ ctx["name"] }} augmentations{% if ctx["max_degree"] is not none %}, in degrees at most
+  {{ ctx["max_degree"] }} only{% endif %}:</p>
 <ul>
   <li>Linearized: {% for p in ctx["lin_poly_list"] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% if ctx["commutative"] %}
@@ -17,6 +18,10 @@
   <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% endif %}
 </ul>
+{% if ctx["max_degree"] is not none %}
+<p class="note">With 1-handles the DGA is cut off, so homology above degree {{ ctx["max_degree"] }} is not computed and
+  these polynomials can be missing terms. In Python, PlatDiagram takes a larger handle_max_degree.</p>
+{% endif %}
 {% if ctx["d_squared_failures"] %}
 <p class="note">For {{ ctx["d_squared_failures"] }} of the {{ ctx["n_bilin_pairs"] }} pairs of augmentations, the
   (bi)linearized differential does not square to zero, so their polynomials are not the ranks of a homology. This can
@@ -38,7 +43,8 @@
 </div>
 </details>
 <p>{{ ctx["name"] }} has {{ ctx["n_augs"] }} augmentations{% if ctx["deg_0_gens"] %}, given by their values on the
-  degree 0 generators{% endif %}.</p>
+  degree 0 generators{% endif %}.{% if ctx["n_augs_in_all"] is not none %} aug_fill_na keeps only these of the
+  {{ ctx["n_augs_in_all"] }} augmentations, so the polynomials above can be missing some.{% endif %}</p>
 <details {% if ctx["n_augs"] <= fold_rows %}open{% endif %}>
 <summary>Augmentations</summary>
 <p class="hint">Tap an augmentation's number, here or in the table of pairs, to highlight its row and column there.</p>

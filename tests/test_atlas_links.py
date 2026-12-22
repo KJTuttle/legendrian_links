@@ -323,6 +323,22 @@ class TestLinearizedHomology(unittest.TestCase):
         self.assertEqual(atlas.same_up_to_translation(prof, {-s: v for s, v in prof.items()}), [])
         self.assertTrue(all(v[1] for v in prof.values()))
 
+    def test_mixed_shift_coefficients(self):
+        """The prime is the DGA's. A DGA mod 2 has lost the signs needed mod 3, and an odd shift breaks them."""
+        pd = atlas.plat('m(L5a1)_1')
+        pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        self.assertEqual(atlas.lin_polys_by_mixed_shift(pd, 1, [0, 1]),
+                         atlas.lin_polys_by_mixed_shift(pd, 1, [0, 1], coeff_mod=2))
+        with self.assertRaisesRegex(ValueError, 'over Z/2'):
+            atlas.lin_polys_by_mixed_shift(pd, 1, [0], coeff_mod=3)
+        mod_3 = {}
+        for coeff_mod in (0, 3):
+            pd.set_lch(coeff_mod=coeff_mod, lazy_augs=True, lazy_bilin=True)
+            mod_3[coeff_mod] = atlas.lin_polys_by_mixed_shift(pd, 1, [-2, 0, 2], coeff_mod=3)
+            with self.assertRaisesRegex(ValueError, 'even'):
+                atlas.lin_polys_by_mixed_shift(pd, 1, [1], coeff_mod=3)
+        self.assertEqual(mod_3[0], mod_3[3])
+
 
 if __name__ == '__main__':
     unittest.main()

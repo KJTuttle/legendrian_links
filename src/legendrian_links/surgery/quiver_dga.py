@@ -10,6 +10,7 @@ word rule and the grading are fixed here:
 """
 from __future__ import annotations
 
+import copy
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -183,11 +184,13 @@ class QuiverDGA:
         unless handle_levels = P is given: then the DGA also has the internal generators c^p_{ij} of every handle
         with p <= P (Ekholm-Ng, arXiv:1307.8436, section 2.3), named "C{p}_{i}_{j}_{handle}", with top and bottom the
         components of strands i and j. Since d(c^p) only uses levels <= p and chords only use c^0, this is a sub-DGA,
-        and it has the same least action weights as the infinite DGA, with weight(c^p) >= 2p - 1. If pd keeps fewer
-        levels, its LCH DGA is rebuilt with a larger handle_max_degree (which changes pd).
+        and it has the same least action weights as the infinite DGA, with weight(c^p) >= 2p - 1. pd is not changed:
+        when its LCH DGA is not over Z, or keeps fewer levels, the one needed is built on a copy.
         """
         import sympy
 
+        # set_lch only gives a PlatDiagram new attributes, so a shallow copy keeps pd and its LCH DGA as they are
+        pd = copy.copy(pd)
         has_handles = pd.has_one_handles()
         if has_handles and handle_levels is None:
             raise InvalidDGA("surgery CH is not implemented for links in #k(S^1 x S^2) (diagrams with 1-handles): "

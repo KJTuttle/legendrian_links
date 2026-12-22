@@ -377,6 +377,9 @@ degree $`k - 1`$ the dimension of $`H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilo
 - every left or right cusp adds the $`n(n-1)/2`$ crossings of a triangle of strands, which twist the copies past each
   other.
 
+With 1-handles `n_copy` raises `ValueError`: the code copies only strands that close up with cusps, and a handle would
+need $`n`$ times as many strands.
+
 For example, the 2-copy of the standard unknot has four strands and the front crossings `[1, 1]`:
 
 ```pycon
@@ -1790,6 +1793,10 @@ augmentations is an invariant of the Legendrian link (Chekanov; Etnyre and Ng, T
 bilinearized homologies over all ordered pairs (Bourgeois and Chantraine, Theorem 1.1). The
 code records each homology as a Poincaré polynomial $`P(q) = \sum_k \dim H_k \, q^k`$.
 
+The signs in $`\partial^{\varepsilon_1, \varepsilon_2}`$ need the parity of each degree. An odd `grading_mod` does not
+give one, so the code then needs `coeff_mod=2` and raises `ValueError` otherwise. This matters: for the knot
+`PlatDiagram(4, [1, 1, 0, 0, 2, 1])` graded mod 1 over $`\mathbb{Z}/3`$, the linearized differentials do not square to 0.
+
 ### 7.2 How the code computes it
 
 - `DGA.bilin_poincare_poly(ε_1, ε_2)` computes the bilinearized homology of one pair of augmentations.
@@ -2007,7 +2014,8 @@ Proposition 3.6.
 - Augmentations only see the generators of degree 0 and the differentials of degree 1, which the default
   `handle_max_degree=1` keeps, so the search is exact.
 - The Poincaré polynomials stop at degree `handle_max_degree - 1` (the DGA's `homology_max_degree`), the last degree
-  the truncation leaves right. Higher degrees are left out of the polynomials.
+  the truncation leaves right. Higher degrees are left out of the polynomials, so by default they show degrees at most
+  0 only.
 
 This diagram has no augmentations to $`\mathbb{Z}/2`$, because of the line `C1_0_0_0 1 -> 1 + C0_0_1_0*C1_1_0_0`
 above. An augmentation sends `C0_0_1_0`, of degree $`-1`$, to 0, so it would send this differential to 1 instead of
@@ -2395,8 +2403,10 @@ So
 - and so on.
 
 The code computes pages up to the length of the filtration, so the coefficient of the last power of $`r`$ is the
-homology of the whole complex, even when the pages stopped changing earlier. (Here the exponent $`d`$ of $`q`$ is the
-total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
+homology of the whole complex, even when the pages stopped changing earlier. The length of the filtration depends on
+the diagram, so two diagrams of one link can give polynomials that differ in how often the last page repeats.
+`algebra.trim_repeated_pages` removes the repeats, and `/compare` and `/similar` compare the result. (Here the
+exponent $`d`$ of $`q`$ is the total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
 
 **A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex. The README's
 example is the Morse complex of a heart-shaped sphere, filtered by height, with
@@ -2615,6 +2625,9 @@ and checks it against the rank from 4 to 6.
 *The numbers are the trefoil's, from `compute_surgery_ch` with `max_weight` 4, 6 and 8. The persistence rank 149
 leaves out the 53 classes of $`H_0(F_6)`$ that die by weight 8. It differs from the rank 37 one window lower, so
 degree 0 is not stable, as the table in section 11.3 reports.*
+
+A stable rank can be too low, when a class only appears at a larger weight, or too high, when the words that kill a
+class are heavier than the window reaches (section 11.6 has an example).
 
 The same truncation, persistence rank and stability are used for symplectic homology (section 11.6).
 
@@ -2847,6 +2860,31 @@ True
 
 ```
 
+**Removing certified components.** One certificate already helps. Let $`S`$ be a set of components with certificates
+$`x_i`$, and let $`I \subset \mathcal{A}`$ be spanned by the words that visit $`S`$: that start or end on $`S`$, or have
+a component of $`S`$ between two letters. The quotient $`\mathcal{B} = \mathcal{A}/I`$ has the generators with neither
+end on $`S`$, and its differential leaves out the words that visit $`S`$. Then $`\mathcal{A} \to \mathcal{B}`$ is a
+quasi-isomorphism over $`\mathbb{Q}`$, so $`HH(\mathcal{A}) \cong HH(\mathcal{B})`$.
+
+1. $`I`$ is a two-sided ideal with $`\partial I \subset I`$, since $`\partial`$ replaces a letter by words with the same
+   ends.
+2. Cut each word of $`I`$ at its first visit to $`S`$. It is $`uv`$ in one way only, where $`u`$ visits $`S`$ only at its
+   end $`i`$, and $`v`$ is any word of $`e_i\mathcal{A}`$.
+3. Filter $`I`$ by the action weight of $`u`$ (section 11.2). In
+   $`\partial(uv) = (\partial u) v + (-1)^{\vert u \vert} u \, \partial v`$, every word of $`\partial u`$ still ends
+   on $`S`$ and is lighter than $`u`$. So after cutting $`(\partial u) v`$ at its first visits, the first factors are
+   lighter than $`u`$.
+4. So the graded pieces are sums of copies of $`e_i\mathcal{A}`$, one for each $`u`$, with the differential
+   $`\pm\partial`$. They are acyclic, since $`\partial(x_i v) + x_i \, \partial v = v`$. By induction on the weight,
+   $`I`$ is acyclic.
+5. Quasi-isomorphic DGAs over a field have the same Hochschild homology, and the small complex of section 11.6 computes
+   it for both, since both are free on their generators and have the weight filtration.
+
+For a link in $`\mathbb{R}^3`$, $`\mathcal{B}`$ is the DGA of the sublink without $`S`$: a disk whose word does not
+visit $`S`$ has no boundary there. `remove_components(dga, certificates)` checks each certificate and returns
+$`\mathcal{B}`$. This is for $`HH`$ only. The cyclic complex of section 11.3 leaves out the empty words, so
+`compute_surgery_ch` removes nothing.
+
 #### Growth rates
 
 In a stable degree the rank of $`H_k(F_W) \to H_k(F_{W'})`$ appears to have settled, and its value is the best
@@ -3023,6 +3061,52 @@ lower is 0.
 - For the Hopf link, degrees $`j = 3, 4`$ give 2 and 2 too, stable from cap 20 with window 6 (2 seconds;
   timings from December 2026). Degrees 5 and 6 are 2 and stable at cap 30 (21 minutes, 2 GB). There, degrees 7 and 8 also give 2, not yet stable.
 
+**Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight and removes
+the components that have one (section 11.5). It repeats this until no certificate is found, since removing one component
+can make another's certificate lighter. The result names the removed components. For example, let one component pass
+twice through a 1-handle, beside a standard unknot. Only the first has a certificate, and without it the ranks are those
+of $`T^*S^2`$:
+
+```pycon
+>>> beside = ll.PlatDiagram(n_strands=4, front_crossings=[0], num_strands_per_handle=[2])
+>>> ranks = compute_symplectic_homology(beside, degrees=range(0, 5), max_weight=8, window=2)
+>>> ranks.h, [certificate.component for certificate in ranks.removed]
+({0: 1, 1: 1, 2: 1, 3: 1, 4: 1}, [0])
+>>> ranks.warnings[0]
+'removed component 0: the empty loop there is a boundary, so SH does not change. The ranks are computed from the other components.'
+>>> whole = compute_symplectic_homology(beside, degrees=range(0, 2), max_weight=8, window=2, certificate_weight=0)
+>>> whole.h, whole.h_stable
+({0: 2, 1: 2}, {0: True, 1: True})
+
+```
+
+The ranks of the components that are left are still truncated, so stable is still evidence there and not proof. In the
+Laurent model (section 11.7), nothing is removed when `loop_class` or `conjugacy_class` is given, unless every component
+is, because the classes are those of the whole link. A warning then names the components that have a certificate.
+
+**Proven zeros.** When every component is removed, $`\mathcal{A}`$ is acyclic and $`HH(\mathcal{A}) = 0`$. Then
+`compute_symplectic_homology` reports 0 as proven without computing ranks. This holds for every window: with `window=0` it returns 0, and not
+$`\dim H_j(F_W)`$ for the weight cap $`W`$. One component that passes twice through a 1-handle shows why this helps.
+With the certificates switched off, its ranks at cap 8 and window 2 look stable at 1:
+
+```pycon
+>>> twice = ll.PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])
+>>> ranks = compute_symplectic_homology(twice, degrees=range(0, 2), max_weight=8, window=2, certificate_weight=0)
+>>> ranks.h, ranks.h_stable
+({0: 1, 1: 1}, {0: True, 1: True})
+>>> print(compute_symplectic_homology(twice, degrees=range(0, 2), max_weight=8, window=2).table())
+Symplectic homology of an acyclic DGA
+  j   SH^   rank  stable
+------------------------
+  0     2      0  proven
+  1     1      0  proven
+every rank is 0, proven and not truncated: the DGA is acyclic, since each empty loop e_i is a boundary.
+
+```
+
+By hand: $`\partial \{1\} = c^0`$, $`\partial c^1_{00} = 1 + c^0 c^1_{10}`$ and $`\partial c^1_{10} = 0`$, so
+$`\partial(c^1_{00} - \{1\} c^1_{10}) = 1`$.
+
 #### Symplectic homology with 1-handles
 
 For a link in $`\#^k (S^1 \times S^2)`$, attaching the 2-handles to $`\natural^k (S^1 \times B^3)`$ gives $`X`$. Since
@@ -3162,7 +3246,8 @@ class is the product of its labels, up to conjugacy, and the word of each whole 
   boundaries, and the conjugator can be read along that region's boundary. By Theorem V.5.5, every region then meets
   both boundaries, so the diagram is one layer thick and its radial edges are interior edges, which are labeled by
   pieces.
-  `is_conjugate` tries every piece. The tests compare it with a brute-force search over short conjugators.
+  Where the boundaries of the diagram touch, no conjugator is needed. `is_conjugate` tries the empty word and every
+  piece. The tests compare it with a brute-force search over short conjugators.
 
 **Pruning.** A homomorphism onto a group of permutations (`FiniteQuotient`, found by a random search) prunes the word
 search: a partial word whose image cannot reach the target conjugacy class within the remaining weight is dropped.

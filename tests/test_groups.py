@@ -43,6 +43,17 @@ class TestPresentations(unittest.TestCase):
         self.assertEqual(cyclic_reduce((2, 1, 3, -2)), (1, 3))
         self.assertEqual(invert((1, -2)), (2, -1))
 
+    def test_cyclic_groups(self):
+        """Z/n as <a | a^n>. For n even, a^(n/2) and a^(-n/2) are the same element, so no conjugator is needed."""
+        def power(i):
+            return (1,) * i if i > 0 else (-1,) * -i
+        for n in range(3, 9):
+            group = SmallCancellationGroup(1, [(1,) * n])
+            for i, j in itertools.product(range(-n, n + 1), repeat=2):
+                same = (i - j) % n == 0
+                self.assertEqual(group.equal(power(i), power(j)), same, (n, i, j))
+                self.assertEqual(group.is_conjugate(power(i), power(j)), same, (n, i, j))
+
 
 class TestSurfaceGroup(unittest.TestCase):
 

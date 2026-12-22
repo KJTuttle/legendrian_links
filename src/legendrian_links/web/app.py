@@ -62,7 +62,9 @@ from legendrian_links.web.compute import (
     Outcome,
     classical_invariants,
     comparable_invariants,
+    comparison_keys,
     compute_results,
+    diagram_dependent_values,
     draw_svg,
     looks_like_polynomial,
     polynomial_key,
@@ -416,7 +418,12 @@ def side_of(text: str) -> dict[str, Any]:
 def compare_rows(a: dict[str, Any], b: dict[str, Any]) -> list[dict[str, Any]]:
     """The rows of the compare table: each invariant of the Legendrian link either side has, with both values and
     whether they differ (only when both sides have it)."""
-    return table_rows(comparable_invariants(a), comparable_invariants(b))
+    rows = table_rows(comparable_invariants(a), comparable_invariants(b))
+    keys_a, keys_b = comparison_keys(a), comparison_keys(b)
+    for row in rows:
+        if row['differ'] and keys_a[row['name']] == keys_b[row['name']]:
+            row.update(differ=False, repeated_pages=True)
+    return rows
 
 
 def table_rows(first: dict[str, Any], second: dict[str, Any]) -> list[dict[str, Any]]:
@@ -437,24 +444,25 @@ def compare() -> Response:
     given = [side for side in sides if side is not None]
     computing = any(side['status'] == 202 for side in given)
     a, b = sides
-    rows = reference = None
+    rows = reference = dependent = None
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
+        dependent = table_rows(diagram_dependent_values(a['data']), diagram_dependent_values(b['data']))
         reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
     failed = [side['status'] for side in given if side['status'] >= 400]
     status = max(failed) if failed else 202 if computing else 200
     ignored = sorted({name for name in request.args if name not in ('a', 'b')})
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
-    page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, reference=reference,
-                                   computing=computing, refresh=REFRESH_SECONDS, notes=notes)
+    page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
+                                   reference=reference, computing=computing, refresh=REFRESH_SECONDS, notes=notes)
     return make_response(page, status)
 
 
 @APP.route('/similar')
 def similar() -> Response:
     """Saved results that agree with the result of the URL arguments on every invariant both have (and have the same
-    tb and rot): candidates for the same Legendrian link, or pairs the computed invariants cannot tell apart."""
+    tb and |rot|): candidates for the same Legendrian link, or pairs the computed invariants cannot tell apart."""
     args = request.args
     try:
         req = request_from(args)
@@ -468,15 +476,15 @@ def similar() -> Response:
                                        refresh=REFRESH_SECONDS)
         return make_response(page, result.status)
     store: ResultStore = APP.config['STORE']
-    mine = comparable_invariants(result.data)
+    mine, my_keys = comparable_invariants(result.data), comparison_keys(result.data)
     own_key = request_key(req, APP.config['CODE_FINGERPRINT'])
     matches = []
     for item in store.with_classical(classical_invariants(result.data), code=APP.config['CODE_FINGERPRINT']):
         if item.key == own_key or item.data is None:
             continue
-        theirs = comparable_invariants(item.data)
-        shared = [name for name in mine if name in theirs]
-        if all(mine[name] == theirs[name] for name in shared):
+        their_keys = comparison_keys(item.data)
+        shared = [name for name in my_keys if name in their_keys]
+        if all(my_keys[name] == their_keys[name] for name in shared):
             matches.append({'label': item.label, 'query': item.query, 'shared': shared})
     matches.sort(key=lambda m: -len(m['shared']))
     page = SIMILAR_TEMPLATE.render(label=request_label(req), query=query, matches=matches, mine=mine,

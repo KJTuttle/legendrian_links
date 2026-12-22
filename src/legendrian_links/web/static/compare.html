@@ -40,7 +40,7 @@
 {% set differ = rows | selectattr('differ') | list %}
 <h2>Invariants</h2>
 {% if differ %}
-<p><b>These are not the same Legendrian link:</b> they differ in {{ differ | map(attribute='name') | join('; ') }}.</p>
+<p><b>These links are not Legendrian isotopic:</b> they differ in {{ differ | map(attribute='name') | join('; ') }}.</p>
 {% else %}
 <p>They agree on every invariant both sides computed, so these invariants cannot tell them apart. Compute more
   (another coefficient field, rulings, RSFT) to look further.</p>
@@ -58,6 +58,26 @@
   {% endfor %}
 </table>
 </div>
+{% if rows | selectattr('repeated_pages', 'defined') | list %}
+<p class="note">With spec_poly, the number of pages (powers of r) depends on the diagram, and the last page repeats. Such
+  repeats do not count as a difference.</p>
+{% endif %}
+{% if dependent %}
+<details open>
+<summary>Depends on choices made from the diagram (shown for reference only)</summary>
+<p class="hint">The gradings of a link depend on how the Maslov potentials of its components are offset, which the code
+  reads off the diagram. With aug_fill_na, the polynomials also depend on which augmentations are listed. Two diagrams
+  of the same link can differ here.</p>
+<div class="scroll">
+<table>
+  <tr><th>Value</th><th>First</th><th>Second</th></tr>
+  {% for row in dependent %}
+  <tr><td>{{ row['name'] }}</td>{% for value in (row['a'], row['b']) %}{% if value is none %}<td class="missing">not computed</td>{% else %}<td class="formula">{{ value | powers }}</td>{% endif %}{% endfor %}</tr>
+  {% endfor %}
+</table>
+</div>
+</details>
+{% endif %}
 {% if reference %}
 <details open>
 <summary>After Legendrian surgery (computed up to an action weight, so shown for reference only)</summary>
@@ -70,6 +90,6 @@
 </details>
 {% endif %}
 <p class="hint">Augmentation counts and the DGAs themselves depend on the diagram, so only invariants of the
-  Legendrian link are compared. A difference shows the two are not Legendrian isotopic (for the same orientations).</p>
+  Legendrian link are compared. Orientations are left out: the code picks them from the diagram.</p>
 {% endif %}
 {% endblock %}

@@ -9,7 +9,7 @@
 {% if not store_enabled %}
 <p class="note">Results are not saved on this server (LEGENDRIAN_WEB_STORE is off), so there is nothing to search.</p>
 {% elif matches %}
-<p>{{ matches | length }} of the {{ n_saved }} saved results have the same tb and rot and agree on every invariant
+<p>{{ matches | length }} of the {{ n_saved }} saved results have the same tb and |rot| and agree on every invariant
   both computed:</p>
 <ul>
   {% for m in matches %}

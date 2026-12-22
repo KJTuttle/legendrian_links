@@ -575,7 +575,8 @@ def _lighten(ldga: LaurentDGA) -> LaurentDGA:
 
 
 def _conjugated(ldga: LaurentDGA, c: int, p: tuple[int, ...], q: tuple[int, ...]) -> LaurentDGA | None:
-    """The DGA with chord c replaced by c' = p c q, or None when p c q is not composable."""
+    """The DGA with chord c replaced by c' = p c q, or None when p c q is not composable. Handle letters have d = 0, so
+    d c' = (-1)^|p| p (d c) q."""
     g = ldga.generators[c]
     if (p and ldga.ends(p[-1])[1] != g.top) or (q and ldga.ends(q[0])[0] != g.bottom):
         return None
@@ -586,7 +587,7 @@ def _conjugated(ldga: LaurentDGA, c: int, p: tuple[int, ...], q: tuple[int, ...]
     for x in range(ldga.n_chords):
         terms = list(ldga.differential[x])
         if x == c:
-            terms = [(v, ldga.reduce(p + w + q)) for v, w in terms]
+            terms = [(_sign(ldga.word_degree(p)) * v, ldga.reduce(p + w + q)) for v, w in terms]
         replaced: defaultdict[tuple[int, ...], int] = defaultdict(int)
         for v, w in terms:
             word = []
