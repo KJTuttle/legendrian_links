@@ -72,6 +72,7 @@ ruling to its right can be dropped (_completable_pairings). This changes time an
 
 The module has two layers. FrontData, count_augmentations and list_augmentations know only numbers. plat_front,
 plat_count and plat_augmentations read these numbers from a PlatDiagram, which needs neither disks nor a DGA.
+SweepSource gives the list to a DGA (PlatDiagram.set_lch with aug_method='sweep').
 """
 from __future__ import annotations
 
@@ -84,9 +85,12 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 
+from .algebra.aug_table import AugTable
 from .rulings import _component_shifts, _is_graded, _shifted_potential
 
 if TYPE_CHECKING:
+    from sympy.core.symbol import Symbol
+
     from .front import Chord
     from .plat_diagram import PlatDiagram
 
@@ -653,3 +657,49 @@ def plat_augmentations(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: 
     return PlatAugmentations(
         found.values, tuple(pd.get_chord_from_x(c + 1) for c in range(n_crossings)),
         tuple(pd.get_chord_from_x(n_crossings + 1 + i) for i in range(found.n_free_cusps)))
+
+
+@dataclass(frozen=True)
+class SweepSource:
+    """The augmentations of a front as a source for an LCH DGA (algebra.DGA with aug_source). It holds numbers and
+    names only, no diagram.
+
+    :param front: the front, whose p and grading_mod must be the coeff_mod and grading_mod of the DGA
+    :param crossing_generators: the generator of each front crossing, from left to right
+    :param cusp_generators: the generator of each right cusp, from the top
+    """
+    front: FrontData
+    crossing_generators: tuple[Symbol, ...]
+    cusp_generators: tuple[Symbol, ...]
+
+    def __post_init__(self) -> None:
+        wanted = (len(self.front.front_crossings), self.front.n_strands // 2)
+        if (len(self.crossing_generators), len(self.cusp_generators)) != wanted:
+            raise ValueError(f"The front has {wanted[0]} crossings and {wanted[1]} right cusps, not "
+                             f"{len(self.crossing_generators)} and {len(self.cusp_generators)}")
+
+    def __call__(self, *, max_rows: int = MAX_ROWS, max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES,
+                 prune: bool = True) -> AugTable:
+        """Every augmentation, in lexicographic order of the values from left to right. The columns are the crossings
+        of degree 0 mod grading_mod, as the others have value 0 in every augmentation. The generators of the right
+        cusps are free when grading_mod is 1, and otherwise left out: they have degree 1. The arguments are those of
+        list_augmentations.
+
+        :raises SweepLimitError: before going over a limit
+        """
+        found = list_augmentations(self.front, max_rows=max_rows, max_matrices=max_matrices, max_bytes=max_bytes,
+                                   prune=prune)
+        graded = np.array([self.front.n_values(crossing) > 1 for crossing in self.front.crossings], dtype=bool)
+        if found.values[:, ~graded].any():
+            raise RuntimeError("The sweep found an augmentation that is nonzero at a crossing of nonzero degree")
+        return AugTable(found.values[:, graded],
+                        [g for g, kept in zip(self.crossing_generators, graded, strict=True) if kept],
+                        self.cusp_generators[:found.n_free_cusps])
+
+
+def plat_source(pd: PlatDiagram, front: FrontData) -> SweepSource:
+    """The source for front = plat_front(pd, ...) and an LCH DGA of pd, whose generators must be set."""
+    # Front crossing c is in column c + 1, and the right cusps follow, one column each
+    symbols = [pd.get_lch_generator_from_chord(pd.get_chord_from_x(x)).symbol for x in range(1, len(pd.chords) + 1)]
+    n_crossings = len(front.front_crossings)
+    return SweepSource(front, tuple(symbols[:n_crossings]), tuple(symbols[n_crossings:]))

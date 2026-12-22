@@ -20,11 +20,19 @@ from .generators import HandleGenerator, LCHGenerator
 if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
 
+    from legendrian_links.algebra.aug_table import AugSource
     from legendrian_links.disks import Disk, DiskSegment
     from legendrian_links.front import Chord, LineSegment
 
 LOG = utils.get_logger(__name__)
+# Where the augmentations of an LCH DGA come from: the solver of the DGA, or the sweep of the front (aug_sweep.py)
+AUG_METHODS = ('solver', 'sweep')
 
+
+def check_aug_method(aug_method: str) -> None:
+    """Raise ValueError unless aug_method is one of AUG_METHODS."""
+    if aug_method not in AUG_METHODS:
+        raise ValueError(f"aug_method must be one of {AUG_METHODS}, not {aug_method!r}")
 
 
 def t_unit_choices(n_components: int, coeff_mod: int) -> list[tuple[int, ...]]:
@@ -55,12 +63,15 @@ class LCHMixin:
         aug_fill_na: int | None
         lin_only: bool
         lch_dga: algebra.DGA | None
+        lch_dgas_by_t: dict[tuple[int, ...], algebra.DGA] | None
 
         def has_one_handles(self) -> bool: ...
         def get_line_segment_by_left_xy(self, x: int, y: float) -> LineSegment: ...
         def _get_handle_boundary_ys(self, handle_idx: int) -> tuple[list[float], list[float]]: ...
 
         def _one_handle_partner_y(self, handle_idx: int, y: float, from_side: str) -> float: ...
+        def _sweep_source(self, p: int, grading_mod: int, t_values: Sequence[int],
+                          maslov_shifts: Sequence[int] | None) -> AugSource: ...
 
     def get_lch_generator_from_chord(self, chord: Chord) -> LCHGenerator:
         """The LCH generator of a chord; RuntimeError if there is none."""
@@ -277,13 +288,21 @@ class LCHMixin:
         return upper, lower
 
     def lch_dga_with_shifts(
-        self, maslov_shifts: Sequence[int] | None = None, t_values: Sequence[int] | None = None, grading_mod: int = 0
+        self, maslov_shifts: Sequence[int] | None = None, t_values: Sequence[int] | None = None, grading_mod: int = 0,
+        aug_method: str = 'solver', lazy_augs: bool = False
     ) -> algebra.DGA:
         """self.lch_dga of a link in R^3, with its augmentations, for other Maslov potentials (maslov_shifts, one entry
         per component), another choice of units t_j (t_values, one per component; None for every t_j = -1) and gradings
         mod grading_mod. Its augmentations are those of lch_base_pointed_dga with the same coeff_mod, grading_mod and
         maslov_shifts that take these values on the t_j (aug_category.augmentation_from_dga). self.lch_dga itself does
-        not change. The shifts and gradings allowed are in _shifted_lch_gradings."""
+        not change. The shifts and gradings allowed are in _shifted_lch_gradings.
+
+        :param aug_method: 'solver' or 'sweep', as for set_lch, whatever self.lch_dga was built with. Any grading_mod
+            that is allowed here works for both
+        :param lazy_augs: leave the augmentations to a later set_augmentations. With decompress=False there, a list
+            that is too long to expand stays compressed (a table for 'sweep')
+        """
+        check_aug_method(aug_method)
         if self.lch_dga is None:
             raise ValueError("Build the LCH DGA (set_lch) first")
         dga = self.lch_dga
@@ -293,11 +312,13 @@ class LCHMixin:
             raise ValueError(f"t_values needs one value per component ({self.n_components}), not {units}")
         if any(math.gcd(u, dga.coeff_mod) != 1 for u in units):
             raise ValueError(f"t_values must be units of Z/{dga.coeff_mod}, not {units}")
+        source = (self._sweep_source(dga.coeff_mod, grading_mod, units, maslov_shifts) if aug_method == 'sweep'
+                  else None)
         return algebra.DGA(
             gradings={g.symbol: grading for g, grading in zip(self.lch_generators, gradings, strict=True)},
-            differentials=dga.differentials, coeff_mod=dga.coeff_mod, grading_mod=grading_mod, lazy_bilin=True,
-            aug_fill_na=self.aug_fill_na, coefficient_subs=dict(zip(self.t_symbols, units, strict=True)),
-            coefficient_gradings=self.t_gradings)
+            differentials=dga.differentials, coeff_mod=dga.coeff_mod, grading_mod=grading_mod,
+            lazy_augs=lazy_augs, lazy_bilin=True, aug_fill_na=self.aug_fill_na, aug_source=source,
+            coefficient_subs=dict(zip(self.t_symbols, units, strict=True)), coefficient_gradings=self.t_gradings)
 
     def _base_point_letters(self, disk: Disk) -> list[int]:
         """The letters t_j^{+-1} (aug_category.t_letter, t_inverse_letter) of the base points that a disk passes, in the
@@ -352,6 +373,20 @@ class LCHMixin:
                               lower_components=tuple(lower for _, lower in components),
                               n_components=self.n_components)
 
+    def _t_choices(self, t_values: tuple[int, ...] | str | None, coeff_mod: int) -> list[tuple[int, ...]]:
+        """The choices of units t_j that _set_lch_dga builds a DGA for: all of them for 'all', and otherwise one."""
+        if t_values == 'all':
+            return t_unit_choices(self.n_components, coeff_mod)
+        if isinstance(t_values, str):
+            raise ValueError(f"t_values must be None, a tuple of units or 'all', not {t_values!r}")
+        units = (-1,) * self.n_components if t_values is None else tuple(t_values)
+        if len(units) != self.n_components:
+            raise ValueError(f"t_values needs one value per component ({self.n_components}), not {units}")
+        if any(math.gcd(t, coeff_mod) != 1 for t in units):
+            ring = f"Z/{coeff_mod}" if coeff_mod else "Z"
+            raise ValueError(f"t_values must be units of {ring}, not {units}")
+        return [units]
+
     @utils.log_start_stop
     def _set_lch_dga(
         self,
@@ -359,6 +394,7 @@ class LCHMixin:
         lazy_bilin: bool = False,
         coeff_mod: int = 2,
         t_values: tuple[int, ...] | str | None = None,
+        aug_method: str = 'solver',
     ) -> None:
         """Build self.lch_dga. Each LCH disk adds (orientation sign) * (t monomial) * (word of negative chords) to the
         differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Augmentations take
@@ -370,7 +406,14 @@ class LCHMixin:
         :param t_values: None for t_j = -1; a tuple with one value per component; or 'all', which also builds one DGA
             for each choice of units t_j in Z/coeff_mod (self.lch_dgas_by_t), as augmentations of a link may send the
             t_j to any units (Henry-Rutherford, arXiv:1308.4662). self.lch_dga is then the one at t_j = -1.
+        :param aug_method: 'solver' or 'sweep' (see PlatDiagram.set_lch). Each DGA gets the sweep at its own units
         """
+        minus_ones = (-1,) * self.n_components
+        choices = self._t_choices(t_values, coeff_mod)
+        # Made first, so that what the sweep refuses raises before any DGA is built. minus_ones is there for a coeff_mod
+        # without units, which has no choices.
+        sources = {units: self._sweep_source(coeff_mod, self.lch_grading_mod, units, None)
+                   for units in [minus_ones, *choices]} if aug_method == 'sweep' else {}
         lch_disks = [d for d in self.disks if d.is_lch()]
         lch_terms: dict[LCHGenerator, list[Expr]] = {g: [] for g in self.lch_generators}
         for d in lch_disks:
@@ -393,30 +436,19 @@ class LCHMixin:
         for g in self.handle_generators.values():
             lch_del[g.symbol] = algebra.Differential(self._handle_differential(g), coeff_mod=coeff_mod)
 
-
-        def build(values: Sequence[int]) -> algebra.DGA:
+        def build(values: tuple[int, ...]) -> algebra.DGA:
             return algebra.DGA(
                 gradings=gradings, differentials=lch_del, coeff_mod=coeff_mod, grading_mod=self.lch_grading_mod,
                 lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na, lin_only=self.lin_only,
                 coefficient_subs=dict(zip(self.t_symbols, values, strict=True)), coefficient_gradings=self.t_gradings,
-                homology_max_degree=self.handle_max_degree - 1 if self.has_one_handles() else None
+                homology_max_degree=self.handle_max_degree - 1 if self.has_one_handles() else None,
+                aug_source=sources.get(values)
             )
 
-        minus_ones = (-1,) * self.n_components
-        self.lch_dgas_by_t = None
-        if t_values == 'all':
-            self.lch_dgas_by_t = {values: build(values) for values in t_unit_choices(self.n_components, coeff_mod)}
-            self.lch_dga = self.lch_dgas_by_t[minus_ones]
-        elif isinstance(t_values, str):
-            raise ValueError(f"t_values must be None, a tuple of units or 'all', not {t_values!r}")
-        else:
-            t_values = minus_ones if t_values is None else tuple(t_values)
-            if len(t_values) != self.n_components:
-                raise ValueError(f"t_values needs one value per component ({self.n_components}), not {t_values}")
-            if any(math.gcd(t, coeff_mod) != 1 for t in t_values):
-                ring = f"Z/{coeff_mod}" if coeff_mod else "Z"
-                raise ValueError(f"t_values must be units of {ring}, not {t_values}")
-            self.lch_dga = build(t_values)
+        # Set only when every DGA is built, so that an error leaves both as they were
+        dgas = {values: build(values) for values in choices}
+        self.lch_dga = dgas[minus_ones if t_values == 'all' else choices[0]]
+        self.lch_dgas_by_t = dgas if t_values == 'all' else None
 
     @property
     def lch_n_augs_by_t(self) -> dict[tuple[int, ...], int | None] | None:
