@@ -327,7 +327,10 @@ class LInfinityAlgebra:
             elif match['number']:
                 if term is not None:
                     raise ValueError(f"The number {match['number']} in {text!r} must come first in its term")
-                number = Fraction(match['number'])
+                try:
+                    number = Fraction(match['number'])
+                except ZeroDivisionError:
+                    raise ValueError(f"The number {match['number']} in {text!r} has denominator 0") from None
                 term = {}
                 _add_to(term, (), number.numerator if number.denominator == 1 else number)
             else:
