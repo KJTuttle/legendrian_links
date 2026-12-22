@@ -17,6 +17,10 @@ polynomial of every augmentation exactly, with two ideas.
    value of it gives the same homology: it multiplies the count by 2 and is not enumerated. On the Petkova-Schwartz
    grids this cuts the enumeration 30 to 100 times (16,515,072 augmentations of A1640 give at most 516,096 matrices).
 
+A table of augmentations (aug_table.AugTable) needs no polynomials: 64 of its rows at a time are packed into words, and
+from there the work is the same (_LaneCounter). A free generator that is read takes both values at every row, and one
+that is not read multiplies the counts by 2.
+
 The result agrees augmentation by augmentation with DGA.bilin_poincare_poly(aug, aug) (tests/test_bitsliced.py).
 """
 from __future__ import annotations
@@ -27,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .. import polynomials
+from .aug_table import AugTable
 from .complexes import _poincare_poly_from_dims
 
 if TYPE_CHECKING:
@@ -204,6 +209,35 @@ def _count_solution(
         counter.add(eps, n_words, n_lanes, weight)
 
 
+def _pack(bits: np.ndarray) -> np.ndarray:
+    """An array of 0s and 1s as uint64 words, with entry 64 * w + b in bit b of word w. The last word is filled up with
+    zeros."""
+    padded = np.zeros(-(-len(bits) // 64) * 64, dtype=np.uint8)
+    padded[:len(bits)] = bits
+    return np.packbits(padded, bitorder='little').view('<u8').astype(np.uint64)
+
+
+def _count_table(counter: _LaneCounter, table: AugTable, position: dict[Any, int], lane_bits: int) -> None:
+    """Add the augmentations of a table to the counter, at most 2^lane_bits at a time.
+
+    With f free generators that the counter reads, lane L is row L >> f, and the last f bits of L are the values of
+    these generators, the last one in bit 0. The other free generators only multiply the counts.
+
+    :param position: the position in dga.gradings of each generator of the table
+    """
+    columns = {position[s]: c for c, s in enumerate(table.generators) if position[s] in counter.read}
+    free = [position[s] for s in table.free if position[s] in counter.read]
+    weight = 2 ** (len(table.free) - len(free))
+    n_lanes = len(table) << len(free)
+    for start in range(0, n_lanes, 1 << lane_bits):
+        lanes = np.arange(start, min(start + (1 << lane_bits), n_lanes))
+        rows = lanes >> len(free)
+        eps = {g: _pack(table.values[rows, c]) for g, c in columns.items()}
+        for bit, g in enumerate(reversed(free)):
+            eps[g] = _pack((lanes >> bit) & 1)
+        counter.add(eps, -(-len(lanes) // 64), len(lanes), weight)
+
+
 def linearized_poincare_counts(
     dga: DGA, lane_bits: int = LANE_BITS_DEFAULT
 ) -> dict[tuple[tuple[int, int], ...], int]:
@@ -224,8 +258,11 @@ def linearized_poincare_counts(
     numbered = {g: i for i, g in enumerate(dga.gradings)}
     position = {s: numbered[g] for s, g in dga.aug_comm_symbols_to_symbols.items()}
     counter = _LaneCounter(dga)
-    for compressed in found:
-        _count_solution(counter, compressed, position, lane_bits)
+    if isinstance(found, AugTable):
+        _count_table(counter, found, position, lane_bits)
+    else:
+        for compressed in found:
+            _count_solution(counter, compressed, position, lane_bits)
     return dict(counter.counts)
 
 

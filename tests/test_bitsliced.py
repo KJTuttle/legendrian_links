@@ -9,6 +9,7 @@ import sympy
 import legendrian_links as ll
 from legendrian_links import algebra
 from legendrian_links.algebra import bitsliced
+from legendrian_links.algebra.aug_table import AugTable
 from legendrian_links.data import LINKS
 
 # Knots and a link from links.json, at gradings where they have augmentations (m = 1 has the most)
@@ -93,6 +94,61 @@ class TestLinearizedPoincareCounts(unittest.TestCase):
         pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=3)
         with self.assertRaises(ValueError):
             bitsliced.linearized_poincare_counts(pd.lch_dga)
+
+
+W, X, Y, Z = sympy.symbols('w x y z', commutative=False)
+
+
+def table_dga(differential, rows, columns, free):
+    """The DGA over Z/2 with |w| = 1, |x| = |y| = |z| = 0 and this d(w), its augmentations given by a table."""
+    return algebra.DGA(
+        gradings={W: 1, X: 0, Y: 0, Z: 0}, coeff_mod=2, lazy_bilin=True,
+        differentials={g: algebra.Differential(d, coeff_mod=2) for g, d in ((W, differential), (X, 0), (Y, 0), (Z, 0))},
+        aug_source=lambda: AugTable(np.array(rows, dtype=np.int8).reshape(len(rows), len(columns)), columns, free))
+
+
+class TestTables(unittest.TestCase):
+
+    def check(self, dga, expected):
+        """The counts, against stated ones and one augmentation at a time, also in small chunks."""
+        self.assertIsInstance(dga.augmentations_compressed, AugTable)
+        self.assertEqual(dict(one_at_a_time(dga)), expected)
+        for lane_bits in (1, 3, 6, 7, 18):
+            self.assertEqual(bitsliced.linearized_poincare_polys(dga, lane_bits=lane_bits), expected, lane_bits)
+
+    def test_free_generators(self):
+        """With d(w) = x y z + x y and e(x) = 0, e(d w) = 0 for all values of y and z. The linear part of d(w) is
+        (e(y) e(z) + e(y)) x, which is x when e(y) = 1 and e(z) = 0, and otherwise 0."""
+        q = sympy.Symbol('q')
+        d = X * Y * Z + X * Y
+        zero_map, x_cancels = q + 3, sympy.Integer(2)
+        self.check(table_dga(d, [[0]], [X], [Y, Z]), {zero_map: 3, x_cancels: 1})
+        self.check(table_dga(d, [[0]], [X], [Z, Y]), {zero_map: 3, x_cancels: 1})
+        self.check(table_dga(d, [[0, 0], [0, 1]], [X, Y], [Z]), {zero_map: 3, x_cancels: 1})
+        # z is in no differential
+        self.check(table_dga(X * Y, [[0, 0], [0, 1], [1, 0]], [X, Y], [Z]), {zero_map: 2, x_cancels: 4})
+
+    def test_no_rows_and_no_generators(self):
+        self.check(table_dga(sympy.Integer(1), [], [X, Y, Z], []), {})
+        dga = algebra.DGA(gradings={W: 1}, differentials={W: algebra.Differential(0, coeff_mod=2)}, coeff_mod=2,
+                          lazy_bilin=True, aug_source=lambda: AugTable(np.zeros((1, 0), dtype=np.int8), []))
+        self.check(dga, {sympy.Symbol('q'): 1})
+
+    def test_more_rows_than_a_word(self):
+        """With d(w) = y x x z + y x z every choice of values is an augmentation, and the linear part of d(w) is
+        e(y) e(z) x. The 130 rows (many of them equal, which changes nothing here) with y free fill 4 words and 4 lanes
+        of a fifth."""
+        q, d = sympy.Symbol('q'), Y * X * X * Z + Y * X * Z
+        rows = np.random.default_rng(1).integers(0, 2, size=(130, 2))
+        n_cancel = int(rows[:, 0].sum())        # z = 1, and y = 1 for one of the two values of y
+        self.check(table_dga(d, rows, [Z, X], [Y]), {q + 3: 260 - n_cancel, sympy.Integer(2): n_cancel})
+        self.check(table_dga(d, [[0], [1]], [X], [Y, Z]), {q + 3: 6, sympy.Integer(2): 2})
+
+    def test_pack(self):
+        bits = np.random.default_rng(2).integers(0, 2, size=131, dtype=np.int8)
+        words = bitsliced._pack(bits)
+        self.assertEqual(words.shape, (3,))
+        self.assertEqual([int(words[i // 64]) >> (i % 64) & 1 for i in range(192)], [*bits.tolist(), *[0] * 61])
 
 
 def _rank_mod_2(matrix):
