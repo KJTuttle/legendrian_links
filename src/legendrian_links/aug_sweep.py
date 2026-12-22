@@ -43,6 +43,24 @@ HR have this recursion in their conventions (Lemma 5.4 with formula (11)), and t
 A-form Morse complex sequences (Theorem 5.2), for fronts in nearly plat position. They put the base points at right
 cusps, start with 1 at every left cusp and give negative signs to other quadrants. The argument above is for the
 conventions of this package, with base points at left cusps and the signs of DiskCorner, and needs no translation.
+
+One sign for each strand. D^2 need not be 0 when s_u = s_d and v is not 0, which happens for odd grading_mod and odd p.
+Let g_i = 1 if the strand at height i points right and -1 if it points left, G the diagonal matrix of the g_i, and
+M = G D. Let E have a single 1, at (k, k + 1), and let P swap k and k + 1. Then M' = B^-1 M B at every crossing, with
+B = (1 + s_d v E) P: as D[k][k+1] = 0, the recursion is D' = A D B with A = P (1 + s_u v E). The strands keep their
+directions, so G' = P G P and G' A = P (1 + g_k g_(k+1) s_u v E) G. In each case of CORNER_SIGNS g_k g_(k+1) s_u = -s_d,
+so G' A = P (1 - s_d v E) G = B^-1 G. At the start M is nonzero only at places (2i, 2i + 1), so M^2 = 0 there, and then
+before every column. The sweep itself works with D and does not need G.
+
+Dropping matrices that cannot finish. M is strictly upper triangular with M^2 = 0 and has no homology, as every strand
+is paired with another at the start and conjugation keeps this. So the strands pair up in a unique way: some triangular
+change of basis makes M nonzero exactly at the pairs (i, partner of i). The pairing depends only on the ranks of the
+blocks "rows from i down, columns up to j", which signs on the rows do not change, so it can be computed from D
+(_pairings). For an augmentation these pairings form a normal ruling of the front that is graded mod grading_mod (HR,
+Section 6.1.2 with Lemma 4.5, where the ruling is built from the Morse complex sequence). That proof uses a field,
+M^2 = 0, strands paired at the left cusps, M[k][k+1] = 0 before a crossing, and v = 0 unless the degree is 0 mod
+grading_mod; it does not use the parity of the degrees. So a matrix whose pairing is not completed by any graded normal
+ruling to its right can be dropped (_completable_pairings). This changes time and memory, never the answer.
 """
 from __future__ import annotations
 
@@ -60,6 +78,8 @@ from .rulings import _is_graded
 # The default limits of a sweep. Each is an argument of the functions that check it.
 MAX_MATRICES = 1 << 22      # matrices made at one crossing, before equal ones are merged
 MAX_BYTES = 1 << 31         # estimated memory
+
+PAIRING_CHUNK = 1 << 14     # matrices whose pairings are computed at once, which bounds the memory of that step
 
 # (s_u, s_d), the orientation signs of the 'u' and 'd' corners of a crossing (DiskCorner.set_lch_orientation), by the
 # directions of the upper and the lower strand on its left.
@@ -258,6 +278,76 @@ def _merge(codes: np.ndarray) -> _Merged:
     return _Merged(order, np.flatnonzero(is_new))
 
 
+def _pairings(entries: np.ndarray, front: FrontData) -> np.ndarray:
+    """The pairing of the strands given by each matrix (see "Dropping" in the module docstring), as an array with one
+    row for each matrix: the partner of every strand.
+
+    Takes the rows from the bottom up. While the leftmost nonzero entry of a row lies in a column that a lower row owns,
+    a multiple of that reduced row clears it. If no row owns the column, this row does, and the two strands are
+    partners. Rows are multiplied by units instead of dividing, so no value exceeds p(p - 1)."""
+    n, p, n_matrices = front.n_strands, front.p, entries.shape[1]
+    matrices = np.zeros((n_matrices, n, n), dtype=entries.dtype)
+    rows, columns = np.triu_indices(n, 1)
+    matrices[:, rows, columns] = entries.T
+    owner = np.full((n_matrices, n), -1)
+    partner = np.full((n_matrices, n), -1)
+    for i in range(n - 1, -1, -1):
+        left = np.arange(n_matrices)        # the matrices whose row i is not reduced yet
+        while len(left):
+            nonzero = matrices[left, i] != 0
+            some = nonzero.any(axis=1)
+            left, column = left[some], nonzero[some].argmax(axis=1)
+            lower = owner[left, column]
+            new = lower < 0
+            owner[left[new], column[new]] = i
+            partner[left[new], i], partner[left[new], column[new]] = column[new], i
+            left, column, lower = left[~new], column[~new], lower[~new]
+            entry, pivot = matrices[left, i, column][:, None], matrices[left, lower, column][:, None]
+            matrices[left, i] = (matrices[left, i] * pivot % p + (p - entry) * matrices[left, lower]) % p
+    if (partner < 0).any():
+        raise RuntimeError("A matrix of the sweep leaves a strand without a partner, which M^2 = 0 rules out")
+    return partner
+
+
+def _completable_pairings(front: FrontData, limits: _Limits) -> list[set[tuple[int, ...]]]:
+    """The pairings (partner of each strand) at the start and after each crossing that some normal ruling, graded mod
+    grading_mod, completes from there to the right cusps. One sweep of rulings from right to left: the moves of a ruling
+    at a crossing, pass or switch (rulings._sweep), are the same read backwards."""
+    pairing_bytes = 200 + 8 * front.n_strands       # a tuple of small integers and its place in a set
+    layers = [{tuple(i ^ 1 for i in range(front.n_strands))}]
+    n_bytes = pairing_bytes
+    for c in range(len(front.crossings) - 1, -1, -1):
+        crossing = front.crossings[c]
+        k, made = crossing.k, 2 * len(layers[-1])
+        limits.check(c, k, made, n_bytes + made * pairing_bytes, "sweep of rulings", "pairings",
+                     "or prune=False")
+        before = set()
+        for pairing in layers[-1]:
+            a, b = pairing[k], pairing[k + 1]
+            if a == k + 1:
+                continue        # strands that have just crossed are not partners
+            passed = list(pairing)
+            passed[k], passed[k + 1] = b, a
+            passed[a], passed[b] = k + 1, k
+            before.add(tuple(passed))
+            # A switch keeps the pairing. The two eyes are nested or disjoint on both sides of it.
+            if front.n_values(crossing) > 1 and ((a < k and b > k + 1) or k + 1 < b < a or b < a < k):
+                before.add(pairing)
+        layers.append(before)
+        n_bytes += len(before) * pairing_bytes
+    return layers[::-1]
+
+
+def _can_finish(entries: np.ndarray, front: FrontData, completable: set[tuple[int, ...]]) -> np.ndarray:
+    """Which matrices have a pairing in completable. Works on PAIRING_CHUNK matrices at a time."""
+    can = np.zeros(entries.shape[1], dtype=bool)
+    for start in range(0, len(can), PAIRING_CHUNK):
+        found, which = np.unique(_pairings(entries[:, start:start + PAIRING_CHUNK], front), axis=0, return_inverse=True)
+        good = np.array([tuple(pairing) in completable for pairing in found.tolist()], dtype=bool)
+        can[start:start + PAIRING_CHUNK] = good[which.reshape(-1)]
+    return can
+
+
 class _Layer(NamedTuple):
     """The distinct matrices after a crossing (or at the start), and the number of ways to reach each: int64 when
     every count fits, Python integers otherwise."""
@@ -270,17 +360,19 @@ class _Limits(NamedTuple):
     max_matrices: int
     max_bytes: int
 
-    def check(self, crossing: int, k: int, n_matrices: int, n_bytes: int) -> None:
-        """Raise SweepLimitError if a crossing would make more matrices, or need more memory, than allowed."""
-        where = f"At front crossing {crossing} (counted from 0, strands {k} and {k + 1}) the sweep"
+    def check(self, crossing: int, k: int, n_matrices: int, n_bytes: int, what: str = "sweep",
+              things: str = "matrices", advice: str = "or a front with fewer strands or crossings") -> None:
+        """Raise SweepLimitError if a crossing would make more matrices (or other things that max_matrices bounds), or
+        need more memory, than allowed."""
+        where = f"At front crossing {crossing} (counted from 0, strands {k} and {k + 1}) the {what}"
         if n_matrices > self.max_matrices:
-            raise SweepLimitError(f"{where} would make up to {n_matrices} matrices, more than max_matrices = "
-                                  f"{self.max_matrices}. Give a larger max_matrices, or a front with fewer strands or "
-                                  "crossings", 'max_matrices', crossing)
+            raise SweepLimitError(f"{where} would make up to {n_matrices} {things}, more than max_matrices = "
+                                  f"{self.max_matrices}. Give a larger max_matrices, {advice}", 'max_matrices',
+                                  crossing)
         if n_bytes > self.max_bytes:
             raise SweepLimitError(f"{where} would need about {n_bytes} bytes, more than max_bytes = {self.max_bytes}. "
-                                  "Give a larger max_bytes if the computer has the memory, or a front with fewer "
-                                  "strands or crossings", 'max_bytes', crossing)
+                                  f"Give a larger max_bytes if the computer has the memory, {advice}", 'max_bytes',
+                                  crossing)
 
 
 def _ways_type(front: FrontData) -> tuple[Any, int]:
@@ -292,11 +384,21 @@ def _ways_type(front: FrontData) -> tuple[Any, int]:
     return object, 8 + sys.getsizeof(bound)
 
 
-def _sweep(front: FrontData, limits: _Limits) -> Iterator[_Layer]:
-    """The layers of the sweep: the start, then one after each crossing."""
+def _dropped(layer: _Layer, front: FrontData, completable: set[tuple[int, ...]]) -> _Layer:
+    """The layer without the matrices whose pairing is not completable."""
+    can = _can_finish(layer.entries, front, completable)
+    return _Layer(layer.entries[:, can], layer.ways[can])
+
+
+def _sweep(front: FrontData, limits: _Limits, prune: bool) -> Iterator[_Layer]:
+    """The layers of the sweep: the start, then one after each crossing. With prune, matrices whose pairing no graded
+    normal ruling completes are dropped from each."""
     form = _Entries(front)
     ways_type, ways_bytes = _ways_type(front)
+    completable = _completable_pairings(front, limits) if prune else []
     layer = _Layer(form.start(front), np.ones(1, dtype=ways_type))
+    if prune:
+        layer = _dropped(layer, front, completable[0])
     yield layer
     for c, crossing in enumerate(front.crossings):
         n_values = front.n_values(crossing)
@@ -312,6 +414,8 @@ def _sweep(front: FrontData, limits: _Limits) -> Iterator[_Layer]:
         if made:
             ways = np.add.reduceat(ways, merged.starts)
         layer = _Layer(after[:, merged.order[merged.starts]], ways)
+        if prune:
+            layer = _dropped(layer, front, completable[c + 1])
         yield layer
 
 
@@ -322,19 +426,22 @@ def _satisfies_end(front: FrontData, layer: _Layer) -> np.ndarray:
     return (layer.entries[cusps] == front.p - 1).all(axis=0)
 
 
-def count_augmentations(front: FrontData, *, max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES) -> int:
+def count_augmentations(front: FrontData, *, max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES,
+                        prune: bool = True) -> int:
     """The exact number of augmentations, with the factor p^(n_strands / 2) of the free right cusps when grading_mod
     is 1. Keeps one layer of matrices at a time and lists nothing.
 
     :param max_matrices: the most matrices made at one crossing, before equal ones are merged
     :param max_bytes: the most memory, estimated from the same number
+    :param prune: drop matrices that cannot finish (see the module docstring). The answer is the same without it
     :raises SweepLimitError: before a crossing that would go over a limit
     """
-    for layer in _sweep(front, _Limits(max_matrices, max_bytes)):
+    for layer in _sweep(front, _Limits(max_matrices, max_bytes), prune):
         last = layer
     return sum(last.ways[_satisfies_end(front, last)].tolist()) * front.p ** front.n_free_cusps
 
 
-def layer_sizes(front: FrontData, *, max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES) -> list[int]:
-    """The number of distinct matrices at the start and after each crossing."""
-    return [len(layer.ways) for layer in _sweep(front, _Limits(max_matrices, max_bytes))]
+def layer_sizes(front: FrontData, *, max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES,
+                prune: bool = True) -> list[int]:
+    """The number of distinct matrices kept at the start and after each crossing."""
+    return [len(layer.ways) for layer in _sweep(front, _Limits(max_matrices, max_bytes), prune)]
