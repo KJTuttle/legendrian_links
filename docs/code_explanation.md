@@ -1155,9 +1155,10 @@ K(xy) = K(x)\,\varepsilon_2(y) + (-1)^{|x|}\varepsilon_1(x)\,K(y).
 
 **How it relates to the augmentation category.**
 
-- For a knot with one base point and $`\mathbb{Z}`$ gradings, DGA homotopy is isomorphism in the augmentation category $`\mathcal{A}ug_+`$
+- For a knot with one base point, DGA homotopy is isomorphism in the augmentation category $`\mathcal{A}ug_+`$
   (section 6.6; NRSSZ, [arXiv:1502.04939](https://arxiv.org/abs/1502.04939) v3, Proposition 5.19, with DGA
-  homotopy as in their Definition 5.15).
+  homotopy as in their Definition 5.15), unless `grading_mod` is 1. There $`t`$ has degree $`-1`$ mod 1, so a homotopy
+  can be nonzero on $`t`$, while the code takes $`K(t) = 0`$, so its classes can be finer.
 - For links (one base point per component), DGA homotopy is still an equivalence relation, and homotopic
   augmentations still have isomorphic linearized homology. But its classes are not the isomorphism classes of
   $`\mathcal{A}ug_+`$: over $`\mathbb{F}_3`$ the Hopf link of section 6.6 has 7 homotopy classes and 4 isomorphism
@@ -1210,7 +1211,8 @@ augmentations of section 6.1.
 
 The code uses the category for two things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
 homotopy cardinality of section 6.7 needs, and to decide isomorphism of augmentations. For knots the second is a
-cross-check of section 6.5; for links it gives the classes that section 6.7 sums over. Both need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
+cross-check of section 6.5, unless `grading_mod` is 1; for links it gives the classes that section 6.7 sums over.
+Both need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
 The category lives in `algebra/aug_category.py`.
 
 **Scope.** A knot or link with one base point on each component, without 1-handles
@@ -1490,8 +1492,8 @@ same limit on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, and the line
 - reproduces the unknot and trefoil computations of NRSSZ's sections 4.4.2 and 4.4.3;
 - checks the strict unit, $`m_1^2 = 0`$, the transpose relation above, the duality for
   $`\varepsilon_1 = \varepsilon_2`$, and associativity on $`H^0`$;
-- checks that `are_isomorphic` agrees with `are_homotopy_equivalent` on pairs of augmentations of knots, and for links
-  with DGA homotopy after rescaling by units $`d_j`$ (section 6.5);
+- checks that `are_isomorphic` agrees with `are_homotopy_equivalent` on pairs of $`\mathbb{Z}`$-graded augmentations of
+  knots, and for links with DGA homotopy after rescaling by units $`d_j`$ (section 6.5);
 - compares `isomorphism` and `automorphism_count` with the two general methods, over $`\mathbb{F}_2`$ and
   $`\mathbb{F}_3`$, $`\mathbb{Z}`$-graded and mod 2, and checks that the isomorphisms are closed;
 - checks NRSS's Corollary 8 on small links: from each $`\varepsilon`$, the closed isomorphisms to all augmentations
@@ -3363,8 +3365,8 @@ section, but readers jumping between sections should watch for these.
   (2020), [arXiv:1502.04939](https://arxiv.org/abs/1502.04939); numbers as in v3. The front n-copy (sections 4.1
   and 4.2.1, and its equivalence with the Morse-perturbed copy for plats, Proposition 4.23; section 2.5), the exact
   triangle and duality of Theorem 1.2 (Proposition 5.4, Corollary 5.6 and section 5.2), DGA homotopy as isomorphism
-  in $`\mathcal{A}ug_+`$ (Proposition 5.19, section 6.5), and the matrix model of the copies used by the augmentation
-  category (Propositions 4.14 and 4.26 and Lemma 5.16, section 6.6).
+  in $`\mathcal{A}ug_+`$ for a knot with one base point (Proposition 5.19; section 6.5, which leaves out
+  `grading_mod` 1), and the matrix model of the copies used by the augmentation category (Propositions 4.14 and 4.26 and Lemma 5.16, section 6.6).
 - L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724). The homotopy cardinality of
   $`\mathcal{A}ug_+`$ (section 6.7).
