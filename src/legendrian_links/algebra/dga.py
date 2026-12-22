@@ -373,7 +373,9 @@ class DGA(DGBase):
         self, aug_1: dict[Symbol, Expr], aug_2: dict[Symbol, Expr]
     ) -> dict[Symbol, Differential]:
         """The bilinearized differential for the augmentations aug_1 (left factors) and aug_2 (right factors), from
-        the differentials after coefficient_subs, keyed by generator."""
+        the differentials after coefficient_subs, keyed by generator. ValueError where d^2 = 0 can fail
+        (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         subs_1 = self.get_verbose_subs_from_aug(aug_1)
         subs_2 = self.get_verbose_subs_from_aug(aug_2)
         output = {}
@@ -542,7 +544,9 @@ class DGA(DGBase):
         """The spectral sequence Poincare polynomial of the bilinearized complex for aug_1 (left factors) and aug_2
         (right factors), filtered by self.filtration_levels. It equals SpectralSequence(self.gradings,
         self.get_bilin_differential(aug_1, aug_2), self.filtration_levels, ...).poincare_poly() but works on sparse
-        integer columns (SparseFilteredLayout)."""
+        integer columns (SparseFilteredLayout). ValueError where the homology is not defined
+        (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         return self._bilin_spectral_poly_from_factors(left_1, right_2)
@@ -552,7 +556,9 @@ class DGA(DGBase):
     ) -> dict[tuple[int, int, int], list[dict[Symbol, Any]]]:
         """Chains of generators whose classes form a basis of each page of the spectral sequence that
         bilin_spectral_poly counts: the value at (k, f, d) is a basis of E_{k+1}^{f, d}, one chain ({generator:
-        coefficient}) for each unit of the coefficient of r^k p^f q^d. See SparseFilteredLayout.representatives."""
+        coefficient}) for each unit of the coefficient of r^k p^f q^d. See SparseFilteredLayout.representatives.
+        ValueError where the homology is not defined (_check_bilinearization_is_defined)."""
+        self._check_bilinearization_is_defined()
         left_1, _ = self.bilinearized_factors(self.augmentation_values(aug_1))
         _, right_2 = self.bilinearized_factors(self.augmentation_values(aug_2))
         generators = list(self.gradings)

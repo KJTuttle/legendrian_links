@@ -342,8 +342,10 @@ class TestDGA(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(ValueError, 'odd'):
                     dga.set_all_bilin()
-                with self.assertRaisesRegex(ValueError, 'odd'):
-                    dga.bilin_poincare_poly(dga.augmentations[0], dga.augmentations[0])
+                for method in (dga.bilin_poincare_poly, dga.get_bilin_differential, dga.bilin_spectral_poly,
+                               dga.bilin_spectral_representatives):
+                    with self.subTest(method=method.__name__), self.assertRaisesRegex(ValueError, 'odd'):
+                        method(dga.augmentations[0], dga.augmentations[0])
 
 
 if __name__ == '__main__':
