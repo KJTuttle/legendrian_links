@@ -6,6 +6,7 @@ The reference for the linear algebra is brute force: every map K on the degree -
 import itertools
 import random
 import unittest
+from collections import Counter
 
 import pytest
 import sympy
@@ -23,6 +24,13 @@ from test_rulings import NG_ATLAS
 # their "5 augmentations, none equivalent" (this plat has two more generators of degree 0 than theirs, so each class
 # holds 4); the other m(9_45) with tb 1 in the atlas has 8 classes.
 M9_45_2 = (6, [1, 2, 0, 3, 4, 2, 3, 1, 2, 2, 0, 4, 1, 3, 1, 0, 2, 1, 3, 1])
+
+
+def legendrian_mirror(plat):
+    """The Legendrian mirror of a plat (n_strands, front_crossings): the front reflected top to bottom, which takes
+    crossing c to n_strands - 2 - c."""
+    n_strands, crossings = plat
+    return n_strands, [n_strands - 2 - c for c in crossings]
 
 
 def lch_dga(n_strands, front_crossings, coeff_mod, grading_mod=0):
@@ -426,6 +434,92 @@ class TestNRSS(unittest.TestCase):
         dga = lch_dga(*M9_45_2, coeff_mod=3)
         dga.set_homotopy_classes()
         self.assertEqual((dga.n_augs, dga.n_homotopy_classes), (90, 10))
+
+
+M8_21, FIGURE_EIGHT = ((LINKS[name]['n_strands'], LINKS[name]['front_crossings']) for name in ('m8_21', '4_1'))
+
+# (name, plat, p, #Aug, {linearized polynomial: number of homotopy classes}), Z-graded
+CLASS_COUNTS = [
+    ('unknot', (2, []), 2, 1, {'q': 1}),
+    ('trefoil', (4, [1, 1, 1]), 2, 5, {'q + 2': 5}),
+    ('trefoil', (4, [1, 1, 1]), 3, 10, {'q + 2': 10}),
+    ('m(8_21)', M8_21, 2, 16, {'q + 2': 6, '2*q + 4 + 1/q': 4}),
+    ('m(8_21)', M8_21, 3, 51, {'q + 2': 14, '2*q + 4 + 1/q': 9}),
+    ('m(8_21)', M8_21, 5, 235, {'q + 2': 42, '2*q + 4 + 1/q': 25}),
+    ('4_1', FIGURE_EIGHT, 3, 3, {'2*q + 1/q': 1}),
+    ('m(9_45)', M9_45_2, 2, 20, {'q + 2': 3, 'q**2 + 2*q + 2 + 1/q + q**-2': 2}),
+    ('m(9_45)', M9_45_2, 3, 90, {'q + 2': 7, 'q**2 + 2*q + 2 + 1/q + q**-2': 3}),
+    ('mirror of m(9_45)', legendrian_mirror(M9_45_2), 2, 20, {'q + 2': 3, 'q**2 + 2*q + 2 + 1/q + q**-2': 2}),
+    ('mirror of m(9_45)', legendrian_mirror(M9_45_2), 3, 90, {'q + 2': 7, 'q**2 + 2*q + 2 + 1/q + q**-2': 3}),
+]
+
+
+class TestClassCounts(unittest.TestCase):
+    """homotopy.homotopy_class_counts (Ng-Rutherford-Shende-Sivek, arXiv:1511.06724v1, Corollary 11)."""
+
+    def test_values(self):
+        """The table, and the same counts from the classes that homotopy_classes lists."""
+        for name, plat, p, n_augs, expected in CLASS_COUNTS:
+            dga = lch_dga(*plat, p)
+            self.assertEqual(dga.n_augs, n_augs, (name, p))
+            counts = homotopy.homotopy_class_counts(dga)
+            self.assertEqual(counts, {sympy.sympify(poly): n for poly, n in expected.items()}, (name, p))
+            members = [dga.augmentations[c[0]] for c in homotopy.homotopy_classes(dga, dga.augmentations)]
+            self.assertEqual(Counter(dga.bilin_poincare_poly(e, e) for e in members), counts, (name, p))
+
+    def test_compressed(self):
+        """Over F_2 compressed augmentations are enough, and aug_fill_na does not change the counts."""
+        expected = homotopy.homotopy_class_counts(lch_dga(*M8_21, 2))
+        pd = ll.PlatDiagram(*M8_21, lazy_lch=True, aug_fill_na=0)
+        pd.set_lch(coeff_mod=2, lazy_bilin=True)
+        self.assertFalse(pd.lch_dga.has_all_augmentations())
+        self.assertEqual(homotopy.homotopy_class_counts(pd.lch_dga), expected)
+        pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        pd.lch_dga.set_augmentations(decompress=False)
+        self.assertEqual(homotopy.homotopy_class_counts(pd.lch_dga), expected)
+        self.assertIsNone(pd.lch_dga.augmentations)
+
+    def test_nonzero_rotation_number(self):
+        """A knot with rot -2 has no Z-graded augmentations."""
+        for p in (2, 3):
+            self.assertEqual(homotopy.homotopy_class_counts(lch_dga(4, [0, 1, 2], p)), {})
+
+    def test_rank_to_degree_minus_one(self):
+        """Chords in degrees 2, 1, 1, 0, 0, 0, -1 with ranks d_2 = 1, d_1 = 1 and d_0 = 1 have dim H_0 = 1."""
+        gradings = [2, 1, 1, 0, 0, 0, -1]
+        self.assertEqual(homotopy.rank_to_degree_minus_one(gradings, {0: 1}), 1)
+        self.assertEqual(homotopy.rank_to_degree_minus_one([-1, -2], {-1: 1, -2: 1}), 0)
+        with self.assertRaisesRegex(ArithmeticError, 'degree 1 would have rank -1'):
+            homotopy.rank_to_degree_minus_one(gradings, {1: 2})
+
+    def test_not_a_multiple(self):
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(homotopy, 'rank_to_degree_minus_one', lambda gradings, homology: 1)
+            with self.assertRaisesRegex(ArithmeticError, 'not a multiple'):
+                homotopy.homotopy_class_counts(lch_dga(4, [1, 1, 1], 2))
+
+    def test_refusals(self):
+        def refused(message, dga):
+            with self.assertRaisesRegex(ValueError, message):
+                homotopy.homotopy_class_counts(dga)
+
+        refused('grading_mod 0.*use homotopy_classes', lch_dga(4, [1, 1, 1], 2, grading_mod=2))
+        refused('isomorphism_classes', lch_dga(4, [1, 1], 2))
+        spectral = lch_dga(4, [1, 1, 1], 2)
+        spectral.spec_poly = True
+        refused('without spec_poly', spectral)
+        handle = ll.PlatDiagram(2, [0], num_strands_per_handle=[2], lazy_lch=True)
+        handle.set_lch(coeff_mod=2, lazy_bilin=True)
+        self.assertEqual(handle.n_components, 1)
+        refused('without homology_max_degree', handle.lch_dga)
+        partial = lch_dga(4, [1, 1, 1], 3)
+        partial.decompress_augmentations(fill_na=0)
+        refused('aug_fill_na', partial)
+        for p in (2, 3):
+            unset = ll.PlatDiagram(4, [1, 1, 1], lazy_lch=True)
+            unset.set_lch(coeff_mod=p, lazy_augs=True, lazy_bilin=True)
+            refused('set_augmentations', unset.lch_dga)
+
 
 if __name__ == '__main__':
     unittest.main()

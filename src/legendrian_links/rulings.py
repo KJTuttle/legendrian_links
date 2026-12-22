@@ -42,7 +42,7 @@ import sympy
 
 from .algebra import aug_category
 from .algebra.homotopy import Cardinality
-from .lch import t_unit_choices
+from .aug_invariants import augmentations_by_unit
 
 if TYPE_CHECKING:
     from sympy.core.expr import Expr
@@ -308,21 +308,6 @@ def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
     )
 
 
-def _all_augmentations(
-        pd: PlatDiagram, base: aug_category.BasePointedDGA, maslov_shifts: Sequence[int] | None,
-) -> list[aug_category.Augmentation]:
-    """The Z-graded augmentations of base = pd.lch_base_pointed_dga(p, maslov_shifts=maslov_shifts) at every choice of
-    units t_j. Raises ValueError when aug_fill_na leaves some out."""
-    augmentations = []
-    for units in t_unit_choices(pd.n_components, base.coeff_mod):
-        dga = pd.lch_dga_with_shifts(maslov_shifts, units)
-        if dga.augmentations is None or not dga.has_all_augmentations():
-            raise ValueError("nrss_check_link needs all the augmentations: build the diagram without aug_fill_na, "
-                             "which keeps only some of them")
-        augmentations += [aug_category.augmentation_from_dga(base, dga, aug) for aug in dga.augmentations]
-    return augmentations
-
-
 def _link_cardinality(
         base: aug_category.BasePointedDGA, augmentations: Sequence[aug_category.Augmentation]) -> Expr:
     """The homotopy cardinality of Aug_+ over F_q for all the Z-graded augmentations of base (NRSS arXiv:1511.06724v1,
@@ -364,7 +349,7 @@ def nrss_check_link(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None)
     if pd.lch_dga is None or not pd.lch_dga.coeff_mod:
         raise ValueError("nrss_check_link needs the LCH DGA over a field: call set_lch with a prime coeff_mod first")
     base = pd.lch_base_pointed_dga(pd.lch_dga.coeff_mod, maslov_shifts=maslov_shifts)
-    augmentations = _all_augmentations(pd, base, maslov_shifts)
+    augmentations = [e for _, augs in augmentations_by_unit(pd, base, 'nrss_check_link', maslov_shifts) for e in augs]
     polynomial = ruling_polynomial(pd, rho=0, maslov_shifts=maslov_shifts)
     assert polynomial is not None   # every rot is 0, so Z-graded rulings are defined
     q, n_components = sympy.Integer(base.coeff_mod), pd.n_components
