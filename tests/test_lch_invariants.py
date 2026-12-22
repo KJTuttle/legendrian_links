@@ -261,6 +261,21 @@ class TestAugmentations(unittest.TestCase):
             link('m3_1', coeff_mod=0, lazy_augs=True, lazy_bilin=True).lch_dga.set_augmentations()
 
 
+    def test_fractions_at_other_units(self):
+        """d a = 1 + t^-1 for the unknot, so over any field its one augmentation has t = -1, and the unlink's one has
+        t = (-1, -1). At t = -2 over F_5, 1 + t^-1 is 1/2 = 3 and not 0. A unit may be written as any integer in its
+        class."""
+        for n_strands, p in itertools.product((2, 4), (5, 7)):
+            pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=[], lazy_lch=True)
+            pd.set_lch(coeff_mod=p, lazy_bilin=True, t_values='all')
+            counts = {t: n for t, n in pd.lch_n_augs_by_t.items() if n}
+            self.assertEqual(counts, {(-1,) * (n_strands // 2): 1}, (n_strands, p))
+        for p, t, n_augs in ((5, 4, 1), (5, -2, 0), (3, 2, 1), (3, -2, 0), (2, 3, 1)):
+            pd = ll.PlatDiagram(n_strands=2, front_crossings=[], lazy_lch=True)
+            pd.set_lch(coeff_mod=p, lazy_bilin=True, t_values=(t,))
+            self.assertEqual(pd.lch_dga.n_augs, n_augs, (p, t))
+
+
 class TestLinearizedHomology(unittest.TestCase):
 
     @staticmethod
