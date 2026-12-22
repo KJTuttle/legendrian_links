@@ -1208,14 +1208,14 @@ The code uses the category for two things: to count the automorphisms $`|\mathrm
 homotopy cardinality of section 6.7 needs, and to decide isomorphism of augmentations a second way, as a cross-check.
 It lives in `algebra/aug_category.py`.
 
-**Scope.** A knot with one base point, without 1-handles; only $`m_1`$ and $`m_2`$ (section 14). The base point
-variable $`t`$ must have degree 0.
+**Scope.** A knot or link with one base point on each component, without 1-handles; only $`m_1`$ and $`m_2`$
+(section 14). The base point variables $`t_j`$ must have degree 0.
 
-- When $`\mathrm{rot} = 0`$, this holds with the default `grading_mod=0`, which is what `nrss_check` uses.
-- When $`\mathrm{rot} \neq 0`$, pass a `grading_mod` that divides $`2\,\mathrm{rot}`$, or the code raises an error.
-  Over $`\mathbb{F}_p`$ with $`p`$ odd it must also be even. The augmentations must then come from an LCH DGA
-  regraded the same way, which only the tests do (see `lch_dga` in `tests/test_homotopy.py`; `test_rotating_knot`
-  uses $`7_1`$, with $`\mathrm{rot} = 3`$, graded mod 1 over $`\mathbb{F}_2`$).
+- When every component has $`\mathrm{rot} = 0`$, this holds with the default `grading_mod=0`, which is what
+  `nrss_check` uses (for knots only).
+- Otherwise pass a `grading_mod` that divides $`2\,\mathrm{rot}`$ of every component, or the code raises an error.
+  Over $`\mathbb{F}_p`$ with $`p`$ odd it must also be even (NRSSZ, Remark 4.4). The augmentations must then come from
+  an LCH DGA regraded the same way, which `lch_dga_with_shifts` builds (*Links* below).
 
 On the trefoil over $`\mathbb{Z}/3`$, each of the 10 augmentations is homotopic only to itself, and each has
 $`|\mathrm{Aut}\,\varepsilon| = 2`$:
@@ -1260,21 +1260,72 @@ $`y^{ij}`$, and $`m`$ base point generators. The differential is
 where $`\Phi`$ is the algebra map with $`\Phi(a_k) = A_k`$ and $`\Phi(t) = \Delta X`$.
 
 **$`\Delta`$ in practice.** When $`m_k`$ is computed, each $`t^i`$ is replaced by $`\varepsilon_i(t)`$ (see below).
-In every case the code builds, $`\varepsilon_i(t) = -1`$. The augmentations come from `lch_dga` at $`t = -1`$
+For a knot, $`\varepsilon_i(t) = -1`$ in every case the code builds. The augmentations come from `lch_dga` at $`t = -1`$
 (section 6.2), and no other value is possible anyway: for odd $`p`$ the grading modulus is even, where Leverson's
 Theorem 3.1 forces $`-1`$, and over $`\mathbb{F}_2`$ we have $`-1 = 1`$. So $`\Delta`$ evaluates
 to $`-I`$, and $`\partial X`$ becomes $`YX - XY`$. The code keeps the general formula, so an augmentation built by
-hand with another value of $`t`$ still works.
+hand with another value of $`t`$ still works. For links other values do occur, as the example below shows.
+
+**Links.** For a link with one base point on each component, NRSSZ's Proposition 4.14 gives the $`m`$-copy in the same
+way. Write $`r(a)`$ and $`c(a)`$ for the components of the upper and lower ends of a chord $`a`$ (NRSSZ,
+Definition 3.5).
+
+- Each component $`j`$ has its own $`X_j`$, $`Y_j`$ and $`\Delta_j`$, with
+  $`\partial X_j = \Delta_j^{-1} Y_j \Delta_j X_j - X_j Y_j`$, $`\partial Y_j = Y_j^2`$ and
+  $`\Phi(t_j) = \Delta_j X_j`$. The $`t_j`$ commute with nothing, not even with each other.
+- Each chord uses the $`Y`$ of its own two components:
+
+```math
+\partial A_k = \Phi(\partial a_k) + Y_{r(a_k)} A_k - (-1)^{|a_k|} A_k Y_{c(a_k)}.
+```
+
+- The words of $`\partial a`$ are *composable*: $`r`$ of the first letter is $`r(a)`$, $`c`$ of each letter is $`r`$ of
+  the next, and $`c`$ of the last is $`c(a)`$, with $`r(t_j) = c(t_j) = j`$. So a constant term needs
+  $`r(a) = c(a)`$. `BasePointedDGA` refuses other words.
+- $`\mathrm{Hom}_+`$ has the basis $`a_k^+`$, $`x_j^+`$ and $`y_j^+`$, and its unit is $`-\sum_j y_j^+`$ (NRSSZ,
+  Proposition 3.28).
+
+*Gradings.* The degree of a chord between two components depends on the Maslov potentials chosen on them (section 3.2).
+`lch_base_pointed_dga(coeff_mod, grading_mod, maslov_shifts)` adds `maslov_shifts[j]` to the potential of component
+$`j`$, which adds $`s_{r(a)} - s_{c(a)}`$ to $`|a|`$, as `ruling_polynomial` does. Over $`\mathbb{F}_p`$ with $`p`$ odd
+the differences of the shifts must be even, because the disk signs are read from the orientations and the Leibniz signs
+from the gradings.
+
+*Augmentations.* `lch_dga_with_shifts(maslov_shifts, t_values, grading_mod)` is the LCH DGA with the same shifts and
+gradings, and with its augmentations at one choice of units $`t_j`$ (every $`t_j = -1`$ by default). For all
+augmentations, go through the choices, which `lch.t_unit_choices` lists. The Hopf link, with one component reversed so
+that its mixed chords have degree 0, has 7 augmentations over $`\mathbb{Z}/3`$, and 2 of them do not send the
+$`t_j`$ to $`-1`$:
+
+```pycon
+>>> from legendrian_links.lch import t_unit_choices
+>>> pd_hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], orientation_flips=[True, False], lazy_lch=True)
+>>> pd_hopf.set_lch(coeff_mod=3, lazy_augs=True, lazy_bilin=True)
+>>> base_hopf = pd_hopf.lch_base_pointed_dga(coeff_mod=3)
+>>> base_hopf.upper_components, base_hopf.lower_components
+((0, 1, 0, 1), (1, 0, 0, 1))
+>>> for units in t_unit_choices(2, 3):
+...     dga_hopf = pd_hopf.lch_dga_with_shifts(t_values=units)
+...     augs = [aug_category.augmentation_from_dga(base_hopf, dga_hopf, e) for e in dga_hopf.augmentations]
+...     print(units, sorted(aug_category.automorphism_count(base_hopf, e) for e in augs))
+(-1, -1) [2, 2, 2, 2, 4]
+(-1, 1) []
+(1, -1) []
+(1, 1) [2, 2]
+
+```
 
 **Morphisms.** $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ has the basis
 
 - $`a_k^+`$, of degree $`|a_k| + 1`$, for each chord $`a_k`$;
-- $`x^+`$, of degree 1;
-- $`y^+`$, of degree 0.
+- $`x^+`$, of degree 1 ($`x_j^+`$ for each component $`j`$ of a link);
+- $`y^+`$, of degree 0 ($`y_j^+`$ for each component $`j`$ of a link).
 
 The identity morphism of $`\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, the unit for $`m_2`$, is $`-y^+`$ (NRSSZ,
 Proposition 3.28). In the code a morphism is a sparse dict on one numbering of this basis: $`0, \dots, r - 1`$ are
-the $`a_k^+`$, in the order of `lch_dga.gradings`, then $`r`$ is $`x^+`$ and $`r + 1`$ is $`y^+`$.
+the $`a_k^+`$, in the order of `lch_dga.gradings`, then $`r`$ is $`x^+`$ and $`r + 1`$ is $`y^+`$. For a link with
+$`l`$ components, $`r + j`$ is $`x_j^+`$ and $`r + l + j`$ is $`y_j^+`$ (`x_index(j)` and `y_index(j)`; the properties
+`x` and `y` are for knots).
 
 **The operations $`m_k`$.** $`m_k`$ comes from the $`(k + 1)`$-copy: $`m_1`$ from the 2-copy, $`m_2`$ from the
 3-copy. To read the coefficient of a basis element $`g^+`$ in $`m_k(b_k^+, \dots, b_1^+)`$, where the $`b_i^+`$ are
@@ -1303,12 +1354,13 @@ knot's differential where all the other letters have degree 0.
   and $`\varepsilon_2`$ on the right, as in section 6.5:
   $`m_1(b^+) = \sum_a \mathrm{Coeff}_b(\partial^{\varepsilon_1, \varepsilon_2} a)\, a^+`$ for chords $`a, b`$.
   The only sign is that of each disk, already in $`\partial a`$ (NRSSZ, Lemma 5.16).
-- The base point letters give the $`x^+`$ terms.
+- The base point letters give the $`x^+`$ terms ($`t_j`$ gives $`x_j^+`$).
 
 **Where each disk passes the base point.** The formulas need to know where in each word a disk passes the base point.
 `lch_dga` forgets this, because there $`t`$ commutes with everything (section 5.3). So
-`PlatDiagram.lch_base_pointed_dga(coeff_mod, grading_mod)` rebuilds the differential with $`t^{\pm 1}`$ written in its
-place in each word, as a `BasePointedDGA`.
+`PlatDiagram.lch_base_pointed_dga(coeff_mod, grading_mod, maslov_shifts)` rebuilds the differential with
+$`t^{\pm 1}`$ written in its place in each word, as a `BasePointedDGA`. There $`t_j`$ is the letter $`-(2j + 1)`$ and
+$`t_j^{-1}`$ is $`-(2j + 2)`$, so for a knot they are $`-1`$ and $`-2`$ (`T` and `T_INV`).
 
 - The base point lies at $`x = 1`$ on a segment in column 0 (section 2.4). So a disk passes it at its left end,
   between its last top corner and its first bottom corner.
@@ -1321,8 +1373,8 @@ point at its left end, before its bottom corners, so `lch_base_pointed_dga` writ
 $`t^{-1}\{1\}\{2\}\{3\}`$.*
 
 **What the code offers.** The functions take the `BasePointedDGA` (the argument `dga`) and augmentations as
-`Augmentation`s, named tuples of `values` and `t`; `augmentation_from_dga` converts an augmentation dict of
-`lch_dga`. Vectors are sparse dicts in the numbering of the basis above.
+`Augmentation`s, named tuples of `values` and `units` (one unit for each $`t_j`$; for a knot, `t` is the only one);
+`augmentation_from_dga` converts an augmentation dict of `lch_dga` or `lch_dga_with_shifts`. Vectors are sparse dicts in the numbering of the basis above.
 
 - `m1_columns` gives $`m_1`$ as `{b: {a: coefficient}}`, meaning $`m_1(b^+) = \sum_a \text{coefficient} \cdot a^+`$.
   Zero columns are left out.
@@ -1341,8 +1393,8 @@ $`t^{-1}\{1\}\{2\}\{3\}`$.*
   their Theorem 1.2, proved as Proposition 5.4, with cohomology in Corollary 5.6. Their section 5.2 writes it as
   $`LCH^{\varepsilon_2, \varepsilon_1}_{-k} \cong H^{k+1}\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. It holds on
   the 132 ordered pairs of distinct augmentations among 12 augmentations of $`m(8_{21})`$, over $`\mathbb{F}_2`$
-  and over $`\mathbb{F}_3`$; without the swap it fails for 88 and 54 of them. The tests cover only
-  $`\varepsilon_1 = \varepsilon_2`$.)
+  and over $`\mathbb{F}_3`$; without the swap it fails for 88 and 54 of them. For knots the tests cover only
+  $`\varepsilon_1 = \varepsilon_2`$; for links they cover pairs with different values on the $`t_j`$ too.)
 - `endomorphism_algebra(dga, e)` is $`H^0 \mathrm{Hom}_+(\varepsilon, \varepsilon)`$ with the product $`m_2`$, as
   structure constants: a `FiniteAlgebra`, whose `products[i][j]` is $`m_2`$ of the $`i`$-th and $`j`$-th basis
   classes, in that order.
@@ -1378,6 +1430,12 @@ on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$.
 - checks the strict unit, $`m_1^2 = 0`$, the transpose relation above, the duality for
   $`\varepsilon_1 = \varepsilon_2`$, and associativity on $`H^0`$;
 - checks that `are_isomorphic` agrees with `are_homotopy_equivalent` on all pairs;
+- for links, compares $`m_1`$ and $`m_2`$ with the 2- and 3-copies of Proposition 4.14 and with tables worked out by
+  hand for the Hopf link and the unlink of two unknots, and checks $`m_1^2 = 0`$, the Leibniz rule with its signs, the
+  strict unit, associativity on $`H^0`$ and the duality for augmentations with different values on the $`t_j`$, also
+  with shifted potentials and for $`m(L4a1)`$ #2, with rotation numbers $`-1`$ and $`1`$, graded mod 2;
+- checks that the words of the two-component atlas links are composable and that $`\partial^2 = 0`$ with the $`t_j`$ not
+  commuting (a sample; the slow run takes all 215 links, with both orientations of the second component);
 - checks invariance under cyclic permutation of a grid. It forms one pair (linearized polynomial,
   $`|\mathrm{Aut}|`$) for each homotopy class, and compares the multisets of pairs for a grid, one cyclic permutation
   of its columns and one of its rows. A cyclic permutation of a grid is a Legendrian isotopy (Ozsváth, Szabó and
@@ -2921,7 +2979,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes (section 6.5) and the homotopy cardinality (section 6.7). |
-| `algebra/aug_category.py` | The augmentation category of a knot: $`\mathrm{Hom}_+`$ with $`m_1`$ and $`m_2`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
+| `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$ and $`m_2`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` (section 6.5). |
@@ -3014,7 +3072,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples | `test_homotopy.py` |
-| The augmentation category (section 6.6) | a literal construction of the 2- and 3-copies of NRSSZ's Proposition 4.26 (`tests/aug_category_reference.py`); NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$ | `test_aug_category.py` |
+| The augmentation category (section 6.6) | a literal construction of the 2- and 3-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand | `test_aug_category.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
 | Invariance | different diagrams of the same link | `test_lch_invariants.py`, `test_handle_augmentations.py`, `test_homotopy.py`, `test_aug_category.py`, `test_rulings.py`, `test_surgery_homology.py` |
 | The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
@@ -3147,9 +3205,9 @@ section, but readers jumping between sections should watch for these.
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
-- **Augmentation category.** `aug_category` builds $`m_1`$ and $`m_2`$ only, for knots with one base point and no
-  1-handles, as Proposition 4.26 of NRSSZ does. Links (one base point per component)
-  and the higher $`m_k`$ are not built. Counting the invertible elements of a non-commutative
+- **Augmentation category.** `aug_category` builds $`m_1`$ and $`m_2`$ only, for knots and links with one base point
+  on each component and no 1-handles, after Propositions 4.14 and 4.26 of NRSSZ. The higher $`m_k`$ are not built, and
+  `nrss_check` is for knots only. Counting the invertible elements of a non-commutative
   $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, and `are_isomorphic`, list elements, so they refuse more than
   $`2^{16}`$ (dimension 16 over $`\mathbb{F}_2`$, section 6.6).
 - **The cylinder.** The Baues–Lemaire cylinder (`DGA.get_cylinder`) is a DGA with three copies $`x_L`$, $`x_R`$ and
@@ -3209,7 +3267,7 @@ section, but readers jumping between sections should watch for these.
   and 4.2.1, and its equivalence with the Morse-perturbed copy for plats, Proposition 4.23; section 2.5), the exact
   triangle and duality of Theorem 1.2 (Proposition 5.4, Corollary 5.6 and section 5.2), DGA homotopy as isomorphism
   in $`\mathcal{A}ug_+`$ (Proposition 5.19, section 6.5), and the matrix model of the copies used by the augmentation
-  category (Proposition 4.26 and Lemma 5.16, section 6.6).
+  category (Propositions 4.14 and 4.26 and Lemma 5.16, section 6.6).
 - L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724). The homotopy cardinality of
   $`\mathcal{A}ug_+`$ (section 6.7).

@@ -1,43 +1,51 @@
-"""The augmentation category Aug_+ of a Legendrian knot with one base point: the morphism complexes Hom_+(e_1, e_2)
-with their differential m_1 and composition m_2, the endomorphism algebras H^0 Hom_+(e, e), their unit groups Aut e,
-and isomorphism of augmentations.
+"""The augmentation category Aug_+ of a Legendrian knot or link in R^3 with one base point on each component: the
+morphism complexes Hom_+(e_1, e_2) with their differential m_1 and composition m_2, the endomorphism algebras
+H^0 Hom_+(e, e), their unit groups Aut e, and isomorphism of augmentations.
 
-Everything follows Ng-Rutherford-Shende-Sivek-Zaslow, Augmentations are sheaves (NRSSZ, arXiv:1502.04939), Proposition
-4.26, which describes Aug_+ of a knot with a single base point directly from its Chekanov-Eliashberg DGA A. The DGA is
-semi-free (NRSSZ Definition 3.1): generators a_1, ..., a_r (the Reeb chords) and t^{+-1} of degree 0 with d t = 0, where
-t does not commute with the a_k, so each word of a differential has its t letters in place. BasePointedDGA holds it.
+Everything follows Ng-Rutherford-Shende-Sivek-Zaslow, Augmentations are sheaves (NRSSZ, arXiv:1502.04939v3), Proposition
+4.14, which describes the m-copies of a link directly from its Chekanov-Eliashberg DGA A, and Definitions 3.16 and 4.3,
+which make Aug_+ from them. Proposition 4.26 is the case of a knot with a single base point. The DGA is semi-free (NRSSZ
+Definition 3.1): generators a_1, ..., a_r (the Reeb chords) and t_j^{+-1} of degree 0 with d t_j = 0, one for each
+component j, where the t_j commute with nothing, so each word of a differential has its t letters in place.
+BasePointedDGA holds it. A chord a goes from the component c(a) of its lower end up to the component r(a) of its upper
+end, and the words of d a are composable from r(a) to c(a) (NRSSZ Definition 3.5).
 
-The m-copy DGA A^m (NRSSZ Propositions 3.25 and 4.26) has generators a_k^{ij} (1 <= i, j <= m) of degree |a_k|, x^{ij}
-of degree 0 and y^{ij} of degree -1 (i < j), and (t^i)^{+-1}. With the m x m matrices A_k = (a_k^{ij}), the unipotent
-upper triangular X and the strictly upper triangular Y, Delta = Diag(t^1, ..., t^m) and the algebra map Phi(a_k) = A_k,
-Phi(t) = Delta X, its differential is
+The m-copy DGA A^m has generators a_k^{ij} (1 <= i, j <= m) of degree |a_k|, x_j^{ik} of degree 0 and y_j^{ik} of degree
+-1 (i < k), and (t_j^i)^{+-1}. With the m x m matrices A_k = (a_k^{ij}), the unipotent upper triangular X_j and the
+strictly upper triangular Y_j, Delta_j = Diag(t_j^1, ..., t_j^m) and the algebra map Phi(a_k) = A_k,
+Phi(t_j) = Delta_j X_j, its differential is
 
-    d A_k = Phi(d a_k) + Y A_k - (-1)^|a_k| A_k Y,    d X = Delta^-1 Y Delta X - X Y,    d Y = Y^2.
+    d A_k = Phi(d a_k) + Y_{r(a_k)} A_k - (-1)^|a_k| A_k Y_{c(a_k)},
+    d X_j = Delta_j^-1 Y_j Delta_j X_j - X_j Y_j,    d Y_j = Y_j^2.
 
-Hom_+(e_1, e_2) has the basis a_k^+ (degree |a_k| + 1), x^+ (degree 1) and y^+ (degree 0), dual to the generators
-a_k^{12}, x^{12}, y^{12} of A^2. For augmentations e_1, ..., e_{k+1} of A, the diagonal augmentation e of A^{k+1} is
-e_i(a) on a^{ii}, e_i(t) on t^i and 0 on every other generator; d_e = phi_e d phi_e^-1 with phi_e(a) = a + e(a), and
+For a knot there is one X, Y and Delta.
+
+Hom_+(e_1, e_2) has the basis a_k^+ (degree |a_k| + 1), x_j^+ (degree 1) and y_j^+ (degree 0), dual to the generators
+a_k^{12}, x_j^{12}, y_j^{12} of A^2. For augmentations e_1, ..., e_{k+1} of A, the diagonal augmentation e of A^{k+1} is
+e_i(a) on a^{ii}, e_i(t_j) on t_j^i and 0 on every other generator; d_e = phi_e d phi_e^-1 with phi_e(a) = a + e(a), and
 
     m_k(alpha_k, ..., alpha_1) = (-1)^sigma sum_a a^+ Coeff_{alpha_1^{12} ... alpha_k^{k,k+1}}(d_e a^{1,k+1}),
     sigma = k(k-1)/2 + sum_{p<q} |alpha_p^+||alpha_q^+| + |alpha_{k-1}^+| + |alpha_{k-3}^+| + ...
 
-with a over the chords a_k, x and y, alpha_1 in Hom_+(e_1, e_2) and alpha_k in Hom_+(e_k, e_{k+1}). The unit of
-Hom_+(e, e) is -y^+ (NRSSZ Proposition 3.28). Only m_1 and m_2 are built here, which is all that H^0 Hom_+(e, e) and
-isomorphism of objects need.
+with a over the chords a_k, the x_j and the y_j, alpha_1 in Hom_+(e_1, e_2) and alpha_k in Hom_+(e_k, e_{k+1}). The unit
+of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). Only m_1 and m_2 are built here, which is all that
+H^0 Hom_+(e, e) and isomorphism of objects need.
 
-Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t)^{+-1}). The (i, j) entry,
-i < j, of the matrix of a letter is a^{ij} for a chord a, t^i x^{ij} for t, and -x^{ij} (t^j)^-1 for t^-1 when j = i + 1
-(_off_diagonal_entry); the (1, 3) entry of the matrix of t^-1 also has the term x^{12} x^{23} (t^3)^-1.
+Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t_j)^{+-1}). The (i, k) entry,
+i < k, of the matrix of a letter is a^{ik} for a chord a, t_j^i x_j^{ik} for t_j, and -x_j^{ik} (t_j^k)^-1 for t_j^-1
+when k = i + 1 (_off_diagonal_entry); the (1, 3) entry of the matrix of t_j^-1 also has the term
+x_j^{12} x_j^{23} (t_j^3)^-1.
 
 - m_1(b^+) = sum_a Coeff_b(d_e a^{12}) a^+. A term c w_1 ... w_n of d a contributes, for each letter w_p, its (1, 2)
   entry times c e_1(w_1 ... w_{p-1}) e_2(w_{p+1} ... w_n). The chord part is the bilinearized differential with e_1 on
-  the left and e_2 on the right; t letters give x^{12}. From Y A - (-1)^|a| A Y, Coeff_y(d_e a^{12}) = e_2(a) - e_1(a)
-  (e_i vanish outside degree 0); from d X, Coeff_y(d_e x^{12}) = e_1(t)^-1 e_2(t) - 1.
+  the left and e_2 on the right; t_j letters give x_j^{12}. From Y_{r(a)} A - (-1)^|a| A Y_{c(a)}, Coeff_{y_j}(d_e
+  a^{12}) is e_2(a) if j = r(a), minus e_1(a) if j = c(a) (e_i vanish outside degree 0); from d X_j,
+  Coeff_{y_j}(d_e x_j^{12}) = e_1(t_j)^-1 e_2(t_j) - 1.
 - m_2: Coeff_{b_1 b_2}(d_e a^{13}) with b_1 from the (1, 2) entry of a letter w_p and b_2 from the (2, 3) entry of a
-  later letter w_q, times c e_1(w_1 ... w_{p-1}) e_2(w_{p+1} ... w_{q-1}) e_3(w_{q+1} ... w_n); plus x^{12} x^{23} from
-  each t^-1 letter; plus y^{12} a^{23} (coefficient 1) and a^{12} y^{23} (coefficient -(-1)^|a|) from Y A - A Y;
-  plus, from d x^{13} = (t^1)^-1 y^{12} t^2 x^{23} - x^{12} y^{23} + ..., the coefficients e_1(t)^-1 e_2(t) of y x and
-  -1 of x y; plus y^{12} y^{23} in d y^{13} = (Y^2)^{13}.
+  later letter w_q, times c e_1(w_1 ... w_{p-1}) e_2(w_{p+1} ... w_{q-1}) e_3(w_{q+1} ... w_n); plus x_j^{12} x_j^{23}
+  from each t_j^-1 letter; plus y_{r(a)}^{12} a^{23} (coefficient 1) and a^{12} y_{c(a)}^{23} (coefficient -(-1)^|a|);
+  plus, from d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + ..., the coefficients
+  e_1(t_j)^-1 e_2(t_j) of y_j x_j and -1 of x_j y_j; plus y_j^{12} y_j^{23} in d y_j^{13} = (Y_j^2)^{13}.
 """
 from __future__ import annotations
 

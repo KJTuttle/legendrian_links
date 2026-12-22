@@ -471,7 +471,7 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
-- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$ and $m_2$, after Ng–Rutherford–Shende–Sivek–Zaslow, Proposition 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $|\mathrm{Aut}\,\varepsilon|$.
+- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$ and $m_2$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $|\mathrm{Aut}\,\varepsilon|$.
 - `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's count for a knot ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724), Theorem 1 and Corollary 2). Three numbers must agree over $\mathbb{F}_q$:
   - `cardinality`: the homotopy cardinality of the augmentation category, a sum over homotopy classes of $q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|$;
   - `from_count`: $q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}$, from the number of augmentations;
