@@ -56,8 +56,8 @@ if TYPE_CHECKING:
 
     from .dga import DGA
 
-T = -1      # the letter t in a word of a BasePointedDGA
-T_INV = -2  # the letter t^-1
+T = -1      # the letter t = t_0 in a word of a BasePointedDGA
+T_INV = -2  # the letter t^-1 = t_0^-1
 
 # Units of a non-commutative H^0 Hom_+(e, e), and isomorphisms, are found by listing elements: at most this many
 MAX_ENUMERATION = 2 ** 16
@@ -70,11 +70,36 @@ Word = tuple[int, ...]
 Vector = dict[int, int]     # {basis index: nonzero coefficient mod p}
 
 
+def t_letter(component: int) -> int:
+    """The letter t_j of the base point of component j in a word of a BasePointedDGA: -(2j + 1), so T for j = 0."""
+    return -(2 * component + 1)
+
+
+def t_inverse_letter(component: int) -> int:
+    """The letter t_j^-1 of the base point of component j in a word of a BasePointedDGA: -(2j + 2), so T_INV for
+    j = 0."""
+    return -(2 * component + 2)
+
+
+def _base_point(letter: int) -> tuple[int, int]:
+    """(j, 1) for the letter t_j and (j, -1) for t_j^-1 (a negative letter)."""
+    component, inverse = divmod(-letter - 1, 2)
+    return component, -1 if inverse else 1
+
+
 class Augmentation(NamedTuple):
-    """An augmentation of a BasePointedDGA: its values on the generators, in order, and its value on t (a unit). Build
-    it with BasePointedDGA.augmentation_from_values (or augmentation_from_dga), which checks it."""
+    """An augmentation of a BasePointedDGA: its values on the generators, in order, and its values on the t_j (units),
+    one for each component j. Build it with BasePointedDGA.augmentation_from_values (or augmentation_from_dga), which
+    checks it."""
     values: tuple[int, ...]
-    t: int
+    units: tuple[int, ...]
+
+    @property
+    def t(self) -> int:
+        """The value on t, for a knot. A link has one value for each component (units), so this raises ValueError."""
+        if len(self.units) != 1:
+            raise ValueError(f"This augmentation has {len(self.units)} values on the t_j, one per component: use units")
+        return self.units[0]
 
 
 class _LinearSlot(NamedTuple):
@@ -100,14 +125,24 @@ class _QuadraticSlot(NamedTuple):
 
 @dataclass(frozen=True)
 class BasePointedDGA:
-    """A semi-free DGA over Z/p of a Legendrian knot with one base point (NRSSZ arXiv:1502.04939, Definition 3.1):
-    generators 0, ..., r - 1 with gradings, and the letters T = t and T_INV = t^-1 of degree 0 kept in place in each
-    word. differentials[g] lists the terms (coefficient, word) of d(g); a word is a tuple of generators and T, T_INV,
-    and the empty word is the constant 1. Gradings are reduced mod grading_mod (0 for Z gradings)."""
+    """A semi-free DGA over Z/p of a Legendrian link with one base point on each component (NRSSZ arXiv:1502.04939v3,
+    Definition 3.1): generators 0, ..., r - 1 with gradings, and the letters t_j and t_j^-1 (t_letter,
+    t_inverse_letter) of degree 0 kept in place in each word, for the components j = 0, ..., n_components - 1. The t_j
+    commute with nothing. For a knot the letters are T = t and T_INV = t^-1. differentials[g] lists the terms
+    (coefficient, word) of d(g); a word is a tuple of letters, and the empty word is the constant 1. Gradings are
+    reduced mod grading_mod (0 for Z gradings).
+
+    upper_components[g] = r(g) and lower_components[g] = c(g) are the components of the upper and lower ends of the
+    chord g, the link grading of NRSSZ Definition 3.5, with r(t_j) = c(t_j) = j. Every word w_1 ... w_n of d(g) must be
+    composable: r(w_1) = r(g), c(w_i) = r(w_{i+1}) and c(w_n) = c(g), so a constant term needs r(g) = c(g). For a knot
+    both can be left out, and are then all 0."""
     gradings: tuple[int, ...]
     differentials: tuple[tuple[tuple[int, Word], ...], ...]
     coeff_mod: int
     grading_mod: int = 0
+    upper_components: tuple[int, ...] = ()
+    lower_components: tuple[int, ...] = ()
+    n_components: int = 1
 
     def __post_init__(self) -> None:
         p = self.coeff_mod
@@ -122,8 +157,47 @@ class BasePointedDGA:
         if len(self.differentials) != len(self.gradings):
             raise ValueError("BasePointedDGA needs one differential per generator")
         letters = {x for terms in self.differentials for _, word in terms for x in word}
-        if not letters <= set(range(len(self.gradings))) | {T, T_INV}:
-            raise ValueError(f"Words may only hold generators 0..{len(self.gradings) - 1}, T and T_INV")
+        if not letters <= set(range(-2 * self.n_components, len(self.gradings))):
+            raise ValueError(f"Words may only hold generators 0..{len(self.gradings) - 1} and the letters t_j, t_j^-1 "
+                             f"of {self.n_components} component(s), T and T_INV for a knot")
+        self._check_link_grading()
+
+    def _check_link_grading(self) -> None:
+        """Fill in the components of the chords of a knot, and check that they and the words are as the class docstring
+        says."""
+        if self.n_components < 1:
+            raise ValueError(f"A link has at least one component, not {self.n_components}")
+        if self.n_components == 1 and not self.upper_components and not self.lower_components:
+            object.__setattr__(self, 'upper_components', (0,) * self.n_generators)
+            object.__setattr__(self, 'lower_components', (0,) * self.n_generators)
+        ends = self.upper_components + self.lower_components
+        if not len(self.upper_components) == len(self.lower_components) == self.n_generators or any(
+                not 0 <= j < self.n_components for j in ends):
+            raise ValueError("upper_components and lower_components need one component, from 0 to n_components - 1, "
+                             "per generator")
+        for g, terms in enumerate(self.differentials):
+            for _, word in terms:
+                if not self._is_composable(g, word):
+                    raise ValueError(f"The word {word} of d({g}) is not composable from component "
+                                     f"{self.upper_components[g]} to component {self.lower_components[g]}")
+
+    def _is_composable(self, g: int, word: Word) -> bool:
+        """Whether a word is composable from r(g) to c(g)."""
+        component = self.upper_components[g]
+        for letter in word:
+            upper, lower = self.letter_components(letter)
+            if upper != component:
+                return False
+            component = lower
+        return component == self.lower_components[g]
+
+    def letter_components(self, letter: int) -> tuple[int, int]:
+        """(r(w), c(w)) for a letter w of a word: the components of the upper and lower ends of a chord, and (j, j) for
+        t_j and t_j^-1."""
+        if letter < 0:
+            component, _ = _base_point(letter)
+            return component, component
+        return self.upper_components[letter], self.lower_components[letter]
 
     @property
     def n_generators(self) -> int:
@@ -131,31 +205,61 @@ class BasePointedDGA:
         return len(self.gradings)
 
     @property
+    def hom_dimension(self) -> int:
+        """The number of basis elements of Hom_+: the chords a_k^+ are 0, ..., r - 1, then x_0^+, ..., x_{l-1}^+ and
+        y_0^+, ..., y_{l-1}^+ for the l components."""
+        return self.n_generators + 2 * self.n_components
+
+    def x_index(self, component: int) -> int:
+        """The index of x_j^+ in the basis of Hom_+, for the component j."""
+        return self.n_generators + self._checked_component(component)
+
+    def y_index(self, component: int) -> int:
+        """The index of y_j^+ in the basis of Hom_+, for the component j."""
+        return self.n_generators + self.n_components + self._checked_component(component)
+
+    def _checked_component(self, component: int) -> int:
+        """The component, or ValueError if there is none with this number."""
+        if not 0 <= component < self.n_components:
+            raise ValueError(f"There is no component {component}: they are 0..{self.n_components - 1}")
+        return component
+
+    @property
     def x(self) -> int:
-        """The index of x^+ in the basis of Hom_+: the chords a_k^+ are 0, ..., r - 1, then x^+ and y^+."""
-        return self.n_generators
+        """The index of x^+ in the basis of Hom_+, for a knot (x_index for a link)."""
+        self._require_knot('x')
+        return self.x_index(0)
 
     @property
     def y(self) -> int:
-        """The index of y^+ in the basis of Hom_+."""
-        return self.n_generators + 1
+        """The index of y^+ in the basis of Hom_+, for a knot (y_index for a link)."""
+        self._require_knot('y')
+        return self.y_index(0)
+
+    def _require_knot(self, name: str) -> None:
+        """Raise ValueError for a link, which has one x_j^+ and one y_j^+ for each component."""
+        if self.n_components != 1:
+            raise ValueError(f"{name} is for a knot; this link has {self.n_components} components: use "
+                             f"{name}_index(component)")
 
     def reduce_degree(self, degree: int) -> int:
         """A degree reduced mod grading_mod."""
         return degree % self.grading_mod if self.grading_mod else degree
 
     def letter_degree(self, letter: int) -> int:
-        """The degree of a letter of a word; t and t^-1 have degree 0."""
+        """The degree of a letter of a word; t_j and t_j^-1 have degree 0."""
         return 0 if letter < 0 else self.gradings[letter]
 
     def hom_degree(self, b: int) -> int:
-        """The degree of the basis element b of Hom_+: |a_k^+| = |a_k| + 1, |x^+| = 1, |y^+| = 0 (NRSSZ Prop. 4.26)."""
-        degree = self.gradings[b] + 1 if b < self.n_generators else 1 if b == self.x else 0
+        """The degree of the basis element b of Hom_+: |a_k^+| = |a_k| + 1, |x_j^+| = 1, |y_j^+| = 0 (NRSSZ
+        Definition 3.16 with Proposition 4.14)."""
+        r = self.n_generators
+        degree = self.gradings[b] + 1 if b < r else 1 if b < r + self.n_components else 0
         return self.reduce_degree(degree)
 
     def hom_basis(self, degree: int) -> list[int]:
         """The basis elements of Hom_+ of this degree (mod grading_mod)."""
-        return [b for b in range(self.n_generators + 2) if self.hom_degree(b) == self.reduce_degree(degree)]
+        return [b for b in range(self.hom_dimension) if self.hom_degree(b) == self.reduce_degree(degree)]
 
     @cached_property
     def linear_slots(self) -> tuple[_LinearSlot, ...]:
@@ -189,13 +293,16 @@ class BasePointedDGA:
         X^-1 Delta^-1 has the term x^{12} x^{23} (t^3)^-1, so each contributes to m_2(x^+, x^+)."""
         return tuple(slot for slot in self.linear_slots if slot.letter == T_INV)
 
-    def augmentation_from_values(self, values: Sequence[int], t: int) -> Augmentation:
-        """An Augmentation from its values on the generators and on t, reduced mod p. Raises ValueError unless it is
-        graded (zero outside degree 0), t is a unit and e(d a) = 0 for every generator a."""
+    def augmentation_from_values(self, values: Sequence[int], t: int | Sequence[int]) -> Augmentation:
+        """An Augmentation from its values on the generators and on the t_j, reduced mod p: t is one unit for a knot, or
+        a sequence with one unit for each component. Raises ValueError unless it is graded (zero outside degree 0), the
+        t_j go to units and e(d a) = 0 for every generator a."""
         p = self.coeff_mod
-        aug = Augmentation(tuple(v % p for v in values), t % p)
-        if len(values) != self.n_generators or not aug.t:
-            raise ValueError("An augmentation needs one value per generator and a unit value on t")
+        units = tuple(t) if isinstance(t, Sequence) else (t,)
+        aug = Augmentation(tuple(v % p for v in values), tuple(u % p for u in units))
+        if len(values) != self.n_generators or len(units) != self.n_components or not all(aug.units):
+            raise ValueError(f"An augmentation needs one value per generator and a unit value on t_j for each of the "
+                             f"{self.n_components} component(s)")
         if any(v and self.gradings[g] != 0 for g, v in enumerate(aug.values)):
             raise ValueError("An augmentation vanishes outside degree 0")
         if any(sum(c * _word_value(aug, word, p) for c, word in terms) % p for terms in self.differentials):
@@ -204,22 +311,21 @@ class BasePointedDGA:
 
 
 def augmentation_from_dga(base: BasePointedDGA, dga: DGA, aug: dict[Symbol, Any]) -> Augmentation:
-    """The Augmentation of base for an augmentation of dga, the same DGA with t a commuting coefficient (as
-    PlatDiagram.lch_dga and lch_base_pointed_dga): its values in the order of dga.gradings and its t from
-    dga.coefficient_subs."""
-    if len(dga.coefficient_subs) != 1:
-        raise ValueError("The DGA of a knot with one base point has one coefficient t")
-    (t,) = dga.coefficient_subs.values()
-    return base.augmentation_from_values(dga.augmentation_values(aug), t)
+    """The Augmentation of base for an augmentation of dga, the same DGA with the t_j commuting coefficients (as
+    PlatDiagram.lch_dga and lch_base_pointed_dga): its values in the order of dga.gradings, and its units from
+    dga.coefficient_subs, which lists the t_j in the order of the components."""
+    if len(dga.coefficient_subs) != base.n_components:
+        raise ValueError(f"The DGA of a link with one base point on each component has one coefficient t_j for each: "
+                         f"{base.n_components}, not {len(dga.coefficient_subs)}")
+    return base.augmentation_from_values(dga.augmentation_values(aug), tuple(dga.coefficient_subs.values()))
 
 
 def _letter_value(aug: Augmentation, letter: int, p: int) -> int:
-    """The value of an augmentation on a letter: e(a), e(t) or e(t)^-1."""
-    if letter == T:
-        return aug.t
-    if letter == T_INV:
-        return pow(aug.t, -1, p)
-    return aug.values[letter]
+    """The value of an augmentation on a letter: e(a), e(t_j) or e(t_j)^-1."""
+    if letter >= 0:
+        return aug.values[letter]
+    component, exponent = _base_point(letter)
+    return pow(aug.units[component], exponent, p)
 
 
 def _word_value(aug: Augmentation, word: Word, p: int) -> int:

@@ -14,7 +14,7 @@ import sympy
 import legendrian_links as ll
 from aug_category_reference import MCopy, reference_m1_columns, reference_m2_coefficients
 from legendrian_links import rulings
-from legendrian_links.algebra import aug_category as ac, homotopy
+from legendrian_links.algebra import DGA, Differential, aug_category as ac, homotopy
 from legendrian_links.data import LINKS
 from test_grid_input import NG_PLATS
 from test_homotopy import M9_45_2, lch_dga
@@ -32,6 +32,25 @@ def knot(name_or_plat, coeff_mod, grading_mod=0):
     base = pd.lch_base_pointed_dga(coeff_mod, grading_mod)
     dga = lch_dga(n_strands, crossings, coeff_mod, grading_mod)
     return base, dga, [ac.augmentation_from_dga(base, dga, aug) for aug in dga.augmentations]
+
+
+def hopf_dga(coeff_mod):
+    """The DGA of the Hopf link PlatDiagram(4, [1, 1], orientation_flips=[True, False]), written out by hand: a_0 from
+    component 1 up to component 0 and a_1 from 0 up to 1 in degree 0, b_0 and b_1 on each component in degree 1, with
+    d b_0 = 1 + t_0 + t_0 a_0 a_1 and d b_1 = 1 + t_1^-1 + a_1 a_0 t_1^-1."""
+    t_0, t_1_inv = ac.t_letter(0), ac.t_inverse_letter(1)
+    return ac.BasePointedDGA(
+        gradings=(0, 0, 1, 1),
+        differentials=((), (), ((1, ()), (1, (t_0,)), (1, (t_0, 0, 1))),
+                       ((1, ()), (1, (t_1_inv,)), (1, (1, 0, t_1_inv)))),
+        coeff_mod=coeff_mod, upper_components=(0, 1, 0, 1), lower_components=(1, 0, 0, 1), n_components=2)
+
+
+def unlink_dga(coeff_mod):
+    """The DGA of the two-component unlink PlatDiagram(4, []), written out by hand: d a_j = 1 + t_j^-1."""
+    differentials = tuple(((1, ()), (1, (ac.t_inverse_letter(j),))) for j in range(2))
+    return ac.BasePointedDGA(gradings=(1, 1), differentials=differentials, coeff_mod=coeff_mod,
+                             upper_components=(0, 1), lower_components=(0, 1), n_components=2)
 
 
 def basis_vector(b):
@@ -88,6 +107,78 @@ class TestReference(unittest.TestCase):
             self.assertEqual(ac.m1_columns(base, e_1, e_2), reference_m1_columns(base, e_1, e_2), label)
             self.assertEqual(ac.m2_coefficients(base, e_1, e_2, e_3), reference_m2_coefficients(base, e_1, e_2, e_3),
                              label)
+
+
+class TestLinkDGA(unittest.TestCase):
+    """BasePointedDGA and Augmentation for links."""
+
+    def test_m_copies(self):
+        """d^2 = 0 on the m-copies (NRSSZ Proposition 4.14) of the Hopf link and the unlink, for m up to 5. It fails
+        when a mixed chord gets the Y of the wrong component."""
+        for build, p, m in itertools.product((hopf_dga, unlink_dga), (2, 3), range(1, 6)):
+            self.assertEqual(MCopy(build(p), m).d_squared(), {}, (build.__name__, p, m))
+        wrong = hopf_dga(3)
+        object.__setattr__(wrong, 'upper_components', wrong.lower_components)    # Y_{c(a)} A instead of Y_{r(a)} A
+        self.assertNotEqual(MCopy(wrong, 2).d_squared(), {})
+
+    def test_letters_and_basis(self):
+        """T and T_INV are the letters of component 0; the basis is the chords, then the x_j^+, then the y_j^+."""
+        self.assertEqual([ac.t_letter(0), ac.t_inverse_letter(0), ac.t_letter(1), ac.t_inverse_letter(1)],
+                         [ac.T, ac.T_INV, -3, -4])
+        base = hopf_dga(3)
+        self.assertEqual([base.letter_components(w) for w in (0, 1, 2, -1, -2, -3, -4)],
+                         [(0, 1), (1, 0), (0, 0), (0, 0), (0, 0), (1, 1), (1, 1)])
+        self.assertEqual([base.x_index(0), base.x_index(1), base.y_index(0), base.y_index(1)], [4, 5, 6, 7])
+        self.assertEqual(base.hom_dimension, 8)
+        self.assertEqual([base.hom_basis(k) for k in (0, 1, 2)], [[6, 7], [0, 1, 4, 5], [2, 3]])
+        trefoil, _, augs = knot('trefoil', 3)
+        self.assertEqual((trefoil.x_index(0), trefoil.y_index(0)), (trefoil.x, trefoil.y))
+        self.assertEqual(augs[0].units, (augs[0].t,))
+        self.assertEqual(set(trefoil.upper_components + trefoil.lower_components), {0})
+
+    def test_units_in_component_order(self):
+        """With 11 components, augmentation_from_dga gives t_10 its place after t_9, not after t_1."""
+        units = tuple(1 + j % 4 for j in range(11))
+        pd = ll.PlatDiagram(n_strands=22, front_crossings=[], lazy_lch=True)
+        pd.set_lch(coeff_mod=5, lazy_augs=True, lazy_bilin=True, t_values=units)
+        a = sympy.Symbol('a', commutative=False)
+        dga = DGA(gradings={a: 0}, differentials={a: Differential(0, coeff_mod=5)}, coeff_mod=5,
+                  coefficient_subs=pd.lch_dga.coefficient_subs, lazy_augs=True, lazy_bilin=True)
+        base = ac.BasePointedDGA((0,), ((),), 5, upper_components=(0,), lower_components=(10,), n_components=11)
+        self.assertEqual(ac.augmentation_from_dga(base, dga, {a: 2}), ac.Augmentation((2,), units))
+
+    def test_refusals(self):
+        """Words that are not composable, components that do not exist, and the knot-only x, y and t."""
+        def two_components(terms, upper=(0, 1), lower=(1, 0), n_components=2):
+            return ac.BasePointedDGA((0, 0), (terms, ()), 2, 0, upper, lower, n_components)
+
+        two_components(((1, (ac.t_letter(0), 0, 1, 0, ac.t_letter(1))),))
+        for word in ((), (1,), (0, 0), (ac.t_letter(1), 0), (0, ac.t_inverse_letter(0)), (0, 1)):
+            with self.assertRaisesRegex(ValueError, 'composable'):
+                two_components(((1, word),))
+        with self.assertRaisesRegex(ValueError, 'Words'):
+            two_components(((1, (ac.t_letter(2), 0)),))
+        for upper, lower in (((), ()), ((0,), (1, 0)), ((0, 2), (1, 0)), ((0, 1), (-1, 0))):
+            with self.assertRaisesRegex(ValueError, 'one component'):
+                two_components((), upper, lower)
+        with self.assertRaisesRegex(ValueError, 'at least one component'):
+            ac.BasePointedDGA((), (), 2, n_components=0)
+        base = hopf_dga(3)
+        with self.assertRaisesRegex(ValueError, 'x_index'):
+            _ = base.x
+        with self.assertRaisesRegex(ValueError, 'y_index'):
+            _ = base.y
+        for index, component in itertools.product((base.x_index, base.y_index), (-1, 2)):
+            with self.assertRaisesRegex(ValueError, 'no component'):
+                index(component)
+        e = base.augmentation_from_values([0, 0, 0, 0], (-1, -1))
+        with self.assertRaisesRegex(ValueError, 'units'):
+            _ = e.t
+        for units in (-1, (-1,), (-1, -1, -1), (-1, 3)):
+            with self.assertRaisesRegex(ValueError, 'unit value'):
+                base.augmentation_from_values([0, 0, 0, 0], units)
+        with self.assertRaisesRegex(ValueError, 'not an augmentation'):
+            base.augmentation_from_values([0, 0, 0, 0], (1, -1))
 
 
 class TestWorkedExamples(unittest.TestCase):
