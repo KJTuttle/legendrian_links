@@ -9,6 +9,10 @@ from typing import Any
 
 from legendrian_links.web.arguments import SH_WINDOW, SURGERY_WINDOW, LinkRequest
 
+# The credit in the comment that opens a LaTeX export
+CREDIT = 'computed with Legendrian Links by Kevin Tuttle and Russell Avdek'
+CREDIT_URL = 'https://kjtuttle.github.io/legendrian_links/'
+
 
 def to_json(data: dict[str, Any]) -> str:
     """The summary of a computation (compute.results_data) as indented JSON."""
@@ -59,8 +63,9 @@ def tex_escape(text: str) -> str:
 
 def to_tex(data: dict[str, Any]) -> str:
     """The differentials of each DGA as LaTeX align* environments, with their gradings and the classical
-    invariants, ready to paste into a paper (it needs amsmath)."""
-    lines = [f"% {tex_escape(data['label'])}, from the Legendrian links web app"]
+    invariants, ready to paste into a paper (it needs amsmath). The label, the credit and the invariants are comments,
+    so they do not print."""
+    lines = [f"% {tex_escape(data['label'])}, {CREDIT}", f"% {CREDIT_URL}"]
     components = data['diagram']['components']
     lines.append('% ' + '; '.join(f"component {k}: tb {c['tb']}, rot {c['rot']}" for k, c in enumerate(components)))
     for dga in data['dgas']:

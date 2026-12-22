@@ -325,6 +325,8 @@ class TestPages(unittest.TestCase):
             tex = self.client.get('/export.tex?link=m3_1&auto_dgas=lch').get_data(as_text=True)
             self.assertIn(r'\begin{align*}', tex)
             self.assertIn(r'\partial a_{4}', tex)
+            # The credit is a comment, so it does not print
+            self.assertRegex(tex, r'^% .*by Kevin Tuttle and Russell Avdek\n% https://\S+\n% ')
             response = self.client.get('/export.json?n_strands=4&crossings=9')
             self.assertEqual(response.status_code, 400)
 

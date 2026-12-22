@@ -142,7 +142,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 
 | Page | What it does |
 |---|---|
-| `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. |
+| `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. The LaTeX opens with a comment that credits this project. |
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/editor` | Draw a plat by tapping the front projection, then compute it. Starts from `n_strands` and `crossings`, or `link`. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
