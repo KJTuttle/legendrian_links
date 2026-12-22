@@ -3368,7 +3368,7 @@ All paths are under `src/legendrian_links/`.
 | `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
 | `web/arguments.py` | Checks the URL arguments (or the form) and turns them into a `LinkRequest`, with its label and the key it is saved under. |
 | `web/compute.py` | Builds the `PlatDiagram` of a request and renders the diagram and the tables, with the disk outlines for clickable disks, and the summary of the invariants that saved results, compare and export use. |
-| `web/jobs.py` | Runs computations in background threads, each in a separate process with a time limit and a memory limit. |
+| `web/jobs.py` | Runs computations in background threads, each in a separate process with a time limit and a memory limit. In a browser, which has neither threads nor processes, it runs them directly. |
 | `web/store.py` | The saved results, in an SQLite file. |
 | `web/export.py` | The JSON, CSV and LaTeX exports and the Python code box. |
 | `data/links.json` | Named plats (such as `m3_1`, `4_1`, `polyfillable`, `m10_132_nv`), used by the web app, the scripts and the tests. |
@@ -3376,7 +3376,8 @@ All paths are under `src/legendrian_links/`.
 
 `cli.py` holds the command-line tools installed with the package: `legendrian-surgery` (bounds on surgery contact
 homology, and symplectic homology with `--sh`) and `legendrian-atlas-scan` (which computed the atlas profiles).
-Outside the package, `scripts/pickled_run.py` runs long augmentation computations in resumable steps, and `tests/`
+Outside the package, `browser/` holds the version of the web app that runs in the visitor's browser (see its section in the
+README), `scripts/pickled_run.py` runs long augmentation computations in resumable steps, and `tests/`
 has the test suite, described in section 12.5. The figures of this document are drawn by
 `docs/figures/make_figures.py`, which reads the diagrams and disks from `PlatDiagram`, so they match the code.
 

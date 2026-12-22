@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legendrian links in the browser</title>
+<meta name="description" content="Compute invariants of Legendrian links in your browser, with nothing to install.">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: center; padding: 0.5rem 1rem;
+           background: linear-gradient(90deg, #212a31, #124e66); color: #fff; }
+  #status { flex: 1 1 14rem; font-variant-numeric: tabular-nums; }
+  header a { color: #d3d9d4; }
+  button { font: inherit; min-height: 2.75rem; padding: 0 1rem; border: 1px solid #d3d9d4; border-radius: 8px;
+           background: transparent; color: #fff; cursor: pointer; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button:focus-visible, header a:focus-visible { outline: 3px solid #d3d9d4; outline-offset: 2px; }
+  progress { display: block; width: 100%; height: 6px; accent-color: #0fa4af; }
+  main { max-width: 42rem; margin: 0 auto; padding: 1rem; overflow-y: auto; }
+  h1 { font-size: 1.6rem; line-height: 1.2; }
+  iframe { flex: 1; width: 100%; border: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <span id="status" role="status">Loading</span>
+  <button type="button" id="stop" disabled>Stop</button>
+  <a id="about-link" href="#about">About this version</a>
+</header>
+<progress id="progress" max="1" value="0" aria-label="Download"></progress>
+<main id="about">
+  <h1>Legendrian links, running in your browser</h1>
+  <p>This page runs the <a href="https://github.com/KJTuttle/legendrian_links">Legendrian links code</a> on your own
+    device. There is nothing to install, and nothing you enter is sent to a server.</p>
+  <ul>
+    <li><b>Download:</b> about 28 MB on the first visit. Your browser usually keeps it for later visits.</li>
+    <li><b>Speed:</b> slower than the installed code. In our tests, longer computations took 1.5 to 3 times as long.</li>
+    <li><b>No limits:</b> a large link can take very long or run out of memory, above all on a phone. Press Stop to end
+      a computation.</li>
+    <li><b>Results are not kept:</b> they are gone when you close the page. The address of a result computes it again,
+      so you can share or bookmark it.</li>
+    <li><b>Browsers:</b> Chrome or Edge 119, Firefox 124, Safari 17.4, or later.</li>
+  </ul>
+  <p>For larger links, install the code from
+    <a href="https://github.com/KJTuttle/legendrian_links#quick-start">its GitHub page</a>.</p>
+  <p>By Kevin Tuttle, extending <a href="https://github.com/RAvdek/legendrian_links">Russell Avdek's code</a>, with many
+    thanks to him. <a href="licenses.txt">Licenses</a></p>
+  <p><button type="button" id="close-about" style="color: inherit" hidden>Back to the app</button></p>
+</main>
+<script>
+'use strict';
+(() => {
+  const byId = (id) => document.getElementById(id);
+  const status = byId('status');
+  const about = byId('about');
+  const waiting = new Map();   // the requests the worker has not answered: id -> resolve
+  let frame = null;            // the page of the app that shows
+  let worker = null;
+  let ready = false;
+  let lastId = 0;
+  let current = 0;             // counts the pages asked for, so that a page asked for before the last one is dropped
+  let clock = null;
+
+  function startWorker() {
+    ready = false;
+    worker = new Worker('worker.js', {type: 'module'});
+    worker.onerror = (event) => giveUp(event.message || 'this browser cannot run it');
+    worker.onmessage = ({data}) => {
+      if (data.progress) {
+        if (!clock || !ready) status.textContent = data.progress;
+        byId('progress').value = data.part;
+      } else if (data.ready) {
+        ready = true;
+        byId('progress').hidden = true;
+      } else if (data.failed) {
+        giveUp(data.failed);
+      } else {
+        waiting.get(data.id)(data);
+        waiting.delete(data.id);
+      }
+    };
+  }
+
+  function endWork() {
+    worker.terminate();
+    waiting.clear();
+    clearInterval(clock);
+    clock = null;
+    current += 1;
+    byId('stop').disabled = true;
+  }
+
+  function giveUp(message) {
+    // Restart only a Python that had started; one that cannot start would fail again
+    const restart = ready;
+    console.error(message);
+    endWork();
+    status.textContent = restart
+      ? 'Python stopped, probably out of memory. Try a smaller link or fewer invariants.'
+      : `Python could not start (${message.trim().split('\n').pop()}). Try reloading, or a newer browser.`;
+    if (restart) startWorker();
+  }
+
+  // The answer of the app to a URL such as /?link=m3_1
+  function ask(url) {
+    return new Promise((resolve) => {
+      lastId += 1;
+      waiting.set(lastId, resolve);
+      worker.postMessage({id: lastId, url});
+    });
+  }
+
+  function showPage(html) {
+    // A new frame each time: loading a page into the old one would add a step to the browser's history
+    const next = document.createElement('iframe');
+    next.title = 'Legendrian links';
+    next.srcdoc = html;
+    if (frame) frame.replaceWith(next); else document.body.append(next);
+    frame = next;
+    showAbout(false);
+  }
+
+  function showAbout(show) {
+    about.hidden = !show;
+    if (frame) frame.hidden = show;
+    byId('close-about').hidden = !frame;
+  }
+
+  function saveFile(answer) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([answer.text], {type: answer.type}));
+    link.download = answer.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  async function load(url) {
+    current += 1;
+    const mine = current;
+    const began = performance.now();
+    byId('stop').disabled = false;
+    clearInterval(clock);
+    clock = setInterval(() => {
+      if (ready) status.textContent = `Computing: ${Math.round((performance.now() - began) / 1000)} s`;
+    }, 250);
+    const answer = await ask(url);
+    if (mine !== current) return;
+    clearInterval(clock);
+    clock = null;
+    byId('stop').disabled = true;
+    status.textContent = `Done in ${answer.seconds.toFixed(1)} s on this device`;
+    if (answer.filename) saveFile(answer);
+    else showPage(answer.text);
+  }
+
+  // The address of this page holds the URL of the app after #, as in #/?link=m3_1, so that the browser's Back button,
+  // bookmarks and shared addresses work. Arguments after ? work as well.
+  const addressed = () => (location.hash.startsWith('#/') ? location.hash.slice(1) : `/${location.search}`);
+
+  // What the pages of the app use (see bridge.js)
+  window.shell = {
+    ask,
+    open(url) {
+      if (url.startsWith('/export.') || `#${url}` === location.hash) load(url);
+      else location.hash = url;
+    },
+    setAddress(url) { history.replaceState(null, '', `#${url}`); },
+  };
+
+  window.addEventListener('hashchange', () => load(addressed()));
+  byId('about-link').addEventListener('click', (event) => { event.preventDefault(); showAbout(true); });
+  byId('close-about').addEventListener('click', () => showAbout(false));
+  byId('stop').addEventListener('click', () => {
+    endWork();
+    status.textContent = 'Stopped. Choose another link or fewer invariants.';
+    startWorker();
+  });
+
+  startWorker();
+  load(addressed());
+})();
+</script>
+</body>
+</html>

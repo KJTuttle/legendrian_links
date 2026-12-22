@@ -97,6 +97,10 @@ $ flask --app legendrian_links.web.app run
 
 You can also run `python -m legendrian_links.web.app`. Open the URL that appears in your browser. Stop the server with Ctrl+C.
 
+### Try it without installing
+
+[kjtuttle.github.io/legendrian_links](https://kjtuttle.github.io/legendrian_links/) runs the same web app inside your browser. See [The browser version](#the-browser-version) for what it costs.
+
 ### First computation
 
 - **In the browser:** open `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True`, the LCH DGA of the trefoil over the integers. The [trefoil example](#example-the-trefoil-over-the-integers) shows what the page looks like.
@@ -324,6 +328,24 @@ Each computation runs in a separate process, so the [Groebner timeout](#threadin
 
 - Background computations belong to one server process. With several worker processes (as with gunicorn), each runs its own, sharing the saved results.
 - A script using the app object `APP` (for example its test client) must start under `if __name__ == '__main__':`, as for any `multiprocessing` program.
+
+### The browser version
+
+[kjtuttle.github.io/legendrian_links](https://kjtuttle.github.io/legendrian_links/) is this web app with no server: [Pyodide](https://pyodide.org) runs the Python code on the visitor's device. It has every page of the web app and gives the same results. The differences are:
+
+- **Download:** about 28 MB on the first visit. Browsers usually keep it for later visits.
+- **Speed:** slower than the installed code. In our tests, longer computations took 1.5 to 3 times as long, after 4 to 5 seconds for Python to start.
+- **No time or memory limits:** press Stop to end a computation. A very large one can run out of memory, above all on a phone.
+- **Saved results** last until the page is closed. The address of a page computes it again, so it can still be shared or bookmarked. URL arguments go after `#/?`, or after `?` as here.
+- **Browsers:** Chrome or Edge 119, Firefox 124, Safari 17.4, or later.
+
+The site is in `browser/`. GitHub builds it, checks it and publishes it whenever `master` changes (`.github/workflows/browser.yml`). To build it yourself, with Python 3.14:
+
+```console
+$ python browser/build.py _site
+$ node browser/smoke_test.mjs _site
+$ python -m http.server --directory _site
+```
 
 ## Python interface
 
@@ -1056,7 +1078,7 @@ When the cancelled DGA has one chord `x` with `d x = ±(A - B)` for words A, B i
 Groebner bases in the augmentation search can be very heavy, so they are skipped if they take too long.
 
 - **Time limit.** `polynomials.GROEBNER_TIMEOUT_DEFAULT` (0.1 seconds); change it with the `groebner_timeout` argument.
-- **Where the timeout works.** The timeout needs the main thread and POSIX signals. Elsewhere (another thread, or Windows), `polynomials.zero_set(...)` never tries a Groebner basis, so neither does any `set_augmentations`, LCH or PDA. On POSIX systems the web app computes in the main thread of a separate process, so the timeout works there.
+- **Where the timeout works.** The timeout needs the main thread and POSIX signals. Elsewhere (another thread, Windows, or the browser version), `polynomials.zero_set(...)` never tries a Groebner basis, so neither does any `set_augmentations`, LCH or PDA. On POSIX systems the web app computes in the main thread of a separate process, so the timeout works there.
 - **When a basis is tried.** By default only at the first node of each search (`groebner_mode='root'`; `'every'` at every node, `'never'` at none). Every node runs a cheap linear reduction instead (`polynomials.linear_reduce_polys`).
 - **Effect on results.** None, only on speed: without a basis the search splits into cases and finds the same augmentations.
 
@@ -1096,6 +1118,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/data/links.json` | The table of links shown in the web app. |
 | `src/legendrian_links/web/` | The Flask app and its templates. |
 | `src/legendrian_links/cli.py` | The [command-line tools](#command-line). |
+| `browser/` | The browser version of the web app: its page, and the script that builds it (see [The browser version](#the-browser-version)). |
 | `scripts/` | `pickled_run.py` and the old names of the commands (see [Command line](#command-line)). |
 | `tests/` | The tests, one file per area. |
 | `docs/` | The code explanation, the trefoil walkthrough, the atlas write-up and the results page, with their figures. |

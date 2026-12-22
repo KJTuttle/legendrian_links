@@ -4,12 +4,16 @@ at a time, so a page can say "still computing" and pick up the result when it is
 
 The limits come from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds, default 120; 0 runs in the server
 process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for no memory limit) and LEGENDRIAN_WEB_JOBS (how
-many computations run at once, default 2)."""
+many computations run at once, default 2).
+
+In a browser (the page built from browser/) there are no threads or child processes, so a job runs at once, with no
+limits, and submit returns when it is done. The page's Stop button ends it."""
 from __future__ import annotations
 
 import multiprocessing
 import os
 import signal
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -19,6 +23,9 @@ from typing import Any
 from legendrian_links import utils
 
 LOG = utils.get_logger(__name__)
+
+# Whether this Python runs in a web browser (Pyodide)
+IN_BROWSER = sys.platform == 'emscripten'
 
 TIMEOUT_ENV = 'LEGENDRIAN_WEB_TIMEOUT'
 DEFAULT_TIMEOUT = 120.0
@@ -153,9 +160,9 @@ def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb:
 
 def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memory_mb: int = 0) -> R:
     """func(arg), run in a child process that is stopped after timeout seconds (ComputationTimeout) and may use at
-    most memory_mb MB of memory (ComputationOutOfMemory; 0 for no limit). With timeout 0, run here with no limits.
-    func must be a module-level function, and arg and the result picklable."""
-    if not timeout:
+    most memory_mb MB of memory (ComputationOutOfMemory; 0 for no limit). With timeout 0, or in a browser, run here
+    with no limits. func must be a module-level function, and arg and the result picklable."""
+    if not timeout or IN_BROWSER:
         return func(arg)
     context = mp_context()
     receiver, sender = context.Pipe(duplex=False)
@@ -239,6 +246,9 @@ class JobRunner:
                 return job
             job = Job(key)
             self._jobs[key] = job
+        if IN_BROWSER:
+            self._run(job, func, arg, timeout, memory_mb, on_done)
+            return job
         thread = threading.Thread(target=self._run, args=(job, func, arg, timeout, memory_mb, on_done),
                                   name=f"legendrian-job-{key[:8]}", daemon=True)
         thread.start()
