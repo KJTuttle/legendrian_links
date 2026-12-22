@@ -1165,7 +1165,8 @@ K(xy) = K(x)\,\varepsilon_2(y) + (-1)^{|x|}\varepsilon_1(x)\,K(y).
   classes. By the proof of Proposition 7 of Ng, Rutherford, Shende and Sivek
   ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724) v1), $`\varepsilon_1`$ and $`\varepsilon_2`$ are isomorphic
   exactly when they agree on every $`t_j`$ and there are units $`d_j`$, one for each component, such that
-  $`\varepsilon_1`$ is DGA homotopic to $`a \mapsto d_{r(a)} d_{c(a)}^{-1} \varepsilon_2(a)`$. Here $`r(a)`$ and
+  $`\varepsilon_1`$ is DGA homotopic to $`a \mapsto d_{r(a)} d_{c(a)}^{-1} \varepsilon_2(a)`$, unless `grading_mod` is
+  1, again because the code takes $`K(t_j) = 0`$. Here $`r(a)`$ and
   $`c(a)`$ are the components of the upper and lower ends of $`a`$. For a knot the units cancel. For links,
   `aug_category.isomorphism_classes` finds the isomorphism classes (section 6.6).
 
