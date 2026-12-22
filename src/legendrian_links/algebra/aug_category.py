@@ -1,6 +1,7 @@
 """The augmentation category Aug_+ of a Legendrian knot or link in R^3 with one base point on each component: the
 morphism complexes Hom_+(e_1, e_2) with their differential m_1, composition m_2 and higher operations m_k, the
-endomorphism algebras H^0 Hom_+(e, e), their unit groups Aut e, and isomorphism of augmentations.
+endomorphism algebras H^0 Hom_+(e, e), their unit groups Aut e, isomorphism of augmentations, the sizes of the
+isomorphism classes, and the dimensions and products of H^* Hom_+ in every degree.
 
 Everything follows Ng-Rutherford-Shende-Sivek-Zaslow, Augmentations are sheaves (NRSSZ, arXiv:1502.04939v3), Proposition
 4.14, which describes the m-copies of a link directly from its Chekanov-Eliashberg DGA A, and Definitions 3.16 and 4.3,
@@ -33,8 +34,12 @@ of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). The operations satisfy 
 m1_columns and m2_coefficients list all coefficients of m_1 and m_2, which is all that H^0 Hom_+(e, e) needs.
 Isomorphism of objects and |Aut e| need only m_1, unless grading_mod is 1: a closed element of degree 0 is an
 isomorphism exactly when its coefficient on every y_j^+ is nonzero (Ng-Rutherford-Shende-Sivek, arXiv:1511.06724v1,
-Proposition 7 and Corollary 8; see isomorphism and automorphism_count). m_k evaluates the operation on given vectors,
-for any k >= 1, without a table of coefficients or the (k + 1)-copy.
+Proposition 7 and Corollary 8; see isomorphism and automorphism_count), and isomorphism_class_size is their Corollary
+11. m_k evaluates the operation on given vectors, for any k >= 1, without a table of coefficients or the (k + 1)-copy.
+
+hom_dimension_table and composition give the dimensions of H^* Hom_+ and the products that m_2 induces on it.
+DimensionProfile, RankProfile and product_profile keep only what does not depend on bases or on the order of a list of
+augmentations, for comparing knots (aug_invariants.py).
 
 Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t_j)^{+-1}). The (i, k) entry,
 i < k, of the matrix of a letter is a^{ik} for a chord a, t_j^i x_j^{ik} for t_j, and -x_j^{ik} (t_j^k)^-1 for t_j^-1

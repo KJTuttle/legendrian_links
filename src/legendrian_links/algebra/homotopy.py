@@ -1,5 +1,6 @@
 """Homotopy of augmentations: whether two augmentations of a DGA are DGA homotopic, the homotopy classes of a list of
-augmentations, and the homotopy cardinality of the augmentation category (Ng-Rutherford-Shende-Sivek).
+augmentations, the numbers of classes without listing them, and the homotopy cardinality of the augmentation category
+(Ng-Rutherford-Shende-Sivek).
 
 An augmentation e: A -> Z/p is a graded algebra map with e d = 0, so it is nonzero only on generators of degree 0
 (mod grading_mod). Two augmentations are DGA homotopic (Kalman, Braid-positive Legendrian links, 2006) when there is a
@@ -24,6 +25,10 @@ Homotopy reduces to linear algebra over Z/p:
 
 So e_1 and e_2 are homotopic iff e_1 - e_2, as a vector on the degree 0 generators, is in the span of the columns of M.
 Equivalently, the functional e_1 - e_2 vanishes on bilinearized H_0 (it vanishes on bilinearized boundaries anyway).
+
+For a knot in R^3 with Z gradings, the class of e has p^rho(e) augmentations, with rho(e) the rank of the linearized
+differential of e from degree 0 to degree -1 (Ng-Rutherford-Shende-Sivek, arXiv:1511.06724v1, Corollary 11), and the
+linearized homology determines rho(e). homotopy_class_counts counts the classes from this.
 """
 from __future__ import annotations
 
