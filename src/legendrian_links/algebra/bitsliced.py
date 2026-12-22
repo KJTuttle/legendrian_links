@@ -111,6 +111,99 @@ def _layout(dga: DGA) -> tuple[list[int], list[int], int]:
     return gradings, degrees, m
 
 
+class _LaneCounter:
+    """Counts linearized homologies over Z/2 from the values of the generators, bit-sliced. Generators are numbered by
+    their position in dga.gradings.
+
+    read holds the generators whose values the linearized differential reads, so add needs no others. counts is the
+    answer so far: {((degree, dimension), ...): number of augmentations}."""
+
+    def __init__(self, dga: DGA) -> None:
+        self._gradings, self._degrees, self._m = _layout(dga)
+        self._by_degree: dict[int, list[int]] = {}
+        for i, k in enumerate(self._gradings):
+            self._by_degree.setdefault(k, []).append(i)
+        self._needed = sorted(set(self._degrees) | {self._shift(k, 1) for k in self._degrees})
+        self._index_in_degree = {i: n for members in self._by_degree.values() for n, i in enumerate(members)}
+        # Slots that land in the matrix of d out of degree |g|, with the letters whose values they read
+        self._slots = [(g, x, before + after) for g, x, c, before, after in dga.bilinearized_slots()
+                       if c % 2 and self._gradings[x] == self._shift(self._gradings[g], -1)
+                       and self._gradings[g] in self._needed]
+        self.read = {y for _, _, word in self._slots for y in word}
+        self.counts: Counter[tuple[tuple[int, int], ...]] = Counter()
+
+    def _shift(self, k: int, by: int) -> int:
+        return (k + by) % self._m if self._m else k + by
+
+    def _n_generators(self, k: int) -> int:
+        return len(self._by_degree.get(k, []))
+
+    def add(self, eps: dict[int, np.ndarray], n_words: int, n_lanes: int, weight: int) -> None:
+        """Count the homology of each lane, weight times.
+
+        :param eps: {generator: its values, one bit per lane}, as arrays of n_words words. The value is 0 at a
+            generator of read that is missing
+        :param n_lanes: the lanes in use, from bit 0 of word 0 on. The bits after them are not read
+        """
+        matrices = {k: np.zeros((self._n_generators(k), self._n_generators(self._shift(k, -1)), n_words),
+                                dtype=np.uint64) for k in self._needed}
+        ones = np.full(n_words, _ONES, dtype=np.uint64)
+        for g, x, word in self._slots:
+            if any(y not in eps for y in word):
+                continue
+            entry = ones.copy()
+            for y in word:
+                entry &= eps[y]
+            matrices[self._gradings[g]][self._index_in_degree[g], self._index_in_degree[x]] ^= entry
+        ranks = {k: lane_ranks(matrices[k])[:n_lanes] for k in self._needed}
+        dims = np.stack([self._n_generators(k) - ranks[k] - ranks[self._shift(k, 1)] for k in self._degrees],
+                        axis=1) if self._degrees else np.zeros((n_lanes, 0), dtype=np.int64)
+        rows, multiplicity = np.unique(dims, axis=0, return_counts=True)
+        for row, c in zip(rows, multiplicity, strict=True):
+            self.counts[tuple(zip(self._degrees, (int(v) for v in row), strict=True))] += int(c) * weight
+
+
+def _count_solution(
+    counter: _LaneCounter, compressed: dict[Any, Any], position: dict[Any, int], lane_bits: int
+) -> None:
+    """Add the augmentations of one compressed solution of the solver to the counter.
+
+    :param position: the position in dga.gradings of the generator of each key of compressed
+    """
+    free = [s for s, v in compressed.items() if v is polynomials.UNSET_VAR]
+    solved = polynomials._solve_in_free_variables(compressed, free)
+    free_set = set(free)
+    relevant: set[Any] = set()
+    values: dict[int, Any] = {}
+    for s, v in compressed.items():
+        g = position[s]
+        if g not in counter.read:
+            continue
+        if v is polynomials.UNSET_VAR:
+            relevant.add(s)
+        else:
+            values[g] = solved[s]
+            relevant |= solved[s].free_symbols & free_set
+    variables = [s for s in free if s in relevant]
+    weight = 2 ** (len(free) - len(variables))
+    terms = {g: polynomials._integer_terms(v, variables, 2) for g, v in values.items()}
+    for chunk in range(1 << max(0, len(variables) - lane_bits)):
+        masks, n_words, n_lanes = _lane_masks(len(variables), chunk, lane_bits)
+        ones = np.full(n_words, _ONES, dtype=np.uint64)
+        eps = {position[s]: mask for s, mask in zip(variables, masks, strict=True) if position[s] in counter.read}
+        for g, polynomial in terms.items():
+            value = np.zeros(n_words, dtype=np.uint64)
+            for c, exponents in polynomial:
+                if c % 2:
+                    term = ones.copy()
+                    for t, e in enumerate(exponents):
+                        if e:
+                            term &= masks[t]
+                    value ^= term
+            eps[g] = value
+        counter.add(eps, n_words, n_lanes, weight)
+
+
 def linearized_poincare_counts(
     dga: DGA, lane_bits: int = LANE_BITS_DEFAULT
 ) -> dict[tuple[tuple[int, int], ...], int]:
@@ -128,76 +221,12 @@ def linearized_poincare_counts(
     if dga.coeff_mod != 2:
         raise ValueError("linearized_poincare_counts works over Z/2 only")
     found = dga.get_compressed_augmentations()
-    symbols = list(dga.gradings)
-    position = {g: i for i, g in enumerate(symbols)}
-    gradings, degrees, m = _layout(dga)
-
-    def shift(k: int, by: int) -> int:
-        return (k + by) % m if m else k + by
-
-    by_degree: dict[int, list[int]] = {}
-    for i, k in enumerate(gradings):
-        by_degree.setdefault(k, []).append(i)
-    needed = sorted(set(degrees) | {shift(k, 1) for k in degrees})
-    index_in_degree = {i: by_degree[k].index(i) for k, members in by_degree.items() for i in members}
-    # Slots that land in the matrix of d out of degree |g|, with the letters whose values they read
-    slots = [(g, x, before + after) for g, x, c, before, after in dga.bilinearized_slots()
-             if c % 2 and gradings[x] == shift(gradings[g], -1) and gradings[g] in needed]
-    read = {y for _, _, word in slots for y in word}
-
-    counts: Counter[tuple[tuple[int, int], ...]] = Counter()
+    numbered = {g: i for i, g in enumerate(dga.gradings)}
+    position = {s: numbered[g] for s, g in dga.aug_comm_symbols_to_symbols.items()}
+    counter = _LaneCounter(dga)
     for compressed in found:
-        free = [s for s, v in compressed.items() if v is polynomials.UNSET_VAR]
-        solved = polynomials._solve_in_free_variables(compressed, free)
-        free_set = set(free)
-        relevant: set[Any] = set()
-        values: dict[int, Any] = {}
-        for s, v in compressed.items():
-            g = position[dga.aug_comm_symbols_to_symbols[s]]
-            if g not in read:
-                continue
-            if v is polynomials.UNSET_VAR:
-                relevant.add(s)
-            else:
-                values[g] = solved[s]
-                relevant |= solved[s].free_symbols & free_set
-        variables = [s for s in free if s in relevant]
-        weight = 2 ** (len(free) - len(variables))
-        terms = {g: polynomials._integer_terms(v, variables, 2) for g, v in values.items()}
-        free_position = {position[dga.aug_comm_symbols_to_symbols[s]]: t for t, s in enumerate(variables)}
-        for chunk in range(1 << max(0, len(variables) - lane_bits)):
-            masks, n_words, n_lanes = _lane_masks(len(variables), chunk, lane_bits)
-            zero, ones = np.zeros(n_words, dtype=np.uint64), np.full(n_words, _ONES, dtype=np.uint64)
-            eps: dict[int, np.ndarray] = {}
-            for g in read:
-                if g in free_position:
-                    eps[g] = masks[free_position[g]]
-                elif g in terms:
-                    value = zero.copy()
-                    for c, exponents in terms[g]:
-                        if c % 2:
-                            term = ones.copy()
-                            for t, e in enumerate(exponents):
-                                if e:
-                                    term &= masks[t]
-                            value ^= term
-                    eps[g] = value
-                else:
-                    eps[g] = zero  # a generator the augmentation sends to 0 (not degree 0, or not in compressed)
-            matrices = {k: np.zeros((len(by_degree.get(k, [])), len(by_degree.get(shift(k, -1), [])), n_words),
-                                    dtype=np.uint64) for k in needed}
-            for g, x, word in slots:
-                entry = ones.copy()
-                for y in word:
-                    entry &= eps[y]
-                matrices[gradings[g]][index_in_degree[g], index_in_degree[x]] ^= entry
-            ranks = {k: lane_ranks(matrices[k])[:n_lanes] for k in needed}
-            dims = np.stack([len(by_degree.get(k, [])) - ranks[k] - ranks.get(shift(k, 1), 0) for k in degrees],
-                            axis=1) if degrees else np.zeros((n_lanes, 0), dtype=np.int64)
-            rows, multiplicity = np.unique(dims, axis=0, return_counts=True)
-            for row, c in zip(rows, multiplicity, strict=True):
-                counts[tuple(zip(degrees, (int(v) for v in row), strict=True))] += int(c) * weight
-    return dict(counts)
+        _count_solution(counter, compressed, position, lane_bits)
+    return dict(counter.counts)
 
 
 def linearized_poincare_polys(dga: DGA, lane_bits: int = LANE_BITS_DEFAULT) -> dict[Expr, int]:
