@@ -30,9 +30,11 @@ e_i(a) on a^{ii}, e_i(t_j) on t_j^i and 0 on every other generator; d_e = phi_e 
 with a over the chords a_k, the x_j and the y_j, alpha_1 in Hom_+(e_1, e_2) and alpha_k in Hom_+(e_k, e_{k+1}). The unit
 of Hom_+(e, e) is -sum_j y_j^+ (NRSSZ Proposition 3.28). The operations satisfy the A-infinity relations (NRSSZ (2.1)).
 
-m1_columns and m2_coefficients list all coefficients of m_1 and m_2, which is all that H^0 Hom_+(e, e) and isomorphism
-of objects need. m_k evaluates the operation on given vectors, for any k >= 1, without a table of coefficients or the
-(k + 1)-copy.
+m1_columns and m2_coefficients list all coefficients of m_1 and m_2, which is all that H^0 Hom_+(e, e) needs.
+Isomorphism of objects and |Aut e| need only m_1, unless grading_mod is 1: a closed element of degree 0 is an
+isomorphism exactly when its coefficient on every y_j^+ is nonzero (Ng-Rutherford-Shende-Sivek, arXiv:1511.06724v1,
+Proposition 7 and Corollary 8; see isomorphism and automorphism_count). m_k evaluates the operation on given vectors,
+for any k >= 1, without a table of coefficients or the (k + 1)-copy.
 
 Expanding these formulas gives the coefficients below (e_i also on the t letters, as e_i(t_j)^{+-1}). The (i, k) entry,
 i < k, of the matrix of a letter is a^{ik} for a chord a, t_j^i x_j^{ik} for t_j, and -x_j^{ik} (t_j^k)^-1 for t_j^-1
@@ -75,7 +77,8 @@ if TYPE_CHECKING:
 T = -1      # the letter t = t_0 in a word of a BasePointedDGA
 T_INV = -2  # the letter t^-1 = t_0^-1
 
-# Units of a non-commutative H^0 Hom_+(e, e), and isomorphisms, are found by listing elements: at most this many
+# Isomorphisms are found by listing the values of closed elements on the y_j^+. With grading_mod 1 they, and the units
+# of a non-commutative H^0 Hom_+(e, e), are found by listing classes. Each list has at most this many elements
 MAX_ENUMERATION = 2 ** 16
 
 

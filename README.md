@@ -435,7 +435,7 @@ $ python
 >>> pd.lch_dga.decompress_augmentations()
 ```
 
-Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. `DGA.homotopy_cardinality` and `rulings.nrss_check` need every augmentation, so they then refuse with a `ValueError`. Here `fill_na` keeps 8 of the 21:
+Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. `DGA.homotopy_cardinality`, `rulings.nrss_check` and `rulings.nrss_check_link` need every augmentation, so they then refuse with a `ValueError`. Here `fill_na` keeps 8 of the 21:
 
 ```pycon
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
@@ -471,7 +471,7 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
-- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $|\mathrm{Aut}\,\varepsilon|$.
+- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $|\mathrm{Aut}\,\varepsilon|$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
 - `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's count for a knot ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724), Theorem 1 and Corollary 2). Three numbers must agree over $\mathbb{F}_q$:
   - `cardinality`: the homotopy cardinality of the augmentation category, a sum over homotopy classes of $q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|$;
   - `from_count`: $q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}$, from the number of augmentations;
@@ -487,6 +487,16 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 >>> c = rulings.nrss_check(pd)
 >>> pd.lch_dga.n_augs, c.cardinality.value, c.from_count, c.from_rulings, c.agrees()
 (10, 5, 5, 5, True)
+```
+
+- `rulings.nrss_check_link(pd, maslov_shifts=None)` is the same check for a link in $\mathbb{R}^3$ with $l$ components, all with rotation number 0. It sums over isomorphism classes, takes the augmentations at every choice of units $t_j$, and has $(q-1)^{-l}$ in place of $(q-1)^{-1}$. For the Hopf link over $\mathbb{Z}/3$, with one component reversed, all three numbers are 7/4:
+
+```pycon
+>>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], orientation_flips=[True, False], lazy_lch=True)
+>>> hopf.set_lch(coeff_mod=3, lazy_augs=True, lazy_bilin=True)
+>>> c = rulings.nrss_check_link(hopf)
+>>> c.cardinality.value, c.agrees()
+(7/4, True)
 ```
 
 ### Baues–Lemaire cylinder

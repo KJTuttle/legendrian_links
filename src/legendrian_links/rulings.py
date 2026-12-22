@@ -13,7 +13,9 @@ components it is z^c R(z) in Henry-Rutherford's notation (arXiv:1308.4662), and 
 
 Rulings are Legendrian isotopy invariants. A front has a rho-graded normal ruling if and only if its DGA has a
 rho-graded augmentation (Fuchs, Sabloff, Leverson arXiv:1403.4982), and the ruling polynomial fixes the number of
-rho-graded augmentations over every finite field (Henry-Rutherford, Theorem 1.1; see henry_rutherford_number).
+rho-graded augmentations over every finite field (Henry-Rutherford, Theorem 1.1; see henry_rutherford_number). For
+rho = 0 in R^3 it also gives the homotopy cardinality of the augmentation category (Ng-Rutherford-Shende-Sivek,
+arXiv:1511.06724v1, Corollary 2), which nrss_check tests for knots and nrss_check_link for links.
 
 For links the polynomial depends on the Maslov potential chosen on each component, through the degrees of mixed
 crossings; it uses the potentials of the PlatDiagram (the ones the LCH gradings use), shifted by maslov_shifts.
