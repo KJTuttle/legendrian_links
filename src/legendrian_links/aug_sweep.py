@@ -61,19 +61,26 @@ Section 6.1.2 with Lemma 4.5, where the ruling is built from the Morse complex s
 M^2 = 0, strands paired at the left cusps, M[k][k+1] = 0 before a crossing, and v = 0 unless the degree is 0 mod
 grading_mod; it does not use the parity of the degrees. So a matrix whose pairing is not completed by any graded normal
 ruling to its right can be dropped (_completable_pairings). This changes time and memory, never the answer.
+
+The module has two layers. FrontData, count_augmentations and list_augmentations know only numbers. plat_front,
+plat_count and plat_augmentations read these numbers from a PlatDiagram, which needs neither disks nor a DGA.
 """
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from math import isqrt
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 
-from .rulings import _is_graded
+from .rulings import _component_shifts, _is_graded, _shifted_potential
+
+if TYPE_CHECKING:
+    from .front import Chord
+    from .plat_diagram import PlatDiagram
 
 # The default limits of a sweep. Each is an argument of the functions that check it.
 MAX_MATRICES = 1 << 22      # matrices made at one crossing, before equal ones are merged
@@ -522,3 +529,110 @@ def list_augmentations(front: FrontData, *, max_rows: int = MAX_ROWS, max_matric
         values[:, c] = np.repeat(value, n_following[row, value])
         matrix = following[row, value]
     return AugmentationList(values, front.n_free_cusps)
+
+
+def _unit_values(pd: PlatDiagram, p: int, t_values: Sequence[int] | None) -> list[int]:
+    """The value of each t_j mod p, -1 for all of them when t_values is None."""
+    units = [-1] * pd.n_components if t_values is None else list(t_values)
+    if len(units) != pd.n_components:
+        raise ValueError(f"t_values needs one value per component ({pd.n_components}), not {len(units)}: {units}")
+    if any(u % p == 0 for u in units):
+        raise ValueError(f"t_values must be units mod {p}, not {units}: give each t_j a value that {p} does not divide")
+    return [u % p for u in units]
+
+
+def _check_grading_mod(pd: PlatDiagram, grading_mod: int) -> None:
+    """Raise ValueError unless every base point has degree -2 rot = 0 mod grading_mod."""
+    if grading_mod < 0:
+        raise ValueError(f"grading_mod must be >= 0, not {grading_mod}")
+    for j, knot in enumerate(pd.knots):
+        if not _is_graded(2 * knot['rot'], grading_mod):
+            raise ValueError(f"grading_mod {grading_mod} does not divide 2 rot = {2 * knot['rot']} of component {j}. "
+                             "Choose a divisor of 2 rot of every component (0 only when every rot is 0)")
+
+
+def _start_values(pd: PlatDiagram, p: int, units: Sequence[int]) -> tuple[int, ...]:
+    """The value of the t monomial at each left cusp, as get_disk_base_point_exponents reads it off a disk that starts
+    there: each base point on the two strands of the cusp in column 0 gives t_j when it is on the upper strand and that
+    strand points left, or on the lower strand and that strand points right, and otherwise t_j^-1."""
+    values = []
+    for i in range(0, pd.n_strands, 2):
+        value = 1
+        for y, direction in ((i, 'l'), (i + 1, 'r')):
+            ls = pd.get_line_segment_by_right_xy(x=1, y=y)
+            if ls.t_label:
+                assert ls.knot_label is not None    # labeled when the diagram is built
+                value = value * pow(units[ls.knot_label], 1 if ls.orientation == direction else -1, p) % p
+        values.append(value)
+    return tuple(values)
+
+
+def plat_front(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: Sequence[int] | None = None,
+               maslov_shifts: Sequence[int] | None = None) -> FrontData:
+    """The FrontData of a plat in R^3, for the augmentations over F_p that send each t_j to t_values[j].
+
+    The arguments mean what they do in PlatDiagram.lch_dga_with_shifts, and the augmentations are those of that DGA.
+    It needs no disks and no DGA, so pd may be made with lazy_disks=True.
+
+    :param grading_mod: must divide 2 rot of every component; 0 needs every rot to be 0
+    :param t_values: a unit mod p for each component; None for every t_j = -1
+    :param maslov_shifts: added to the Maslov potential of each component. Over odd p their differences must be even,
+        because an odd one makes the signs of the gradings disagree with those of the disks
+    :raises ValueError: for arguments that this does not allow, a p that is not a prime, and a diagram with 1-handles
+    """
+    if pd.has_one_handles():
+        raise ValueError("The sweep finds augmentations of links in R^3, without 1-handles. For a diagram with "
+                         "1-handles use set_lch, which solves the equations of its DGA")
+    _check_prime(p)
+    _check_grading_mod(pd, grading_mod)
+    shifts = _component_shifts(pd, maslov_shifts)
+    if p != 2 and any((shift - shifts[0]) % 2 for shift in shifts):
+        raise ValueError(f"The differences of maslov_shifts {shifts} must be even over F_{p}: an odd one makes the "
+                         "signs of the gradings disagree with those of the disks. Use even differences, or p = 2")
+    units = _unit_values(pd, p, t_values)
+    strands = [pd.get_line_segment_by_left_xy(x=1, y=y) for y in range(pd.n_strands)]
+    return FrontData(
+        n_strands=pd.n_strands, front_crossings=tuple(pd.front_crossings),
+        directions=tuple(str(ls.orientation) for ls in strands),
+        potentials=tuple(_shifted_potential(ls, shifts) for ls in strands),
+        start_values=_start_values(pd, p, units), p=p, grading_mod=grading_mod)
+
+
+def plat_count(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: Sequence[int] | None = None,
+               maslov_shifts: Sequence[int] | None = None, *, max_matrices: int = MAX_MATRICES,
+               max_bytes: int = MAX_BYTES) -> int:
+    """The number of augmentations over F_p of the LCH DGA of a plat in R^3. The arguments are those of plat_front and
+    count_augmentations. Always counts all of them, whatever aug_fill_na of the diagram is.
+
+    >>> import legendrian_links as ll
+    >>> plat_count(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True), p=3)
+    10
+    """
+    return count_augmentations(plat_front(pd, p, grading_mod, t_values, maslov_shifts), max_matrices=max_matrices,
+                               max_bytes=max_bytes)
+
+
+class PlatAugmentations(NamedTuple):
+    """Every augmentation of a plat, by its values on the chords."""
+    values: np.ndarray              # values[a, c] in 0, ..., p - 1 is the value of augmentation a at chords[c]
+    chords: tuple[Chord, ...]       # the front crossings, from left to right
+    free_chords: tuple[Chord, ...]  # the right cusps when grading_mod is 1: each takes any value, independently
+
+
+def plat_augmentations(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: Sequence[int] | None = None,
+                       maslov_shifts: Sequence[int] | None = None, *, max_rows: int = MAX_ROWS,
+                       max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES) -> PlatAugmentations:
+    """All augmentations over F_p of the LCH DGA of a plat in R^3. The arguments are those of plat_front and
+    list_augmentations.
+
+    - The rows are in lexicographic order, which differs from the order of DGA.augmentations.
+    - Always lists all augmentations. DGA.augmentations lists only some when the diagram has aug_fill_na set.
+    - A chord in neither chords nor free_chords is a right cusp and goes to 0.
+    """
+    front = plat_front(pd, p, grading_mod, t_values, maslov_shifts)
+    found = list_augmentations(front, max_rows=max_rows, max_matrices=max_matrices, max_bytes=max_bytes)
+    n_crossings = len(pd.front_crossings)
+    # Front crossing c is in column c + 1, and the right cusps follow, one column each
+    return PlatAugmentations(
+        found.values, tuple(pd.get_chord_from_x(c + 1) for c in range(n_crossings)),
+        tuple(pd.get_chord_from_x(n_crossings + 1 + i) for i in range(found.n_free_cusps)))

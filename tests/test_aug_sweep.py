@@ -1,16 +1,63 @@
 """The sweep of a front that finds the augmentations of its LCH DGA (aug_sweep.py), against hand computations, stated
 counts, the solver of the DGA and Henry-Rutherford's formula (HR = arXiv:1308.4662v2)."""
 import itertools
+import random
 import tracemalloc
 import unittest
+from collections import Counter
 
 import numpy as np
 
-from legendrian_links import aug_sweep
+from legendrian_links import PlatDiagram, aug_sweep, rulings
 from legendrian_links.algebra.linear import Matrix
-from legendrian_links.aug_sweep import FrontData, SweepLimitError
+from legendrian_links.aug_sweep import FrontData, SweepLimitError, plat_count, plat_front
+from legendrian_links.data import LINKS
+from legendrian_links.disks import DiskCorner
+from legendrian_links.lch import t_unit_choices
+from test_rulings import plat, rhos
 
 NO_LIMITS = aug_sweep._Limits(1 << 60, 1 << 60)
+
+TREFOIL = (4, [1, 1, 1])
+FIGURE_EIGHT = (4, [1, 2, 2, 0, 0, 1, 1])
+M5_2 = (4, [1, 1, 0, 2, 1, 1, 1])
+M8_21 = (6, [1, 1, 3, 3, 2, 2, 1, 3])
+SIGNS_KNOT = (4, [1, 0, 2, 1, 1])               # one sign per crossing gives a wrong set of the right size here
+STABILIZED = (4, [0, 1])
+ODD_LINK = (8, [1, 1, 3, 2, 5, 0, 1, 5])        # grading_mod 3 has augmentations nonzero in degrees 3 and -3
+HOPF = (4, [1, 1])
+POLYFILLABLE = (6, [3, 1, 2, 2, 1, 3, 3])       # docs/code_explanation.md, section 6.2
+
+# (diagram, grading_mod, numbers of augmentations over F_2, F_3 and F_5 at t_j = -1)
+COUNTS = [
+    ((2, []), 0, (1, 1, 1)), ((2, []), 1, (2, 3, 5)),
+    (TREFOIL, 0, (5, 10, 26)), (TREFOIL, 2, (5, 10, 26)), (TREFOIL, 1, (20, 90, 650)),
+    (FIGURE_EIGHT, 0, (2, 3, 5)), (FIGURE_EIGHT, 2, (2, 3, 5)), (FIGURE_EIGHT, 1, (48, 567, 8125)),
+    (M5_2, 0, (1, 1, 1)), (M5_2, 2, (6, 21, 105)), (M5_2, 1, (48, 567, 13125)),
+    (M8_21, 0, (16, 51, 235)), (M8_21, 2, (16, 51, 235)), (M8_21, 1, (288, 5103, 171875)),
+    (SIGNS_KNOT, 1, (16, 81, 625)), ('m10_132_nv', 0, (0, 0, 0)), ('m10_132_nv', 2, (0, 0, 0)),
+    (STABILIZED, 1, (0, 0, 0)), (STABILIZED, 2, (0, 0, 0)), (ODD_LINK, 3, (3, 5, 9)),
+]
+
+
+def diagram(case, **kwargs):
+    """The PlatDiagram of a (n_strands, front_crossings) pair, or of a name in links.json, without disks by default."""
+    kwargs = {'lazy_disks': True, **kwargs}
+    if isinstance(case, str):
+        return PlatDiagram(LINKS[case]['n_strands'], list(LINKS[case]['front_crossings']), **kwargs)
+    return PlatDiagram(case[0], list(case[1]), **kwargs)
+
+
+def random_plat(rng, max_strands=8, max_crossings=9, **kwargs):
+    """A random plat with random orientations."""
+    n = rng.randrange(4, max_strands + 1, 2)
+    front_crossings = [rng.randrange(n - 1) for _ in range(rng.randrange(2, max_crossings + 1))]
+    return diagram((n, front_crossings), orientation_flips=[rng.random() < 0.5 for _ in range(n // 2)], **kwargs)
+
+
+def random_shifts(rng, pd, p):
+    """Random Maslov shifts, with even differences unless p is 2."""
+    return [rng.randrange(-2, 3) * (1 if p == 2 else 2) for _ in range(pd.n_components)]
 
 
 def plain_front(front_crossings, p, grading_mod=0, start_values=(1, 1), directions='rlrl', potentials=(0, -1, 0, -1)):
@@ -145,6 +192,108 @@ class TestDropping(unittest.TestCase):
                 pairs = [(i, j) for i in range(4) for j in range(i + 1, 4)
                          if rank(i, j) - rank(i + 1, j) - rank(i, j - 1) + rank(i + 1, j - 1)]
                 self.assertEqual(pairs, [(i, j) for i, j in enumerate(partner) if i < j], matrix)
+
+
+    def test_same_counts_on_random_links(self):
+        """Counts with and without the dropping agree, over even and odd p and grading_mod."""
+        rng, positive, smaller = random.Random(40), Counter(), 0
+        while min(positive[key] for key in itertools.product((0, 1), repeat=2)) < 15:
+            pd = random_plat(rng, max_strands=6)
+            p, grading_mod = rng.choice([2, 3, 5]), rng.choice(rhos(pd))
+            shifts = random_shifts(rng, pd, p)
+            if not pd.ruling_polynomial(grading_mod, shifts) and rng.random() < 0.9:
+                continue
+            front = plat_front(pd, p, grading_mod, maslov_shifts=shifts)
+            count = aug_sweep.count_augmentations(front)
+            self.assertEqual(count, aug_sweep.count_augmentations(front, prune=False), front)
+            positive[p % 2, grading_mod % 2] += count > 0
+            smaller += count > 0 and aug_sweep.layer_sizes(front) != aug_sweep.layer_sizes(front, prune=False)
+        self.assertGreater(smaller, 30)
+
+
+class TestStatedCounts(unittest.TestCase):
+
+    def test_counts(self):
+        for case, grading_mod, expected in COUNTS:
+            pd = diagram(case)
+            self.assertEqual(tuple(plat_count(pd, p, grading_mod) for p in (2, 3, 5)), expected, (case, grading_mod))
+
+    def counts_by_t(self, case, p, grading_mod, shifts=None):
+        """{t_values: count}, without the zeros."""
+        pd = diagram(case)
+        counts = {t: plat_count(pd, p, grading_mod, t, shifts) for t in t_unit_choices(pd.n_components, p)}
+        return {t: count for t, count in counts.items() if count}
+
+    def test_links_at_every_t(self):
+        for case, p, grading_mod, shifts, expected in [
+            (POLYFILLABLE, 3, 0, None, {(-1, -1): 36, (1, 1): 6}),
+            (POLYFILLABLE, 5, 0, None, {(-1, -1): 150, (1, 1): 20, (2, -2): 20, (-2, 2): 20}),
+            (POLYFILLABLE, 3, 0, [2, 0], {(-1, -1): 10}),
+            (POLYFILLABLE, 2, 0, None, {(-1, -1): 12}), (POLYFILLABLE, 2, 0, [0, 1], {(-1, -1): 5}),
+            (POLYFILLABLE, 2, 1, None, {(-1, -1): 224}), (POLYFILLABLE, 3, 1, None, {(-1, -1): 3402, (1, 1): 972}),
+            (HOPF, 2, 0, None, {(-1, -1): 1}), (HOPF, 2, 0, [1, 0], {(-1, -1): 3}),
+            (HOPF, 3, 1, None, {(-1, -1): 45, (1, 1): 18}),
+            (HOPF, 5, 1, None, {(-1, -1): 225, (1, 1): 100, (2, 2): 100, (-2, -2): 100}),
+        ]:
+            self.assertEqual(self.counts_by_t(case, p, grading_mod, shifts), expected, (case, p, grading_mod, shifts))
+
+
+class TestPlatFront(unittest.TestCase):
+
+    def test_degrees_and_signs(self):
+        """The degrees and corner signs carried through the crossings are those of rulings.crossing_degrees and
+        DiskCorner.set_lch_orientation, for knots with rot not 0, links with shifts and random orientations."""
+        rng, with_rotation, with_shifts = random.Random(41), 0, 0
+        for _ in range(300):
+            pd = random_plat(rng)
+            shifts = random_shifts(rng, pd, 2)
+            front = plat_front(pd, 2, 1, maslov_shifts=shifts)
+            self.assertEqual([crossing.degree for crossing in front.crossings], rulings.crossing_degrees(pd, shifts))
+            for c, crossing in enumerate(front.crossings):
+                corners = [DiskCorner(pd.get_chord_from_x(c + 1), direction) for direction in 'ud']
+                for corner in corners:
+                    corner.set_lch_orientation()
+                self.assertEqual([crossing.s_u, crossing.s_d], [corner.lch_orientation for corner in corners])
+            with_rotation += any(knot['rot'] for knot in pd.knots)
+            with_shifts += len(set(shifts)) > 1
+        self.assertGreater(with_rotation, 50)
+        self.assertGreater(with_shifts, 50)
+
+    def test_refusals(self):
+        trefoil, hopf, stabilized = diagram(TREFOIL), diagram(HOPF), diagram(STABILIZED)
+        with_handle = plat(4, [0], num_strands_per_handle=[2], lazy_disks=True)
+        for pd, arguments, message in [
+            (with_handle, {'p': 2}, '1-handles.*set_lch'), (trefoil, {'p': 4}, 'not a prime'),
+            (trefoil, {'p': 0}, 'not a prime'), (trefoil, {'p': 2, 'grading_mod': -2}, '>= 0'),
+            (stabilized, {'p': 2}, 'does not divide 2 rot.*Choose'),
+            (stabilized, {'p': 2, 'grading_mod': 3}, 'does not divide 2 rot'),
+            (hopf, {'p': 2, 'maslov_shifts': [1]}, 'maslov_shifts needs one entry per component'),
+            (hopf, {'p': 3, 'maslov_shifts': [1, 0]}, 'must be even over F_3.*p = 2'),
+            (hopf, {'p': 3, 't_values': [1]}, 't_values needs one value per component'),
+            (hopf, {'p': 3, 't_values': [1, 3]}, 'units mod 3'), (hopf, {'p': 3, 't_values': [0, 1]}, 'units mod 3'),
+        ]:
+            for function in (plat_front, plat_count, aug_sweep.plat_augmentations):
+                with self.assertRaisesRegex(ValueError, message):
+                    function(pd, **arguments)
+        self.assertEqual(plat_count(hopf, 3, maslov_shifts=[3, 1]), plat_count(hopf, 3, maslov_shifts=[2, 0]))
+
+    def test_limits_are_passed_on(self):
+        pd = diagram(TREFOIL)
+        for limit in ('max_matrices', 'max_bytes'):
+            with self.assertRaisesRegex(SweepLimitError, limit):
+                plat_count(pd, 3, **{limit: 2})
+        for limit in ('max_matrices', 'max_bytes', 'max_rows'):
+            with self.assertRaisesRegex(SweepLimitError, limit):
+                aug_sweep.plat_augmentations(pd, 3, **{limit: 2})
+
+    def test_chords(self):
+        """The columns are the front crossings, and the free chords the right cusps when grading_mod is 1."""
+        pd = diagram(M8_21)
+        for grading_mod, free in [(0, []), (1, [9, 10, 11])]:
+            found = aug_sweep.plat_augmentations(pd, 2, grading_mod)
+            self.assertEqual([chord.x for chord in found.chords], list(range(1, 9)))
+            self.assertEqual([chord.x for chord in found.free_chords], free)
+            self.assertEqual(len(found.values) * 2 ** len(free), plat_count(pd, 2, grading_mod))
 
 
 class TestFrontData(unittest.TestCase):
