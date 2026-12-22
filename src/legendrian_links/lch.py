@@ -237,26 +237,103 @@ class LCHMixin:
                 neg_symbols.append(self.get_handle_generator(0, *self._c0_label_of_disk_end(item)).symbol)
         return pos_chord, neg_symbols
 
-    def lch_base_pointed_dga(self, coeff_mod: int, grading_mod: int = 0) -> BasePointedDGA:
-        """The LCH DGA of a knot with its base point letter t^{+-1} kept in place in each word, over Z/coeff_mod and
-        with gradings mod grading_mod (which must make |t| = -2 rot zero): the semi-free DGA (NRSSZ arXiv:1502.04939,
-        Definition 3.1) from which aug_category builds the augmentation category (their Proposition 4.26). lch_dga
-        treats t as a commuting coefficient and so forgets where a disk passes the base point, which the n-copies
-        depend on. Generators are numbered in the order of lch_dga.gradings, so DGA.augmentation_values lists an
+    def _shifted_lch_gradings(self, coeff_mod: int, grading_mod: int, maslov_shifts: Sequence[int] | None) -> list[int]:
+        """The gradings of the LCH generators of a link in R^3, in order, after adding maslov_shifts[j] to the Maslov
+        potential of each component j (all 0 when it is None), as in rulings.crossing_degrees: |a| gains
+        s_{r(a)} - s_{c(a)}, for the components r(a) and c(a) of the upper and lower ends of a. Reduced mod
+        grading_mod.
+
+        Raises ValueError with 1-handles, when a base point has nonzero degree |t_j| = -2 rot_j mod grading_mod, for
+        a wrong number of shifts, and over Z/coeff_mod with coeff_mod != 2 when two shifts differ by an odd number: the
+        disk signs are read from the orientations and the Leibniz signs from the gradings, so d^2 = 0 needs the
+        parities of _normalize_maslov_parity."""
+        if self.has_one_handles():
+            raise ValueError("The augmentation category is built here for links in R^3, without 1-handles")
+        for j, knot in enumerate(self.knots):
+            t_degree = -2 * knot['rot']
+            if (t_degree % grading_mod if grading_mod else t_degree) != 0:
+                raise ValueError(f"The base point of component {j} has degree -2 rot = {t_degree}, which must be 0 mod "
+                                 f"grading_mod {grading_mod} here")
+        shifts = [0] * self.n_components if maslov_shifts is None else list(maslov_shifts)
+        if len(shifts) != self.n_components:
+            raise ValueError(f"maslov_shifts needs one entry per component ({self.n_components}), not {shifts}")
+        if coeff_mod != 2 and any((s - shifts[0]) % 2 for s in shifts):
+            raise ValueError(f"The differences of maslov_shifts {shifts} must be even over Z/{coeff_mod}: an odd one "
+                             "makes the signs of the gradings disagree with those of the disks")
+        if self.lch_dga is None:
+            raise ValueError("Build the LCH DGA (set_lch) first: its generators number the generators here")
+        gradings = []
+        for g in self.lch_generators:
+            upper, lower = self._chord_components(g.chord)
+            grading = int(g.grading) + shifts[upper] - shifts[lower]
+            gradings.append(grading % grading_mod if grading_mod else grading)
+        return gradings
+
+    @staticmethod
+    def _chord_components(chord: Chord) -> tuple[int, int]:
+        """(r, c) for a chord: the components of its upper and lower ends."""
+        upper, lower = chord.top_line_segment.knot_label, chord.bottom_line_segment.knot_label
+        assert upper is not None and lower is not None   # labeled when the diagram is built
+        return upper, lower
+
+    def lch_dga_with_shifts(
+        self, maslov_shifts: Sequence[int] | None = None, t_values: Sequence[int] | None = None, grading_mod: int = 0
+    ) -> algebra.DGA:
+        """self.lch_dga of a link in R^3, with its augmentations, for other Maslov potentials (maslov_shifts, one entry
+        per component), another choice of units t_j (t_values, one per component; None for every t_j = -1) and gradings
+        mod grading_mod. Its augmentations are those of lch_base_pointed_dga with the same coeff_mod, grading_mod and
+        maslov_shifts that take these values on the t_j (aug_category.augmentation_from_dga). self.lch_dga itself does
+        not change. The shifts and gradings allowed are in _shifted_lch_gradings."""
+        if self.lch_dga is None:
+            raise ValueError("Build the LCH DGA (set_lch) first")
+        dga = self.lch_dga
+        gradings = self._shifted_lch_gradings(dga.coeff_mod, grading_mod, maslov_shifts)
+        units = (-1,) * self.n_components if t_values is None else tuple(t_values)
+        if len(units) != self.n_components:
+            raise ValueError(f"t_values needs one value per component ({self.n_components}), not {units}")
+        if any(math.gcd(u, dga.coeff_mod) != 1 for u in units):
+            raise ValueError(f"t_values must be units of Z/{dga.coeff_mod}, not {units}")
+        return algebra.DGA(
+            gradings={g.symbol: grading for g, grading in zip(self.lch_generators, gradings, strict=True)},
+            differentials=dga.differentials, coeff_mod=dga.coeff_mod, grading_mod=grading_mod, lazy_bilin=True,
+            aug_fill_na=self.aug_fill_na, coefficient_subs=dict(zip(self.t_symbols, units, strict=True)),
+            coefficient_gradings=self.t_gradings)
+
+    def _base_point_letters(self, disk: Disk) -> list[int]:
+        """The letters t_j^{+-1} (aug_category.t_letter, t_inverse_letter) of the base points that a disk passes, in the
+        order of its counterclockwise boundary: that of the top strand of its first segment, then that of the bottom
+        strand (see get_disk_base_point_exponents)."""
+        first = disk.disk_segments[0]
+        if first.x != 0:
+            return []
+        letters = []
+        for ls, direction in ((first.top_left_ls, 'l'), (first.bottom_left_ls, 'r')):
+            if ls is not None and ls.t_label:
+                assert ls.knot_label is not None
+                to_letter = aug_category.t_letter if ls.orientation == direction else aug_category.t_inverse_letter
+                letters.append(to_letter(ls.knot_label))
+        return letters
+
+    def lch_base_pointed_dga(
+        self, coeff_mod: int, grading_mod: int = 0, maslov_shifts: Sequence[int] | None = None
+    ) -> BasePointedDGA:
+        """The LCH DGA of a link in R^3 with its base point letters t_j^{+-1} kept in place in each word, over
+        Z/coeff_mod and with gradings mod grading_mod (which must make every |t_j| = -2 rot_j zero): the semi-free DGA
+        (NRSSZ arXiv:1502.04939v3, Definition 3.1) with the link grading of its components (Definition 3.5), from which
+        aug_category builds the augmentation category (their Propositions 4.14 and, for a knot, 4.26). lch_dga treats
+        the t_j as commuting coefficients and so forgets where a disk passes a base point, which the n-copies depend
+        on. Generators are numbered in the order of lch_dga.gradings, so DGA.augmentation_values lists an
         augmentation's values.
 
-        The base point sits at x = 1 on a segment in column 0 (_set_t_variables), so a disk passes it at its left
+        maslov_shifts[j] is added to the Maslov potential of component j, which changes the degrees of the chords
+        between components; lch_dga_with_shifts gives the augmentations for the same shifts. The shifts and gradings
+        allowed are in _shifted_lch_gradings.
+
+        The base points sit at x = 1 on segments in column 0 (_set_t_variables), so a disk passes them at its left
         end. Disk.disk_corners starts right after the left end (bottom corners left to right, then top corners right to
-        left), so in the word read from the positive corner the base point comes after the corners that follow the
+        left), so in the word read from the positive corner the base points come after the corners that follow the
         positive corner in that list: len(boundary) - pos_index - 1 letters."""
-        if self.has_one_handles() or self.n_components != 1:
-            raise ValueError("The augmentation category is built here for knots in R^3 (one base point, no 1-handles)")
-        t_degree = -2 * self.knots[0]['rot']
-        if (t_degree % grading_mod if grading_mod else t_degree) != 0:
-            raise ValueError(f"The base point has degree -2 rot = {t_degree}, which must be 0 mod grading_mod "
-                             f"{grading_mod} here")
-        if self.lch_dga is None:
-            raise ValueError("Build the LCH DGA (set_lch) first: its generators number the base-pointed DGA's")
+        gradings = tuple(self._shifted_lch_gradings(coeff_mod, grading_mod, maslov_shifts))
         position = {g.symbol: i for i, g in enumerate(self.lch_generators)}
         differentials: list[list[tuple[int, tuple[int, ...]]]] = [[] for _ in self.lch_generators]
         for disk in self.disks:
@@ -265,14 +342,15 @@ class LCHMixin:
             pos_chord, neg_symbols = self.get_lch_word(disk)
             word = [position[s] for s in neg_symbols]
             seam = len(disk.get_ccw_boundary()) - self._positive_corner_index(disk.get_ccw_boundary()) - 1
-            (exponent,) = self.get_disk_base_point_exponents(disk)
-            t_letters = [aug_category.T] * exponent if exponent > 0 else [aug_category.T_INV] * -exponent
             g = position[self.get_lch_generator_from_chord(pos_chord).symbol]
             coefficient = self.get_lch_disk_orientation(disk) % coeff_mod
-            differentials[g].append((coefficient, tuple(word[:seam] + t_letters + word[seam:])))
-        gradings = tuple(int(g.grading) % grading_mod if grading_mod else int(g.grading) for g in self.lch_generators)
+            differentials[g].append((coefficient, tuple(word[:seam] + self._base_point_letters(disk) + word[seam:])))
+        components = [self._chord_components(g.chord) for g in self.lch_generators]
         return BasePointedDGA(gradings=gradings, differentials=tuple(tuple(terms) for terms in differentials),
-                              coeff_mod=coeff_mod, grading_mod=grading_mod)
+                              coeff_mod=coeff_mod, grading_mod=grading_mod,
+                              upper_components=tuple(upper for upper, _ in components),
+                              lower_components=tuple(lower for _, lower in components),
+                              n_components=self.n_components)
 
     @utils.log_start_stop
     def _set_lch_dga(

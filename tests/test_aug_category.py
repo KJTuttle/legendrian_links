@@ -7,15 +7,17 @@ unknot and trefoil (Sections 4.4.2 and 4.4.3) and Ng-Rutherford-Shende-Sivek's m
 import itertools
 import random
 import unittest
+from collections import Counter
 
 import pytest
 import sympy
 
 import legendrian_links as ll
 from aug_category_reference import MCopy, reference_m1_columns, reference_m2_coefficients
-from legendrian_links import rulings
+from legendrian_links import atlas, rulings
 from legendrian_links.algebra import DGA, Differential, aug_category as ac, homotopy
 from legendrian_links.data import LINKS
+from legendrian_links.lch import t_unit_choices
 from test_grid_input import NG_PLATS
 from test_homotopy import M9_45_2, lch_dga
 from test_rulings import NG_ATLAS
@@ -32,6 +34,32 @@ def knot(name_or_plat, coeff_mod, grading_mod=0):
     base = pd.lch_base_pointed_dga(coeff_mod, grading_mod)
     dga = lch_dga(n_strands, crossings, coeff_mod, grading_mod)
     return base, dga, [ac.augmentation_from_dga(base, dga, aug) for aug in dga.augmentations]
+
+
+# (n_strands, front_crossings, orientation_flips) of small links with rotation numbers 0, apart from m(L4a1)_2 with
+# (-1, 1)
+SMALL_LINKS = {'hopf': (4, [1, 1], [True, False]), 'unlink': (4, [], None),
+               'chain': (6, [1, 1, 3, 3], [True, False, True])} | {
+    name: (atlas.ATLAS_LINKS[name]['n_strands'], atlas.ATLAS_LINKS[name]['front_crossings'], None)
+    for name in ('L2a1_1', 'L4a1_1', 'm(L4a1)_2')}
+
+
+def link(name, coeff_mod):
+    """The PlatDiagram of a small link, with its LCH DGA but no augmentations."""
+    n_strands, crossings, flips = SMALL_LINKS[name]
+    pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, orientation_flips=flips, lazy_lch=True)
+    pd.set_lch(coeff_mod=coeff_mod, lazy_augs=True, lazy_bilin=True)
+    return pd
+
+
+def link_augmentations(pd, coeff_mod, grading_mod=0, maslov_shifts=None):
+    """(BasePointedDGA, its augmentations at every choice of units), the augmentations from lch_dga_with_shifts."""
+    base = pd.lch_base_pointed_dga(coeff_mod, grading_mod, maslov_shifts)
+    augs = []
+    for units in t_unit_choices(pd.n_components, coeff_mod):
+        dga = pd.lch_dga_with_shifts(maslov_shifts, units, grading_mod)
+        augs += [ac.augmentation_from_dga(base, dga, aug) for aug in dga.augmentations]
+    return base, augs
 
 
 def hopf_dga(coeff_mod):
@@ -193,6 +221,74 @@ class TestLinkDGA(unittest.TestCase):
                 base.augmentation_from_values([0, 0, 0, 0], units)
         with self.assertRaisesRegex(ValueError, 'not an augmentation'):
             base.augmentation_from_values([0, 0, 0, 0], (1, -1))
+
+
+class TestLinkPlats(unittest.TestCase):
+    """The DGAs of links from PlatDiagram: lch_base_pointed_dga and lch_dga_with_shifts."""
+
+    def test_hand_written_dgas(self):
+        """The plats of the Hopf link and the unlink give the DGAs written out by hand, up to the order of the terms."""
+        for (name, build), p in itertools.product((('hopf', hopf_dga), ('unlink', unlink_dga)), (2, 3, 5)):
+            base, expected = link(name, p).lch_base_pointed_dga(p), build(p)
+            for field in ('gradings', 'upper_components', 'lower_components', 'n_components'):
+                self.assertEqual(getattr(base, field), getattr(expected, field), (name, p, field))
+            self.assertEqual([sorted(terms) for terms in base.differentials],
+                             [sorted(terms) for terms in expected.differentials], (name, p))
+
+    def test_default_shifts(self):
+        """With no arguments, lch_dga_with_shifts has the gradings, differentials and augmentations of lch_dga."""
+        plats = list(SMALL_KNOTS.values()) + [SMALL_LINKS[name] for name in ('hopf', 'chain', 'L2a1_1', 'L4a1_1')]
+        for (n_strands, crossings, *flips), p in itertools.product(plats, (2, 3)):
+            pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, lazy_lch=True,
+                                orientation_flips=flips[0] if flips else None)
+            pd.set_lch(coeff_mod=p, lazy_bilin=True)
+            dga = pd.lch_dga_with_shifts()
+            self.assertIsNot(dga, pd.lch_dga)
+            self.assertEqual(list(dga.gradings.items()), list(pd.lch_dga.gradings.items()))
+            self.assertEqual({g: d.expression for g, d in dga.differentials.items()},
+                             {g: d.expression for g, d in pd.lch_dga.differentials.items()})
+            self.assertEqual(dga.coefficient_subs, pd.lch_dga.coefficient_subs)
+            self.assertEqual(dga.coefficient_gradings, pd.lch_dga.coefficient_gradings)
+            self.assertEqual(dga.n_augs, pd.lch_dga.n_augs)
+            self.assertEqual(dga.augmentations, pd.lch_dga.augmentations)
+
+    def test_augmentations_at_every_unit(self):
+        """lch_dga_with_shifts at every choice of units gives all the augmentations of the BasePointedDGA, found by
+        trying all values, and as many as set_lch(t_values='all')."""
+        for name, p in itertools.product(('hopf', 'unlink', 'chain', 'L2a1_1'), (2, 3)):
+            pd = link(name, p)
+            base, augs = link_augmentations(pd, p)
+            self.assertEqual(len(set(augs)), len(augs))
+            self.assertEqual(set(augs), set(all_augmentations(base)), (name, p))
+            pd.set_lch(coeff_mod=p, lazy_bilin=True, t_values='all')
+            self.assertEqual(sum(pd.lch_n_augs_by_t.values()), len(augs), (name, p))
+
+    def test_maslov_shifts(self):
+        """PlatDiagram(4, [1, 1]) without a flip has mixed chords in degrees -1 and 1 and one augmentation over F_2.
+        The shifts [1, 0] move both to degree 0, as rulings.crossing_degrees does, and give 3. Even shifts work over
+        F_3, and a knot's gradings never change."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], lazy_lch=True)
+        pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        for shifts, gradings, n_augs in ((None, (-1, 1), 1), ([1, 0], (0, 0), 3), ([0, 3], (-4, 4), 1)):
+            base, augs = link_augmentations(pd, 2, maslov_shifts=shifts)
+            self.assertEqual(base.gradings, (*gradings, 1, 1))
+            self.assertEqual(list(gradings), rulings.crossing_degrees(pd, shifts))
+            self.assertEqual(len(augs), n_augs)
+            self.assertEqual(MCopy(base, 2).d_squared(), {})
+        shifted = link('hopf', 3).lch_base_pointed_dga(3, maslov_shifts=[5, 3])
+        self.assertEqual(shifted.gradings, (2, -2, 1, 1))
+        self.assertEqual(MCopy(shifted, 2).d_squared(), {})
+        trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+        trefoil.set_lch(coeff_mod=3, lazy_augs=True, lazy_bilin=True)
+        self.assertEqual(trefoil.lch_base_pointed_dga(3, maslov_shifts=[7]), trefoil.lch_base_pointed_dga(3))
+
+    def test_nonzero_rotation_numbers(self):
+        """m(L4a1)_2 has rotation numbers (-1, 1). Graded mod 2 over F_3 it has 36 augmentations, 18 with
+        t = (-1, -1) and 18 with t = (1, 1)."""
+        pd = link('m(L4a1)_2', 3)
+        self.assertEqual([knot['rot'] for knot in pd.knots], [-1, 1])
+        _, augs = link_augmentations(pd, 3, grading_mod=2)
+        self.assertEqual(Counter(e.units for e in augs), {(2, 2): 18, (1, 1): 18})
 
 
 class TestWorkedExamples(unittest.TestCase):
@@ -517,9 +613,24 @@ class TestFiniteAlgebra(unittest.TestCase):
 class TestRefusals(unittest.TestCase):
 
     def test_refusals(self):
-        hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1], lazy_lch=True)
-        with self.assertRaisesRegex(ValueError, 'knots'):
-            hopf.lch_base_pointed_dga(2)
+        with_handle = ll.PlatDiagram(n_strands=2, front_crossings=[], num_strands_per_handle=[2], lazy_lch=True)
+        with_handle.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+        hopf = link('hopf', 3)
+        rotating_link = link('m(L4a1)_2', 3)
+        for method in ('lch_base_pointed_dga', 'lch_dga_with_shifts'):
+            arguments = {'coeff_mod': 3} if method == 'lch_base_pointed_dga' else {}
+            with self.assertRaisesRegex(ValueError, '1-handles'):
+                getattr(with_handle, method)(**arguments)
+            with self.assertRaisesRegex(ValueError, 'component 0 has degree -2 rot'):
+                getattr(rotating_link, method)(**arguments)
+            with self.assertRaisesRegex(ValueError, 'must be even'):
+                getattr(hopf, method)(maslov_shifts=[1, 0], **arguments)
+            with self.assertRaisesRegex(ValueError, 'one entry per component'):
+                getattr(hopf, method)(maslov_shifts=[2], **arguments)
+        with self.assertRaisesRegex(ValueError, 'one value per component'):
+            hopf.lch_dga_with_shifts(t_values=(-1,))
+        with self.assertRaisesRegex(ValueError, 'units'):
+            hopf.lch_dga_with_shifts(t_values=(-1, 3))
         rotating = ll.PlatDiagram(n_strands=4, front_crossings=[0, 1, 2], lazy_lch=True)    # a knot with rot -2
         rotating.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
         for grading_mod in (0, 3):
@@ -529,6 +640,8 @@ class TestRefusals(unittest.TestCase):
         unset = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
         with self.assertRaisesRegex(ValueError, 'set_lch'):
             unset.lch_base_pointed_dga(2)
+        with self.assertRaisesRegex(ValueError, 'set_lch'):
+            unset.lch_dga_with_shifts()
         with self.assertRaisesRegex(ValueError, 'prime'):
             ac.BasePointedDGA((0,), ((),), coeff_mod=4)
         with self.assertRaisesRegex(ValueError, 'odd'):
