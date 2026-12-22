@@ -925,10 +925,10 @@ ring with generators and relations, and the bracket as a table, for the diagrams
   $`t_i^{\pm 1}`$, modulo the relations $`\ell_1(q_a)`$ for $`|q_a| = 1`$. The bracket is $`\ell_2`$ modulo the
   relations. It is a derivation in each input, so the brackets of the generators determine it.
 - *Removing a pair.* Let $`|q_b| < 0`$ and $`\ell_1(q_a) = u q_b + w`$, where $`u`$ is a nonzero rational number times a
-  monomial in the $`t_i^{\pm 1}`$ and $`w`$ does not contain $`q_b`$. The code changes the other letters $`x`$ to letters
-  $`x' = x - c`$ so that neither $`q_a`$ nor $`\ell_1(q_a)`$ is in $`\ell_1(x')`$. Setting $`q_a = \ell_1(q_a) = 0`$ is then
-  a quasi-isomorphism to the algebra on the letters $`x'`$. The module docstring gives $`c`$ and the proof, which is
-  elementary. This is repeated as long as a pair can be removed.
+  monomial in the $`t_i^{\pm 1}`$ and $`w`$ does not contain $`q_b`$. After a change of letters, the algebra is a
+  smaller algebra with a cancelling pair $`q_a, b'`$ added, where $`\ell_1(q_a) = b'`$. Over $`\mathbb{Q}`$, adding such
+  a pair does not change the homology (Etnyre, Ng and Sabloff, Theorem 3.14 and its proof), so neither does removing it.
+  The module docstring gives the change of letters. This is repeated as long as a pair can be removed.
 - *The bracket in the new letters.* The *lift* of a generator $`x'`$ is its expression in the original letters, which is
   a cycle. $`\{x', y'\}`$ is $`\ell_2`$ of the two lifts, computed in the original algebra and rewritten in the new
   letters.
@@ -3535,6 +3535,9 @@ section, but readers jumping between sections should watch for these.
   [arXiv:2311.14614](https://arxiv.org/abs/2311.14614); numbers as in v2. The operations $`\ell_k`$ of section 5.5,
   their identities (Propositions 3.4 and 3.6), the Poisson bracket on homology of section 5.6 (Corollary 3.7) and their
   invariance (Propositions 5.3, 5.4 and 5.6).
+- J. Etnyre, L. Ng and J. Sabloff, *Invariants of Legendrian knots and coherent orientations*,
+  [arXiv:math/0101145](https://arxiv.org/abs/math/0101145). The homology of the commutative algebra over $`\mathbb{Q}`$
+  does not change when a cancelling pair is added (Theorem 3.14 and its proof, section 5.6).
 - Yu. Chekanov, *Differential algebras of Legendrian links*, Invent. Math. 150 (2002). Destabilization, used for
   cancelling generators (section 11.4).
 - L. Ng, *Computable Legendrian invariants*, [arXiv:math/0011265](https://arxiv.org/abs/math/0011265). Simple fronts
