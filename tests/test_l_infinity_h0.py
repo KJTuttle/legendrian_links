@@ -594,8 +594,8 @@ class TestRandomPlats(unittest.TestCase):
                 self.assertGreater(nonzero[key], least)
 
     def test_order_of_the_pairs(self):
-        """Two orders of the pairs that both work give isomorphic Poisson algebras, by x' -> P_2(lift_1(x')) and
-        x'' -> P_1(lift_2(x''))."""
+        """For two orders of the pairs that both work, the maps x' -> P_2(lift_1(x')) and x'' -> P_1(lift_2(x'')) pass
+        check_map as an isomorphism."""
         count = Counter()
         for name, h in random_h0():
             if not h.removed_pairs:
