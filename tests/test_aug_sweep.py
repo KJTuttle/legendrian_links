@@ -251,7 +251,6 @@ class TestDropping(unittest.TestCase):
                          if rank(i, j) - rank(i + 1, j) - rank(i, j - 1) + rank(i + 1, j - 1)]
                 self.assertEqual(pairs, [(i, j) for i, j in enumerate(partner) if i < j], matrix)
 
-
     def test_same_counts_on_random_links(self):
         """Counts with and without the dropping agree, over even and odd p and grading_mod. The dropping leaves the
         start matrix exactly when the front has a graded normal ruling."""
@@ -659,6 +658,20 @@ class TestPlatFront(unittest.TestCase):
         for limit in ('max_matrices', 'max_bytes', 'max_rows'):
             with self.assertRaisesRegex(SweepLimitError, limit):
                 aug_sweep.plat_augmentations(pd, 3, **{limit: 2})
+
+    def test_prune_is_passed_on(self):
+        """The limit on the pairings names prune=False, and both functions take it. The Hopf link then stays within the
+        limit, with one matrix in each layer."""
+        trefoil, hopf, m8_21 = diagram(TREFOIL), diagram(HOPF), diagram(M8_21)
+        for function in (plat_count, aug_sweep.plat_augmentations):
+            for pd in (trefoil, hopf):
+                with self.assertRaisesRegex(SweepLimitError, 'pairings.*max_matrices = 1.*prune=False'):
+                    function(pd, 2, max_matrices=1)
+            function(hopf, 2, max_matrices=1, prune=False)
+        self.assertEqual(plat_count(m8_21, 3, prune=False), plat_count(m8_21, 3))
+        pruned, unpruned = (aug_sweep.plat_augmentations(m8_21, 3, prune=prune) for prune in (True, False))
+        self.assertEqual(unpruned.values.tolist(), pruned.values.tolist())
+        self.assertEqual(unpruned[1:], pruned[1:])
 
     def test_chords(self):
         """The columns are the front crossings, and the free chords the right cusps when grading_mod is 1."""

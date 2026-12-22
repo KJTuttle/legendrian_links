@@ -611,16 +611,18 @@ def plat_front(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: Sequence
 
 def plat_count(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: Sequence[int] | None = None,
                maslov_shifts: Sequence[int] | None = None, *, max_matrices: int = MAX_MATRICES,
-               max_bytes: int = MAX_BYTES) -> int:
+               max_bytes: int = MAX_BYTES, prune: bool = True) -> int:
     """The number of augmentations over F_p of the LCH DGA of a plat in R^3. The arguments are those of plat_front and
     count_augmentations. Always counts all of them, whatever aug_fill_na of the diagram is.
 
     >>> import legendrian_links as ll
     >>> plat_count(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True), p=3)
     10
+
+    :param prune: drop matrices that cannot finish (see the module docstring). The answer is the same without it
     """
     return count_augmentations(plat_front(pd, p, grading_mod, t_values, maslov_shifts), max_matrices=max_matrices,
-                               max_bytes=max_bytes)
+                               max_bytes=max_bytes, prune=prune)
 
 
 class PlatAugmentations(NamedTuple):
@@ -632,16 +634,20 @@ class PlatAugmentations(NamedTuple):
 
 def plat_augmentations(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: Sequence[int] | None = None,
                        maslov_shifts: Sequence[int] | None = None, *, max_rows: int = MAX_ROWS,
-                       max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES) -> PlatAugmentations:
+                       max_matrices: int = MAX_MATRICES, max_bytes: int = MAX_BYTES,
+                       prune: bool = True) -> PlatAugmentations:
     """All augmentations over F_p of the LCH DGA of a plat in R^3. The arguments are those of plat_front and
     list_augmentations.
 
     - The rows are in lexicographic order, which differs from the order of DGA.augmentations.
     - Always lists all augmentations. DGA.augmentations lists only some when the diagram has aug_fill_na set.
     - A chord in neither chords nor free_chords is a right cusp and goes to 0.
+
+    :param prune: drop matrices that cannot finish (see the module docstring). The answer is the same without it
     """
     front = plat_front(pd, p, grading_mod, t_values, maslov_shifts)
-    found = list_augmentations(front, max_rows=max_rows, max_matrices=max_matrices, max_bytes=max_bytes)
+    found = list_augmentations(front, max_rows=max_rows, max_matrices=max_matrices, max_bytes=max_bytes,
+                               prune=prune)
     n_crossings = len(pd.front_crossings)
     # Front crossing c is in column c + 1, and the right cusps follow, one column each
     return PlatAugmentations(
