@@ -944,6 +944,154 @@ class TestAutAndIsomorphism(unittest.TestCase):
                 self.assertEqual(profiles[2], profiles[0], (name, p))
 
 
+# Links with several augmentations in an isomorphism class, and one with a chord of degree -1 (the Hopf link without a
+# flip)
+ISOMORPHISM_LINKS = {name: SMALL_LINKS[name] for name in ('hopf', 'chain', 'L2a1_1', 'L4a1_1')} | {
+    name: (atlas.ATLAS_LINKS[name]['n_strands'], atlas.ATLAS_LINKS[name]['front_crossings'], None)
+    for name in ('m(L4a1)_1', 'L6a1_2')} | {'hopf, no flip': (4, [1, 1], None)}
+
+
+class TestIsomorphismOfLinks(unittest.TestCase):
+    """Isomorphism by linear algebra (NRSS, arXiv:1511.06724v1, Proposition 7 and Corollary 8)."""
+
+    @staticmethod
+    def build(name, p):
+        """(PlatDiagram, BasePointedDGA, augmentations at every choice of units) of one of ISOMORPHISM_LINKS."""
+        n_strands, crossings, flips = ISOMORPHISM_LINKS[name]
+        pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, orientation_flips=flips, lazy_lch=True)
+        pd.set_lch(coeff_mod=p, lazy_augs=True, lazy_bilin=True)
+        return pd, *link_augmentations(pd, p)
+
+    def check_isomorphism(self, base, e_1, e_2, label):
+        """isomorphism agrees with the listing method, and what it returns is closed, of degree 0 and nonzero on every
+        y_j^+. Returns whether there is one."""
+        alpha = ac.isomorphism(base, e_1, e_2)
+        self.assertEqual(alpha is None, ac.isomorphism_by_enumeration(base, e_1, e_2) is None, label)
+        self.assertEqual(ac.are_isomorphic(base, e_1, e_2), alpha is not None, label)
+        if alpha is not None:
+            self.assertEqual(ac.m_k(base, [e_1, e_2], [alpha]), {}, label)
+            self.assertTrue(all(base.hom_degree(b) == 0 for b in alpha), label)
+            self.assertTrue(all(alpha.get(base.y_index(j)) for j in range(base.n_components)), label)
+        return alpha is not None
+
+    def test_listing(self):
+        """isomorphism and automorphism_count against the methods that list elements or use the algebra, on the small
+        knots and links over F_2 and F_3, Z-graded and mod 2."""
+        rng, n_different = random.Random(30), Counter()
+        for name, p, m in itertools.product([*SMALL_KNOTS, *SMALL_LINKS], (2, 3), (0, 2)):
+            if name == 'm(L4a1)_2' and m == 0:
+                continue    # its rotation numbers are not 0
+            kind = 'knot' if name in SMALL_KNOTS else 'link'
+            base, augs = TestHigherOperations.build(name, p, m)
+            augs = rng.sample(augs, min(len(augs), 12))
+            for e in augs:
+                self.assertEqual(ac.automorphism_count(base, e), ac.automorphism_count_from_algebra(base, e), (name, p))
+                self.assertTrue(self.check_isomorphism(base, e, e, (name, p, m)))
+            for e_1, e_2 in itertools.combinations(augs, 2):
+                n_different[kind, m] += self.check_isomorphism(base, e_1, e_2, (name, p, m))
+        self.assertGreater(min(n_different[kind, m] for kind in ('knot', 'link') for m in (0, 2)), 10, n_different)
+
+    def test_grading_mod_1(self):
+        """With grading_mod 1 the elements are listed. For the unknot over F_2, d a = 1 + t^-1, so a -> 1 and a -> 0 are
+        augmentations, and m_1(x^+) = m_1(y^+) = a^+ makes x^+ + y^+ the only nonzero closed element between them, with
+        inverse x^+ + y^+. |Aut e| is the number of units of the algebra, by testing each element."""
+        base, _, augs = knot('unknot', 2, 1)
+        self.assertEqual(sorted(e.values for e in augs), [(0,), (1,)])
+        for e_1, e_2 in (augs, augs[::-1]):
+            self.assertEqual(ac.isomorphism(base, e_1, e_2), {base.x: 1, base.y: 1})
+        for name in ('trefoil', 'm8_21', 'L2a1_1'):
+            base, augs = TestHigherOperations.build(name, 2, 1)
+            for e in augs[:6]:
+                self.assertEqual(ac.automorphism_count(base, e),
+                                 ac.endomorphism_algebra(base, e).count_units_by_enumeration(), name)
+
+    def test_rescaled_homotopy(self):
+        """e_1 and e_2 are isomorphic exactly when they agree on the t_j and e_1 is DGA homotopic to some
+        e'(a) = d_{r(a)} d_{c(a)}^-1 e_2(a) with units d_j (proof of NRSS Proposition 7). Half of the random pairs are
+        from one class."""
+        p, rng = 3, random.Random(31)
+        for name in ('hopf', 'chain', 'L2a1_1', 'L4a1_1', 'm(L4a1)_1', 'L6a1_2'):
+            pd, base, augs = self.build(name, p)
+            dgas = {tuple(u % p for u in units): pd.lch_dga_with_shifts(t_values=units)
+                    for units in t_unit_choices(pd.n_components, p)}
+
+            def rescaled_homotopic(e_1, e_2, base=base, dgas=dgas):
+                if e_1.units != e_2.units:
+                    return False
+                dga = dgas[e_1.units]
+                for d in itertools.product(range(1, p), repeat=base.n_components):
+                    values = [d[r] * pow(d[c], -1, p) * v % p for r, c, v in zip(
+                        base.upper_components, base.lower_components, e_2.values, strict=True)]
+                    if dga.are_homotopy_equivalent(*(dict(zip(dga.gradings, v, strict=True))
+                                                     for v in (e_1.values, values))):
+                        return True
+                return False
+
+            large = [c for c in ac.isomorphism_classes(base, augs) if len(c) > 1]
+            answers = Counter()
+            for k in range(60):
+                i, j = rng.sample(rng.choice(large) if k % 2 else range(len(augs)), 2)
+                isomorphic = ac.are_isomorphic(base, augs[i], augs[j])
+                self.assertEqual(isomorphic, rescaled_homotopic(augs[i], augs[j]), (name, augs[i], augs[j]))
+                answers[isomorphic] += 1
+            self.assertGreaterEqual(answers[True], 30, name)
+            self.assertGreater(answers[False], 5, name)
+
+    def test_number_of_isomorphisms(self):
+        """NRSS Corollary 8: the closed isomorphisms from e to all augmentations, over every choice of units, are
+        (q - 1)^l q^r' in number, r' the number of chords of degree -1."""
+        for name, p in itertools.product(('hopf', 'L2a1_1', 'm(L4a1)_1', 'hopf, no flip'), (2, 3)):
+            _, base, augs = self.build(name, p)
+            minus_one = base.gradings.count(-1)
+            if name == 'hopf, no flip':
+                self.assertEqual(minus_one, 1)
+            for e_1 in augs:
+                total = 0
+                for e_2 in augs:
+                    data = ac._degree_zero(base, e_1, e_2)
+                    total += len(list(ac._isomorphisms_mod_kernel(base, data.lifts))) * p ** data.kernel_dimension
+                self.assertEqual(total, (p - 1) ** base.n_components * p ** minus_one, (name, p, e_1))
+
+    def test_classes_are_not_homotopy_classes(self):
+        """Over F_3 the Hopf link has 4 isomorphism classes and 7 homotopy classes, and L4a1_1 has 31 and 61. The
+        classes are those of the pairs."""
+        for name, n_isomorphism, n_homotopy in (('hopf', 4, 7), ('L4a1_1', 31, 61)):
+            pd, base, augs = self.build(name, 3)
+            classes = ac.isomorphism_classes(base, augs)
+            dgas = [pd.lch_dga_with_shifts(t_values=units) for units in t_unit_choices(2, 3)]
+            self.assertEqual(len(classes), n_isomorphism)
+            self.assertEqual(sum(len(homotopy.homotopy_classes(dga, dga.augmentations)) for dga in dgas), n_homotopy)
+            self.assertEqual(sorted(i for c in classes for i in c), list(range(len(augs))))
+            self.assertEqual(classes, sorted(sorted(c) for c in classes))
+            for c, d in itertools.combinations_with_replacement(classes[:8], 2):
+                self.assertEqual(ac.are_isomorphic(base, augs[c[-1]], augs[d[0]]), c == d, name)
+        self.assertEqual(ac.isomorphism_classes(base, []), [])
+        with self.assertRaisesRegex(ValueError, 'repeats'):
+            ac.isomorphism_classes(base, [augs[0], augs[1], augs[0]])
+
+    def test_vectors_with_no_zero(self):
+        """The span of (1, 1, 0) and (0, 1, 1) is nonzero on each coordinate. Over F_2 none of its vectors is nonzero on
+        all three, and over F_3 the two with coefficients (1, 1) and (2, 2) are."""
+        for p, expected in ((2, []), (3, [(1, 1), (2, 2)])):
+            base = ac.BasePointedDGA((), (), p, n_components=3)
+            y = [base.y_index(j) for j in range(3)]
+            lifts = [{y[0]: 1, y[1]: 1}, {y[1]: 1, y[2]: 1}]
+            self.assertEqual(list(ac._isomorphisms_mod_kernel(base, lifts)), expected)
+
+    def test_refusals(self):
+        """More than MAX_ENUMERATION elements of W are refused: the unlink has p^2."""
+        base = unlink_dga(3)
+        (e,) = all_augmentations(base)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(ac, 'MAX_ENUMERATION', 9)
+            self.assertEqual(ac.automorphism_count(base, e), 4)
+            patch.setattr(ac, 'MAX_ENUMERATION', 8)
+            for function, arguments in ((ac.automorphism_count, (e,)), (ac.isomorphism, (e, e)),
+                                        (ac.are_isomorphic, (e, e))):
+                with self.assertRaisesRegex(ac.TooManyElements, r'3\^2'):
+                    function(base, *arguments)
+
+
 class TestFiniteAlgebra(unittest.TestCase):
 
     @staticmethod
