@@ -5,6 +5,7 @@ import random
 import tracemalloc
 import unittest
 from collections import Counter
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -15,7 +16,7 @@ from legendrian_links.aug_sweep import FrontData, SweepLimitError, plat_count, p
 from legendrian_links.data import LINKS
 from legendrian_links.disks import DiskCorner
 from legendrian_links.lch import t_unit_choices
-from test_rulings import TWIST_KNOTS, plat, rhos
+from test_rulings import TWIST_KNOTS, chi_star, count_exponent, plat, rhos
 
 NO_LIMITS = aug_sweep._Limits(1 << 60, 1 << 60)
 
@@ -28,6 +29,12 @@ STABILIZED = (4, [0, 1])
 ODD_LINK = (8, [1, 1, 3, 2, 5, 0, 1, 5])        # grading_mod 3 has augmentations nonzero in degrees 3 and -3
 HOPF = (4, [1, 1])
 POLYFILLABLE = (6, [3, 1, 2, 2, 1, 3, 3])       # docs/code_explanation.md, section 6.2
+
+# m(15n52940), from the table of grids of Petkova-Schwartz, and 15n41185, from the atlas of Chongchitmate-Ng
+M15N52940 = (10, [1, 2, 3, 4, 2, 3, 5, 6, 6, 7, 8, 4, 5, 3, 4, 0, 5, 1, 4, 6, 8, 0, 5, 3, 4, 8, 7, 6, 6, 5, 3, 2, 4, 3,
+                  2, 1])
+K15N41185 = (8, [1, 2, 3, 4, 2, 3, 5, 6, 4, 5, 3, 4, 0, 1, 6, 2, 5, 0, 4, 6, 1, 5, 0, 2, 6, 1, 0, 4, 3, 5, 4, 6, 5, 3,
+                 2, 4, 3, 2, 1])
 
 # (diagram, grading_mod, numbers of augmentations over F_2, F_3 and F_5 at t_j = -1)
 COUNTS = [
@@ -480,6 +487,118 @@ class TestRecursion(unittest.TestCase):
         g = np.diag([1, 1, -1, -1])     # the directions rlrl after strands 1 and 2 have crossed
         self.assertTrue((after @ after % 3).any())
         self.assertFalse((g @ after @ g @ after % 3).any())
+
+
+def nested_or_disjoint(a, b, k):
+    """Whether the eyes of strands k and k + 1, with partners a and b, are nested or disjoint."""
+    return (a < k and b > k + 1) or k + 1 < b < a or b < a < k
+
+
+def ruling_sum(pd, q, grading_mod, shifts):
+    """HR Theorem 3.4: the number of augmentations over F_q at all units t_j together, as the sum over graded normal
+    rulings of (q - 1)^(switches - right cusps + components) q^r. Here r is the number of returns of degree 0 mod
+    grading_mod, plus the number of right cusps when grading_mod is 1. A crossing that is not a switch is a return when
+    the two eyes are nested or disjoint just after it."""
+    n = pd.n_strands
+    standard = tuple(i ^ 1 for i in range(n))
+    states = {standard: Counter({(0, 0): 1})}       # {pairing: number of rulings by (switches, graded returns)}
+    for k, degree in zip(pd.front_crossings, rulings.crossing_degrees(pd, shifts), strict=True):
+        graded = degree % grading_mod == 0 if grading_mod else degree == 0
+        new = {}
+        for pairing, counts in states.items():
+            a, b = pairing[k], pairing[k + 1]
+            if a == k + 1:
+                continue
+            passed = list(pairing)
+            passed[k], passed[k + 1], passed[a], passed[b] = b, a, k + 1, k
+            is_return = graded and nested_or_disjoint(b, a, k)
+            for (switches, returns), count in counts.items():
+                new.setdefault(tuple(passed), Counter())[switches, returns + is_return] += count
+                if graded and nested_or_disjoint(a, b, k):
+                    new.setdefault(pairing, Counter())[switches + 1, returns] += count
+        states = new
+    cusps = n // 2
+    return sum(count * Fraction(q - 1) ** (switches - cusps + pd.n_components)
+               * q ** (returns + (cusps if grading_mod == 1 else 0))
+               for (switches, returns), count in states.get(standard, {}).items())
+
+
+class TestHenryRutherford(unittest.TestCase):
+    """Checks that use no solver, at all units t_j together."""
+
+    def total(self, pd, q, grading_mod, shifts=None):
+        return sum(plat_count(pd, q, grading_mod, t, shifts) for t in t_unit_choices(pd.n_components, q))
+
+    def check_sum_over_rulings(self, seed, n_wanted):
+        """HR Theorem 3.4 on random links, for even and odd grading_mod over F_2, F_3 and F_5, until n_wanted of the
+        links have augmentations in each case."""
+        rng, positive = random.Random(seed), Counter()
+        cells = list(itertools.product((2, 3, 5), (0, 1, 2, 3, 4, 5)))
+        while any(positive[cell] < n_wanted for cell in cells):
+            pd = random_plat(rng)
+            for q, grading_mod in cells:
+                if grading_mod not in rhos(pd) or (q == 5 and pd.n_components > 2):
+                    continue
+                if positive[q, grading_mod] >= n_wanted:
+                    continue
+                shifts = random_shifts(rng, pd, q)
+                total = self.total(pd, q, grading_mod, shifts)
+                self.assertEqual(total, ruling_sum(pd, q, grading_mod, shifts),
+                                 (pd.n_strands, pd.front_crossings, pd.orientation_flips, q, grading_mod, shifts))
+                positive[q, grading_mod] += total > 0
+
+    def test_sum_over_rulings(self):
+        self.check_sum_over_rulings(seed=49, n_wanted=2)
+
+    @pytest.mark.slow
+    def test_sum_over_more_rulings(self):
+        self.check_sum_over_rulings(seed=50, n_wanted=25)
+
+    def test_ruling_polynomial(self):
+        """HR Theorem 1.1, as TestHenryRutherford in test_rulings.py checks it for the solver: the count is a power of
+        q^(1/2) times henry_rutherford_number, for grading_mod 0 and 1 the power that chi* gives."""
+        for case in (TREFOIL, FIGURE_EIGHT, M5_2, M8_21, STABILIZED, ODD_LINK, HOPF, POLYFILLABLE):
+            pd = diagram(case)
+            for q, grading_mod in itertools.product((2, 3), rhos(pd, top=4)):
+                polynomial, name = pd.ruling_polynomial(grading_mod), (case, q, grading_mod)
+                total = self.total(pd, q, grading_mod)
+                if not polynomial:
+                    self.assertEqual(total, 0, name)
+                    continue
+                k, d = count_exponent(polynomial, total, q)
+                self.assertIsNotNone(k, name)
+                # henry_rutherford_number is q^-d T, with T as in count_exponent, and count = q^(k/2) T
+                number = rulings.henry_rutherford_number(polynomial, q)
+                self.assertAlmostEqual(total / (number * q ** (k / 2 + d)), 1, msg=name)
+                if grading_mod in (0, 1):
+                    degrees = [*rulings.crossing_degrees(pd), *[1] * (pd.n_strands // 2)]
+                    gradings = {c: degree % grading_mod if grading_mod else degree for c, degree in enumerate(degrees)}
+                    self.assertEqual(k + d, chi_star(gradings) + pd.n_components, name)
+
+
+class TestLargerDiagrams(unittest.TestCase):
+    """Two diagrams of 15-crossing knots over F_2."""
+
+    def test_counts(self):
+        for case, count, ungraded in [(M15N52940, 32_448, 69_074_944), (K15N41185, 414_528, 424_476_672)]:
+            pd = diagram(case)
+            for grading_mod in (0, 2):
+                self.assertEqual(plat_count(pd, 2, grading_mod), count)
+                self.assertEqual(aug_sweep.count_augmentations(plat_front(pd, 2, grading_mod), prune=False), count)
+                values = aug_sweep.plat_augmentations(pd, 2, grading_mod).values
+                self.assertEqual(len(values), count)
+                step = values[1:] - values[:-1]     # the first nonzero entry is positive in lexicographic order
+                self.assertTrue((step[np.arange(count - 1), (step != 0).argmax(axis=1)] > 0).all())
+            self.assertEqual(plat_count(pd, 2, 1), ungraded)
+
+    def test_layers(self):
+        """The most matrices in a layer, with the dropping."""
+        for case, largest in [(M15N52940, 1_280), (K15N41185, 2_880)]:
+            self.assertEqual(max(aug_sweep.layer_sizes(plat_front(diagram(case), 2))), largest)
+
+    def test_count_works_where_the_list_hits_its_limit(self):
+        with self.assertRaisesRegex(SweepLimitError, '26529792 rows.*max_rows = 10000000'):
+            aug_sweep.plat_augmentations(diagram(K15N41185), 2, 1)
 
 
 class TestPlatFront(unittest.TestCase):

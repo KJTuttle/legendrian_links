@@ -418,6 +418,9 @@ def _sweep(front: FrontData, limits: _Limits, prune: bool, with_children: bool =
     kept_bytes = 0      # the tables of children so far
     for c, crossing in enumerate(front.crossings):
         n_values = front.n_values(crossing)
+        if not len(layer.ways):     # no matrix is left, so all later layers are empty too
+            yield layer._replace(children=np.empty((0, n_values), dtype=np.int64) if with_children else None)
+            continue
         may_cross = np.flatnonzero(layer.entries[form.position[crossing.k, crossing.k + 1]] == 0)
         made = n_values * len(may_cross)
         # Both layers and the matrices before merging; the codes twice; and the index arrays and temporaries
