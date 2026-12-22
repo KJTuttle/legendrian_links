@@ -493,7 +493,7 @@ def compute_symplectic_homology(
     :param window: h_j is the rank of H_j(F_max_weight) -> H_j(F_max_weight + window); a degree is marked stable when
         it equals the same rank one window lower. This is evidence and not a proof, and a stable rank can be too low
         or too high. With window = 0, h_j is dim H_j(F_max_weight), which overcounts near the cap, and nothing is
-        marked stable
+        marked stable. The exception for every window: when certificates prove SH = 0 (certificate_weight), h_j is 0
     :param simplify: first cancel pairs of generators (cancel.py). HH is unchanged, since the cancelled DGA is
         quasi-isomorphic to the original, but ranks at a finite cap can differ until both settle
     :param handle_model: for a PlatDiagram with 1-handles (X = (natural sum of S^1 x B^3) with 2-handles, still

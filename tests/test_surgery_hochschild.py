@@ -284,6 +284,10 @@ class TestOneHandles(unittest.TestCase):
             self.assertEqual(len(result.acyclic), 1)
             self.assertIn('proven', result.table())
             self.assertEqual(len(result.to_dict()['acyclic']), 1)
+        # Also with window = 0, which otherwise gives dim H_j(F_8)
+        self.assertEqual(compute_symplectic_homology(pd(), range(2), 8).h, {0: 0, 1: 0})
+        truncated = compute_symplectic_homology(pd(), range(2), 8, certificate_weight=0)
+        self.assertGreater(min(truncated.h.values()), 0)
         certificate = compute_symplectic_homology(pd(), [0], 8).acyclic[0]
         dga = QuiverDGA.from_plat_diagram(pd(), handle_levels=1)
         self.assertTrue(check_certificate(dga, certificate))
