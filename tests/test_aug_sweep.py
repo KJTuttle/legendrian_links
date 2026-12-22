@@ -7,6 +7,7 @@ import unittest
 from collections import Counter
 
 import numpy as np
+import pytest
 
 from legendrian_links import PlatDiagram, aug_sweep, rulings
 from legendrian_links.algebra.linear import Matrix
@@ -14,7 +15,7 @@ from legendrian_links.aug_sweep import FrontData, SweepLimitError, plat_count, p
 from legendrian_links.data import LINKS
 from legendrian_links.disks import DiskCorner
 from legendrian_links.lch import t_unit_choices
-from test_rulings import plat, rhos
+from test_rulings import TWIST_KNOTS, plat, rhos
 
 NO_LIMITS = aug_sweep._Limits(1 << 60, 1 << 60)
 
@@ -58,6 +59,48 @@ def random_plat(rng, max_strands=8, max_crossings=9, **kwargs):
 def random_shifts(rng, pd, p):
     """Random Maslov shifts, with even differences unless p is 2."""
     return [rng.randrange(-2, 3) * (1 if p == 2 else 2) for _ in range(pd.n_components)]
+
+
+def solver_rows(pd, p, grading_mod=0, t_values=None, shifts=None):
+    """The augmentations that the solver finds, as the set of their values mod p on the front crossings and then on the
+    right cusps, and their number."""
+    if pd.lch_dga is None or pd.lch_dga.coeff_mod != p:
+        pd.set_lch(coeff_mod=p, lazy_augs=True, lazy_bilin=True)
+    dga = pd.lch_dga_with_shifts(shifts, t_values, grading_mod)
+    symbols = [pd.get_lch_generator_from_chord(pd.get_chord_from_x(x)).symbol for x in range(1, len(pd.chords) + 1)]
+    return {tuple(int(aug.get(symbol, 0)) % p for symbol in symbols) for aug in dga.augmentations}, dga.n_augs
+
+
+def sweep_rows(pd, p, grading_mod=0, t_values=None, shifts=None):
+    """The same set from the sweep, with every choice of values at the free right cusps."""
+    found = aug_sweep.plat_augmentations(pd, p, grading_mod, t_values, shifts)
+    n_cusps = pd.n_strands // 2
+    cusps = list(itertools.product(range(p), repeat=n_cusps)) if found.free_chords else [(0,) * n_cusps]
+    return {(*row, *cusp) for row in map(tuple, found.values.tolist()) for cusp in cusps}
+
+
+def cross_reference(matrix, k, s_u, s_d, v, p):
+    """The matrix after a crossing, with the partial disk sums written out (the module docstring of aug_sweep), as lists
+    of Python integers. The entry (k, k + 1) is left out, whatever it is."""
+    n = len(matrix)
+    after = [[0] * n for _ in range(n)]
+    height = {k: k + 1, k + 1: k}
+    for i, j in itertools.combinations(range(n), 2):
+        if (i, j) != (k, k + 1):
+            after[height.get(i, i)][height.get(j, j)] += matrix[i][j]       # no corner
+            if i == k + 1:
+                after[k + 1][j] += s_u * v * matrix[i][j]                   # a 'u' corner
+            if j == k:
+                after[i][k] += s_d * v * matrix[i][j]                       # a 'd' corner
+    return [[x % p for x in row] for row in after]
+
+
+def start_matrix(front):
+    """The start matrix of a front, as lists of Python integers."""
+    matrix = [[0] * front.n_strands for _ in range(front.n_strands)]
+    for i, value in enumerate(front.start_values):
+        matrix[2 * i][2 * i + 1] = value % front.p
+    return matrix
 
 
 def plain_front(front_crossings, p, grading_mod=0, start_values=(1, 1), directions='rlrl', potentials=(0, -1, 0, -1)):
@@ -236,6 +279,207 @@ class TestStatedCounts(unittest.TestCase):
             (HOPF, 5, 1, None, {(-1, -1): 225, (1, 1): 100, (2, 2): 100, (-2, -2): 100}),
         ]:
             self.assertEqual(self.counts_by_t(case, p, grading_mod, shifts), expected, (case, p, grading_mod, shifts))
+
+
+class TestAgainstSolver(unittest.TestCase):
+    """The same set of augmentations as polynomials.zero_set, not only the same number."""
+
+    def compare(self, pd, p, grading_mod=0, t_values=None, shifts=None):
+        """Compare the two sets, and return the sweep's."""
+        name = (pd.n_strands, pd.front_crossings, pd.orientation_flips, p, grading_mod, t_values, shifts)
+        rows, (expected, n_augs) = (find(pd, p, grading_mod, t_values, shifts) for find in (sweep_rows, solver_rows))
+        self.assertEqual(rows, expected, name)
+        self.assertEqual((len(rows), plat_count(pd, p, grading_mod, t_values, shifts)), (n_augs, n_augs), name)
+        return rows
+
+    def compare_counted(self, counted):
+        """Compare the diagrams of COUNTS whose number of augmentations passes the test counted."""
+        for case, grading_mod, expected in COUNTS:
+            pd = diagram(case, lazy_disks=False)
+            for p, count in zip((2, 3, 5), expected, strict=True):
+                if counted(count):
+                    self.compare(pd, p, grading_mod)
+
+    def test_diagrams_with_stated_counts(self):
+        self.compare_counted(lambda count: count <= 1000)
+
+    @pytest.mark.slow
+    def test_diagrams_with_large_stated_counts(self):
+        self.compare_counted(lambda count: count > 1000)
+
+    def test_links_at_every_t(self):
+        for case, p, grading_mod, shifts in [
+            (HOPF, 3, 1, None), (HOPF, 5, 1, None), (HOPF, 2, 0, [1, 0]), (POLYFILLABLE, 3, 0, None),
+            (POLYFILLABLE, 5, 0, None), (POLYFILLABLE, 3, 0, [2, 0]), (POLYFILLABLE, 2, 0, [0, 1]),
+            (POLYFILLABLE, 2, 1, None), (POLYFILLABLE, 3, 1, None), (ODD_LINK, 3, 3, None),
+        ]:
+            pd = diagram(case, lazy_disks=False)
+            for t_values in t_unit_choices(pd.n_components, p):
+                self.compare(pd, p, grading_mod, t_values, shifts)
+
+    def test_named_links(self):
+        for name in ('m3_1', '4_1', '6_1', 'm5_2_1', 'm6_1_2', 'm8_21', 'K9_46', 'K11n139', 'polyfillable'):
+            pd = diagram(name, lazy_disks=False)
+            for p in (2, 3):
+                self.compare(pd, p)
+        self.compare(diagram('6_1', lazy_disks=False), 2, grading_mod=1)
+
+    def test_two_copy(self):
+        """The 2-copy of the trefoil, a link of 2 components on 8 strands."""
+        self.assertEqual(len(self.compare(diagram(TREFOIL, n_copy=2, lazy_disks=False), 2)), 324)
+
+    def test_twelve_strands(self):
+        """A twist knot with 39 crossings, whose matrices need two words over F_2 (TWIST_KNOTS in test_rulings.py)."""
+        pd = plat(*TWIST_KNOTS[3][1:])
+        self.assertEqual(pd.n_strands, 12)
+        for p, count in [(2, 48), (3, 567)]:
+            self.assertEqual(len(self.compare(pd, p)), count)
+
+    def compare_random(self, seed, p, grading_mods, n_wanted, max_rows):
+        """Compare random knots and links with random orientations and shifts, at every choice of units, until n_wanted
+        of them have augmentations for each of grading_mods. One case in 20 without a ruling is compared too. Returns
+        counts of what was compared."""
+        rng, seen = random.Random(seed), Counter()
+        while any(seen[grading_mod] < n_wanted for grading_mod in grading_mods):
+            pd = random_plat(rng)
+            shifts = random_shifts(rng, pd, p)
+            wanted = [m for m in grading_mods if m in rhos(pd) and seen[m] < n_wanted
+                      and (pd.ruling_polynomial(m, shifts) or rng.random() < 0.05)]
+            if not wanted or (pd.n_components > 2 and p == 5):      # 64 choices of units or more
+                continue
+            grading_mod, units = rng.choice(wanted), t_unit_choices(pd.n_components, p)
+            if max(plat_count(pd, p, grading_mod, t_values, shifts) for t_values in units) > max_rows:
+                continue
+            pd.set_disks()
+            degrees = rulings.crossing_degrees(pd, shifts)
+            rows = [row for t_values in units for row in self.compare(pd, p, grading_mod, t_values, shifts)]
+            if not rows:
+                seen['without'] += 1
+                continue
+            seen[grading_mod] += 1
+            seen['links'] += pd.n_components > 1
+            seen['8 strands'] += pd.n_strands == 8
+            seen['odd shifts'] += any((shift - shifts[0]) % 2 for shift in shifts)
+            seen['nonzero in odd degree'] += any(
+                value and degree % 2 for row in rows for value, degree in zip(row, degrees, strict=False))
+        return seen
+
+    def check_random(self, seed, p, n_wanted, max_rows=700):
+        """compare_random for grading_mod 0, 1, 2 and odd ones above 1, with enough links, augmentations nonzero in odd
+        degree, and so on."""
+        seen = self.compare_random(seed, p, (0, 1, 2, 3, 5), n_wanted, max_rows)
+        for kind in ('without', 'links', '8 strands', 'nonzero in odd degree', *['odd shifts'] * (p == 2)):
+            self.assertGreaterEqual(seen[kind], n_wanted // 3, (kind, seen))
+
+    def test_random_f2(self):
+        self.check_random(seed=42, p=2, n_wanted=8)
+
+    def test_random_f3(self):
+        self.check_random(seed=43, p=3, n_wanted=6)
+
+    def test_random_f5(self):
+        self.check_random(seed=44, p=5, n_wanted=4)
+
+    @pytest.mark.slow
+    def test_more_random_f2(self):
+        self.check_random(seed=45, p=2, n_wanted=80, max_rows=3000)
+
+    @pytest.mark.slow
+    def test_more_random_f3(self):
+        self.check_random(seed=46, p=3, n_wanted=50, max_rows=3000)
+
+    @pytest.mark.slow
+    def test_more_random_f5(self):
+        self.check_random(seed=47, p=5, n_wanted=20, max_rows=3000)
+
+    def test_odd_degrees(self):
+        """Over F_3 with grading_mod 1 and 3, augmentations that are nonzero at chords of odd degree."""
+        seen = self.compare_random(seed=48, p=3, grading_mods=(1, 3), n_wanted=12, max_rows=300)
+        self.assertGreaterEqual(seen['nonzero in odd degree'], 8, seen)
+
+
+class TestRecursion(unittest.TestCase):
+    """The two arguments of the module docstring, away from augmentations."""
+
+    def differentials(self, pd, value, units, q):
+        """{chord: e(d chord) mod q} from the disks, for a value of every chord."""
+        by_symbol = {pd.get_lch_generator_from_chord(chord).symbol: v for chord, v in value.items()}
+        output = dict.fromkeys(pd.chords, 0)
+        for disk in pd.disks:
+            if disk.is_lch():
+                chord, word = pd.get_lch_word(disk)
+                term = pd.get_lch_disk_orientation(disk)
+                for unit, exponent in zip(units, pd.get_disk_base_point_exponents(disk), strict=True):
+                    term = term * pow(unit, exponent, q) % q
+                for symbol in word:
+                    term = term * by_symbol[symbol] % q
+                output[chord] = (output[chord] + term) % q
+        return output
+
+    def test_disk_sums(self):
+        """For random values of all chords mod a large prime q and random units, D[k][k+1] = s e(dq) at every front
+        crossing, with s = -1 if both strands point right and 1 otherwise, and 1 + D[2i][2i+1] = e(dc) at every right
+        cusp. No equation is imposed on the values."""
+        rng, q, n_nonzero = random.Random(45), 1_000_003, 0
+        for _ in range(60):
+            pd = random_plat(rng, lazy_disks=False)
+            pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+            units = [rng.randrange(1, q) for _ in range(pd.n_components)]
+            value = {chord: rng.randrange(q) for chord in pd.chords}
+            expected = self.differentials(pd, value, units, q)
+            front = plat_front(pd, q, grading_mod=1, t_values=units)
+            matrix = start_matrix(front)
+            for c, (k, _, s_u, s_d) in enumerate(front.crossings):
+                chord = pd.get_chord_from_x(c + 1)
+                sign = -1 if (s_u, s_d) == (1, -1) else 1
+                self.assertEqual(matrix[k][k + 1], sign * expected[chord] % q, (front, c))
+                n_nonzero += matrix[k][k + 1] != 0
+                matrix = cross_reference(matrix, k, s_u, s_d, value[chord], q)
+            for i in range(0, pd.n_strands, 2):
+                cusp = pd.get_chord_from_x(len(pd.front_crossings) + 1 + i // 2)
+                self.assertEqual((1 + matrix[i][i + 1]) % q, expected[cusp], (front, i))
+        self.assertGreater(n_nonzero, 100)
+
+    def test_conjugation(self):
+        """M = G D, with G the strand directions, has M^2 = 0 before every column and M' = B^-1 M B at every crossing,
+        B = (1 + s_d v E) P, although D^2 is not always 0. The crossings of the module agree with the reference."""
+        rng, n_crossings, d_squared_nonzero = random.Random(46), 0, 0
+        for _ in range(1600):
+            p = rng.choice([3, 5])
+            front = plat_front(random_plat(rng, max_strands=6), p, grading_mod=1)
+            n, form = front.n_strands, aug_sweep._Entries(front)
+            directions, rows, columns = list(front.directions), *np.triu_indices(n, 1)
+            before = np.array(start_matrix(front))
+            for crossing in front.crossings:
+                k = crossing.k
+                if before[k, k + 1]:
+                    break
+                v = rng.randrange(p)
+                after = np.array(cross_reference(before.tolist(), k, crossing.s_u, crossing.s_d, v, p))
+                made = form.cross(before[rows, columns][:, None].astype(form.dtype), crossing, p, p)
+                self.assertEqual(made[:, v].tolist(), after[rows, columns].tolist())
+                m = np.diag([1 if d == 'r' else -1 for d in directions]) @ before
+                directions[k], directions[k + 1] = directions[k + 1], directions[k]
+                m_after = np.diag([1 if d == 'r' else -1 for d in directions]) @ after
+                elementary, swap = np.eye(n, dtype=int), np.eye(n, dtype=int)
+                elementary[k, k + 1] = crossing.s_d * v
+                swap[[k, k + 1]] = swap[[k + 1, k]]
+                b = elementary @ swap
+                self.assertFalse(((b @ m_after - m @ b) % p).any(), (front, k, v))      # B is invertible
+                self.assertFalse((m @ m % p).any() or (m_after @ m_after % p).any(), (front, k, v))
+                n_crossings += 1
+                d_squared_nonzero += bool((after @ after % p).any())
+                before = after
+        self.assertGreater(n_crossings, 1000)
+        self.assertGreater(d_squared_nonzero, 50)
+
+    def test_d_squared_of_the_hopf_link(self):
+        """After the first crossing with value 1 over F_3, D^2 is not 0 and M^2 is."""
+        front = plain_front([1, 1], 3, 1, (2, 2))
+        after = np.array(cross_reference(start_matrix(front), 1, 1, 1, 1, 3))
+        g = np.diag([1, 1, -1, -1])     # the directions rlrl after strands 1 and 2 have crossed
+        self.assertTrue((after @ after % 3).any())
+        self.assertFalse((g @ after @ g @ after % 3).any())
 
 
 class TestPlatFront(unittest.TestCase):
