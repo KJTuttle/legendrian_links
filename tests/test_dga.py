@@ -282,6 +282,69 @@ class TestDGA(unittest.TestCase):
                             self.assertEqual(dga.degree(term), term_degree(term, gradings), f"{term}, {msg}")
                 self.assertEqual(dga.check_d_squared(), [], msg)
 
+    def test_new_augmentations_clear_the_polynomials(self):
+        """The polynomials are numbered by the list of augmentations, so a new list drops those of the old one."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 2, 1])
+        pd.set_lch()
+        dga = pd.lch_dga
+        self.assertEqual((dga.n_augs, len(dga.bilin_polys)), (6, 36))
+        dga.decompress_augmentations(fill_na=1)
+        self.assertLess(dga.n_augs, 6)
+        self.assertFalse(dga.bilin_polys)
+        self.assertIsNone(dga.lin_poly_list)
+        dga.set_all_bilin()
+        self.assertEqual(len(dga.bilin_polys), dga.n_augs ** 2)
+        for (i, j), polynomial in dga.bilin_polys.items():
+            self.assertEqual(polynomial, dga.bilin_poincare_poly(dga.augmentations[i], dga.augmentations[j]))
+
+    def test_pickle_keeps_counts_and_options(self):
+        """n_augs, spec_poly and the pairs with d^2 != 0 come back; decompress keeps polynomials of the full list."""
+        pd = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3], spec_poly=True, lazy_rsft=False)
+        dga = pd.rsft_dga
+        dga.bilin_d_squared_failures = [(0, 0)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'dga.pk')
+            for compress in (True, False):
+                dga.pickle(path, compress=compress)
+                for decompress in (True, False):
+                    loaded = algebra.DGA.from_pickle(path, decompress=decompress)
+                    self.assertEqual(loaded.augmentations is None, compress and not decompress)
+                    self.assertEqual((loaded.spec_poly, loaded.n_augs), (True, dga.n_augs))
+                    self.assertEqual(loaded.bilin_d_squared_failures, [(0, 0)])
+                    self.assertEqual(loaded.lin_poly_list, dga.lin_poly_list)
+                    self.assertEqual(loaded.bilin_polys, dga.bilin_polys)
+
+    def test_pickle_drops_polynomials_of_part_of_the_list(self):
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 2, 1])
+        pd.set_lch()
+        pd.lch_dga.decompress_augmentations(fill_na=1)
+        pd.lch_dga.set_all_bilin()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'dga.pk')
+            pd.lch_dga.pickle(path)
+            loaded = algebra.DGA.from_pickle(path, decompress=True)
+        self.assertEqual(loaded.n_augs, 6)
+        self.assertFalse(loaded.bilin_polys)
+
+    def test_bilinearization_needs_signs(self):
+        """With an odd grading_mod the signs (-1)^|x| make sense only mod 2. On this knot graded mod 1 the linearized
+        differential over Z/3 does not square to zero."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 0, 0, 2, 1])
+        pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+        for coeff_mod in (2, 3):
+            dga = algebra.DGA(
+                gradings=dict.fromkeys(pd.lch_dga.gradings, 0), differentials=pd.lch_dga.differentials,
+                coefficient_subs=dict.fromkeys(pd.t_symbols, -1), coeff_mod=coeff_mod, grading_mod=1, lazy_bilin=True)
+            self.assertTrue(dga.augmentations)
+            if coeff_mod == 2:
+                dga.set_all_bilin()
+                self.assertEqual(dga.bilin_d_squared_failures, [])
+            else:
+                with self.assertRaisesRegex(ValueError, 'odd'):
+                    dga.set_all_bilin()
+                with self.assertRaisesRegex(ValueError, 'odd'):
+                    dga.bilin_poincare_poly(dga.augmentations[0], dga.augmentations[0])
+
 
 if __name__ == '__main__':
     unittest.main()
