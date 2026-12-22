@@ -91,6 +91,7 @@ the log messages, which the code prints for every step:
     - [6.5 Homotopy of augmentations](#65-homotopy-of-augmentations)
     - [6.6 The augmentation category](#66-the-augmentation-category)
     - [6.7 Homotopy cardinality](#67-homotopy-cardinality)
+    - [6.8 Listing augmentations by a sweep of the front](#68-listing-augmentations-by-a-sweep-of-the-front)
 7. [Linearized and bilinearized homology](#7-linearized-and-bilinearized-homology)
     - [7.1 The idea](#71-the-idea)
     - [7.2 How the code computes it](#72-how-the-code-computes-it)
@@ -1089,7 +1090,7 @@ generators and no equations (section 6.1), and the only augmentation is the zero
 Finding the points of an algebraic set over a finite field is hard in general, and the number of solutions can be
 huge (the number of augmentations of an n-copy grows very fast). The code uses a depth-first search that mixes
 simple algebra with case splitting. It lives in `polynomials.py` and is adapted from Steven Sivek's Sage program
-`lch.sage`. The main function is
+`lch.sage`. For plats in $`\mathbb{R}^3`$, section 6.8 has another way, which solves no equations. The main function is
 
 ```
 polynomials.zero_set(polys, symbols, modulus, ...)
@@ -1768,6 +1769,147 @@ and to the ruling polynomial.
   `tests/test_nrss_links.py` checks small links against known values, and the two-component atlas links with
   rotation numbers 0 and few enough chords of degree 0 (the slow run takes all of them), over $`\mathbb{F}_2`$ and
   $`\mathbb{F}_3`$.
+
+### 6.8 Listing augmentations by a sweep of the front
+
+For a plat in $`\mathbb{R}^3`$ and a prime $`p`$ there is a second way to find the augmentations to
+$`\mathbb{F}_p`$. It moves along the front from left to right, keeps small matrices, and solves no equations. It lives
+in `aug_sweep.py`, and `aug_method='sweep'` gives its list to the DGA. The solver of section 6.3 is the default.
+
+**The matrices.** Number the $`n`$ strands $`0, \dots, n - 1`$ from the top. Between two crossings the sweep keeps a
+strictly upper triangular $`n \times n`$ matrix $`D`$ over $`\mathbb{F}_p`$.
+
+- **Start.** $`D_{2i,2i+1}`$ is the value of the $`t`$ monomial of the disks that begin at left cusp $`i`$: a product
+  of values of the $`t_j^{\pm 1}`$ whose base points lie there, and 1 if there are none. All other entries are 0.
+- **At a front crossing** of strands $`k`$ and $`k + 1`$ the entry $`D_{k,k+1}`$ must be 0. Otherwise this choice of
+  values is dropped. The chord of the crossing then takes a value $`v`$: any element of $`\mathbb{F}_p`$ if its degree
+  is $`0 \bmod \rho`$, where $`\rho`$ is `grading_mod`, and only 0 if not. Let $`s_u`$ and $`s_d`$ be the signs of the
+  `u` and `d` corners of the crossing (sections 4.1 and 5.2). Add $`s_u v`$ times row $`k + 1`$ to row $`k`$, then add
+  $`s_d v`$ times column $`k`$ to column $`k + 1`$, and then swap rows $`k`$ and $`k + 1`$ and columns $`k`$ and
+  $`k + 1`$.
+- **End.** After the last front crossing, $`D_{2i,2i+1} = -1`$ for every right cusp $`i`$.
+
+The augmentations are the choices of values that get through. The chords of the right cusps have degree 1, so their
+value is 0. With `grading_mod` 1 they have degree 0 as well, and then each takes any value.
+
+Different choices of values often lead to the same matrix. The sweep keeps each matrix once, with the number of ways
+to reach it, so counting needs much less work than listing. To list the augmentations it goes back over the same
+matrices, and builds only the rows that reach the end.
+
+**The trefoil over $`\mathbb{F}_2`$.** The front is `[1, 1, 1]` on 4 strands, and all three crossings have degree 0.
+Signs do not matter mod 2. Write a matrix as the list of its entries that are 1, so `01 23` has $`D_{01} = D_{23} = 1`$.
+
+| After | Matrix | Values of the chords so far |
+|---|---|---|
+| the left cusps | `01 23` | none |
+| crossing 1 | `02 13` | 0 |
+| | `01 02 13 23` | 1 |
+| crossing 2 | `01 23` | 00, 01 |
+| | `01 02 13 23` | 10 |
+| | `02 13` | 11 |
+| crossing 3 | `02 13` | 000, 010, 101 |
+| | `01 02 13 23` | 001, 011, 100 |
+| | `01 23` | 110, 111 |
+
+For example, take the matrix `01 02 13 23` after crossing 1 and the value 1 at crossing 2. Adding row 2 to row 1 changes
+$`D_{13}`$ from 1 to 0. Adding column 1 to column 2 changes $`D_{02}`$ from 1 to 0. This leaves `01 23`, and swapping
+strands 1 and 2 gives `02 13`. The entry $`D_{12}`$ is 0 before every crossing here, so no choice is dropped on the
+way. At the end $`D_{01}`$ and $`D_{23}`$ must be $`-1 = 1`$, which leaves the 5 choices 001, 011, 100, 110 and 111.
+
+**Why it is right, in short.** The docstring of `aug_sweep.py` has the proof in the conventions of the code.
+
+- *Partial disks.* $`D_{ij}`$ is the sum of the values of the partial disks that begin at a left cusp and have strand
+  $`i`$ on top and strand $`j`$ at the bottom at this place. At a crossing such a disk goes on without a corner, or it
+  turns at a `u` or a `d` corner, which gives the rule above. The disks of section 4 whose positive corner is a front
+  crossing $`q`$ of strands $`k`$ and $`k + 1`$ are the partial disks that stop there. So $`D_{k,k+1}`$ is
+  $`\varepsilon(\partial q)`$ up to a sign that depends only on $`q`$, and it must be 0. At a right cusp with chord
+  $`c`$ there is one more disk, with value 1, so $`\varepsilon(\partial c) = 1 + D_{2i,2i+1}`$.
+- *One sign for each strand.* Multiply row $`i`$ of $`D`$ by 1 if strand $`i`$ points right and by $`-1`$ if it points
+  left. The new matrix $`M`$ has $`M^2 = 0`$, and a crossing changes it to $`B^{-1} M B`$ for an invertible $`B`$. $`D`$
+  itself need not have $`D^2 = 0`$. The sweep works with $`D`$ and uses $`M`$ only in the next step.
+- *Dropping by rulings.* Each $`M`$ pairs the strands in one way, which the ranks of blocks of $`D`$ determine. For an
+  augmentation these pairings form a normal ruling that is graded mod $`\rho`$ (section 6.4). So the sweep can drop a
+  matrix as soon as no such ruling has its pairing there. This saves time and memory and does not change the
+  answer. `prune=False` turns it off. In the table above, `02 13` after crossing 3 pairs strand 0 with 2 and 1 with 3,
+  which no right cusp allows, so it is dropped.
+
+Henry and Rutherford ([arXiv:1308.4662v2](https://arxiv.org/abs/1308.4662v2)) have this recursion in their
+conventions (Lemma 5.4 with formula (11)), the bijection between augmentations and the sequences of matrices that they
+call A-form Morse complex sequences (Theorem 5.2), and the ruling that such a sequence gives (Section 6.1.2 with Lemma
+4.5).
+
+**How to use it.** `set_lch` and `lch_dga_with_shifts` take `aug_method='sweep'`:
+
+```pycon
+>>> pd_sweep = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+>>> pd_sweep.set_lch(coeff_mod=2, aug_method='sweep')
+>>> pd_sweep.lch_dga.augmentations_compressed.values.tolist()
+[[0, 0, 1], [0, 1, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]]
+>>> pd_sweep.lch_dga.augmentations[0]
+{{1}: 0, {2}: 0, {3}: 1}
+>>> pd_sweep.lch_dga.lin_poly_list
+[q + 2]
+
+```
+
+The DGA then stores a table (`algebra/aug_table.py`) in `augmentations_compressed`, in place of the compressed
+solutions of section 6.3. It has one row for each choice of values, one column for each front crossing of degree
+$`0 \bmod \rho`$, and a list of free generators, which take every value. These are the right cusps when `grading_mod` is
+1. A table takes little memory, so a long list can stay in this form. `linearized_poincare_counts` reads the table
+directly over $`\mathbb{Z}/2`$. Here is the trefoil with `grading_mod` 1, where 5 rows and 2 free cusps give
+$`5 \cdot 2^2 = 20`$ augmentations:
+
+```pycon
+>>> ungraded = pd_sweep.lch_dga_with_shifts(grading_mod=1, aug_method='sweep', lazy_augs=True)
+>>> ungraded.set_augmentations(decompress=False, max_rows=1000)
+>>> table = ungraded.augmentations_compressed
+>>> len(table), table.free, ungraded.n_augs
+(5, ({4}, {5}), 20)
+>>> ungraded.linearized_poincare_counts()
+{3: 20}
+
+```
+
+- **Only the number.** `aug_sweep.plat_count` counts without listing, so it reaches diagrams with far more augmentations.
+  It needs no disks and no DGA:
+
+```pycon
+>>> from legendrian_links import aug_sweep
+>>> aug_sweep.plat_count(ll.PlatDiagram(n_strands=4, front_crossings=[1] * 61, lazy_disks=True), p=2)
+1537228672809129301
+
+```
+
+- **Limits.** The sweep stops with a `SweepLimitError` before it goes over a limit: `max_rows` (rows of the list),
+  `max_matrices` (matrices made at one crossing) or `max_bytes` (estimated memory). The message names the limit. To
+  raise one, build the DGA with `lazy_augs=True` and give the limit to `set_augmentations`, as above. A DGA keeps the
+  augmentations it had when a limit is hit, and the solver never takes over by itself.
+- **What it refuses.** A `ValueError` says so for a diagram with 1-handles, a `coeff_mod` that is not a prime, a
+  component whose $`2\,\mathrm{rot}`$ is not $`0 \bmod \rho`$, and `maslov_shifts` with odd differences over an odd
+  $`p`$. The DGA of `set_lch` is graded over $`\mathbb{Z}`$, so there every rotation number must be 0. Use
+  `lch_dga_with_shifts` for other gradings.
+- **Other solver options.** `batch_size` and `filtered` belong to the solver and are refused here.
+
+**Which one to use.**
+
+- *The solver* is the default. It handles 1-handles, the PDA and any DGA. Its compressed list can stand for far more
+  augmentations than anyone can list, as for n-copies and many ungraded links.
+- *The sweep* covers plats in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$. It lists every augmentation, so its memory grows
+  with their number. It is much faster when there are thousands of them.
+
+Two knot diagrams over $`\mathbb{F}_2`$ with $`\mathbb{Z}`$ gradings, on one machine. The first number is the time of
+`set_augmentations(decompress=False)`, the second that of `linearized_poincare_counts` after it. The plats are in
+`tests/test_aug_sweep.py`.
+
+| Plat | Augmentations | Solver | Sweep |
+|---|---|---|---|
+| `M15N52940` (10 strands) | 32,448 | 5.2 s, 4.0 s | 0.1 s, 0.04 s |
+| `K15N41185` (8 strands) | 414,528 | 56 s, 182 s | 0.5 s, 0.7 s |
+
+**The numbering differs.** The sweep lists the augmentations in lexicographic order of their values from left to right,
+with the right cusps last. The solver lists them in the order of its search: for the trefoil above 011, 001, 110, 100,
+111. So the keys of `bilin_polys` and the entries of `homotopy_classes` mean different augmentations for the two
+methods. `fill_na` can also keep different ones, because the two methods can leave different generators free.
 
 ## 7. Linearized and bilinearized homology
 
@@ -3355,6 +3497,8 @@ All paths are under `src/legendrian_links/`.
 | `algebra/linear.py` | `Differential` (one generator's differential, with `linearize` and `bilinearize`), `Matrix` (row reduction mod $`p`$), `LinearMap`. |
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
+| `algebra/aug_table.py` | `AugTable`: a list of augmentations as an integer array, for a DGA that takes them from a source other than the solver (section 6.8). |
+| `algebra/bitsliced.py` | Counts of linearized homology over $`\mathbb{Z}/2`$ (`DGA.linearized_poincare_counts`), 64 augmentations at a time, from the solver's compressed solutions or from a table. |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$ and isomorphism of augmentations (section 6.6). |
 | `algebra/l_infinity.py` | Ng's operations $`\ell_k`$ on the commutative Chekanov–Eliashberg algebra of a pointed link given by combinatorial data (`PointedLinkData`, `LInfinityAlgebra`): the bracket, $`\delta`$, $`B`$, $`h_k`$, $`\ell_k`$ and the master equation (section 5.5). It does not depend on the rest of the package. |
@@ -3363,6 +3507,7 @@ All paths are under `src/legendrian_links/`.
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
+| `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
 | `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
@@ -3400,7 +3545,8 @@ has the test suite, described in section 12.5. The figures of this document are 
 `set_lch(coeff_mod=...)` sets the grading modulus, the $`t`$ variables, the generators (including 1-handle generators)
 and then builds `pd.lch_dga`. `set_rsft()` builds the words, their gradings, the differential in the tensor algebra
 (`pd.rsft_terms`), its image in the chosen algebra (`pd.rsft_algebra_terms`), and then `pd.rsft_dga`. Both pass
-`lazy_augs` and `lazy_bilin` on to the `DGA`.
+`lazy_augs` and `lazy_bilin` on to the `DGA`. `set_lch(aug_method='sweep')` finds the augmentations by the sweep of
+section 6.8.
 
 The flags `lazy_disks`, `lazy_lch`, `lazy_rsft`, `lazy_augs` and `lazy_bilin` exist because each step can be much
 more expensive than the one before. Drawing is cheap. Disks are fine for diagrams with dozens of crossings.
@@ -3430,11 +3576,13 @@ LCH and the PDA produce the same kind of object, an `algebra.DGA`. A `DGA` holds
 
 Everything from section 6 on is a method of `DGA`: augmentations, linearized and bilinearized homology, spectral
 sequences, `check_d_squared` and the cylinder. (The exception is the rulings of section 6.4, which work on the front
-alone.) So it works the same for both theories, and for any DGA you build by hand, as in the trefoil walkthrough's
+alone, and the sweep of section 6.8, which finds augmentations from the front. A DGA can take its list through the
+argument `aug_source`.) So it works the same for both theories, and for any DGA you build by hand, as in the trefoil walkthrough's
 section 13, "The same computation over Z/3".
 
 `dga.pickle(...)` saves only the data of a DGA, so a saved DGA can be loaded after the code changes
-(`ll.DGA.from_pickle`).
+(`ll.DGA.from_pickle`). A table of augmentations is saved as it is. Its source is not, so `set_augmentations` on a loaded
+DGA runs the solver.
 
 Generators are sympy symbols because sympy handles the non-commutative products and the substitutions that
 augmentations need. Sympy is also the slowest part of the code. That is why the newer parts work with plain data
@@ -3451,6 +3599,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Grid input | tables that do not come from the converter: the $`tb`$ numbers of Chongchitmate and Ng's link atlas and the Jones polynomials of the Knot Atlas; the atlas knots and the web arguments; the $`tb`$ and rotation numbers of Petkova and Schwartz's atlas (on a sample, or on the whole file when `PETKOVA_LAYER1_CSV` points to it) | `test_atlas_links.py`, `test_grid_input.py`, `test_petkova_atlas.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
+| The sweep and its table in the DGA (section 6.8) | the trefoil and the Hopf link by hand; Henry and Rutherford's formula; the augmentations of the solver, and everything numbered by them; partial disks summed one by one | `test_aug_sweep.py`, `test_aug_method.py`, `test_aug_table.py` |
+| Counts of linearized homology over $`\mathbb{Z}/2`$ | one augmentation at a time, from the solver's list and from a table | `test_bitsliced.py`, `test_aug_method.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links | `test_homotopy.py`, `test_nrss_links.py` |
 | The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements | `test_aug_category.py` |

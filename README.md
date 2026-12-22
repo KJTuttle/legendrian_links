@@ -22,6 +22,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Ng's $L_\infty$ operations on the commutative LCH algebra, over $\mathbb{Q}$ | — | `l_infinity_plat.l_infinity_algebra(pd)` | [L-infinity operations](#l-infinity-operations) |
 | $H_0$ of that algebra with Ng's Poisson bracket, for some diagrams | — | `algebra/l_infinity_h0.py` | [L-infinity operations](#l-infinity-operations) |
 | Planar diagram algebra (PDA) | `auto_dgas=rsft` | `PlatDiagram(lazy_rsft=False)` | [Planar diagram algebra](#planar-diagram-algebra-rsft) |
+| Augmentations of plats in $\mathbb{R}^3$ by a sweep of the front | — | `pd.set_lch(aug_method='sweep')`, `aug_sweep.plat_count` | [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep) |
 | Augmentations, (bi)linearized homology, spectral sequences | with `auto_dgas`; `spec_poly`, `lin_only` | `set_augmentations()`, `set_all_bilin()` | [Python interface](#python-interface) |
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
@@ -377,7 +378,7 @@ The `lazy...` options skip potentially heavy steps, so you can run them later, o
 | `lazy_augs` | `set_lch`, `set_rsft` | augmentations | `False` |
 | `lazy_bilin` | `set_lch`, `set_rsft` | (bi)linearized homology | `False` |
 
-`set_lch` also takes `coeff_mod` (default 2).
+`set_lch` also takes `coeff_mod` (default 2), `t_values` (see [Values of t](#values-of-t-used-for-augmentations)) and `aug_method`: `'solver'` (the default) or `'sweep'` (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)).
 
 ### Setting up a `PlatDiagram`
 
@@ -444,6 +445,7 @@ $ python
 # the list of augmentations computed before pickling
 ```
 
+- A pickle does not store where the augmentations came from: after loading, `set_augmentations` uses the solver.
 - By default a pickle stores the augmentations [compressed](#many-augmentations-compressed-representations), and `lch.augmentations` is `None` until they are expanded: `decompress=True` does that. `pickle(..., compress=False)` stores the list itself.
 - Load only pickles you trust: opening one with Python's `pickle` can run code from the file.
 
@@ -476,12 +478,33 @@ Bilinearized homology and the rest then work as usual. With very many augmentati
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
 ```
 
+### Listing augmentations by a sweep
+
+For a plat in $\mathbb{R}^3$ and a prime `coeff_mod`, `aug_method='sweep'` finds the augmentations by moving along the front, without solving equations:
+
+```pycon
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+>>> pd.set_lch(lazy_augs=True, lazy_bilin=True, aug_method='sweep')
+>>> pd.lch_dga.set_augmentations(decompress=False)
+>>> pd.lch_dga.n_augs
+5
+```
+
+- **When to use it.** It is much faster than the solver when there are thousands of augmentations. It lists all of them, so its memory grows with their number. The solver's compressed list can stand for far more than anyone can list, and the solver also handles 1-handles, the PDA and any other DGA. It stays the default.
+- **Everything else works as usual:** (bi)linearized homology, homotopy classes, counts and pickles. The augmentations are numbered in another order than the solver's: lexicographic, by their values from left to right.
+- **Refusals.** A `ValueError` for 1-handles, a `coeff_mod` that is not prime and, in `set_lch`, a rotation number other than 0. `pd.lch_dga_with_shifts(grading_mod=..., aug_method='sweep')` takes other gradings, and with `lazy_augs=True` it leaves the augmentations to a later `set_augmentations`.
+- **Limits.** `set_augmentations(max_rows=..., max_matrices=..., max_bytes=...)` raises the limits of the sweep. Over a limit it stops with a `SweepLimitError`.
+- **Only the number:** `aug_sweep.plat_count(pd, p)` counts without listing.
+
+Section 6.8 of [docs/code_explanation.md](docs/code_explanation.md) explains the method.
+
 ### Counting linearized homology without expanding augmentations
 
 `DGA.linearized_poincare_counts()` counts linearized homology over $\mathbb{Z}/2$ without expanding the compressed augmentations.
 
 - **Output:** a dict from Poincaré polynomial to number of augmentations. The polynomials are those of `bilin_poincare_poly(aug, aug)`, and the counts add up to `n_augs`.
 - **Speed:** it handles 64 augmentations per machine word and skips free generators absent from the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`).
+- **From a table:** the list of [the sweep](#listing-augmentations-by-a-sweep) is read directly, 64 rows per machine word.
 - **Only $\mathbb{Z}/2$** for now, since it stores one bit per augmentation. $\mathbb{Z}/p$ is on the [to do list](#to-do-list).
 - This method has given exact m = 1 lists for 2,252 of the 2,352 Petkova–Schwartz grids that were first sampled ([docs/results.md](docs/results.md)). The other 100 are still random samples, which are lower bounds.
 
@@ -1113,9 +1136,10 @@ Raising it far can crash Python.
 | `src/legendrian_links/` | The package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and PDA methods of `PlatDiagram` are in `lch.py` and `rsft.py`; `pda.py` computes the PDA differential. |
 | `src/legendrian_links/grid_diagrams.py` | Grid diagrams and their conversion to plats. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
-| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
+| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
+| `src/legendrian_links/aug_sweep.py` | Counts and lists of the augmentations of a plat in $\mathbb{R}^3$ by a sweep of its front (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |
 | `src/legendrian_links/data/links.json` | The table of links shown in the web app. |
 | `src/legendrian_links/web/` | The Flask app and its templates. |
@@ -1166,7 +1190,8 @@ For anyone with old pickles or results:
 - **December 2026: cylinder fixed.** Until December 2026, `d(xL)` and `d(xR)` in the [Baues–Lemaire cylinder](#baueslemaire-cylinder) were wrong: each monomial was added once per factor, so even-length monomials dropped out mod 2. Redo results computed with the cylinder before then. The cylinder is not pickled, so pickles need no redoing for this.
 - **December 2026: `handle_model='laurent'`.** Until December 22, 2026, a sign was missing in the Laurent model when a handle's $u$ has odd degree, and a few diagrams with such a handle stopped with `d^2 != 0`.
 - **December 2026: polynomials after a change of augmentations.** Until December 22, 2026, `decompress_augmentations(fill_na=...)` followed by `set_all_bilin()` kept polynomials of the old list when the new one was shorter, also in `scripts/pickled_run.py --resume --steps decompress,bilin` on a pickle that already had polynomials. Redo such lists of polynomials.
-- **Telling a pickle's side.** Pickles saved from December 21, 2026 on carry a format number, which `DGA.from_pickle` sets as `dga.pickle_format` (2 now; 1 for pickles that do not store `spec_poly`, `n_augs` and `bilin_d_squared_failures`; 0 for an older pickle). For older pickles, a DGA's `coefficient_subs` shows which `t` values it used: `{}` before December 10, 2026 (no `t` variables, in effect `t = 1`), `{t_j: 1}` from December 10 to 14, and `{t_j: -1}` from December 14 on.
+- **December 2026: `set_augmentations(decompress=False)` on a DGA that already had a list.** Until December 22, 2026, the old list stayed, with its polynomials and homotopy classes, while `n_augs` became the full count. For a list made with `fill_na` the two did not match. The old list is now cleared.
+- **Telling a pickle's side.** Pickles saved from December 21, 2026 on carry a format number, which `DGA.from_pickle` sets as `dga.pickle_format` (3 now, where the stored augmentations can be the table of [a sweep](#listing-augmentations-by-a-sweep), which code from before format 3 cannot open; 2 before that; 1 for pickles that do not store `spec_poly`, `n_augs` and `bilin_d_squared_failures`; 0 for an older pickle). For older pickles, a DGA's `coefficient_subs` shows which `t` values it used: `{}` before December 10, 2026 (no `t` variables, in effect `t = 1`), `{t_j: 1}` from December 10 to 14, and `{t_j: -1}` from December 14 on.
 
 ## To do list
 
@@ -1177,8 +1202,8 @@ For anyone with old pickles or results:
 - Normalized Euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?
 - `DGA.linearized_poincare_counts` over $\mathbb{Z}/p$ for odd primes $p$. It now works over $\mathbb{Z}/2$ only, with one bit per augmentation, and $\mathbb{Z}/p$ needs more bits for each value.
-- Tools for decompressing augmentations. We want to control the order of augmentations so that we can track them by indices.
-- How do we store augmentations more efficiently? Maybe as `SubsNode`s? Currently it appears that compressed augmentations can expand enormously.
+- Tools for decompressing augmentations. We want to control the order of augmentations so that we can track them by indices. [The sweep](#listing-augmentations-by-a-sweep) lists them in lexicographic order; the solver's order still depends on its search.
+- How do we store augmentations more efficiently? Maybe as `SubsNode`s? The sweep's list is an integer array, which takes little memory. The solver's compressed augmentations can expand enormously.
 - Is there any way to speed up the computations of Poincaré polynomials? This should boil down to speeding up `rref` computations.
 - Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
 - UI: the ordering of generators is annoyingly out of place. The page should also count numbers of augmentations.
