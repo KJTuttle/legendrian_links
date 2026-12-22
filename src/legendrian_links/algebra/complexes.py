@@ -271,6 +271,10 @@ class SparseFilteredLayout:
         """
         if coeff_mod != 0 and not sympy.isprime(coeff_mod):
             raise ValueError(f"Coefficient modulus {coeff_mod} is not 0 or prime")
+        too_low = {g: f for g, f in filtration_levels.items() if f < 1}
+        if too_low:
+            raise ValueError(f"Filtration levels must be at least 1, since the pages are summed from level 1 up, not "
+                             f"{too_low}; add a constant to every level")
         self.coeff_mod = coeff_mod
         self.levels = dict(filtration_levels)
         self.max_filtration = max(self.levels.values())

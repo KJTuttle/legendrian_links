@@ -416,6 +416,18 @@ class TestSparseSpectralSequence(unittest.TestCase):
             last = sympy.expand(spectral.coeff(r, top - 1).subs(f, 1))
             self.assertEqual(sympy.expand(last - dga.bilin_poincare_poly(aug, aug)), 0)
 
+    def test_levels_start_at_1(self):
+        for levels in ({0: 1, 1: 0}, {0: 0, 1: -1}):
+            with self.assertRaisesRegex(ValueError, 'at least 1'):
+                algebra.complexes.SparseFilteredLayout({0: 1, 1: 0}, levels, 2)
+
+    def test_terms_that_raise_the_level_are_dropped(self):
+        """The associated spectral sequence uses only the terms of the differential that do not raise the level."""
+        def poly(columns, levels):
+            return algebra.complexes.SparseFilteredLayout({0: 1, 1: 0}, levels, 2).poincare_poly(columns)
+        self.assertEqual(poly({0: {1: 1}}, {0: 1, 1: 2}), poly({}, {0: 1, 1: 2}))
+        self.assertNotEqual(poly({0: {1: 1}}, {0: 2, 1: 1}), poly({}, {0: 2, 1: 1}))
+
 
 class TestMatrixKernel(unittest.TestCase):
     """Matrix.kernel over Q and mod p, including non-unit pivots over Q and rows with more than one nonzero entry."""
