@@ -152,6 +152,7 @@ The export pages and `/similar` take the results page's URL arguments.
 - In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
 - Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot the polynomials and rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
 - For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`) and for a given `rsft_partition`.
+- With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: `2*p*q*r + 2*p*q` and `2*p*q` count as equal. The page still shows both polynomials in full.
 - An entry's name says which options it was computed with, so results with different options are not compared.
 - Surgery and symplectic homology ranks are for reference only, since they are truncated.
 
@@ -932,7 +933,7 @@ Details:
   - `check_d_squared` tests $d^2 = 0$, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
 - **Degrees.** LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; $\mathbb{Q}$) when X = T\*Q. The unit of SH is in degree j = 2, and the `e_i` match H^2(X).
   - The degree arguments (`degrees`, `--degrees`, `sh_degrees`) take j. The result's `sh_degree` gives 2 - j.
-  - `h`, `h_stable` and `window` mean the same as for `compute_surgery_ch`.
+  - `h`, `h_stable` and `window` mean the same as for `compute_surgery_ch`, unless SH = 0 is proven (see Proven zeros below): then `h` is 0 for every `window`. So `window=0` gives 0 there, and not dim H_j(F_W).
 - **Simplifying.** `simplify=True` cancels pairs of generators first; HH does not change under quasi-isomorphism.
 - **Checks.**
   - The tb = -1 unknot gives rank 1 in every degree j >= 0, which is H_*(LS^2; $\mathbb{Q}$) for X = T\*S^2.
@@ -940,7 +941,7 @@ Details:
   - The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree j >= 0).
   - Stability is not proof, and a stable rank can be too low: at cap 8 with window 2, the Hopf link reports degrees 3 and 4 as 0 and stable, though the true rank is 2.
   - A stable rank can also be too high. One component passing twice through a 1-handle (`PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])`) has SH = 0, but at cap 8 with window 2 the ranks in degrees 0 and 1 are 1 and stable. Windows 3 and 4 give 0.
-- **Proven zeros.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8, and only while there are few words). If it finds them, SH = 0: the table shows `proven` in place of `stable`, and `result.acyclic` holds the certificates. The example above is one. `certificate_weight=0` skips this.
+- **Proven zeros.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8, and only while there are few words). If it finds them, SH = 0: the table shows `proven` in place of `stable`, and `result.acyclic` holds the certificates. The example above is one. `certificate_weight=0` skips this, and is also the way to get dim H_j(F_W) from `window=0` for such a DGA.
 
 <img src="docs/figures/sh_heatmap.svg" width="85%" alt="The rank h_j of symplectic homology of the Hopf link, n_strands=4, crossings=1,1, for degrees j = 0 to 6 and caps 6 to 30 in steps of 2, window 2. Degrees 0 to 2 are 2 at every cap. Degrees 3 and 4 are 0 up to cap 10, 1 at cap 12, and 2 from cap 14. Degrees 5 and 6 are 0 up to cap 18, 1 at cap 20, and 2 from cap 22. From cap 24 every degree is 2 and stable, matching the prediction of 2 in every degree. At cap 8, degrees 3 and 4 are 0 and marked stable, though the true rank is 2">
 

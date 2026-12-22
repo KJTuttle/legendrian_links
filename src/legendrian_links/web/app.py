@@ -62,6 +62,7 @@ from legendrian_links.web.compute import (
     Outcome,
     classical_invariants,
     comparable_invariants,
+    comparison_keys,
     compute_results,
     diagram_dependent_values,
     draw_svg,
@@ -417,7 +418,12 @@ def side_of(text: str) -> dict[str, Any]:
 def compare_rows(a: dict[str, Any], b: dict[str, Any]) -> list[dict[str, Any]]:
     """The rows of the compare table: each invariant of the Legendrian link either side has, with both values and
     whether they differ (only when both sides have it)."""
-    return table_rows(comparable_invariants(a), comparable_invariants(b))
+    rows = table_rows(comparable_invariants(a), comparable_invariants(b))
+    keys_a, keys_b = comparison_keys(a), comparison_keys(b)
+    for row in rows:
+        if row['differ'] and keys_a[row['name']] == keys_b[row['name']]:
+            row.update(differ=False, repeated_pages=True)
+    return rows
 
 
 def table_rows(first: dict[str, Any], second: dict[str, Any]) -> list[dict[str, Any]]:
@@ -470,15 +476,15 @@ def similar() -> Response:
                                        refresh=REFRESH_SECONDS)
         return make_response(page, result.status)
     store: ResultStore = APP.config['STORE']
-    mine = comparable_invariants(result.data)
+    mine, my_keys = comparable_invariants(result.data), comparison_keys(result.data)
     own_key = request_key(req, APP.config['CODE_FINGERPRINT'])
     matches = []
     for item in store.with_classical(classical_invariants(result.data), code=APP.config['CODE_FINGERPRINT']):
         if item.key == own_key or item.data is None:
             continue
-        theirs = comparable_invariants(item.data)
-        shared = [name for name in mine if name in theirs]
-        if all(mine[name] == theirs[name] for name in shared):
+        their_keys = comparison_keys(item.data)
+        shared = [name for name in my_keys if name in their_keys]
+        if all(my_keys[name] == their_keys[name] for name in shared):
             matches.append({'label': item.label, 'query': item.query, 'shared': shared})
     matches.sort(key=lambda m: -len(m['shared']))
     page = SIMILAR_TEMPLATE.render(label=request_label(req), query=query, matches=matches, mine=mine,

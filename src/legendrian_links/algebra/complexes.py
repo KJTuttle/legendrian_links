@@ -238,6 +238,23 @@ class SparseGradedLayout:
         return _poincare_poly_from_dims(dims)
 
 
+def trim_repeated_pages(polynomial: Expr) -> Expr:
+    """A spectral sequence Poincare polynomial without the final pages that repeat the one before them.
+
+    SpectralSequence and SparseFilteredLayout count one page for each filtration level. For the PDA of a link the number
+    of levels depends on the diagram, and past the last nonzero differential every page is the same. So the
+    polynomials of two diagrams of one link agree only after this: 2*p*q*r + 2*p*q and 2*p*q both give 2*p*q."""
+    pages: dict[int, Expr] = {}
+    for term in sympy.Add.make_args(sympy.expand(polynomial)):
+        dims, page = term.as_coeff_exponent(PAGE_VAR)
+        pages[int(page)] = pages.get(int(page), sympy.Integer(0)) + dims
+    last = max(pages)
+    while last and pages[last] == pages.get(last - 1):
+        del pages[last]
+        last -= 1
+    return sympy.Add(*(dims * PAGE_VAR ** page for page, dims in pages.items()))
+
+
 class SparseFilteredLayout:
     """The generators of a filtered, Z-graded vector space sorted by degree and then filtration level, so that the
     spectral sequence Poincare polynomial of many differentials on the same generators (as for the bilinearized

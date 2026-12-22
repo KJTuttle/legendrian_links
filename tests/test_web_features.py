@@ -585,6 +585,23 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('not implemented for diagrams with 1-handles', html)
 
+    def test_repeated_pages_are_not_a_difference(self):
+        """spec_poly gives 2pq and 2pqr + 2pq for these two plats of one link: the second repeats its last page."""
+        first = 'n_strands=6&crossings=3&auto_dgas=rsft&spec_poly=true'
+        second = 'n_strands=6&crossings=1,0,2,1,3,1,0,2,1&auto_dgas=rsft&spec_poly=true'
+        other = 'n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=true'
+        with app_config():
+            _, html = self.get('/compare?' + urlencode({'a': first, 'b': second}))
+            self.assertIn('They agree on every invariant', html)
+            self.assertNotIn('not Legendrian isotopic', html)
+            self.assertIn('2*p*q*r + 2*p*q', html)     # both polynomials are still shown in full
+            self.assertIn('<td class="formula">2*p*q</td>', html)
+            self.assertIn('the last page repeats', html)
+            _, html = self.get('/similar?' + second)
+            self.assertIn('crossings=3&amp;', html)
+            _, html = self.get('/compare?' + urlencode({'a': first, 'b': other}))
+            self.assertIn('RSFT over Z/2 (spec_poly): linearized polynomials', html.split('not Legendrian isotopic')[1])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -10,7 +10,7 @@ import re
 import time
 import traceback
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import sympy
@@ -227,6 +227,7 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
             output["deg_0_gens"] = []
             output["augs"] = []
         output["bilin_polys"] = dga.bilin_polys or {}
+        output["spec_poly"] = dga.spec_poly
         # With 1-handles the polynomials leave out the degrees above this (None: no degree is left out)
         output["max_degree"] = dga.homology_max_degree
         # aug_fill_na can keep only some of the augmentations; None when they are all listed
@@ -399,6 +400,12 @@ def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
             d_squared_failures=ctx['d_squared_failures'],
             augmentations=ctx['augs'],
         )
+        if ctx['spec_poly']:
+            # What /compare and /similar compare: the number of pages in the polynomials depends on the diagram
+            for key in ('lin_polys', 'bilin_polys'):
+                if output[key] is not None:
+                    output[f'{key}_trimmed'] = [str(ll.algebra.trim_repeated_pages(p))
+                                                for p in ctx[key.replace('polys', 'poly_list')] or []]
     return jsonable(output)  # type: ignore[no-any-return]
 
 
@@ -439,10 +446,17 @@ def classical_invariants(data: dict[str, Any]) -> str:
     return json.dumps(_tb_and_abs_rot(data))
 
 
-def _invariant_entries(data: dict[str, Any]) -> list[tuple[str, Any, bool]]:
-    """(name, value, whether it is an invariant of the link) for the components, the (bi)linearized polynomials of each
-    DGA and the ruling polynomials of a summary. The name says which options the value depends on. An entry is not an
-    invariant of the unoriented Legendrian link when it depends on
+class InvariantEntry(NamedTuple):
+    """One value of a summary, for /compare and /similar."""
+    name: str         # says which options the value depends on
+    value: Any        # as the pages show it
+    invariant: bool   # whether it is an invariant of the unoriented Legendrian link
+    key: Any          # what two diagrams of one link agree on: value, but for spec_poly without repeated final pages
+
+
+def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
+    """The components, the (bi)linearized polynomials of each DGA and the ruling polynomials of a summary. An entry is
+    not an invariant of the unoriented Legendrian link when it depends on
 
     - the relative Maslov potentials of the components of a link, which the code reads off the diagram: the LCH
       polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho other than 1;
@@ -450,9 +464,14 @@ def _invariant_entries(data: dict[str, Any]) -> list[tuple[str, Any, bool]]:
     - complexes with d^2 != 0 (rsft_algebra=tensor), whose polynomials are not homology."""
     request, pairs = data['request'], _tb_and_abs_rot(data)
     is_link = len(pairs) > 1
-    entries: list[tuple[str, Any, bool]] = [('components', len(pairs), True)]
+    entries: list[InvariantEntry] = []
+
+    def add(name: str, value: Any, invariant: bool, key: Any = None) -> None:
+        entries.append(InvariantEntry(name, value, invariant, value if key is None else key))
+
+    add('components', len(pairs), True)
     if all(tb is not None for tb, _ in pairs):
-        entries.append(('tb, |rot|', '; '.join(f"tb {tb}, |rot| {rot}" for tb, rot in pairs), True))
+        add('tb, |rot|', '; '.join(f"tb {tb}, |rot| {rot}" for tb, rot in pairs), True)
     for dga in data['dgas']:
         if dga.get('lin_polys') is None:
             continue
@@ -470,26 +489,34 @@ def _invariant_entries(data: dict[str, Any]) -> list[tuple[str, Any, bool]]:
         where += f" ({', '.join(options)})" if options else ''
         invariant = not (partial or partition or dga['d_squared_failures'] or (is_link and not rsft))
         if dga['n_augs'] == 0:
-            entries.append((f"{where}: has augmentations", 'no', invariant))
+            add(f"{where}: has augmentations", 'no', invariant)
             continue
-        entries.append((f"{where}: linearized polynomials", ', '.join(sorted(dga['lin_polys'])), invariant))
-        if dga['bilin_polys']:
-            entries.append((f"{where}: bilinearized polynomials", ', '.join(sorted(dga['bilin_polys'])), invariant))
-    entries += [(f"ruling polynomial, rho = {row['rho']}", row['polynomial'] or row['reason'],
-                 not is_link or row['rho'] == 1) for row in data.get('rulings') or []]
+        for key, kind in (('lin_polys', 'linearized'), ('bilin_polys', 'bilinearized')):
+            if dga[key]:
+                add(f"{where}: {kind} polynomials", ', '.join(sorted(dga[key])), invariant,
+                    ', '.join(sorted(dga.get(f'{key}_trimmed') or dga[key])))
+    for row in data.get('rulings') or []:
+        add(f"ruling polynomial, rho = {row['rho']}", row['polynomial'] or row['reason'],
+            not is_link or row['rho'] == 1)
     return entries
 
 
 def comparable_invariants(data: dict[str, Any]) -> dict[str, Any]:
     """The invariants of the unoriented Legendrian link in a summary, by name: two diagrams of the same link agree on
-    every one they both have. Augmentation counts depend on the diagram, and _invariant_entries says what else does."""
-    return {name: value for name, value, invariant in _invariant_entries(data) if invariant}
+    every one they both have, up to the number of pages of spec_poly polynomials (see comparison_keys). Augmentation
+    counts depend on the diagram, and _invariant_entries says what else does."""
+    return {entry.name: entry.value for entry in _invariant_entries(data) if entry.invariant}
+
+
+def comparison_keys(data: dict[str, Any]) -> dict[str, Any]:
+    """What /compare and /similar compare for each of comparable_invariants. Two diagrams of one link agree on it."""
+    return {entry.name: entry.key for entry in _invariant_entries(data) if entry.invariant}
 
 
 def diagram_dependent_values(data: dict[str, Any]) -> dict[str, Any]:
     """The entries of _invariant_entries that depend on choices the code reads off the diagram, by name. They are
     shown side by side but never taken as proof that two links differ."""
-    return {name: value for name, value, invariant in _invariant_entries(data) if not invariant}
+    return {entry.name: entry.value for entry in _invariant_entries(data) if not entry.invariant}
 
 
 def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:

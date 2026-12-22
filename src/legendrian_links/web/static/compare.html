@@ -58,6 +58,10 @@
   {% endfor %}
 </table>
 </div>
+{% if rows | selectattr('repeated_pages', 'defined') | list %}
+<p class="note">With spec_poly, the number of pages (powers of r) depends on the diagram, and the last page repeats. Such
+  repeats do not count as a difference.</p>
+{% endif %}
 {% if dependent %}
 <details open>
 <summary>Depends on choices made from the diagram (shown for reference only)</summary>

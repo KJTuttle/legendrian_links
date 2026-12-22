@@ -2308,8 +2308,10 @@ So
 - and so on.
 
 The code computes pages up to the length of the filtration, so the coefficient of the last power of $`r`$ is the
-homology of the whole complex, even when the pages stopped changing earlier. (Here the exponent $`d`$ of $`q`$ is the
-total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
+homology of the whole complex, even when the pages stopped changing earlier. The length of the filtration depends on
+the diagram, so two diagrams of one link can give polynomials that differ in how often the last page repeats.
+`algebra.trim_repeated_pages` removes the repeats, and `/compare` and `/similar` compare the result. (Here the
+exponent $`d`$ of $`q`$ is the total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
 
 **A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex. The README's
 example is the Morse complex of a heart-shaped sphere, filtered by height, with
@@ -2941,8 +2943,9 @@ lower is 0.
 
 **Proven zeros.** When every component has an acyclicity certificate (section 11.5), $`\mathcal{A}`$ is acyclic and
 $`HH(\mathcal{A}) = 0`$. `compute_symplectic_homology` looks for certificates of small weight first, and then reports
-0 as proven without computing ranks. One component that passes twice through a 1-handle shows why this helps. With
-the certificates switched off, its ranks at cap 8 and window 2 look stable at 1:
+0 as proven without computing ranks. This holds for every window: with `window=0` it returns 0, and not
+$`\dim H_j(F_W)`$ for the weight cap $`W`$. One component that passes twice through a 1-handle shows why this helps.
+With the certificates switched off, its ranks at cap 8 and window 2 look stable at 1:
 
 ```pycon
 >>> twice = ll.PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])
