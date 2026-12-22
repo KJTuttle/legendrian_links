@@ -53,6 +53,20 @@ def unlink_dga(coeff_mod):
                              upper_components=(0, 1), lower_components=(0, 1), n_components=2)
 
 
+def all_augmentations(base):
+    """Every augmentation of a BasePointedDGA, at every choice of units, by trying all values in degree 0."""
+    p = base.coeff_mod
+    choices = [range(p) if degree == 0 else (0,) for degree in base.gradings]
+    augs = []
+    for values, units in itertools.product(itertools.product(*choices),
+                                           itertools.product(range(1, p), repeat=base.n_components)):
+        try:
+            augs.append(base.augmentation_from_values(values, units))
+        except ValueError:
+            continue
+    return augs
+
+
 def basis_vector(b):
     return {b: 1}
 
@@ -200,6 +214,84 @@ class TestWorkedExamples(unittest.TestCase):
                 product = ac.m2(base, coefficients, basis_vector(b_2), basis_vector(b_1))
                 self.assertEqual(product, expected, (p, b_2, b_1))
             self.assertEqual(ac.automorphism_count(base, e), p - 1)
+
+    def check_tables(self, base, augs, m1, m2):
+        """m_1 and m_2 for the augmentations augs = (e_1, e_2, e_3) are the tables m1 = {b: m_1(b^+)} and
+        m2 = {(second, first): m_2(second^+, first^+)}, reduced mod p, and 0 where the tables have no entry."""
+        def nonzero(table):
+            reduced = {key: {a: c % base.coeff_mod for a, c in v.items() if c % base.coeff_mod}
+                       for key, v in table.items()}
+            return {key: v for key, v in reduced.items() if v}
+
+        self.assertEqual(ac.m1_columns(base, *augs[:2]), nonzero(m1), augs)
+        coefficients = ac.m2_coefficients(base, *augs)
+        products = {(second, first): ac.m2(base, coefficients, basis_vector(second), basis_vector(first))
+                    for second, first in itertools.product(range(base.hom_dimension), repeat=2)}
+        self.assertEqual(nonzero(products), nonzero(m2), augs)
+
+    def test_unlink(self):
+        """The unlink of two unknots: two copies of NRSSZ Section 4.4.2, with no mixed terms."""
+        for p in (3, 5):
+            base = unlink_dga(p)
+            (e,) = augs = all_augmentations(base)
+            self.assertEqual(e.units, (p - 1, p - 1))
+            m1, m2 = {}, {}
+            for a in range(2):
+                x, y = base.x_index(a), base.y_index(a)
+                m1[x] = {a: 1}
+                m2 |= {(x, x): {a: 1}, (a, y): {a: -1}, (y, a): {a: -1}, (x, y): {x: -1}, (y, x): {x: -1},
+                       (y, y): {y: -1}}
+            self.check_tables(base, augs * 3, m1, m2)
+            self.assertEqual(ac.cohomology_dimensions(base, e, e), {0: 2})
+            self.assertEqual(ac.automorphism_count(base, e), (p - 1) ** 2)
+
+    def test_hopf_tables(self):
+        """m_1 and m_2 of the Hopf link, worked out by hand from hopf_dga for u_i = e_i(a_0), v_i = e_i(a_1),
+        s_i = e_i(t_0) and w_i = e_i(t_1), on every triple of augmentations over F_3 and a sample over F_5."""
+        a_0, a_1, b_0, b_1, x_0, x_1, y_0, y_1 = range(8)
+        for p in (3, 5):
+            base = hopf_dga(p)
+            augs = all_augmentations(base)
+            triples = list(itertools.product(augs, repeat=3))
+            for triple in triples if p == 3 else random.Random(6).sample(triples, 300):
+                (u_1, v_1, _, _), (u_2, v_2, _, _), (_, v_3, _, _) = (e.values for e in triple)
+                (s_1, w_1), (s_2, w_2), (_, w_3) = (e.units for e in triple)
+                s_1_inv, s_2_inv, w_1_inv, w_2_inv, w_3_inv = (pow(c, -1, p) for c in (s_1, s_2, w_1, w_2, w_3))
+                m1 = {a_0: {b_0: s_1 * v_2, b_1: v_1 * w_2_inv}, a_1: {b_0: s_1 * u_1, b_1: u_2 * w_2_inv},
+                      x_0: {b_0: -s_1 * s_2_inv}, x_1: {b_1: w_1 * w_2_inv},
+                      y_0: {a_0: u_2, a_1: -v_1, x_0: s_1_inv * s_2 - 1},
+                      y_1: {a_0: -u_1, a_1: v_2, x_1: w_1_inv * w_2 - 1}}
+                m2 = {(a_1, a_0): {b_0: -s_1}, (a_0, a_1): {b_1: -w_3_inv},
+                      (a_0, x_0): {b_0: -s_1 * v_3}, (a_1, x_0): {b_0: -s_1 * u_2},
+                      (x_1, a_1): {b_1: u_2 * w_3_inv}, (x_1, a_0): {b_1: v_1 * w_3_inv},
+                      (x_1, x_1): {b_1: w_1 * w_3_inv},
+                      (x_0, y_0): {x_0: -s_1_inv * s_2}, (x_1, y_1): {x_1: -w_1_inv * w_2}}
+                m2 |= {(y, g): {g: -1} for y, g in ((y_0, x_0), (y_1, x_1), (y_0, y_0), (y_1, y_1),
+                                                    (y_1, a_0), (y_0, a_1), (y_0, b_0), (y_1, b_1))}
+                m2 |= {(g, y): {g: -1} for g, y in ((a_0, y_0), (a_1, y_1), (b_0, y_0), (b_1, y_1))}
+                self.check_tables(base, triple, m1, m2)
+
+    def test_hopf_augmentations(self):
+        """The p^2 - p + 1 augmentations of the Hopf link, u and v with w = -(1 + uv) a unit and s = w^-1; over F_3,
+        five have t_0 = t_1 = -1, and H^* Hom_+ and |Aut| are as worked out by hand."""
+        for p in (2, 3, 5):
+            augs = all_augmentations(hopf_dga(p))
+            expected = {(u, v, 0, 0): -(1 + u * v) % p for u, v in itertools.product(range(p), repeat=2)
+                        if (1 + u * v) % p}
+            self.assertEqual({e.values: e.units[1] for e in augs}, expected)
+            self.assertTrue(all(e.units[0] * e.units[1] % p == 1 for e in augs))
+            self.assertEqual(len(augs), p ** 2 - p + 1)
+        base = hopf_dga(3)
+        by_uv = {e.values[:2]: e for e in all_augmentations(base)}
+        self.assertEqual(sum(e.units == (2, 2) for e in by_uv.values()), 5)
+        for uv, e in by_uv.items():
+            dimensions, automorphisms = ({0: 2, 1: 2}, 4) if uv == (0, 0) else ({0: 1, 1: 1}, 2)
+            self.assertEqual(ac.cohomology_dimensions(base, e, e), dimensions)
+            self.assertEqual(ac.automorphism_count(base, e), automorphisms)
+            self.assertTrue(ac.are_isomorphic(base, e, e))
+        self.assertEqual(ac.cohomology_dimensions(base, by_uv[0, 0], by_uv[1, 1]), {})
+        self.assertEqual(ac.cohomology_dimensions(base, by_uv[0, 0], by_uv[1, 0]), {0: 1, 1: 1})
+        self.assertFalse(ac.are_isomorphic(base, by_uv[0, 0], by_uv[1, 0]))
 
     def test_trefoil(self):
         """NRSSZ Section 4.4.3, over Z/2: H^0 Hom_+(e, e) is the unit's line and H^1 has dimension 2; for e_i != e_j,

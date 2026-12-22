@@ -289,9 +289,9 @@ class BasePointedDGA:
 
     @cached_property
     def t_inverse_slots(self) -> tuple[_LinearSlot, ...]:
-        """The t^-1 letters of terms whose other letters all have degree 0: the (1, 3) entry of Phi(t^-1) =
-        X^-1 Delta^-1 has the term x^{12} x^{23} (t^3)^-1, so each contributes to m_2(x^+, x^+)."""
-        return tuple(slot for slot in self.linear_slots if slot.letter == T_INV)
+        """The t_j^-1 letters of terms whose other letters all have degree 0: the (1, 3) entry of Phi(t_j^-1) =
+        X_j^-1 Delta_j^-1 has the term x_j^{12} x_j^{23} (t_j^3)^-1, so each contributes to m_2(x_j^+, x_j^+)."""
+        return tuple(slot for slot in self.linear_slots if slot.letter < 0 and _base_point(slot.letter)[1] == -1)
 
     def augmentation_from_values(self, values: Sequence[int], t: int | Sequence[int]) -> Augmentation:
         """An Augmentation from its values on the generators and on the t_j, reduced mod p: t is one unit for a knot, or
@@ -340,14 +340,14 @@ def _word_value(aug: Augmentation, word: Word, p: int) -> int:
 
 def _off_diagonal_entry(dga: BasePointedDGA, letter: int, left: Augmentation, right: Augmentation) -> tuple[int, int]:
     """The (i, i + 1) entry of Phi(letter) after the diagonal augmentation, as (basis element of Hom_+, factor), with
-    left = e_i and right = e_{i+1}: a^{i,i+1} for a chord a, t^i x^{i,i+1} for t and -x^{i,i+1} (t^{i+1})^-1 for t^-1
-    (Phi(t) = Delta X, NRSSZ Prop. 4.26)."""
+    left = e_i and right = e_{i+1}: a^{i,i+1} for a chord a, t_j^i x_j^{i,i+1} for t_j and -x_j^{i,i+1} (t_j^{i+1})^-1
+    for t_j^-1 (Phi(t_j) = Delta_j X_j, NRSSZ Prop. 4.14)."""
+    if letter >= 0:
+        return letter, 1
     p = dga.coeff_mod
-    if letter == T:
-        return dga.x, left.t
-    if letter == T_INV:
-        return dga.x, -pow(right.t, -1, p) % p
-    return letter, 1
+    component, exponent = _base_point(letter)
+    factor = left.units[component] if exponent == 1 else -pow(right.units[component], -1, p) % p
+    return dga.x_index(component), factor
 
 
 def _add(vector: Vector, index: int, value: int, p: int) -> None:
@@ -361,19 +361,23 @@ def _add(vector: Vector, index: int, value: int, p: int) -> None:
 
 def m1_columns(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> dict[int, Vector]:
     """The differential m_1 of Hom_+(e_1, e_2) as {b: m_1(b^+)}, with m_1(b^+) = sum_a Coeff_b(d_e a^{12}) a^+ (NRSSZ
-    Prop. 4.26 with k = 1, sigma = 0). The coefficients are in the module docstring. Zero columns are left out."""
+    Definition 3.16 with k = 1, sigma = 0, on the 2-copy of Prop. 4.14). The coefficients are in the module docstring.
+    Zero columns are left out."""
     p = dga.coeff_mod
     columns: dict[int, Vector] = {}
     for a, letter, c, before, after in dga.linear_slots:
         b, factor = _off_diagonal_entry(dga, letter, e_1, e_2)
         value = c * factor * _word_value(e_1, before, p) * _word_value(e_2, after, p)
         _add(columns.setdefault(b, {}), a, value, p)
-    y_column = columns.setdefault(dga.y, {})
     for a in range(dga.n_generators):
-        # Y A - (-1)^|a| A Y gives y^{12} a^{22} - (-1)^|a| a^{11} y^{12}
-        _add(y_column, a, e_2.values[a] - (-1) ** (dga.gradings[a] % 2) * e_1.values[a], p)
-    # d x^{12} = (t^1)^-1 y^{12} t^2 - y^{12}
-    _add(y_column, dga.x, pow(e_1.t, -1, p) * e_2.t - 1, p)
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{22} - (-1)^|a| a^{11} y_{c(a)}^{12}
+        upper, lower = dga.letter_components(a)
+        _add(columns.setdefault(dga.y_index(upper), {}), a, e_2.values[a], p)
+        _add(columns.setdefault(dga.y_index(lower), {}), a, -(-1) ** (dga.gradings[a] % 2) * e_1.values[a], p)
+    for j in range(dga.n_components):
+        # d x_j^{12} = (t_j^1)^-1 y_j^{12} t_j^2 - y_j^{12}
+        value = pow(e_1.units[j], -1, p) * e_2.units[j] - 1
+        _add(columns.setdefault(dga.y_index(j), {}), dga.x_index(j), value, p)
     return {b: column for b, column in columns.items() if column}
 
 
@@ -390,18 +394,23 @@ def m2_coefficients(
         value = c * factor_1 * factor_2 * _word_value(e_1, before, p) * _word_value(e_2, middle, p) * _word_value(
             e_3, after, p)
         _add(coefficients.setdefault((b_1, b_2), {}), a, value, p)
-    for a, _, c, before, after in dga.t_inverse_slots:
-        # the term x^{12} x^{23} (t^3)^-1 of the (1, 3) entry of Phi(t^-1) = X^-1 Delta^-1
-        value = c * _word_value(e_1, before, p) * pow(e_3.t, -1, p) * _word_value(e_3, after, p)
-        _add(coefficients.setdefault((dga.x, dga.x), {}), a, value, p)
+    for a, letter, c, before, after in dga.t_inverse_slots:
+        # the term x_j^{12} x_j^{23} (t_j^3)^-1 of the (1, 3) entry of Phi(t_j^-1) = X_j^-1 Delta_j^-1
+        x = dga.x_index(_base_point(letter)[0])
+        value = c * _word_value(e_1, before, p) * _letter_value(e_3, letter, p) * _word_value(e_3, after, p)
+        _add(coefficients.setdefault((x, x), {}), a, value, p)
     for a in range(dga.n_generators):
-        # Y A - (-1)^|a| A Y gives y^{12} a^{23} - (-1)^|a| a^{12} y^{23}
-        _add(coefficients.setdefault((dga.y, a), {}), a, 1, p)
-        _add(coefficients.setdefault((a, dga.y), {}), a, -(-1) ** (dga.gradings[a] % 2), p)
-    # d x^{13} = (t^1)^-1 y^{12} t^2 x^{23} - x^{12} y^{23} + (terms with x^{13}, y^{13}); d y^{13} = y^{12} y^{23}
-    _add(coefficients.setdefault((dga.y, dga.x), {}), dga.x, pow(e_1.t, -1, p) * e_2.t, p)
-    _add(coefficients.setdefault((dga.x, dga.y), {}), dga.x, -1, p)
-    _add(coefficients.setdefault((dga.y, dga.y), {}), dga.y, 1, p)
+        # Y_{r(a)} A - (-1)^|a| A Y_{c(a)} gives y_{r(a)}^{12} a^{23} - (-1)^|a| a^{12} y_{c(a)}^{23}
+        upper, lower = dga.letter_components(a)
+        _add(coefficients.setdefault((dga.y_index(upper), a), {}), a, 1, p)
+        _add(coefficients.setdefault((a, dga.y_index(lower)), {}), a, -(-1) ** (dga.gradings[a] % 2), p)
+    for j in range(dga.n_components):
+        # d x_j^{13} = (t_j^1)^-1 y_j^{12} t_j^2 x_j^{23} - x_j^{12} y_j^{23} + (terms with x_j^{13}, y_j^{13});
+        # d y_j^{13} = y_j^{12} y_j^{23}
+        x, y = dga.x_index(j), dga.y_index(j)
+        _add(coefficients.setdefault((y, x), {}), x, pow(e_1.units[j], -1, p) * e_2.units[j], p)
+        _add(coefficients.setdefault((x, y), {}), x, -1, p)
+        _add(coefficients.setdefault((y, y), {}), y, 1, p)
     return {key: vector for key, vector in coefficients.items() if vector}
 
 
@@ -410,7 +419,8 @@ def m2(
 ) -> Vector:
     """m_2(alpha_2, alpha_1) in Hom_+(e_1, e_3) for alpha_1 in Hom_+(e_1, e_2) and alpha_2 in Hom_+(e_2, e_3), from
     m2_coefficients(dga, e_1, e_2, e_3): the sum over basis elements b_1 of alpha_1 and b_2 of alpha_2 of
-    (-1)^sigma Coeff_{b_1 b_2}(d_e a^{13}) a^+ with sigma = 1 + |b_1^+||b_2^+| + |b_1^+| (NRSSZ Prop. 4.26, k = 2)."""
+    (-1)^sigma Coeff_{b_1 b_2}(d_e a^{13}) a^+ with sigma = 1 + |b_1^+||b_2^+| + |b_1^+| (NRSSZ Definition 3.16,
+    k = 2)."""
     p = dga.coeff_mod
     result: Vector = {}
     for b_1, c_1 in alpha_1.items():
@@ -426,8 +436,8 @@ def m2(
 
 
 def unit(dga: BasePointedDGA) -> Vector:
-    """The unit -y^+ of Hom_+(e, e) (NRSSZ Proposition 3.28)."""
-    return {dga.y: dga.coeff_mod - 1}
+    """The unit -sum_j y_j^+ of Hom_+(e, e), over the components j: -y^+ for a knot (NRSSZ Proposition 3.28)."""
+    return {dga.y_index(j): dga.coeff_mod - 1 for j in range(dga.n_components)}
 
 
 def _sparse(vectors: Sequence[Vector], n_rows: int) -> SparseMatrix:
@@ -465,7 +475,7 @@ def cohomology(dga: BasePointedDGA, columns: dict[int, Vector], degree: int) -> 
     independent of the coboundaries, the images of the basis of degree - 1."""
     p = dga.coeff_mod
     basis = dga.hom_basis(degree)
-    size = dga.n_generators + 2
+    size = dga.hom_dimension
     leads, chains = reduce_with_chains(_sparse([columns.get(b, {}) for b in basis], size), p)
     cocycles = [{basis[j]: c for j, c in chain.items()} for lead, chain in zip(leads, chains, strict=True)
                 if lead is None]
@@ -480,8 +490,8 @@ def cohomology_dimensions(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentat
     """{k: dim H^k Hom_+(e_1, e_2)} for the degrees with nonzero cohomology (mod grading_mod), from the ranks of m_1."""
     p = dga.coeff_mod
     columns = m1_columns(dga, e_1, e_2)
-    degrees = sorted({dga.hom_degree(b) for b in range(dga.n_generators + 2)})
-    size = dga.n_generators + 2
+    degrees = sorted({dga.hom_degree(b) for b in range(dga.hom_dimension)})
+    size = dga.hom_dimension
     rank = {k: rank_mod_p(_sparse([columns.get(b, {}) for b in dga.hom_basis(k)], size), p) for k in degrees}
     dims = {k: len(dga.hom_basis(k)) - rank[k] - rank.get(dga.reduce_degree(k - 1), 0) for k in degrees}
     return {k: n for k, n in dims.items() if n}
@@ -621,7 +631,7 @@ def _field_degrees(fixed_dimensions: Sequence[int]) -> dict[int, int]:
 
 def endomorphism_algebra(dga: BasePointedDGA, e: Augmentation) -> FiniteAlgebra:
     """H^0 Hom_+(e, e) with the product [a][b] = [m_2(a, b)] (composition), in a basis of cohomology classes. m_2 is
-    a chain map for m_1 and associative on cohomology (NRSSZ Section 3.3), and -y^+ is its unit (Prop. 3.28)."""
+    a chain map for m_1 and associative on cohomology (NRSSZ Section 3.3), and -sum_j y_j^+ is its unit (Prop. 3.28)."""
     p = dga.coeff_mod
     h0 = cohomology(dga, m1_columns(dga, e, e), 0)
     coefficients = m2_coefficients(dga, e, e, e)
