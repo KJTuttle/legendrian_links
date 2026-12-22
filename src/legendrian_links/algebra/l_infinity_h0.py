@@ -222,9 +222,8 @@ def _remove_pair(algebra: LInfinityAlgebra, old: _Reduction, pair: Pair) -> _Red
     lifts = {a: old.lifts[a], b: algebra.l(old.lifts[a])}
     for x, c in corrections.items():    # in the order in which the letters were done
         lifts[x] = _difference(old.lifts[x], _substitute(algebra, c, lifts))
-    # The old letters in the new ones, with q_a = b' = 0
-    to_new = {x: _without(image, a, b) for x, image in images.items()}
-    to_new |= {a: {}, b: _without(_substitute(algebra, q_b, images), a, b)}
+    # The old letters in the new ones, with q_a = b' = 0. Every term of c contains q_a, so x = x' + c goes to x'
+    to_new = {a: {}, b: _without(q_b, a, b)}
     return _Reduction(
         differentials={x: differentials[x] for x in sorted(differentials)},
         lifts={x: lifts[x] for x in sorted(differentials)},
