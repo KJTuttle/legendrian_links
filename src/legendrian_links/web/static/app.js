@@ -22,7 +22,9 @@ function setUpSearch(box) {
   function choose(item) {
     menu.hidden = true;
     if (item.url && mode === 'link') {
-      window.location.href = item.url;
+      // In the browser version (browser/) the page around this one opens links
+      if (window.openInApp) window.openInApp(item.url);
+      else window.location.href = item.url;
       return;
     }
     input.value = item.value;

@@ -936,7 +936,8 @@ class SolutionSearchNode:
         # If not running from the main thread, skip usage of Groebner.
         # For app usage (when we'll be in a worker thread), we have to assume that zero_set args are pretty simple...
         # We need to be in the main thread in order to use timeout_ctx
-        if not in_main_thread() or not OS_IS_POSIX:
+        # In a browser (Pyodide) Python has no timers, so timeout_ctx cannot work there either
+        if not in_main_thread() or not OS_IS_POSIX or not hasattr(signal, 'setitimer'):
             return False
         grob_polys = None
         try:

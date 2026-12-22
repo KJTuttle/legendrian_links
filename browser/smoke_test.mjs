@@ -1,0 +1,47 @@
+// Checks a built site outside a browser: starts its Pyodide in Node, as worker.js does, and asks the app for pages.
+//   $ node browser/smoke_test.mjs _site
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const site = path.resolve(process.argv[2]);
+const read = (name) => readFileSync(path.join(site, name));
+
+const {loadPyodide} = await import(pathToFileURL(path.join(site, 'pyodide', 'pyodide.mjs')));
+const python = await loadPyodide({indexURL: path.join(site, 'pyodide') + path.sep});
+const {bundle, bytes} = JSON.parse(read('build.json'));
+const data = read(bundle);
+assert.equal(data.length, bytes);
+python.unpackArchive(new Uint8Array(data), 'zip', {extractDir: '/app'});
+python.runPython(read('start.py').toString());
+const handle = python.globals.get('handle');
+
+function ask(url, wanted = 200) {
+  const began = performance.now();
+  const [status, type, filename, text] = handle(url).toJs();
+  console.log(`${status} ${url} (${((performance.now() - began) / 1000).toFixed(2)} s)`);
+  assert.equal(status, wanted, text.slice(0, 2000));
+  return {type, filename, text};
+}
+
+const trefoil = 'link=m3_1&auto_dgas=lch&rulings=true';
+const summary = JSON.parse(ask(`/export.json?${trefoil}`).text);
+assert.equal(summary.dgas[0].n_augs, 5);
+assert.deepEqual(summary.dgas[0].lin_polys, ['q + 2']);
+assert.equal(summary.rulings.find((row) => row.rho === 0).polynomial, '2 + z^2');
+
+const page = ask(`/?${trefoil}`);
+assert.equal(page.type, 'text/html');
+assert.ok(page.text.includes('window.parent.shell'));
+assert.ok(ask('/').text.includes('m10_132_nv'));
+ask('/?link=m3_1&surgery_ch=true&surgery_max_weight=6&sh=true&sh_max_weight=5');
+ask('/?n_strands=4&crossings=1,1,1&num_strands_per_handle=2,2&auto_dgas=lch');
+ask('/editor?link=m3_1');
+ask('/compare?a=m3_1&b=m10_132_nv');
+ask(`/similar?${trefoil}`);
+assert.equal(ask('/draw.svg?link=m3_1').type, 'image/svg+xml');
+assert.ok(ask(`/export.tex?${trefoil}`).filename.endsWith('.tex'));
+ask('/api/search?q=m3');
+ask('/?link=not-a-link', 400);
+console.log('All pages answered as expected');
