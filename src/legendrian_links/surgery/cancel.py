@@ -187,14 +187,20 @@ class AcyclicityCertificate:
 
 
 def _loop_words(dga: QuiverDGA, weights: Sequence[int], component: int, degree: int,
-                max_weight: int) -> list[tuple[int, ...]]:
-    """Composable words of the given degree and weight <= max_weight that start and end at `component`."""
+                max_weight: int, max_words: int | None = None) -> list[tuple[int, ...]] | None:
+    """Composable words of the given degree and weight <= max_weight that start and end at `component`, or None when
+    more than max_words composable words of any degree start there."""
     gens = dga.generators
     n = len(gens)
     followers = dga.followers
     found = []
+    n_words = 0
 
     def extend(word: tuple[int, ...], weight: int, deg: int) -> None:
+        nonlocal n_words
+        n_words += 1
+        if max_words is not None and n_words > max_words:
+            return
         last = word[-1]
         if deg == degree and gens[last].bottom == component:
             found.append(word)
@@ -206,7 +212,7 @@ def _loop_words(dga: QuiverDGA, weights: Sequence[int], component: int, degree: 
     for first in range(n):
         if gens[first].top == component and weights[first] <= max_weight:
             extend((first,), weights[first], gens[first].degree)
-    return found
+    return None if max_words is not None and n_words > max_words else found
 
 
 def _solve(columns: list[dict[Any, int]], target: dict[Any, int]) -> dict[int, Fraction] | None:
@@ -238,7 +244,8 @@ def _solve(columns: list[dict[Any, int]], target: dict[Any, int]) -> dict[int, F
 
 
 def acyclicity_certificate(dga: QuiverDGA, max_weight: int, weights: Sequence[int] | None = None,
-                           component: int | None = None) -> dict[int, AcyclicityCertificate | None]:
+                           component: int | None = None,
+                           max_words: int | None = None) -> dict[int, AcyclicityCertificate | None]:
     """Look for x with d x = e_i, for each component i (or only `component`), using composable degree 1 loop words at
     i of weight <= max_weight.
 
@@ -246,6 +253,7 @@ def acyclicity_certificate(dga: QuiverDGA, max_weight: int, weights: Sequence[in
     is solved exactly over Q. Finding x proves that every class of H(A) at component i is zero; finding none says
     nothing beyond max_weight.
 
+    :param max_words: give up on a component where more than this many composable words would have to be looked at
     :return: {component: AcyclicityCertificate or None}
     """
     weights = tuple(weights) if weights is not None else action_weights(dga)
@@ -262,7 +270,10 @@ def acyclicity_certificate(dga: QuiverDGA, max_weight: int, weights: Sequence[in
         if quick is not None:
             out[i] = quick
             continue
-        words = _loop_words(dga, weights, i, 1, max_weight)
+        words = _loop_words(dga, weights, i, 1, max_weight, max_words)
+        if words is None:
+            out[i] = None
+            continue
         rows: dict[tuple[int, ...], int] = {(): 0}
         columns = []
         for word in words:

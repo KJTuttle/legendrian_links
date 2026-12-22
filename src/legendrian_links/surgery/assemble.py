@@ -18,10 +18,10 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from .cancel import cancel
+from .cancel import acyclicity_certificate, cancel
 from .cyclic_complex import CyclicComplex
 from .groups import FreeAbelianGroup
 from .hochschild import HochschildComplex
@@ -36,6 +36,11 @@ if TYPE_CHECKING:
     from legendrian_links.plat_diagram import PlatDiagram
 
 WORD_RULE = 'c1 c2 is composable when bottom(c1) == top(c2)'
+# compute_symplectic_homology looks for a proof that the DGA is acyclic among words of at most this weight, and at each
+# weight only while there are at most CERTIFICATE_MAX_WORDS words to look at. This keeps the search under about a
+# second; acyclicity_certificate has no such limit.
+DEFAULT_CERTIFICATE_WEIGHT = 8
+CERTIFICATE_MAX_WORDS = 1000
 
 
 def ch_b4_rank(k: int) -> int:
@@ -383,11 +388,16 @@ class SymplecticResult:
     loop_class: tuple | None = None  # with handle_model='laurent', the loop class in Z^{handles} computed (None: all)
     conjugacy_class: str | None = None  # with handle_model='laurent', the class of pi_1(X) computed, as a word
     predicted: dict | None = None  # {j: rank over Q} from group homology for a one-relator DGA (one_relator.py)
+    acyclic: tuple = ()  # one AcyclicityCertificate per component when they prove that every rank is 0
 
     def table(self) -> str:
         """One row per requested degree: j, the SH degree 2 - j, the rank, whether it looks stable, and the predicted
         rank when there is one."""
         header = f"{'j':>3}  {'SH^':>4}  {'rank':>5}  {'stable':>6}" + (f"  {'predicted':>9}" if self.predicted else '')
+        if self.acyclic:
+            rows = [f"{j:>3}  {self.sh_degree[j]:>4}  {self.h[j]:>5}  {'proven':>6}" for j in self.degrees]
+            return '\n'.join(['Symplectic homology of an acyclic DGA', header, '-' * len(header), *rows,
+                              *self.warnings])
         lines = [f"Hochschild complex, action weight <= {self.max_weight}"
                  + (f" (rank from weight {self.max_weight} to {self.max_weight + self.window}, stability checked "
                     f"against {self.max_weight - self.window} to {self.max_weight})" if self.window else ""),
@@ -420,7 +430,40 @@ class SymplecticResult:
             'loop_class': list(self.loop_class) if self.loop_class is not None else None,
             'conjugacy_class': self.conjugacy_class,
             'predicted': {str(k): v for k, v in sorted(self.predicted.items())} if self.predicted else None,
+            'acyclic': [{'component': c.component, 'x': [[str(v), list(word)] for v, word in c.x]}
+                        for c in self.acyclic],
         }
+
+
+def _acyclic_result(
+    dga: QuiverDGA, degrees: Iterable[int], max_weight: int, window: int, certificate_weight: int,
+    handle_model: str | None, loop_class: tuple[int, ...] | None = None, conjugacy_class: str | None = None,
+) -> SymplecticResult | None:
+    """The SymplecticResult with every rank 0, when acyclicity_certificate finds x with d x = e_i for every component i
+    among words of weight at most certificate_weight, trying small weights first; otherwise None. Then the DGA A is
+    acyclic and HH(A) = 0. For a diagram with 1-handles, dga may be a truncation of A: it is a sub-DGA, so d x = e_i
+    holds in A too."""
+    degrees = _checked_degrees(degrees, max_weight, window)
+    if certificate_weight < 1:
+        return None
+    certificates = []
+    for i in range(dga.n_components):
+        found = (acyclicity_certificate(dga, w, component=i, max_words=CERTIFICATE_MAX_WORDS)[i]
+                 for w in range(1, certificate_weight + 1))
+        certificate = next((c for c in found if c is not None), None)
+        if certificate is None:
+            return None
+        certificates.append(certificate)
+    zeros = dict.fromkeys(degrees, 0)
+    return SymplecticResult(
+        degrees=degrees, max_weight=max_weight, window=window, h=zeros, h_stable=dict.fromkeys(degrees, True),
+        h_ranks=dict.fromkeys(degrees, (0, 0, 0)), certified=dict.fromkeys(degrees, True),
+        sh_degree={j: 2 - j for j in degrees}, word_counts={},
+        weights={g.name: w for g, w in zip(dga.generators, action_weights(dga), strict=True)},
+        conventions={'grading': 'LH^Ho_j = SH^{2-j}(X)', 'method': 'acyclicity certificates (cancel.py)'},
+        warnings=("every rank is 0, proven and not truncated: the DGA is acyclic, since each empty loop e_i is a "
+                  "boundary.",),
+        handle_model=handle_model, loop_class=loop_class, conjugacy_class=conjugacy_class, acyclic=tuple(certificates))
 
 
 def compute_symplectic_homology(
@@ -435,6 +478,7 @@ def compute_symplectic_homology(
     handle_model: str = 'truncation',
     loop_class: tuple[int, ...] | None = None,
     conjugacy_class: str | None = None,
+    certificate_weight: int = DEFAULT_CERTIFICATE_WEIGHT,
 ) -> SymplecticResult:
     """The symplectic homology of the 4-manifold X obtained by Legendrian surgery on a link, as LH^Ho = HH(A)
     (Bourgeois, Ekholm and Eliashberg, arXiv:0911.0026, Corollary 5.7), in the given degrees j. LH^Ho_j is
@@ -447,8 +491,9 @@ def compute_symplectic_homology(
     :param degrees: the degrees j to report
     :param max_weight: use basis elements of action weight <= max_weight
     :param window: h_j is the rank of H_j(F_max_weight) -> H_j(F_max_weight + window); a degree is marked stable when
-        it equals the same rank one window lower. With window = 0, h_j is dim H_j(F_max_weight), which overcounts
-        near the cap, and nothing is marked stable
+        it equals the same rank one window lower. This is evidence and not a proof, and a stable rank can be too low
+        or too high. With window = 0, h_j is dim H_j(F_max_weight), which overcounts near the cap, and nothing is
+        marked stable
     :param simplify: first cancel pairs of generators (cancel.py). HH is unchanged, since the cancelled DGA is
         quasi-isomorphic to the original, but ranks at a finite cap can differ until both settle
     :param handle_model: for a PlatDiagram with 1-handles (X = (natural sum of S^1 x B^3) with 2-handles, still
@@ -470,13 +515,17 @@ def compute_symplectic_homology(
         'u0 u1^-1', '1' for contractible loops). It refines loop_class: for X = T*Sigma_g with g >= 2 every H_1 class
         holds infinitely many conjugacy classes. pi_1(X) needs a conjugacy algorithm (free, free abelian, or C'(1/6)
         small cancellation, see groups.py)
+    :param certificate_weight: first look for a proof that the DGA is acyclic (acyclicity_certificate) among words of
+        weight at most this. If there is one, every rank is 0 and nothing else is computed. 0 skips it. A LaurentDGA
+        given as source is not looked at
     :return: SymplecticResult; with handle_model='laurent', its predicted field holds the ranks one_relator.py
         predicts from group homology when the DGA has one chord with d x = +-(A - B) and the class's centraliser is
         known, and a warning lists the degrees where the computed rank differs
     """
+    degrees = _checked_degrees(degrees, max_weight, window)
     if handle_model == 'laurent':
         return _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value,
-                                            loop_class, conjugacy_class)
+                                            loop_class, conjugacy_class, certificate_weight)
     if loop_class is not None or conjugacy_class is not None:
         raise ValueError("loop_class and conjugacy_class need handle_model='laurent'")
     handle_levels = None
@@ -494,6 +543,10 @@ def compute_symplectic_homology(
         dga = QuiverDGA.from_plat_diagram(source, t_value=t_value, handle_levels=handle_levels)
         if handle_levels is not None and handle_model == 'truncation':
             _check_handle_weights(dga, handle_levels, max_weight + window)
+    model = handle_model if handle_levels is not None else None
+    acyclic = _acyclic_result(dga, degrees, max_weight, window, certificate_weight, model)
+    if acyclic is not None:
+        return replace(acyclic, handle_levels=handle_levels)
     dga, weights, cancelled = _simplified(dga, simplify)
     degrees = _checked_degrees(degrees, max_weight, window)
     cx = HochschildComplex(dga, weights)
@@ -527,8 +580,7 @@ def compute_symplectic_homology(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
         certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
         weights={g.name: w for g, w in zip(dga.generators, cx.weights, strict=True)}, conventions=conventions,
-        warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels,
-        handle_model=handle_model if handle_levels is not None else None)
+        warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels, handle_model=model)
 
 
 def _laurent_symplectic_homology(
@@ -541,18 +593,27 @@ def _laurent_symplectic_homology(
     t_value: int,
     loop_class: tuple[int, ...] | None,
     conjugacy_class: str | None = None,
+    certificate_weight: int = 0,
 ) -> SymplecticResult:
     """compute_symplectic_homology with handle_model='laurent': the handle letters always get cancelled against
     (cancel_units), since that is what makes the model small."""
+    dga = None
     if isinstance(source, LaurentDGA):
         ldga = source
     elif isinstance(source, QuiverDGA):
+        dga = source
         ldga = LaurentDGA.from_quiver_dga(source)
     else:
         if not source.has_one_handles():
             raise ValueError("handle_model='laurent' needs a diagram with 1-handles")
         ldga = LaurentDGA.from_plat_diagram(source, t_value=t_value,
                                             split_classes=loop_class is not None or conjugacy_class is not None)
+        dga = QuiverDGA.from_plat_diagram(source, t_value=t_value, handle_levels=1) if certificate_weight else None
+    if dga is not None:
+        acyclic = _acyclic_result(dga, degrees, max_weight, window, certificate_weight, 'laurent', loop_class,
+                                  conjugacy_class)
+        if acyclic is not None:
+            return acyclic
     ldga, pairs = cancel_units(ldga)
     degrees = _checked_degrees(degrees, max_weight, window)
     cx = LaurentHochschildComplex(ldga, loop_class=loop_class, conjugacy_class=conjugacy_class)

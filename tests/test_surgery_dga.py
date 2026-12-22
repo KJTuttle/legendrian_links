@@ -22,6 +22,8 @@ def plat(n_strands, front_crossings, **kwargs):
 def converted(name):
     n, crossings = PLATS[name] if name in PLATS else (LINKS[name]['n_strands'], LINKS[name]['front_crossings'])
     pd = plat(n, tuple(crossings))
+    if pd.lch_dga is None:
+        pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=0)
     return pd, QuiverDGA.from_plat_diagram(pd)
 
 

@@ -8,7 +8,9 @@ import legendrian_links as ll
 from legendrian_links.surgery import (
     HochschildComplex,
     QuiverDGA,
+    acyclicity_certificate,
     cancel,
+    check_certificate,
     compute_surgery_ch,
     compute_symplectic_homology,
 )
@@ -205,6 +207,19 @@ class TestEntryPoint(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_symplectic_homology(dga, [0], 0)
 
+    def test_diagram_is_not_changed(self):
+        """The surgery code builds its own DGA over Z and leaves the one on the diagram alone."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+        pd.set_lch(coeff_mod=3)
+        dga = pd.lch_dga
+        compute_symplectic_homology(pd, [0], 3)
+        compute_surgery_ch(pd, [0], 3)
+        self.assertIs(pd.lch_dga, dga)
+        with_handle = handle_plat(4, [], [2])
+        compute_symplectic_homology(with_handle, [0], 5)
+        self.assertEqual(with_handle.handle_max_degree, 1)
+        self.assertIsNone(with_handle.lch_dga)
+
 
 class TestOneHandles(unittest.TestCase):
 
@@ -234,7 +249,8 @@ class TestOneHandles(unittest.TestCase):
     def test_cancelling_handle(self):
         """One strand through one handle: X is B^4, so SH = 0. dim H_j(F_9) is not 0 near the cap (7 and 8 in
         degrees 9 and 10), while every persistent rank is."""
-        result = compute_symplectic_homology(handle_plat(1, [], [1]), range(-1, 12), 9, window=3)
+        result = compute_symplectic_homology(handle_plat(1, [], [1]), range(-1, 12), 9, window=3,
+                                             certificate_weight=0)
         self.assertEqual(result.handle_levels, 7)
         self.assertEqual(set(result.h.values()), {0})
         self.assertEqual((result.h_ranks[9][0], result.h_ranks[10][0]), (7, 8))
@@ -254,6 +270,32 @@ class TestOneHandles(unittest.TestCase):
             compute_symplectic_homology(handle_plat(3, [1], [1]), range(3), 5)
         with self.assertRaises(ValueError):
             compute_symplectic_homology(handle_plat(3, [], [1]), range(3), 5, handle_model='other')
+
+    def test_acyclic_is_proven(self):
+        """One component that passes twice through a 1-handle: d(c^1_00 - {1} c^1_10) = 1, so SH = 0. Without the
+        certificates two ranks look stable at 1."""
+        def pd():
+            return handle_plat(2, [0], [2])
+        plain = compute_symplectic_homology(pd(), range(2), 8, window=2, certificate_weight=0)
+        self.assertEqual((plain.h, plain.h_stable, plain.acyclic), ({0: 1, 1: 1}, {0: True, 1: True}, ()))
+        for model in ('truncation', 'etgu-lekili', 'laurent'):
+            result = compute_symplectic_homology(pd(), range(-1, 5), 8, window=2, handle_model=model)
+            self.assertEqual(set(result.h.values()), {0}, model)
+            self.assertEqual(len(result.acyclic), 1)
+            self.assertIn('proven', result.table())
+            self.assertEqual(len(result.to_dict()['acyclic']), 1)
+        certificate = compute_symplectic_homology(pd(), [0], 8).acyclic[0]
+        dga = QuiverDGA.from_plat_diagram(pd(), handle_levels=1)
+        self.assertTrue(check_certificate(dga, certificate))
+
+    def test_certificate_needs_every_component(self):
+        """A chord with d(e) = 1 on one component and an unknot on the other: only one empty loop is a boundary, and
+        the ranks are the unknot's."""
+        dga = QuiverDGA.from_terms([('e', 1, 0, 0), ('a', 1, 1, 1)], {'e': [(1, ())]})
+        self.assertEqual(acyclicity_certificate(dga, 4)[1], None)
+        result = compute_symplectic_homology(dga, range(3), 6, window=2)
+        self.assertEqual(result.acyclic, ())
+        self.assertEqual(result.h, {0: 1, 1: 1, 2: 1})
 
 
 if __name__ == '__main__':
