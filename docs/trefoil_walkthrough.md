@@ -340,7 +340,7 @@ quadrants. LCH counts the disks with exactly one positive corner. RSFT also coun
 
 (`set_disks` was called `set_disks_and_gradings`, and the old name still works. When it was named, in 2022, it
 also built the capping paths, whose rotation numbers gave the gradings. Gradings now come from the Maslov potentials
-of step 5, and the capping paths, which RSFT gradings use, are built only when needed.)
+of step 5. The capping paths are built only for `rsft_capping_path_grading`, which the tests use as a cross-check.)
 
 ### Corner types
 

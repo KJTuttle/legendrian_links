@@ -1,5 +1,4 @@
-"""Symplectic homology after surgery as Hochschild homology (surgery/hochschild.py, Plan 1), and with 1-handles
-(Plan 2)."""
+"""Symplectic homology after surgery as Hochschild homology (surgery/hochschild.py), with and without 1-handles."""
 import logging
 import unittest
 

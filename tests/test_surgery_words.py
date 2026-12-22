@@ -1,4 +1,4 @@
-"""Tests of cyclic words: the rotation sign, canonical representatives and the enumeration (milestone M3)."""
+"""Tests of cyclic words: the rotation sign, canonical representatives and the enumeration."""
 import itertools
 import unittest
 
@@ -23,7 +23,7 @@ def free_dga(chords):
     return QuiverDGA.from_terms([(f'c{i}', d, a, b) for i, (d, a, b) in enumerate(chords)], {})
 
 
-# The four necklace cases of the plan doc, with their counts of good cyclic words in degrees 0 to 7
+# Four small sets of chords, as (degree, top, bottom), with their counts of good cyclic words in degrees 0 to 7
 NECKLACE_CASES = {
     'unknot': ([(1, 0, 0)], [0, 1, 0, 1, 0, 1, 0, 1]),
     'knot 1,2,1,3': ([(1, 0, 0), (2, 0, 0), (1, 0, 0), (3, 0, 0)], [0, 2, 2, 7, 11, 23, 44, 101]),
@@ -117,13 +117,13 @@ class TestEnumeration(unittest.TestCase):
                 self.assertEqual(list(cyclic_words(dga, w, k, cap)), expected.get(k, []), (name, k, cap))
 
     def test_matches_brute_force(self):
-        """The pruned search equals brute force on every M1 example, up to weight 8 for the small ones and 6 for the
-        rest."""
+        """The pruned search equals brute force on the plats in PLATS and FAST_KNOTS, the hand-entered DGAs in
+        EXAMPLES and the NECKLACE_CASES, up to weight 8 for the small plats and 6 for the rest."""
         self.compare_with_brute_force(list(PLATS) + FAST_KNOTS, lambda name: 8 if name in self.SMALL else 6)
 
     @pytest.mark.slow
     def test_matches_brute_force_weight_8(self):
-        """The same on every M1 example up to weight 8 (about a minute)."""
+        """The same on all of those examples up to weight 8 (about a minute)."""
         self.compare_with_brute_force(list(PLATS) + FAST_KNOTS, lambda name: 8)
 
     def test_reps_are_canonical_and_sorted(self):

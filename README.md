@@ -435,7 +435,7 @@ $ python
 >>> pd.lch_dga.decompress_augmentations()
 ```
 
-Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. Here it keeps 8 of the 21:
+Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. `DGA.homotopy_cardinality` and `rulings.nrss_check` need every augmentation, so they then refuse with a `ValueError`. Here `fill_na` keeps 8 of the 21:
 
 ```pycon
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
@@ -448,7 +448,7 @@ Bilinearized homology and the rest then work as usual. With very many augmentati
 - **Output:** a dict from Poincaré polynomial to number of augmentations. The polynomials are those of `bilin_poincare_poly(aug, aug)`, and the counts add up to `n_augs`.
 - **Speed:** it handles 64 augmentations per machine word and skips free generators absent from the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`).
 - **Only $\mathbb{Z}/2$** for now, since it stores one bit per augmentation. $\mathbb{Z}/p$ is on the [to do list](#to-do-list).
-- The ungraded lists of the Petkova–Schwartz atlas grids can be recomputed exactly this way. [docs/results.md](docs/results.md) reports lists from a random sample, which are lower bounds.
+- This method has given exact m = 1 lists for 2,252 of the 2,352 Petkova–Schwartz grids that were first sampled ([docs/results.md](docs/results.md)). The other 100 are still random samples, which are lower bounds.
 
 ### Ruling polynomials
 
@@ -694,7 +694,7 @@ Legendrians in $\#^k(S^1\times S^2)$ are drawn in Gompf standard form with `k = 
 
 - The 1-handle strands occupy the top `sum(num_strands_per_handle)` positions in consecutive blocks: handle 0 the first `num_strands_per_handle[0]`, handle 1 the next, and so on.
 - The other `n_strands - sum(num_strands_per_handle)` strands close with cusps, so this number must be even. (`n_strands` counts all strands, and `crossings` may involve 1-handle strands.)
-- Strands are matched in reverse order across each handle: the top strand at its right returns as the bottom strand at its left. The Lagrangian resolution inserts a [half twist](#where-the-chords-come-from) for each handle with more than one strand.
+- In the front, each strand that leaves through the right side of a handle returns through its left side at the same height. The Lagrangian resolution inserts a [half twist](#where-the-chords-come-from) for each handle with more than one strand, so in the resolved diagram the strands are matched in reverse order: the top one on the right returns as the bottom one on the left.
 - Each handle is drawn as a pair of boxes around its strands, one on each edge. The number inside is the handle's index, the last index of its generators: box 0 is handle 0, of the generators `C0_i_j_0`.
 
 Example: `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through one 1-handle and closes the bottom two with cusps.
@@ -940,7 +940,7 @@ There are three models of the handles, chosen with `handle_model` (`sh_handle_mo
 
 `handle_model='laurent'` (surgery/laurent.py) replaces each 2-strand handle by an invertible letter, following [Etgü and Lekili](https://arxiv.org/abs/1703.04515), section 3.2, where `c^0_{12}` and `c^1_{21}` become `z_a` and `z_a^-1` and the other internal generators are dropped.
 
-- **Letters.** `u0, u1, ...` number the 2-strand handles in order from 0. With only 2-strand handles, `u_h` is handle h, drawn as box h + 1. Each letter's `source` field names the generator it replaces, such as `C0_0_1_1`.
+- **Letters.** `u0, u1, ...` number the 2-strand handles in order from 0. With only 2-strand handles, `u_h` is handle h, drawn as box h. Each letter's `source` field names the generator it replaces, such as `C0_0_1_1`.
 
 - **Why it works.** By their Lemma 10, the internal algebra of an n-strand handle is quasi-isomorphic to an A-infinity category K_n, which for n = 2 is just two mutually inverse arrows, for any Maslov potentials.
   - So a letter keeps the degree of `c^0_{12}` (any degree, not only 0).
@@ -1071,7 +1071,7 @@ For anyone with old pickles or results:
 ### Features
 
 - LCH with 1-handles for gradings mod 2 or mod 2r: infinitely many `c^p` fall in each degree, so no degree cutoff works. The finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12), already used for symplectic homology (`handle_model='etgu-lekili'`), would fix this, but it is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
-- Capping paths store too much information. We really only need them for rotation numbers.
+- Capping paths store too much information. We really only need them for rotation numbers. Only `rsft_capping_path_grading` uses them, which the tests use to cross-check the gradings from Maslov potentials.
 - Normalized Euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?
 - `DGA.linearized_poincare_counts` over $\mathbb{Z}/p$ for odd primes $p$. It now works over $\mathbb{Z}/2$ only, with one bit per augmentation, and $\mathbb{Z}/p$ needs more bits for each value.
@@ -1082,7 +1082,7 @@ For anyone with old pickles or results:
 - UI: the ordering of generators is annoyingly out of place. The page should also count numbers of augmentations.
 - A public web instance: the web app on a server with a web address, so that anyone can use it in a browser without installing the package.
 - Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
-- RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles, and Ng's LSFT. These are Phases 6 to 8 of the RSFT coding plan. No published construction defines RSFT for links in $\#^k(S^1\times S^2)$: Avdek's planar diagram algebra is for contactizations R x W, and Ekholm and Ng treat 1-handles only for LCH (hence the [`NotImplementedError`](#what-is-and-is-not-computed)).
+- RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles, and Ng's LSFT. No published construction defines RSFT for links in $\#^k(S^1\times S^2)$: Avdek's planar diagram algebra is for contactizations R x W, and Ekholm and Ng treat 1-handles only for LCH (hence the [`NotImplementedError`](#what-is-and-is-not-computed)).
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`).

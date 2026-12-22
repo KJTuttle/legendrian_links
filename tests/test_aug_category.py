@@ -166,7 +166,7 @@ class TestStructure(unittest.TestCase):
                 self.assertEqual(chord_part, bilinearized, (name, p, m))
 
     def test_duality(self):
-        """dim H^k Hom_+(e, e) = dim LCH^e_{1-k} (NRSSZ duality), the shortcut stage 1 of Plan 4 used."""
+        """dim H^k Hom_+(e, e) = dim LCH^e_{1-k} (NRSSZ duality), which homotopy.homotopy_cardinality uses."""
         for name, p, m in self.CASES:
             base, dga, augs = knot(name, p, m)
             for aug, e in zip(dga.augmentations[:6], augs[:6], strict=False):
@@ -220,8 +220,8 @@ class TestStructure(unittest.TestCase):
 class TestAutAndIsomorphism(unittest.TestCase):
 
     def test_isomorphism_is_homotopy(self):
-        """Isomorphism in H^0 Aug_+ is DGA homotopy for a knot with one base point (NRSSZ Proposition 5.17): every pair
-        of augmentations of the small knots, and of the first atlas knots, over F_2 and F_3."""
+        """Isomorphism in H^0 Aug_+ is DGA homotopy for a knot with one base point (NRSSZ v3, Proposition 5.19): every
+        pair of augmentations of the small knots, and of the first atlas knots, over F_2 and F_3."""
         plats = list(SMALL_KNOTS) + [(n, c) for _, n, c, _ in NG_ATLAS[:6]]
         n_isomorphic = 0
         for plat, p in itertools.product(plats, (2, 3)):
@@ -237,7 +237,8 @@ class TestAutAndIsomorphism(unittest.TestCase):
         self.assertGreater(n_isomorphic, 10)
 
     def test_aut_shortcut(self):
-        """When dim LCH_1 = 1, H^0 Hom_+(e, e) is the unit's line and |Aut e| = q - 1, as stage 1 assumed."""
+        """When dim LCH_1 = 1, H^0 Hom_+(e, e) is the unit's line and |Aut e| = q - 1, which
+        homotopy.homotopy_cardinality uses."""
         for name, p in itertools.product(SMALL_KNOTS, (2, 3, 5)):
             base, dga, augs = knot(name, p)
             for aug, e in zip(dga.augmentations[:8], augs[:8], strict=False):

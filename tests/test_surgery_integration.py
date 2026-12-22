@@ -1,4 +1,4 @@
-"""The legendrian-surgery command and the web app flag (milestone M8)."""
+"""The legendrian-surgery command and the web app flag."""
 import json
 import os
 import re
@@ -72,7 +72,8 @@ class TestSurgeryCommand(unittest.TestCase):
 
     @pytest.mark.slow
     def test_trefoil_reproduces_m7(self):
-        """The script gives the M7 numbers for the trefoil at cap 10, window 2."""
+        """The script gives the numbers of the README's trefoil table (section "Surgery contact homology"), at cap
+        10 and window 2."""
         result, _ = run_script('--link', 'm3_1', '--degrees', '0-4', '--max-weight', '10', '--window', '2')
         self.assertEqual([result.h[k] for k in range(5)], [3892, 109, 0, 0, 0])
         self.assertEqual([result.ch_bounds[k] for k in range(5)], [(3892, 3892), (109, 109), (0, 0), (1, 1), (0, 0)])

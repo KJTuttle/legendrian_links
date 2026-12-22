@@ -1,4 +1,4 @@
-"""Tests of the sparse exact ranks (milestone M5)."""
+"""Tests of the sparse exact ranks."""
 import math
 import random
 import unittest

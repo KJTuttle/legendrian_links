@@ -11,7 +11,7 @@ section says which). All runs below were made in December 2026.
 | [Petkova–Schwartz atlas](#petkovaschwartz-atlas) | 2,696 diagrams | every grading done; 6,014 symmetry pairs agree | `tests/test_petkova_atlas.py`, `tests/test_petkova_lch.py` |
 | [HOMFLY and Kauffman polynomials](#augmentation-counts-against-homfly-and-kauffman) | 2,419 diagrams | 0 disagree | rulings vs counts in `tests/test_lch_invariants.py` |
 | [Published DGAs and examples](#published-dgas-and-examples) | 5 papers | all agree (one omission found in a paper) | `tests/test_published_examples.py` |
-| [Separating Legendrians](#separating-legendrians-with-the-same-classical-invariants) | 7,700 pairs | 605 proven distinct | no |
+| [Separating Legendrians](#separating-legendrians-with-the-same-classical-invariants) | 7,700 pairs | 609 proven distinct | no |
 | [Symplectic homology](#symplectic-homology) | 5 manifolds | matches the known answers | `tests/test_surgery_hochschild.py`, `tests/test_surgery_laurent.py` |
 
 Run the fast tests with `python -m pytest` and the slow ones with `python -m pytest -m slow` (about 5 minutes).
@@ -56,8 +56,10 @@ Their grid rows count from the bottom, so a grid is read as `X[::-1], O[::-1]`; 
 
 For each diagram and each grading m (0, 1, 2 and every divisor of 2|r|): the number of m-graded augmentations over
 Z/2 and the set of linearized homology polynomials. Every (diagram, m) finished. When there were more than 50,000
-augmentations, the polynomials come from a 30-second random sample, so the list is a lower bound; this happened for
-2,351 of the m = 1 runs (the largest, G1779, has 1,720,516,608 augmentations at m = 1).
+augmentations, the polynomials of this run come from a 30-second random sample, so the list is a lower bound; this
+happened for 2,352 of the m = 1 runs, 23 of the m = 2 runs and 14 of the m = 0 runs. The largest m = 1 run is G2436
+(13n1692), with 2,542,620,639,232 augmentations. Exact m = 1 lists now exist for 2,252 of the 2,352 grids sampled at
+m = 1; G2436 is not one of them.
 
 - **Check:** pairs that Petkova–Schwartz list as each other's Legendrian mirror, reverse or mirror-reverse must have
   the same normalized counts and linearized homology. All 6,014 pairs agree.
@@ -106,11 +108,23 @@ the paper's DGA or plat and compares counts and homology.
 ## Separating Legendrians with the same classical invariants
 
 Petkova–Schwartz group their diagrams by knot type, tb and r, and note (their Remark 3.2) that the GRID invariants
-separate none of the pairs in a group. Of the 7,700 pairs of grids in the same group, 1,788 are related by the
-symmetries they list. Our counts and linearized homology prove 605 pairs to be different Legendrians. For 5,171 pairs
-nothing is settled, almost all because the m = 1 lists are sampled; complete lists would need tens of millions of
-augmentations per diagram (median 7.5 × 10^7). Counts over Z/3 at m = 0 and m ≥ 3 separated no more pairs. 49 pairs
-have complete and equal invariants, most of them 8a17; these are candidates for being the same Legendrian.
+separate none of the pairs in a group. The 7,700 pairs of grids in the same group split as follows:
+
+| Pairs | Status |
+|---|---|
+| 609 | proven to be different Legendrians |
+| 1,788 | related by the symmetries Petkova–Schwartz list |
+| 4,846 | complete and equal counts and linearized homology |
+| 370 | some linearized homology list is still sampled: for 366 an m = 1 list, for the other 4 only an m = 0 or m = 2 list |
+| 87 | neither grid has augmentations |
+
+- **Counts and linearized homology** prove 605 of the 609 pairs different.
+- **Bilinearized homology** proves the other 4, among the m14n21069 grids with tb 1 and r 0: G1717 and G1718 differ
+  from G1719 and G1720 in the set of Z-graded bilinearized polynomials over F_2, a Legendrian invariant by Bourgeois
+  and Chantraine ([arXiv:1210.7367](https://arxiv.org/abs/1210.7367), Theorem 1.1).
+- **No more pairs** were separated by the exact m = 1 lists or by counts over Z/3 at m = 0 and m ≥ 3.
+
+Equal invariants do not show that two grids are the same Legendrian.
 
 ## Symplectic homology
 

@@ -1,4 +1,4 @@
-"""Tests of the cyclic complex: d_cyc^2 = 0, weights drop along d_cyc, and word counts (milestone M4)."""
+"""Tests of the cyclic complex: d_cyc^2 = 0, weights drop along d_cyc, and word counts."""
 import unittest
 
 import pytest

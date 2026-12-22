@@ -579,7 +579,7 @@ class DGA(DGBase):
     def are_homotopy_equivalent(self, aug_1: dict[Symbol, Any], aug_2: dict[Symbol, Any]) -> bool:
         """Whether aug_1 and aug_2 are DGA homotopic: e_1 - e_2 = K d for an (e_1, e_2)-derivation K of degree +1. This
         is a linear system over Z/coeff_mod, the bilinearized differential from degree 0 to degree -1 (the argument is
-        in algebra/homotopy.py; for a knot it is isomorphism in Aug_+, NRSSZ arXiv:1502.04939, Proposition 5.17).
+        in algebra/homotopy.py; for a knot it is isomorphism in Aug_+, NRSSZ arXiv:1502.04939v3, Proposition 5.19).
         homotopy.homotopy gives the K."""
         return homotopy.homotopy(self, aug_1, aug_2) is not None
 
@@ -596,7 +596,10 @@ class DGA(DGBase):
 
     def homotopy_cardinality(self, automorphisms: Callable[[int], int | None] | None = None) -> homotopy.Cardinality:
         """The homotopy cardinality of the augmentation category over F_q, q = coeff_mod, or None with the reason
-        (homotopy.homotopy_cardinality, which explains automorphisms). Sets the homotopy classes first if needed."""
+        (homotopy.homotopy_cardinality, which explains automorphisms). Sets the homotopy classes first if needed.
+        Raises ValueError, before any of that, for a short list of augmentations or a homology_max_degree."""
+        if self.augmentations is not None:      # otherwise set_homotopy_classes says what is missing
+            homotopy.check_cardinality_data(self)
         if self.homotopy_classes is None:
             self.set_homotopy_classes()
         assert self.augmentations is not None and self.homotopy_classes is not None
@@ -736,7 +739,7 @@ class DGA(DGBase):
         self.homotopy_classes = self.n_homotopy_classes = None   # they index the old list
         LOG.info(f"Found {self.n_augs} augmentations of DGA")
 
-    def _set_n_augs_from_compressed(self) -> None:
+    def _count_augs_from_compressed(self) -> int:
         """Count the augmentations without expanding them: each free generator multiplies the count by coeff_mod.
         This is the full count even when aug_fill_na is set."""
         if self.augmentations_compressed is None:
@@ -745,4 +748,16 @@ class DGA(DGBase):
         for aug_c in self.augmentations_compressed:
             n_unset_vars = len([k for k, v in aug_c.items() if v is polynomials.UNSET_VAR])
             count += self.coeff_mod ** n_unset_vars
-        self.n_augs = count
+        return count
+
+    def _set_n_augs_from_compressed(self) -> None:
+        """Set self.n_augs to the full count, without expanding the augmentations."""
+        self.n_augs = self._count_augs_from_compressed()
+
+    def has_all_augmentations(self) -> bool:
+        """Whether self.augmentations lists every augmentation. It does not when aug_fill_na, or the fill_na of
+        decompress_augmentations, filled free variables with one value, or before the augmentations are decompressed.
+        Compared with the full count at each call, so it always describes the current list."""
+        if self.augmentations is None or self.augmentations_compressed is None:
+            return False
+        return len(self.augmentations) == self._count_augs_from_compressed()

@@ -535,8 +535,8 @@ def automorphism_count(dga: BasePointedDGA, e: Augmentation) -> int:
 def are_isomorphic(dga: BasePointedDGA, e_1: Augmentation, e_2: Augmentation) -> bool:
     """Whether e_1 and e_2 are isomorphic in H^0 Aug_+: some class f in H^0 Hom_+(e_1, e_2) has a g in
     H^0 Hom_+(e_2, e_1) with g f = 1 and f g = 1, found by listing the classes f.
-    For a knot with one base point this is DGA homotopy (NRSSZ Proposition 5.17), which algebra/homotopy.py decides by
-    linear algebra; this is the check against it. Raises TooManyElements above MAX_ENUMERATION classes."""
+    For a knot with one base point this is DGA homotopy (NRSSZ v3, Proposition 5.19), which algebra/homotopy.py decides
+    by linear algebra; this is the check against it. Raises TooManyElements above MAX_ENUMERATION classes."""
     p = dga.coeff_mod
     forward = cohomology(dga, m1_columns(dga, e_1, e_2), 0)
     backward = cohomology(dga, m1_columns(dga, e_2, e_1), 0)

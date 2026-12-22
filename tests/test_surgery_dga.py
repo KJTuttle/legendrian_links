@@ -1,4 +1,4 @@
-"""Tests of QuiverDGA and the converter from plat diagrams (milestone M1)."""
+"""Tests of QuiverDGA and the converter from plat diagrams."""
 import functools
 import logging
 import unittest

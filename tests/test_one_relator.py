@@ -1,5 +1,5 @@
-"""Predicted symplectic homology for one-relator laurent DGAs (surgery/one_relator.py, Step 4 of the conjugacy-class
-plan): the group homology of the centraliser, compared with the Hochschild computation."""
+"""Predicted symplectic homology for one-relator laurent DGAs (surgery/one_relator.py): the group
+homology of the centraliser, compared with the Hochschild computation."""
 import logging
 import unittest
 from collections import defaultdict

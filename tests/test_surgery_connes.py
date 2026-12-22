@@ -1,8 +1,8 @@
-"""The computer check of the proof (milestone M9): reduced cyclic homology through Connes' (b, B) bicomplex equals the
-homology of the cyclic complex at every weight cap.
+"""Two independent computations compared at the same weight caps: reduced cyclic homology through Connes' (b, B)
+bicomplex, and the homology of the cyclic complex.
 
 The comparison is with dim H_k(F_W) of the cyclic complex at the same cap W, not with the persistence rank that
-compute_surgery_ch reports, since the proof identifies the two truncated complexes.
+compute_surgery_ch reports, so that both sides are truncated in the same way.
 """
 import unittest
 

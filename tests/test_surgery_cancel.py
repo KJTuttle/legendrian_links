@@ -1,4 +1,4 @@
-"""Cancelling pairs of generators (surgery/cancel.py), the acyclicity certificate and growth estimates (Plan 3)."""
+"""Cancelling pairs of generators (surgery/cancel.py), the acyclicity certificate and growth estimates."""
 import unittest
 from fractions import Fraction
 

@@ -27,8 +27,8 @@ class TestLinks(unittest.TestCase):
             t_labeled_segments = [ls for ls in knot['line_segments'] if ls.t_label]
             self.assertEqual(len(t_labeled_segments), 1)
 
-        # Each capping path should have rotation an odd multiple of 1/2. Capping paths are only built when the RSFT
-        # grading needs them (Z gradings, all rot = 0), so build them here to check them for every link.
+        # Each capping path should have rotation an odd multiple of 1/2. Capping paths are only a cross-check of
+        # the RSFT gradings and are not built by default, so build them here to check them for every link.
         pd._ensure_capping_paths()
         self.assertGreater(len(pd.capping_paths), 0)
         for cp in pd.capping_paths:

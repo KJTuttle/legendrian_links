@@ -1,4 +1,4 @@
-"""Homology of the cyclic complex against the prototype's numbers and known answers (milestones M5 onwards)."""
+"""Homology of the cyclic complex against the numbers of an earlier prototype and known answers."""
 import json
 import logging
 import unittest
@@ -22,7 +22,7 @@ def ranks(name, degrees, caps, window):
 
 
 class TestPrototypeNumbers(unittest.TestCase):
-    """The persistence ranks recorded by the prototype in the plan doc, at the same caps and windows."""
+    """The persistence ranks recorded by an earlier prototype of this code, at the same caps and windows."""
 
     def test_unknot_tb_minus_1(self):
         """n = 4, crossings [1]: Q in degree 1, and in degree 3 once the cap reaches 6 (window 3)."""

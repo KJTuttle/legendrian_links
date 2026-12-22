@@ -362,7 +362,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """Find composable pairs of chords and all rigid disks (via the graph of disk segments). Gradings come from
         the Maslov potentials (assign_local_maslov_potentials), not from here."""
         self._set_composable_pairs()
-        # Capping paths are only needed for RSFT gradings; _ensure_capping_paths builds them when needed.
+        # Capping paths are not built here: only rsft_capping_path_grading, a cross-check for the tests, needs them.
         self._set_plat_segments()
         self._set_disk_graph()
         self._set_disks()
@@ -717,7 +717,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
                     ls.maslov_potential += 1
 
     def _ensure_capping_paths(self) -> None:
-        """Build the capping paths if they have not been built yet. Only RSFT gradings need them."""
+        """Build the capping paths if they have not been built yet. Only rsft_capping_path_grading needs them, which
+        the tests use to cross-check the gradings from Maslov potentials (rsft_word_grading)."""
         if hasattr(self, "capping_paths") and isinstance(self.capping_paths, list) and len(self.capping_paths) > 0:
             return
         LOG.debug("[Capping] ensuring capping paths (lazy build)")

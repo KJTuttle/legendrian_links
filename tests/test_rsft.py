@@ -1,6 +1,6 @@
 """Tests of the RSFT DGA (Avdek's planar diagram algebra, arXiv:2205.13031).
 
-The worked examples and their sources are in the plan "RSFT in legendrian_links: coding plan and test examples".
+The worked examples are written out below; the polyfillable link is from his section 6.5.
 Differentials are compared as sets of monomials, each monomial a tuple of generator names such as ('{2,4}', '{1}'),
 so the tests do not depend on how the code stores words. The empty tuple is the constant term 1. Coefficients
 are mod 2, so a monomial is either in the differential or not.
@@ -333,7 +333,7 @@ def test_knot_reduces_to_chekanov_eliashberg(name):
     assert ce == differential_terms(pd)
 
 
-# --- Phase 1: direct inscription (pda.py) against the original method ----------------------------------------------
+# --- Direct inscription (pda.py) against the original method -------------------------------------------------------
 
 def rsft_words(**kwargs):
     """A diagram with its RSFT generators set, without building the DGA."""
@@ -371,7 +371,7 @@ def test_order_output_words_rule():
     assert order_output_words([]) == ()
 
 
-# --- Phase 2: the algebra option ----------------------------------------------------------------------------------
+# --- The algebra option -------------------------------------------------------------------------------------------
 
 def sorted_terms(terms):
     return {tuple(sorted(t)) for t in terms}
@@ -445,7 +445,7 @@ def test_polyfillable_in_quotient_algebras(rsft_algebra):
         assert sympy.expand(poly - 2 * (1 + r) * p * (1 + q)) == 0
 
 
-# --- Phase 3: F[H1] coefficients -------------------------------------------------------------------------------------
+# --- F[H1] coefficients ----------------------------------------------------------------------------------------------
 
 def t_differentials(pd):
     """Map generator name -> its differential as a commutative sympy expression in the generators and the T_j."""
@@ -516,7 +516,7 @@ def test_d_squared_with_h1_coefficients(name, rsft_algebra):
     assert pd.rsft_dga.check_d_squared() == []
 
 
-# --- Phase 4: gradings when a rotation number is nonzero -------------------------------------------------------------
+# --- Gradings when a rotation number is nonzero ----------------------------------------------------------------------
 
 # Random plats with nonzero rotation numbers, (n_strands, front_crossings) -> rotation numbers.
 ROTATING_LINKS = {
@@ -579,7 +579,7 @@ def test_maslov_gradings_agree_with_capping_paths(name):
         assert g.grading == pd.rsft_capping_path_grading(g), str(g)
 
 
-# --- Partitions of the link (Phase 5 of the RSFT plan) -------------------------------------------------------------
+# --- Partitions of the link ----------------------------------------------------------------------------------------
 
 def lin_polys(dga):
     return sorted(map(str, dga.lin_poly_list))
