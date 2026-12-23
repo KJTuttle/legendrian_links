@@ -1,3 +1,4 @@
+import re
 import unittest
 
 import sympy
@@ -194,6 +195,19 @@ class TestEtnyreNg(unittest.TestCase):
             ours = pd.lch_dga.differentials[g].expression.xreplace(move_base_point)
             self.assertEqual(sympy.expand(ours - differential), 0, f"d({g})")
             self.assertEqual(pd.lch_dga.gradings[g], grading, f"|{g}|")
+
+
+class TestNotesOfTheExamples(unittest.TestCase):
+    """The notes in links.json that give a tb."""
+
+    def test_tb(self):
+        notes = {name: re.search(r'tb ?= ?(-?\d+)', link['comment']) for name, link in LINKS.items()}
+        given = {name: int(match[1]) for name, match in notes.items() if match}
+        self.assertLessEqual({'4_1', '6_1'}, set(given))
+        for name, tb in given.items():
+            pd = ll.PlatDiagram(LINKS[name]['n_strands'], LINKS[name]['front_crossings'], lazy_disks=True,
+                                lazy_lch=True, lazy_rsft=True)
+            self.assertEqual([knot['tb'] for knot in pd.knots], [tb], name)
 
 
 if __name__ == '__main__':

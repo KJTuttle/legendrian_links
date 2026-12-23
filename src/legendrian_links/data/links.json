@@ -20,7 +20,7 @@
     "front_crossings": [1,2,2,0,0,1,1]
   },
   "6_1": {
-    "comment": "6_1 with an augmentation, which cannot come from a filling since tb=-3",
+    "comment": "6_1 with an augmentation, which cannot come from a filling since tb=-5",
     "n_strands": 4,
     "front_crossings": [1,2,2,0,0,0,0,1,1]
   },
