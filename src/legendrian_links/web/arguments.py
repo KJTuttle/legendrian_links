@@ -13,7 +13,7 @@ from typing import Any
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.rsft import RSFT_ONE_HANDLES_MESSAGE
 from legendrian_links.surgery import parse_degrees
-from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, entry_called, find_names, plain_form
+from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, entry_called, find_names, has_words, plain_form
 
 # What a bare / shows, as URL arguments
 HOME_ARGS = {'link': 'm3_1', 'auto_dgas': 'lch'}
@@ -276,7 +276,7 @@ def is_prime(p: int) -> bool:
 
 def unused_name(name: str) -> BadRequest:
     """Why a link name does not give one link: several have it, only mirrors or the like do, or none does. Then it
-    lists the links whose name or note contains every word of it."""
+    lists the links that have every word of it (has_words)."""
     found = find_names(name)
     same = [item for item in found if item.same]
     if same:
@@ -286,7 +286,7 @@ def unused_name(name: str) -> BadRequest:
         return BadRequest(f"No link here is called {name!r}, only {near}", 'link', choices=found)
     words = name.lower().split()
     matches = [Found(key, entry['note'], same=False, mirror=False) for key, entry in LINK_NAMES.items()
-               if words and all(word in f"{key} {entry['note']}".lower() for word in words)]
+               if words and has_words(words, key, entry['note'])]
     if not matches:
         return BadRequest(f"Unknown link {name!r}: choose one from the list in the form", 'link')
     count = '1 link matches' if len(matches) == 1 else f'{len(matches)} links match'

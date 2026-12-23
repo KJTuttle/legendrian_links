@@ -7,6 +7,7 @@ mirror image each one is. A link is never found as its mirror: the mirror is onl
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 from legendrian_links import atlas
@@ -123,6 +124,19 @@ def find_names(text: str) -> list[Found]:
             found.append(Found(name, f'{mirror_note(name)}; {note}' if same else mirror_note(name), same,
                                mirror=mirror is not None))
     return sorted(found, key=lambda item: not item.same)
+
+
+def has_words(words: Sequence[str], name: str, note: str) -> bool:
+    """Whether a link has every word of a search: its name, with or without its m or K, starts with the word, or its
+    note has a word that does. A number must be all of a number of the note, so 1 does not find tb -1 or tb 10."""
+    plain = plain_form(name)
+    names = (plain, plain.removeprefix('m'), plain.removeprefix('k'))
+    for word in words:
+        start = plain_form(word)
+        in_note = (r'(?<![\w-])' if word[0].isdigit() else r'(?<!\w)') + re.escape(word) + r'(?!\d)'
+        if not (start and any(text.startswith(start) for text in names)) and not re.search(in_note, note.lower()):
+            return False
+    return True
 
 
 def entry_called(text: str) -> str | None:

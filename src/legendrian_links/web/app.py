@@ -87,7 +87,7 @@ from legendrian_links.web.jobs import (
     read_timeout,
     run_with_timeout,
 )
-from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names
+from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names, has_words
 from legendrian_links.web.store import (
     ResultStore,
     SavedResult,
@@ -358,12 +358,12 @@ def form_page() -> Response:
 # --- Search ---
 
 def search_links(text: str, found: list[Found], limit: int = SEARCH_LIMIT) -> list[dict[str, str]]:
-    """The links found by the name text, then those whose name or note contains every word of it, names that start with
+    """The links found by the name text, then the others that have every word of it (has_words), names that start with
     the first word first."""
     names = {item.name for item in found}
     words = text.lower().split()[:MAX_SEARCH_WORDS]
     others = [item for item in link_names_list() if item['name'] not in names
-              and all(word in f"{item['name']} {item['note']}".lower() for word in words)]
+              and has_words(words, item['name'], item['note'])]
     if words:
         others.sort(key=lambda item: not item['name'].lower().startswith(words[0]))
     return ([{'name': item.name, 'note': item.note} for item in found] + others)[:limit]

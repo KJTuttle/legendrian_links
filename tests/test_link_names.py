@@ -3,7 +3,7 @@ import unittest
 
 from legendrian_links.data import LINKS
 from legendrian_links.grid_diagrams import jones_polynomial_plat
-from legendrian_links.web.names import LINK_NAMES, entry_called, find_names, read_table_name
+from legendrian_links.web.names import LINK_NAMES, entry_called, find_names, has_words, read_table_name
 
 # The Jones polynomials of the Knot Atlas (katlas.org/wiki/<knot>), as {power: coefficient}
 ROLFSEN_JONES = {
@@ -88,6 +88,24 @@ class TestLinkNames(unittest.TestCase):
     def test_other_text(self):
         for text in ('', 'nope', '8_19', 'm3', 'L5a1_9', '3_1_7', 'q + 2', 'tb -1'):
             self.assertEqual(find_names(text), [], text)
+
+    def test_search_by_words(self):
+        def found(text):
+            return [name for name, entry in LINK_NAMES.items() if has_words(text.lower().split(), name, entry['note'])]
+        # The start of a name, with or without its m or K, and not characters inside it
+        self.assertEqual(found('10_1'), ['m10_132_v', 'm10_132_nv', 'K10_140_1', 'K10_140_2'])
+        self.assertEqual(found('l10n5'), found('L10n5'))
+        self.assertIn('m(L10n54)_1', found('L10n5'))
+        for text in ('5_1', '7_2', '139', '(', '0_1'):
+            self.assertEqual(found(text), [], text)
+        # The start of a word of the note, or a whole number of it
+        self.assertEqual(found('tref'), ['m3_1', 'poly_double_trefoil'])
+        self.assertIn('L2a1_1', found('component atlas'))
+        self.assertIn('unknot', found('tb -1'))
+        self.assertTrue(found('tb 1'))
+        for name in found('tb 1'):
+            self.assertRegex(LINK_NAMES[name]['note'], r'(?<![-\d])1(?!\d)')
+        self.assertFalse(set(found('tb -10')) & {'unknot', 'L2a1_1'})
 
 
 if __name__ == '__main__':

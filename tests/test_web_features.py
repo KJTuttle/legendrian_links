@@ -529,6 +529,8 @@ class TestPages(unittest.TestCase):
             self.assertIn('Other tables can differ', found['about'])
             text = self.client.get('/export.json', query_string={'link': typed}).get_data(as_text=True)
             self.assertIn("m3_1 (right-handed trefoil, the mirror of Rolfsen's 3_1). Names follow", text)
+            # Not the links that only have these characters in their names, such as L6a3_1
+            self.assertEqual([item['name'] for item in found['links']], ['m3_1'])
         self.assertIn('only links that may be its mirror: K9_46 from lch.sage', self.error_of('link=9_46')[0])
         self.assertEqual(json.loads(self.client.get('/api/search?q=trefoil').data)['about'], '')
         # A saved result says it too
