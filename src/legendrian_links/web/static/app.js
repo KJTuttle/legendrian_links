@@ -119,12 +119,22 @@ document.querySelectorAll('.search[data-search]').forEach(setUpSearch);
 
 // --- Picking augmentations: their rows and columns in the table of pairs, and their rows in the table of augmentations ---
 
+// Marks elements as picked or not. A button tells screen readers too
+function setOn(elements, on) {
+  for (const element of elements) {
+    element.classList.toggle('on', on);
+    if (element.matches('button')) element.setAttribute('aria-pressed', on);
+  }
+}
+
+setOn(document.querySelectorAll('button.disk-term, button.chord, button.aug'), false);
+
 function pickAugmentation(button) {
   // Each DGA's section has its own tables, so a pick stays in its section
   const section = button.closest('section') || document;
   const aug = button.dataset.aug;
   const on = !button.classList.contains('on');
-  section.querySelectorAll(`button.aug[data-aug="${aug}"]`).forEach((b) => b.classList.toggle('on', on));
+  setOn(section.querySelectorAll(`button.aug[data-aug="${aug}"]`), on);
   const picked = new Set(Array.from(section.querySelectorAll('table.augs button.aug.on, table.pairs button.aug.on'),
                                     (b) => b.dataset.aug));
   section.querySelectorAll('table.pairs td[data-i]').forEach((cell) => {
@@ -167,21 +177,20 @@ document.addEventListener('click', (event) => {
     const disks = document.querySelectorAll(`[data-mark="disk-${term.dataset.disk}"]`);
     if (!disks.length) return;
     const on = !term.classList.contains('on');
-    document.querySelectorAll(`button.disk-term[data-disk="${term.dataset.disk}"]`).forEach((b) => b.classList.toggle('on', on));
-    disks.forEach((d) => d.classList.toggle('on', on));
+    setOn(document.querySelectorAll(`button.disk-term[data-disk="${term.dataset.disk}"]`), on);
+    setOn(disks, on);
     if (on) showDrawing(term, disks);
   } else if (chord) {
     const marks = document.querySelectorAll(`[data-mark="chord-${chord.dataset.chord}"]`);
     if (!marks.length) return;
     const on = !chord.classList.contains('on');
-    chord.classList.toggle('on', on);
-    marks.forEach((m) => m.classList.toggle('on', on));
+    setOn([chord], on);
+    setOn(marks, on);
     if (on) showDrawing(chord, marks);
   } else if (event.target.closest('button.aug')) {
     pickAugmentation(event.target.closest('button.aug'));
   } else if (event.target.closest('button.clear-marks')) {
-    document.querySelectorAll('svg.plat .on, button.disk-term.on, button.chord.on, button.aug.on')
-      .forEach((e) => e.classList.remove('on'));
+    setOn(document.querySelectorAll('svg.plat .on, button.disk-term.on, button.chord.on, button.aug.on'), false);
     document.querySelectorAll('.picked, .picked-both').forEach((e) => e.classList.remove('picked', 'picked-both'));
   } else if (event.target.closest('button.copy')) {
     const button = event.target.closest('button.copy');
