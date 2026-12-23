@@ -5,12 +5,12 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from . import utils
+from . import aug_sweep, utils
 from .algebra import DGA
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
 from .grid_diagrams import GridDiagram
-from .lch import LCHMixin
+from .lch import LCHMixin, check_aug_method
 from .rsft import RSFTMixin
 
 LOG = utils.get_logger(__name__)
@@ -112,6 +112,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         front_crossings = list(front_crossings or [])
         self._check_arguments(n_strands, front_crossings, n_copy, num_one_handle, num_strands_per_handle or [])
         self.lch_dga: DGA | None = None
+        self.lch_dgas_by_t: dict[tuple[int, ...], DGA] | None = None
         self.rsft_dga: DGA | None = None
         self.grid_diagram: GridDiagram | None = None  # set by from_grid
         self.n_strands = n_strands
@@ -401,23 +402,39 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         lazy_bilin: bool = False,
         coeff_mod: int = 2,
         t_values: tuple[int, ...] | str | None = None,
+        aug_method: str = 'solver',
     ) -> None:
-        """Build self.lch_dga. The steps are in lch.py.
+        """Build self.lch_dga. The steps are in lch.py. self.lch_dga and self.lch_dgas_by_t change only when all the
+        DGAs are built, so they stay as they were when this raises.
 
         :param t_values: Values of the t_j in augmentations: None for every t_j = -1, a tuple with one value per
             component, or 'all' to also find the augmentations at every choice of units (self.lch_dgas_by_t and
             self.lch_n_augs_by_t), as for links, where augmentations need not send each t_j to -1.
+        :param aug_method: 'solver' solves the equations of the DGA (polynomials.zero_set). 'sweep' lists every
+            augmentation by one sweep of the front (aug_sweep.py), in another order. It needs a link in R^3 with every
+            rotation number 0, as this DGA is graded over Z, and a prime coeff_mod, and otherwise raises ValueError.
+            With lazy_augs the DGA remembers the choice. The limits of the sweep are arguments of set_augmentations,
+            so for a list over a limit use lazy_augs=True and then self.lch_dga.set_augmentations(max_rows=...).
         """
+        check_aug_method(aug_method)
         # With 1-handles the internal generators c^p are kept up to degree handle_max_degree. Augmentations only see
         # degrees 0 and 1, so they need handle_max_degree >= 1, and the (bi)linearized polynomials are cut off at
         # degree handle_max_degree - 1, the last degree whose homology the truncation leaves right.
-        if self.has_one_handles() and not lazy_augs and self.handle_max_degree < 1:
+        # The sweep refuses 1-handles by itself.
+        if self.has_one_handles() and not lazy_augs and self.handle_max_degree < 1 and aug_method == 'solver':
             raise ValueError(f"Augmentations with 1-handles need handle_max_degree >= 1, not {self.handle_max_degree}")
         self._set_lch_grading_mod()
         self._set_t_variables()
         self._set_lch_generators()
         self._set_handle_generators()
-        self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod, t_values=t_values)
+        self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod, t_values=t_values,
+                          aug_method=aug_method)
+
+    def _sweep_source(self, p: int, grading_mod: int, t_values: Sequence[int],
+                      maslov_shifts: Sequence[int] | None) -> aug_sweep.SweepSource:
+        """The sweep as the source of the augmentations of an LCH DGA of this diagram (lch.py). It is here because
+        aug_sweep imports rulings, which imports lch. ValueError for what the sweep refuses (aug_sweep.plat_front)."""
+        return aug_sweep.plat_source(self, aug_sweep.plat_front(self, p, grading_mod, t_values, maslov_shifts))
 
     def set_rsft(
         self,

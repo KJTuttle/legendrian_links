@@ -35,6 +35,45 @@ class TestDGA(unittest.TestCase):
         self.assertEqual(dga.coefficient_subs, new_dga.coefficient_subs)
         self.assertEqual(dga.coefficient_gradings, new_dga.coefficient_gradings)
 
+    def test_a_new_list_clears_the_old_one(self):
+        """m8_21 over Z/2 has 16 augmentations, and fill_na=0 lists 5 of them. set_augmentations(decompress=False) then
+        counted 16 but kept the list of 5."""
+        pd = ll.PlatDiagram(n_strands=6, front_crossings=[1, 1, 3, 3, 2, 2, 1, 3])
+        pd.set_lch()
+        dga = pd.lch_dga
+        dga.decompress_augmentations(fill_na=0)
+        dga.set_all_bilin()
+        dga.set_homotopy_classes()
+        self.assertEqual((dga.n_augs, len(dga.augmentations)), (5, 5))
+        dga.set_augmentations(decompress=False)
+        self.assertEqual(dga.n_augs, 16)
+        self.assertEqual((dga.augmentations, dga.bilin_polys, dga.lin_poly_list, dga.bilin_poly_list,
+                          dga.homotopy_classes, dga.n_homotopy_classes), (None, {}, None, None, None, None))
+
+    def test_counts_keep_an_expanded_list(self):
+        """A pickle with only the expanded augmentations: linearized_poincare_counts finds the compressed ones and
+        leaves the list, its number and its polynomials as they are, for the full list and for one of fill_na."""
+        pd = ll.PlatDiagram(n_strands=6, front_crossings=[1, 1, 3, 3, 2, 2, 1, 3])
+        pd.set_lch()
+        for fill_na, n_augs in ((None, 16), (0, 5)):
+            dga = pd.lch_dga
+            dga.set_augmentations(decompress=False)
+            dga.decompress_augmentations(fill_na=fill_na)
+            dga.set_all_bilin()
+            dga.augmentations_compressed = None
+            with tempfile.TemporaryDirectory() as d:
+                dga.pickle(os.path.join(d, 'expanded.pk'), compress=False)
+                loaded = ll.DGA.from_pickle(os.path.join(d, 'expanded.pk'))
+            self.assertIsNone(loaded.augmentations_compressed)
+            kept = (loaded.augmentations, loaded.bilin_polys, loaded.lin_poly_list, loaded.bilin_poly_list)
+            self.assertEqual(sum(loaded.linearized_poincare_counts().values()), 16)
+            self.assertEqual((len(loaded.augmentations), loaded.n_augs, len(loaded.bilin_polys)),
+                             (n_augs, n_augs, n_augs ** 2))
+            for old, new in zip(kept, (loaded.augmentations, loaded.bilin_polys, loaded.lin_poly_list,
+                                       loaded.bilin_poly_list), strict=True):
+                self.assertIs(old, new)
+            self.assertEqual(loaded.has_all_augmentations(), fill_na is None)
+
     def test_pickle_from_old_modules(self):
         """A trefoil LCH DGA over Z/2 pickled before the package existed, when Differential lived in the top-level
         module algebra. It still loads, with the same differentials and augmentations as one computed now."""

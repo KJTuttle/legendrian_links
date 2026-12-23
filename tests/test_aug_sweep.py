@@ -210,7 +210,7 @@ class TestList(unittest.TestCase):
 class TestDropping(unittest.TestCase):
 
     def test_trefoil(self):
-        """The dropping removes one matrix from each of the last two layers of the trefoil over F_2."""
+        """The dropping removes one matrix from the last layer of the trefoil over F_2, and none from the others."""
         self.assertEqual(aug_sweep.layer_sizes(trefoil_front(2)), [1, 2, 3, 2])
         self.assertEqual(aug_sweep.layer_sizes(trefoil_front(2), prune=False), [1, 2, 3, 3])
 
