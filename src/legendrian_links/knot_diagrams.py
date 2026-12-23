@@ -139,8 +139,8 @@ def planar_diagram_code(diagram: GridDiagram | PlatDiagram) -> list[list[int]]:
 
     The crossings cut the knot into 2c arcs, numbered 0, ..., 2c - 1 along it. At a crossing i is the incoming under
     arc, and j, k, l follow counterclockwise, so k is the outgoing under arc. This is the convention of KnotTheory
-    (katlas.org, "Planar Diagrams"), which numbers the arcs from 1, and of SnapPy. It fixes the knot with its
-    orientation, not only up to its mirror image. The crossings are listed in the order in which the knot goes under.
+    (katlas.org, "Planar Diagrams"), which numbers the arcs from 1. It gives another program exactly this knot, and not
+    its mirror image. The crossings are listed in the order in which the knot goes under.
 
     A diagram without crossings, which is an unknot, gives an empty list. Raises TypeError or ValueError as knot_grid
     does for anything but a knot given by a grid or by a plat without 1-handles.
