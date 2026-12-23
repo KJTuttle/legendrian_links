@@ -60,6 +60,7 @@ from legendrian_links.web.arguments import (
 from legendrian_links.web.compute import (
     HANDLE_TINTS,
     JINJA_ENV,
+    TOOLS_MARK,
     Outcome,
     classical_invariants,
     comparable_invariants,
@@ -277,6 +278,8 @@ def link_names_list() -> list[dict[str, str]]:
 def render_page(args: Any, result: PageResult, notes: list[str], req: LinkRequest | None = None) -> Response:
     """The main page: the form, filled in from args, then an error, notes or the still-computing message, the tools
     for the result (export, compare, code) and the results."""
+    # The results were rendered by the results template, which escapes what it shows
+    summary, _, sections = (Markup(part) for part in result.html.partition(TOOLS_MARK))
     page = INDEX_TEMPLATE.render(
         form=form_state(args, req),
         link_names=link_names_list(),
@@ -300,8 +303,8 @@ def render_page(args: Any, result: PageResult, notes: list[str], req: LinkReques
         editable=req is not None,
         # A first visit (no arguments) opens the form, so a new user sees where to start
         form_open=not request.args,
-        # The results were rendered by the results template, which escapes what it shows
-        results=Markup(result.html) if result.html else None,
+        summary=summary,
+        sections=sections,
     )
     return make_response(page, result.status)
 

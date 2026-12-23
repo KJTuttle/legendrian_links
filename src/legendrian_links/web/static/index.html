@@ -25,8 +25,8 @@
 </p>
 {% endif %}
 
-<details id="form" {% if form_open or (results is none and not computing) %}open{% endif %}>
-<summary>{% if results is none %}<h1>Choose a link and what to compute</h1>
+<details id="form" {% if form_open or (not summary and not computing) %}open{% endif %}>
+<summary>{% if not summary %}<h1>Choose a link and what to compute</h1>
 {%- elif form_open %}<span class="title">Choose a link and what to compute</span>
 {%- else %}Change the link or what to compute{% endif %}</summary>
 <p class="examples">Or open an example:
@@ -207,24 +207,25 @@
 </form>
 </details>
 
-{% if label and (results is not none or error or computing) %}
+{% if summary %}{{ summary }}{% endif %}
+{% if label and (summary or error or computing) %}
 <div class="tools">
-  {% if saved %}<span class="aside">Saved result: computed {{ saved.created | datetime }} in {{ '%.1f' % saved.seconds }} s.</span>{% endif %}
-  {% if results is not none %}
-  <span>Export: <a href="/export.json?{{ query }}">JSON</a> · <a href="/export.csv?{{ query }}">CSV</a> · <a href="/export.tex?{{ query }}">LaTeX</a></span>
-  <a href="/compare?a={{ query | urlencode }}">Compare with another link</a>
-  <a href="/similar?{{ query }}">Saved links with the same invariants</a>
-  {% endif %}
   {% if editable %}<a href="/editor?{{ query }}">Edit the plat</a>{% endif %}
+  {% if summary %}
+  <a href="/compare?a={{ query | urlencode }}">Compare this link</a>
+  <a href="/similar?{{ query }}">Same invariants</a>
+  <span class="exports">Export <a href="/export.json?{{ query }}">JSON</a> <a href="/export.csv?{{ query }}">CSV</a>
+    <a href="/export.tex?{{ query }}">LaTeX</a></span>
+  {% endif %}
+  <details class="python">
+    <summary>Python code</summary>
+    <pre class="code"><code id="python-code">{{ python_code }}</code></pre>
+    <button type="button" class="copy js-only" data-copy="python-code">Copy</button>
+  </details>
+  {% if saved %}<span class="aside saved">Saved result: computed {{ saved.created | datetime }} in {{ '%.1f' % saved.seconds }} s</span>{% endif %}
 </div>
-<details class="python">
-  <summary>Python code for this computation</summary>
-  <pre class="code"><code id="python-code">{{ python_code }}</code></pre>
-  <button type="button" class="copy" data-copy="python-code">Copy</button>
-</details>
 {% endif %}
-
-{% if results is not none %}{{ results }}{% endif %}
+{{ sections }}
 {% endblock %}
 {% block script %}
 <script>

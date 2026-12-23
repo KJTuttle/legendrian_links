@@ -1,93 +1,123 @@
 {% import "svg_macro.html" as svg %}
 {% import "dga_macro.html" as dga_macro %}
-{# A summary of the main answers, whose row names lead to the full sections below #}
+{% from "guide_macro.html" import guide %}
+{% set knots = svg_context["knots"] %}
 {% set show_at_most = 4 %}
 {% macro some(items, show=show_at_most) -%}
-{% for p in items[:show] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}{% if items | length > show %} and {{ items | length - show }} more{% endif %}
+{% for p in items[:show] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}{% if items | length > show %} <small>and {{ items | length - show }} more</small>{% endif %}
 {%- endmacro %}
 {# A value that can still change with the weight cap says so beside the number #}
 {% macro truncated(value, stable) -%}
 {{ value }}{% if not stable %} <span class="unstable">not stable</span>{% endif %}
 {%- endmacro %}
+{% macro fact(name, wide=false) -%}
+<div{% if wide %} class="wide"{% endif %}><dt>{{ name }}</dt><dd>{{ caller() }}</dd></div>
+{%- endmacro %}
 {% set unmarked = "Unmarked values are stable, which is evidence, not proof." %}
+
+{# The main invariants #}
 <section class="summary" aria-label="Summary">
-<table class="summary">
-  <tr>
-    <th><a href="#diagram">Diagram</a></th>
-    <td>{% if link_note %}{{ link_note.rstrip('.') | links }}. {% endif %}{{ n_strands }} strands, {{ front_crossings_list | length }}
-      crossings, {{ svg_context["knots"] | length }} component{% if svg_context["knots"] | length != 1 %}s{% endif %}.
-      {% if svg_context["handle_boxes"] %}tb and rot are left undefined with 1-handles.{% else %}
-      {% for knot in svg_context["knots"][:show_at_most] -%}
-      {% if svg_context["knots"] | length > 1 %}Knot {{ knot["label"] }}: {% endif %}tb {{ knot["tb"] if knot["tb"] is not none else "undefined" }},
-      rot {{ knot["rot"] if knot["rot"] is not none else "undefined" }}{% if not loop.last %}; {% else %}.{% endif %}
-      {%- endfor %}{% if svg_context["knots"] | length > show_at_most %} Other knots are in the table below.{% endif %}{% endif %}</td>
-  </tr>
-  <tr>
-    <th><a href="#chords">Chords</a></th>
-    <td>{{ chords | length }} chord{% if chords | length != 1 %}s{% endif %}.</td>
-  </tr>
-  {% for ctx in dgas %}
-  <tr>
-    <th><a href="#{{ ctx['name'] | lower }}">{{ ctx["name"] }}</a></th>
-    <td>{{ ctx["generators"] | length }} generators.
-      {% if ctx["skip_augs"] %}Augmentations not computed.
-      {% elif not ctx["has_augs"] %}No augmentations found.
-      {% else %}{{ ctx["n_augs"] }} augmentation{% if ctx["n_augs"] != 1 %}s{% endif %}.
-      Linearized: {{ some(ctx["lin_poly_list"]) }}.
-      {% if not (ctx["commutative"] or ctx["lin_only"]) %}Bilinearized: {{ some(ctx["bilin_poly_list"]) }}.{% endif %}
-      {% endif %}</td>
-  </tr>
+<h1 class="wrap">{{ title }}</h1>
+<p class="aside">{% if link_note %}{{ link_note.rstrip('.') | links }}. {% endif %}
+  {%- if n_copy > 1 %}The {{ n_copy }}-copy: {% endif %}{% if reverse_front %}Front reversed: {% endif %}
+  {{- n_strands }} strands, {{ front_crossings_list | length }} crossings, {{ knots | length }} component{% if knots | length != 1 %}s{% endif %}.
+  {%- if svg_context["handle_boxes"] %} tb and rot are left undefined with 1-handles.{% endif %}</p>
+<dl class="facts">
+  {% if not svg_context["handle_boxes"] %}
+  {% if knots | length == 1 %}
+  {% call fact("tb") %}{{ knots[0]["tb"] }}{% endcall %}
+  {% call fact("rot") %}{{ knots[0]["rot"] }}{% endcall %}
+  {% else %}
+  {% for knot in knots[:show_at_most] %}
+  {% call fact("tb, rot of knot " ~ knot["label"]) %}{{ knot["tb"] }}, {{ knot["rot"] }}{% endcall %}
   {% endfor %}
-  {% if rulings %}
-  <tr>
-    <th><a href="#rulings">Rulings</a></th>
-    <td>{% for row in rulings[:show_at_most] %}rho {{ row["rho"] }}: {% if row["polynomial"] is not none %}{{ row["polynomial"] | powers }}{% else %}not computed{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% if rulings | length > show_at_most %} and {{ rulings | length - show_at_most }} more{% endif %}.</td>
-  </tr>
+  {% if knots | length > show_at_most %}{% call fact("Other knots") %}<small><a href="#components">in the table</a></small>{% endcall %}{% endif %}
   {% endif %}
+  {% endif %}
+  {% call fact("Chords") %}{{ chords | length }}{% endcall %}
+  {% for ctx in dgas %}
+  {% set over = ("mod " ~ ctx["coeff_mod"]) if ctx["coeff_mod"] else "over Z" %}
+  {% set degrees = "" if ctx["max_degree"] is not defined or ctx["max_degree"] is none else ", degrees at most " ~ ctx["max_degree"] %}
+  {% if ctx["skip_augs"] %}
+  {% call fact(ctx["name"] ~ " augmentations, " ~ over) %}not computed{% endcall %}
+  {% elif not ctx["has_augs"] %}
+  {% call fact(ctx["name"] ~ " augmentations, " ~ over) %}none found{% endcall %}
+  {% else %}
+  {% call fact(ctx["name"] ~ " augmentations, " ~ over) %}{{ ctx["n_augs"] }}{% if ctx["n_augs_in_all"] is not none %} <small>of {{ ctx["n_augs_in_all"] }}, by aug_fill_na</small>{% endif %}{% endcall %}
+  {% call fact("Linearized " ~ ctx["name"] ~ ", " ~ over ~ degrees) %}{{ some(ctx["lin_poly_list"]) }}{% endcall %}
+  {% if not (ctx["commutative"] or ctx["lin_only"]) %}
+  {% call fact("Bilinearized " ~ ctx["name"] ~ ", " ~ over ~ degrees) %}{{ some(ctx["bilin_poly_list"]) }}{% endcall %}
+  {% endif %}
+  {% if ctx["d_squared_failures"] %}
+  {% call fact("Not ranks of a homology") %}<small>d<sup>2</sup> &ne; 0 for {{ ctx["d_squared_failures"] }} of {{ ctx["n_bilin_pairs"] }} pairs</small>{% endcall %}
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+  {% for row in (rulings or [])[:show_at_most] %}
+  {% call fact("Rulings, rho = " ~ row["rho"]) %}{% if row["polynomial"] is not none %}{{ row["polynomial"] | powers }}{% else %}<small>not computed</small>{% endif %}{% endcall %}
+  {% endfor %}
   {% if surgery %}
-  <tr>
-    <th><a href="#surgery">Surgery</a></th>
-    <td>{% if surgery["error"] %}Not computed.{% else %}dim CH<sub>k</sub>(X): {% for row in surgery["rows"][:6] %}k = {{ row["k"] }}: {{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}{% if not loop.last %}; {% endif %}{% endfor %}{% if surgery["rows"] | length > 6 %} and more{% endif %}. {{ unmarked }}{% endif %}</td>
-  </tr>
+  {% call fact("Contact homology after surgery, dim CH_k(X), from words of weight at most " ~ surgery["max_weight"], wide=true) %}
+  {%- if surgery["error"] %}not computed{% else %}
+  {%- for row in surgery["rows"][:6] %}<span class="by-degree">k = {{ row["k"] }}: {{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}</span> {% endfor %}
+  {%- if surgery["rows"] | length > 6 %}<small>and more</small>{% endif %}<p class="aside">{{ unmarked }}</p>{% endif %}
+  {%- endcall %}
   {% endif %}
   {% if sh %}
-  <tr>
-    <th><a href="#sh">Symplectic homology</a></th>
-    <td>{% if sh["error"] %}Not computed.{% else %}Ranks of SH by degree: {% for row in sh["rows"][:6] %}{{ row["sh_degree"] }}: {{ truncated(row["rank"], row["stable"] != "no") }}{% if not loop.last %}; {% endif %}{% endfor %}{% if sh["rows"] | length > 6 %} and more{% endif %}{% if sh["acyclic"] %} (proven).{% else %}. {{ unmarked }}{% endif %}{% endif %}</td>
-  </tr>
+  {% call fact("Symplectic homology after surgery, ranks by degree, from words of weight at most " ~ sh["max_weight"], wide=true) %}
+  {%- if sh["error"] %}not computed{% else %}
+  {%- for row in sh["rows"][:6] %}<span class="by-degree">SH<sup>{{ row["sh_degree"] }}</sup>: {{ truncated(row["rank"], row["stable"] != "no") }}</span> {% endfor %}
+  {%- if sh["rows"] | length > 6 %}<small>and more</small>{% endif %}<p class="aside">{% if sh["acyclic"] %}All proven.{% else %}{{ unmarked }}{% endif %}</p>{% endif %}
+  {%- endcall %}
   {% endif %}
-</table>
+</dl>
 </section>
+{{ tools_mark }}
 
+{# With one DGA its name is clear #}
+{% set many = dgas | length > 1 %}
+<nav class="jump" aria-label="Sections of the result">
+  <a href="#diagram">Diagram</a>
+  <a href="#chords">Chords</a>
+  {% for ctx in dgas %}<a href="#{{ ctx['name'] | lower }}">{% if many %}{{ ctx["name"] }} differentials{% else %}Differentials{% endif %}</a>
+  {% endfor %}
+  {% for ctx in dgas if not ctx["skip_augs"] %}<a href="#{{ ctx['name'] | lower }}-augmentations">{% if many %}{{ ctx["name"] }} augmentations{% else %}Augmentations{% endif %}</a>
+  {% endfor %}
+  {% if rulings %}<a href="#rulings">Rulings</a>{% endif %}
+  {% if surgery %}<a href="#surgery">Surgery</a>{% endif %}
+  {% if sh %}<a href="#sh">SH</a>{% endif %}
+</nav>
+
+{# What people read together: the drawing, the chords and the differentials #}
+<div class="reading">
 <section id="diagram">
 <h2>Diagram</h2>
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
-<p>Lagrangian resolution of the plat with front crossings <span class="wrap">{{ front_crossings }}</span>:</p>
-{% if disks and disks["drawn"] and disks["n_disks"] %}
-<p class="hint">Tap a chord below, or a disk in the LCH table, to mark it in the drawing. <button type="button" class="clear-marks">Clear marks</button></p>
-{% elif disks and disks["n_disks"] %}
+<p class="aside">Lagrangian resolution of the plat with front crossings <span class="wrap">{{ front_crossings or "none" }}</span>.
+  {{ guide("describing-a-link-plat-diagrams", "How to read it") }}</p>
+{% if disks and disks["n_disks"] and not disks["drawn"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
 {% endif %}
-<p class="hint drawing-options">For a drawing wider than the page:
+<p class="hint drawing-options js-only">For a drawing wider than the page:
   <label><input type="checkbox" id="wrap-rows"> Wrap into rows</label>
-  <label><input type="checkbox" id="fit-width"> Fit to page width</label></p>
+  <label><input type="checkbox" id="fit-width"> Fit to page width</label>
+  <button type="button" class="clear-marks">Clear marks</button></p>
+</section>
+<div class="drawing">
 <div class="scroll drawing-box">
 {{ svg.drawing(svg_context, disks, chord_marks) }}
 </div>
 <div class="drawing-rows" hidden></div>
-<p>Knots with classical invariants:</p>
-<div class="scroll">
-{{ svg.knot_table(svg_context) }}
 </div>
-</section>
 
+<div class="side-by-side">
 <section id="chords">
 <h2>Chords</h2>
-<p>Chords are labeled by their x-coordinates.</p>
+<p class="aside">Labeled by their x-coordinates.<span class="js-only"> Tap one to circle it in the drawing.</span></p>
 <div class="scroll">
-<table>
+<table class="numbers">
   <tr>
-    <td></td>{% for chord in chords %}<th><button type="button" class="chord" data-chord="{{ chord['string'] }}" title="Mark chord {{ chord['string'] }} in the drawing">{{ chord["string"] }}</button></th>{% endfor %}
+    <th>Chord</th>{% for chord in chords %}<th><button type="button" class="chord" data-chord="{{ chord['string'] }}" title="Mark chord {{ chord['string'] }} in the drawing">{{ chord["string"] }}</button></th>{% endfor %}
   </tr>
   <tr>
     <th>From knot</th>{% for chord in chords %}<td>{{ chord["from_knot"] }}</td>{% endfor %}
@@ -99,20 +129,36 @@
 </div>
 </section>
 
+<section id="components">
+<h2>Components</h2>
+<p class="aside">Classical invariants and base points.</p>
+{{ svg.knot_table(svg_context) }}
+</section>
+</div>
+
+{% for ctx in dgas %}
+<section id="{{ ctx['name'] | lower }}">
+<h2>{{ ctx["name"] }} differentials</h2>
+{{ dga_macro.differentials(ctx, disks if ctx["name"] == "LCH" else none) }}
+</section>
+{% endfor %}
+</div>
+
 {% if lazy_disks %}
 <p class="aside">Only the drawing was made (lazy_disks), so there are no DGAs.</p>
 {% endif %}
-{% for ctx in dgas %}
-<section id="{{ ctx['name'] | lower }}">
-<h2>{{ ctx["name"] }}</h2>
-{{ dga_macro.dga(ctx, disks if ctx["name"] == "LCH" else none) }}
+{% for ctx in dgas if not ctx["skip_augs"] %}
+<section id="{{ ctx['name'] | lower }}-augmentations">
+<h2>{{ ctx["name"] }} augmentations</h2>
+{{ dga_macro.augmentations(ctx) }}
 </section>
 {% endfor %}
 
 {% if rulings %}
 <section id="rulings">
 <h2>Rulings</h2>
-<p>Ruling polynomials, in z, for each grading modulus rho (rho = 1 is ungraded rulings).</p>
+<p class="aside">Ruling polynomials, in z, for each grading modulus {{ guide("ruling-polynomials", "rho") }} (rho = 1 is ungraded rulings).</p>
+<div class="scroll">
 <table>
   <tr>
     <th>rho</th>
@@ -131,24 +177,27 @@
   </tr>
   {% endfor %}
 </table>
+</div>
 </section>
 {% endif %}
 
 {% if surgery %}
 <section id="surgery">
-<h2>Surgery</h2>
-<p><b>Contact homology after Legendrian surgery</b>, from cyclic words of action weight at most {{ surgery["max_weight"] }}
+<h2>Contact homology after surgery</h2>
+<p><b>Contact homology after Legendrian surgery</b>, from cyclic words of action {{ guide("what-is-computed", "weight") }} at most {{ surgery["max_weight"] }}
 (stability checked up to {{ surgery["max_weight"] + surgery["window"] }}){% if surgery["simplify"] %}, after cancelling
 pairs of generators{% endif %}.</p>
 {% if surgery["error"] %}
 <p>Not computed: {{ surgery["error"] }}</p>
 {% else %}
+<div class="scroll">
 <table>
   <tr><th>k</th><th>h_k</th><th>stable</th><th>c_k</th><th>dim CH_k(X)</th></tr>
   {% for row in surgery["rows"] %}
   <tr><td>{{ row["k"] }}</td><td>{{ truncated(row["h"], row["stable"] != "no") }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}</td></tr>
   {% endfor %}
 </table>
+</div>
 <p>The connecting map from CH(B<sup>4</sup>) is bounded, not computed, so a range means its rank is not known.</p>
 <p class="aside">Stable means that h_k did not change from one window of weights to the next. That is evidence, not
   proof. dim CH_k(X) is marked not stable when an h it is computed from is not.</p>
@@ -160,7 +209,7 @@ pairs of generators{% endif %}.</p>
 {% if sh %}
 <section id="sh">
 <h2>Symplectic homology</h2>
-<p><b>Symplectic homology SH<sup>*</sup>(X) after Legendrian surgery</b>, as LH<sup>Ho</sup><sub>j</sub> = SH<sup>2 &minus; j</sup>(X), from words of action weight at most {{ sh["max_weight"] }}
+<p><b>Symplectic homology SH<sup>*</sup>(X) after Legendrian surgery</b>, as LH<sup>Ho</sup><sub>j</sub> = SH<sup>2 &minus; j</sup>(X), from words of action {{ guide("what-is-computed", "weight") }} at most {{ sh["max_weight"] }}
 (stability checked up to {{ sh["max_weight"] + sh["window"] }}){% if sh["handle_model"] %}, with the
 {{ sh["handle_model"] }} model of the 1-handles{% endif %}{% if sh["loop_class"] %}, in the class of the loop
 {{ sh["loop_class"] }}{% endif %}{% if sh["conjugacy_class"] %}, in the conjugacy class of
@@ -168,6 +217,7 @@ pairs of generators{% endif %}.</p>
 {% if sh["error"] %}
 <p>Not computed: {{ sh["error"] }}</p>
 {% else %}
+<div class="scroll">
 <table>
   <tr>
     <th>j</th>
@@ -184,6 +234,7 @@ pairs of generators{% endif %}.</p>
   </tr>
   {% endfor %}
 </table>
+</div>
 {% if not sh["acyclic"] %}
 <p class="aside">Stable means that the rank did not change from one window of weights to the next. That is evidence, not
   proof: a stable rank can be too low or too high.</p>

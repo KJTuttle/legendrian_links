@@ -20,7 +20,14 @@ from markupsafe import Markup, escape
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.surgery import compute_surgery_ch, compute_symplectic_homology
-from legendrian_links.web.arguments import SH_WINDOW, SURGERY_WINDOW, BadRequest, LinkRequest, request_label
+from legendrian_links.web.arguments import (
+    SH_WINDOW,
+    SURGERY_WINDOW,
+    BadRequest,
+    LinkRequest,
+    diagram_name,
+    request_label,
+)
 
 LOG = utils.get_logger(__name__)
 
@@ -54,6 +61,8 @@ JINJA_ENV.filters['powers'] = show_powers
 JINJA_ENV.filters['links'] = show_links
 JINJA_ENV.filters['datetime'] = show_time
 RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
+# Where the page puts its tools (export, compare, ...) in the results: after the summary, before the drawing
+TOOLS_MARK = Markup('<!-- tools -->')
 
 KNOT_COLORS = [
     (255, 0, 0),
@@ -622,7 +631,12 @@ def compute_results(req: LinkRequest) -> Outcome:
             return Outcome('bad', message=f"Bad link arguments: {e}")
         context = get_template_context(pd=pd, skip_augs=req.lch_signs)
         context.update(
-            link_note=req.link_note,
+            title=diagram_name(req),
+            # Without the name, which the title gives
+            link_note=(req.link_note or '').removeprefix(req.link_name or '').removeprefix(': '),
+            n_copy=req.n_copy,
+            reverse_front=req.reverse_front,
+            tools_mark=TOOLS_MARK,
             grid_note=req.grid_note,
             lazy_disks=req.lazy_disks,
             lch_signs=req.lch_signs,

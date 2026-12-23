@@ -199,7 +199,7 @@ class TestWebForm(unittest.TestCase):
         self.assertIn('<title>Legendrian links', html)
         self.assertIn('<form method="get"', html)
         # The form is filled in for the result below it, the trefoil's LCH
-        self.assertIn('<td>m3_1: ', html)
+        self.assertIn('<h1 class="wrap">m3_1</h1>', html)
         self.assertIn('LCH generators', html)
         self.assertNotIn('RSFT generators', html)
         self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')
@@ -211,7 +211,7 @@ class TestWebForm(unittest.TestCase):
         for query, dgas in (('auto_dgas=lch', ['lch']), ('rulings=true', ['rsft']), ('unknown=1', ['rsft'])):
             with self.subTest(query=query):
                 html = self.client.get('/?' + query).get_data(as_text=True)
-                self.assertIn('<td>m10_132_nv: ', html)
+                self.assertIn('<h1 class="wrap">m10_132_nv</h1>', html)
                 self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m10_132_nv"')
                 self.assertEqual(re.findall(r'value="(lch|rsft)" checked', html), dgas)
 
@@ -263,7 +263,7 @@ class TestWebForm(unittest.TestCase):
 
     def test_link_menu(self):
         html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
-        self.assertIn('<td>m3_1: Right handed trefoil.', html)
+        self.assertIn('<p class="aside">Right handed trefoil.', html)
         self.assertIn('front crossings <span class="wrap">1,1,1</span>', html)
         # The link box keeps the name, and its list offers every link
         self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')
@@ -380,9 +380,12 @@ class TestWebInvariants(unittest.TestCase):
         rest = 'Unmarked values are stable, which is evidence, not proof.'
         summary = html[html.index('class="summary"'):html.index('</section>')]
         # The trefoil at weight 8: h_0 and h_1, and SH in degrees 2, 1 and 0, change from the window below
-        for text in (f'k = 0: 697{mark}; k = 1: 19{mark}; k = 2: 0; k = 3: 1; k = 4: 0. {rest}',
-                     f'2: 698{mark}; 1: 716{mark}; 0: 19{mark}; -1: 0; -2: 0. {rest}'):
-            self.assertIn(text, summary)
+        for values in ({'k = 0': f'697{mark}', 'k = 1': f'19{mark}', 'k = 2': '0', 'k = 3': '1', 'k = 4': '0'},
+                       {'SH<sup>2</sup>': f'698{mark}', 'SH<sup>1</sup>': f'716{mark}', 'SH<sup>0</sup>': f'19{mark}',
+                        'SH<sup>-1</sup>': '0', 'SH<sup>-2</sup>': '0'}):
+            row = ' '.join(f'<span class="by-degree">{degree}: {value}</span>'
+                           for degree, value in values.items())
+            self.assertIn(f'{row} <p class="aside">{rest}</p>', summary)
         self.assertIn(f'<td>0</td><td>697{mark}</td><td>no</td><td>0</td><td>697{mark}</td>', html)
         self.assertIn(f'<td>0</td> <td>2</td> <td>698{mark}</td> <td>no</td>', html)
         self.assertEqual(html.count('That is evidence, not proof'), 2)
@@ -405,7 +408,7 @@ class TestWebInvariants(unittest.TestCase):
         """This stabilized unknot has SH = 0 with a proof, so its ranks are proven, not just stable."""
         html = self.client.get('/?n_strands=6&crossings=1,0,3,2&sh=true').get_data(as_text=True)
         self.assertEqual(html.count('<td>proven</td>'), 5)
-        self.assertIn('(proven)', html[html.index('class="summary"'):html.index('</section>')])
+        self.assertIn('All proven.', html[html.index('class="summary"'):html.index('</section>')])
         self.assertNotIn('evidence', html)
 
     def test_simplify(self):

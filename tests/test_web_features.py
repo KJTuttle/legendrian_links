@@ -232,7 +232,7 @@ class TestGeneratorOrder(unittest.TestCase):
                              [f'{{{n}}}' for n in range(1, 26)])
             html = APP.test_client().get('/?link=K9_46&auto_dgas=lch&lin_only=true').get_data(
                 as_text=True)
-        augs = html[html.index('<table class="augs">'):]
+        augs = html[html.index('<table class="augs numbers">'):]
         columns = [int(n) for n in re.findall(r'<th>\{(\d+)\}</th>', augs[:augs.index('</tr>')])]
         self.assertEqual(columns, sorted(columns))
         self.assertGreater(columns[-1], 9)
@@ -476,7 +476,7 @@ class TestPages(unittest.TestCase):
         # The knot table is outside the drawing's scroll box, so the box's scroll bar sits under the drawing
         drawing_box = html[html.index('<div class="scroll drawing-box">\n<svg'):]
         self.assertLess(drawing_box.index('</svg>'), drawing_box.index('</div>'))
-        self.assertNotIn('Knot label', drawing_box[:drawing_box.index('</div>')])
+        self.assertNotIn('Base point', drawing_box[:drawing_box.index('</div>')])
 
     def test_wide_drawing_options(self):
         with app_config():
@@ -506,24 +506,47 @@ class TestPages(unittest.TestCase):
             _, html = self.get('/?link=m3_1&auto_dgas=lch&rulings=true')
         summary = html[html.index('<section class="summary"'):]
         summary = re.sub(r'\s+', ' ', summary[:summary.index('</section>')])
-        self.assertNotIn('Jump to', html)
-        # The summary names the link, so the diagram's section doesn't again
-        self.assertIn('m3_1: Right handed trefoil.', summary)
-        self.assertNotIn('Link m3_1', html)
-        self.assertLess(html.index('<section class="summary"'), html.index('<section id="diagram">'))
-        for section in ('diagram', 'chords', 'lch', 'rulings'):
-            self.assertIn(f'<a href="#{section}">', summary)
-            self.assertIn(f'id="{section}"', html)
-        self.assertIn('tb 1, rot 0.', summary)
-        self.assertIn('5 augmentations. Linearized: q + 2. Bilinearized: 1, q + 2.', summary)
-        self.assertIn('rho 0: 2 + z<sup>2</sup>', summary)
+        self.assertIn('<h1 class="wrap">m3_1</h1> <p class="aside">Right handed trefoil. 4 strands, 3 crossings, '
+                      '1 component.</p>', summary)
+        facts = dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
+        self.assertEqual(facts, {
+            'tb': '1', 'rot': '0', 'Chords': '5', 'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
+            'Bilinearized LCH, mod 2': '1, q + 2', 'Rulings, rho = 0': '2 + z<sup>2</sup>',
+            'Rulings, rho = 1': '2 + z<sup>2</sup>'})
+        # The tools come next, then the sections and links to them
+        self.assertLess(html.index('</dl>'), html.index('<div class="tools">'))
+        self.assertLess(html.index('<div class="tools">'), html.index('<nav class="jump"'))
+        links = re.findall(r'href="#([\w-]+)"', html[html.index('<nav class="jump"'):html.index('</nav>\n\n')])
+        self.assertEqual(links, ['diagram', 'chords', 'lch', 'lch-augmentations', 'rulings'])
+        sections = re.findall(r'<section id="([\w-]+)">', html)
+        self.assertEqual([section for section in sections if section != 'components'], links)
+
+    def test_summary_names_the_coefficients_and_what_is_missing(self):
+        def facts(query):
+            with app_config():
+                _, html = self.get('/?' + query)
+            summary = ' '.join(html[html.index('<dl class="facts">'):html.index('</dl>')].split())
+            return dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
+        self.assertEqual(facts('link=m3_1&auto_dgas=lch&coeff_mod=3')['LCH augmentations, mod 3'], '10')
+        self.assertEqual(facts('link=m3_1&lch_signs=true')['LCH augmentations, over Z'], 'not computed')
+        self.assertEqual(facts('link=m10_132_nv&auto_dgas=lch')['LCH augmentations, mod 2'], 'none found')
+        # RSFT stays mod 2, and its commutative algebra has no bilinearized polynomials
+        rsft = facts('link=polyfillable&auto_dgas=rsft,lch&coeff_mod=3')
+        self.assertEqual(rsft['Linearized RSFT, mod 2'], '2*q + 2')
+        self.assertIn('Bilinearized LCH, mod 3', rsft)
+        self.assertNotIn('Bilinearized RSFT, mod 2', rsft)
+        self.assertEqual((rsft['tb, rot of knot 0'], rsft['tb, rot of knot 1']), ('-1, 0', '1, 0'))
+        partial = facts('n_strands=4&crossings=1,2,2,0,2,1&auto_dgas=lch&aug_fill_na=1')
+        self.assertEqual(partial['LCH augmentations, mod 2'], '2 <small>of 6, by aug_fill_na</small>')
+        handle = facts('n_strands=2&num_strands_per_handle=2&orientation_flips=true,false&auto_dgas=lch')
+        self.assertIn('Linearized LCH, mod 2, degrees at most 0', handle)
 
     def test_augmentations_link_to_the_table_of_pairs(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
-        pairs = html[html.index('<table class="pairs">'):]
+        pairs = html[html.index('<table class="pairs numbers">'):]
         pairs = pairs[:pairs.index('</table>')]
-        augs = html[html.index('<table class="augs">'):]
+        augs = html[html.index('<table class="augs numbers">'):]
         augs = augs[:augs.index('</table>')]
         n = 5
         self.assertEqual(set(re.findall(r'class="aug" data-aug="(\d+)"', augs)), {str(i) for i in range(n)})
