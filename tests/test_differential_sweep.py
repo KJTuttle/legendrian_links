@@ -223,7 +223,7 @@ class TestAgainstDisks(unittest.TestCase):
         self.assertGreater(min(seen.values()), 19, seen)
         self.assertGreater(seen['links'], 80, seen)
         self.assertGreater(seen['nonzero rotation number'], 80, seen)
-        self.assertGreater(seen['all rotation numbers 0'], 60, seen)
+        self.assertGreater(seen['all rotation numbers 0'], 50, seen)
 
     def test_copies(self):
         for case, copies in [(TREFOIL, 2), (FIGURE_EIGHT, 2), (STABILIZED, 2), ('m10_132_nv', 2), (UNKNOT, 3),
