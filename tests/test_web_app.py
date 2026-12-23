@@ -291,6 +291,15 @@ class TestWebGuide(unittest.TestCase):
                 self.assertRegex(self.client.get(url).get_data(as_text=True),
                                  r'legendrian_links#web-interface"[^>]*>How to use it</a>')
 
+    def test_every_page_has_the_credit_once(self):
+        for url in ('/', '/?link=no_such_link', '/form', '/editor', '/compare', '/similar?link=m3_1'):
+            with self.subTest(url=url):
+                html = self.client.get(url).get_data(as_text=True)
+                footer = html[html.index('<footer'):html.index('</footer>')]
+                for text in ('Kevin Tuttle', "Russell Avdek's code", 'MIT License', 'Source code'):
+                    self.assertIn(text, footer)
+                self.assertEqual(html.count('Russell Avdek'), 1)
+
     def test_guide_links_lead_to_headings(self):
         headings = {github_anchor(line.lstrip('#')) for line in self.readme.splitlines() if re.match(r'#+ ', line)}
         for template in STATIC.glob('*.html'):

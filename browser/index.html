@@ -7,23 +7,31 @@
 <meta name="description" content="Compute invariants of Legendrian links in your browser, with nothing to install.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23124e66'/%3E%3Cpath d='M4 16C12 16 11 7 16 7S20 16 28 16C20 16 21 25 16 25S12 16 4 16Z' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: light dark; }
+  /* The colors of the web app (app.css), whose own header comes right below this one */
+  :root { color-scheme: light dark; --ink: #212a31; --paper: #fff; --line: #d3d9d4; --link: #124e66; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #d3d9d4; --paper: #161c21; --line: #36424b; --link: #8cc3d8; }
+  }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { display: flex; flex-direction: column; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: center; padding: 0.5rem 1rem;
-           background: linear-gradient(90deg, #212a31, #124e66); color: #fff; }
-  #status { flex: 1 1 14rem; font-variant-numeric: tabular-nums; }
-  header a { color: #d3d9d4; }
-  button { font: inherit; min-height: 2.75rem; padding: 0 1rem; border: 1px solid #d3d9d4; border-radius: 8px;
-           background: transparent; color: #fff; cursor: pointer; }
+  body { display: flex; flex-direction: column; background: var(--paper); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--link); }
+  header { display: flex; gap: 0 1rem; align-items: center; min-height: 2.75rem; padding: 0 1rem;
+           background: #212a31; color: #d3d9d4; border-bottom: 1px solid #3d4a54; font-size: 0.9rem; }
+  #status { flex: 1; font-variant-numeric: tabular-nums; }
+  header a { color: inherit; padding: 0.6rem 0; white-space: nowrap; }
+  button { font: inherit; min-height: 2.75rem; padding: 0 1rem; border: 1px solid #748d92; border-radius: 6px;
+           background: transparent; color: inherit; cursor: pointer; }
+  header button { border-width: 0 1px; border-radius: 0; }
   button:disabled { opacity: 0.45; cursor: default; }
-  button:focus-visible, header a:focus-visible { outline: 3px solid #d3d9d4; outline-offset: 2px; }
-  progress { display: block; width: 100%; height: 6px; accent-color: #0fa4af; }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  header :focus-visible { outline-color: #d3d9d4; outline-offset: -3px; }
+  progress { display: block; width: 100%; height: 6px; accent-color: #748d92; }
   main { max-width: 42rem; margin: 0 auto; padding: 1rem; overflow-y: auto; }
   h1 { font-size: 1.6rem; line-height: 1.2; }
   iframe { flex: 1; width: 100%; border: 0; }
-  footer { margin-top: auto; padding: 0.25rem 1rem; border-top: 1px solid #8886; font-size: 0.8rem; text-align: center; }
+  footer { margin-top: auto; padding: 0.25rem 1rem; border-top: 1px solid var(--line); font-size: 0.8rem; text-align: center; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -51,12 +59,12 @@
     <a href="https://github.com/KJTuttle/legendrian_links#quick-start">its GitHub page</a>.</p>
   <p>The software is provided "as is", without warranty of any kind. The authors do not claim that its results are
     correct, so check any result you rely on.</p>
-  <p>By Kevin Tuttle, extending <a href="https://github.com/RAvdek/legendrian_links">Russell Avdek's code</a>, with many
-    thanks to him. <a href="licenses.txt">Licenses</a></p>
-  <p><button type="button" id="close-about" style="color: inherit" hidden>Back to the app</button></p>
+  <p>The code extends Russell Avdek's, with many thanks to him. <a href="licenses.txt">Licenses</a> of everything this
+    page uses.</p>
+  <p><button type="button" id="close-about" hidden>Back to the app</button></p>
 </main>
-<footer>
-  By Kevin Tuttle, based on Russell Avdek's code ·
+<footer id="credit">
+  By Kevin Tuttle, based on <a href="https://github.com/RAvdek/legendrian_links">Russell Avdek's code</a> ·
   <a href="licenses.txt">MIT License</a> ·
   <a href="https://github.com/KJTuttle/legendrian_links">Source code</a>
 </footer>
@@ -142,7 +150,8 @@
   }
 
   function showAbout(show) {
-    about.hidden = !show;
+    // The pages of the app have their own footer
+    about.hidden = byId('credit').hidden = !show;
     if (frame) frame.hidden = show;
     byId('close-about').hidden = !frame;
   }
@@ -169,7 +178,7 @@
     clearInterval(clock);
     clock = null;
     byId('stop').disabled = true;
-    status.textContent = `Done in ${answer.seconds.toFixed(1)} s on this device`;
+    status.textContent = `Done in ${answer.seconds.toFixed(1)} s`;
     if (answer.filename) {
       saveFile(answer);
     } else {

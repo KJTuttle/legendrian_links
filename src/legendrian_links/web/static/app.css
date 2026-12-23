@@ -23,6 +23,7 @@ body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.5;
        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .page { max-width: 74rem; margin: 0 auto; padding: 0 1rem; }
 main.page { padding-bottom: 2.5rem; }
+footer.page { padding: 1rem; border-top: 1px solid var(--line); color: var(--soft); font-size: 0.9rem; text-align: center; }
 header.top { background: #212a31; }
 header.top .page { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.75rem; }
 header.top a { display: inline-flex; align-items: center; min-height: 2.75rem; color: #d3d9d4; text-decoration: none;
@@ -221,7 +222,8 @@ td.missing { color: var(--soft); }
   button, input[type=text], input[type=search], input[type=number], select { min-height: 2.75rem; }
   button.disk-term, button.chord, button.aug { min-width: 2.5rem; min-height: 2.5rem; }
   .choice, .choices label, .drawing-options label { min-height: 2.75rem; }
-  summary, .jump a, .tools > a, .exports a, .choices a, .examples a { padding: 0.65rem 0; }
+  summary, .jump a, .tools > a, .exports a, .choices a, .examples a, footer a { padding: 0.65rem 0; }
+  footer a { display: inline-block; }
 }
 @media print {
   header.top nav, .tools, #form, .jump, .drawing-options, #to-table { display: none; }
