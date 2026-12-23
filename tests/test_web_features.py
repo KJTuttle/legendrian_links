@@ -195,6 +195,22 @@ class TestArguments(unittest.TestCase):
         self.assertNotEqual(request_key(req, 'code'), request_key(req, 'other code'))
         self.assertNotEqual(request_key(req, 'code'), request_key(request_of('link=m3_1&auto_dgas=lch'), 'code'))
 
+    def test_plat_without_crossings_has_a_whole_title(self):
+        for query, title, exported in (
+            ('n_strands=12', 'plat 12, no crossings', 'plat 12: '),
+            ('n_strands=4&num_strands_per_handle=2', 'plat 4, no crossings, handles 2', 'plat 4:  handles 2'),
+            ('n_strands=4&crossings=1', 'plat 4: 1', 'plat 4: 1'),
+        ):
+            with self.subTest(query=query), app_config():
+                html = APP.test_client().get(f'/?{query}&lazy_disks=true').get_data(as_text=True)
+                self.assertIn(f'<h1 class="wrap">{title}</h1>', html)
+                self.assertIn(f'<title>Legendrian links: {title} · drawing only</title>', html)
+                # The exports keep the label they had
+                response = APP.test_client().get(f'/export.json?{query}&lazy_disks=true')
+                self.assertEqual(json.loads(response.data)['label'], f'{exported} · drawing only')
+                found = json.loads(APP.test_client().get('/api/search', query_string={'q': title}).data)
+                self.assertEqual([item['label'] for item in found['saved']], [f'{title} · drawing only'])
+
     def test_compare_box(self):
         self.assertEqual(side_args('m3_1').to_dict(), {'link': 'm3_1'})
         self.assertEqual(side_args('m3_1&mirror=true').to_dict(), {'link': 'm3_1', 'mirror': 'true'})

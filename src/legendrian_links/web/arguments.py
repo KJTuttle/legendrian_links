@@ -508,21 +508,26 @@ def request_key(req: LinkRequest, fingerprint: str = '') -> str:
     return hashlib.sha256(f"{fingerprint}\n{text}".encode()).hexdigest()[:32]
 
 
-def diagram_name(req: LinkRequest, longest: int = 40) -> str:
-    """A short name for the diagram of a request: the link's name, 'grid diagram', or the plat's crossings."""
+def diagram_name(req: LinkRequest, longest: int = 40, export: bool = False) -> str:
+    """A short name for the diagram of a request: the link's name, 'grid diagram', or the plat's crossings. The exports
+    keep their own form for a plat without crossings, which ends at the colon."""
     if req.link_name:
         return req.link_name
     if req.grid_note:
         return 'grid diagram'
-    text = f"plat {req.n_strands}: {','.join(map(str, req.crossings))}"
+    if req.crossings or export:
+        text = f"plat {req.n_strands}: {','.join(map(str, req.crossings))}"
+    else:
+        text = f"plat {req.n_strands}, no crossings"
     if req.strands_per_handle:
-        text += f" handles {','.join(map(str, req.strands_per_handle))}"
+        text += f"{'' if req.crossings or export else ','} handles {','.join(map(str, req.strands_per_handle))}"
     return text if len(text) <= longest else text[:longest - 1] + '…'
 
 
-def request_label(req: LinkRequest) -> str:
-    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'."""
-    parts = [diagram_name(req)]
+def request_label(req: LinkRequest, export: bool = False) -> str:
+    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. export: see
+    diagram_name."""
+    parts = [diagram_name(req, export=export)]
     if req.n_copy > 1:
         parts.append(f"{req.n_copy}-copy")
     if req.reverse_front:

@@ -452,7 +452,7 @@ def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
     invariants. Everything in it is plain JSON."""
     svg = context['svg_context']
     data = {
-        'label': request_label(req),
+        'label': request_label(req, export=True),
         'request': {key: value for key, value in vars(req).items() if key != 'notes'},
         'diagram': {
             'n_strands': context['n_strands'],
@@ -601,7 +601,7 @@ def polynomial_key(text: str) -> str:
 def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
     """Words a search can match for a saved result: its label, the link's note, tb and rot, and the polynomials, each
     also written as its polynomial_key so a search for a whole polynomial matches only that polynomial."""
-    words = [data['label'], req.link_note or '', req.grid_note or '']
+    words = [request_label(req), req.link_note or '', req.grid_note or '']
     words += [f"tb {c['tb']} rot {c['rot']}" for c in data['diagram']['components']]
     polynomials = []
     for dga in data['dgas']:

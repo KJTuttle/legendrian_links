@@ -93,7 +93,7 @@
 <section id="diagram">
 <h2>Diagram</h2>
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
-<p class="aside">Lagrangian resolution of the plat with front crossings <span class="wrap">{{ front_crossings or "none" }}</span>.
+<p class="aside">Lagrangian resolution of the plat with {% if front_crossings %}front crossings <span class="wrap">{{ front_crossings }}</span>{% else %}no front crossings{% endif %}.
   {{ guide("describing-a-link-plat-diagrams", "How to read it") }}</p>
 {% if disks and disks["n_disks"] and not disks["drawn"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>

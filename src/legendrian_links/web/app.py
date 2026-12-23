@@ -397,7 +397,7 @@ def export_response(kind: str) -> Response:
                              {'Retry-After': str(REFRESH_SECONDS)})
     if result.status != 200 or result.data is None:
         return make_response(result.error, result.status, {'Content-Type': 'text/plain; charset=utf-8'})
-    stem = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in request_label(req))
+    stem = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in request_label(req, export=True))
     if kind == 'json':
         body, mimetype = export.to_json(result.data), 'application/json'
     elif kind == 'csv':
