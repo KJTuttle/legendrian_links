@@ -117,7 +117,7 @@ The web application has minimal dependencies and is built for visual inspection 
 
 A bare URL (`http://127.0.0.1:5000/`) opens the form, filled in for the trefoil `m3_1` and its LCH, with that result below.
 
-1. **Choose a link.** Type a link's *name*, such as `m3_1` (the right-handed trefoil), and pick it from the menu; descriptions are not searched. Or give a plat or grid diagram. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
+1. **Choose a link.** Type part of a link's name or description, such as `m3_1` or `trefoil`, and pick it from the menu. Or give a plat or grid diagram. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
 2. **Tick what to compute.**
 3. **Press Compute.**
 
@@ -256,7 +256,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 | Argument | Value | Meaning |
 |---|---|---|
 | `coeff_mod` | A prime from 2 to 97, or 0 | LCH augmentations and linearized homology over $\mathbb{Z}/p$. The `rsft` DGA stays over $\mathbb{Z}/2$. `coeff_mod=0` means the integers, as in Python, and is the same as `lch_signs=True`. |
-| `aug_fill_na` | 0 to p - 1; leave out to keep variables free | Augmentations are found with some variables free (`None`: any value in $\mathbb{Z}/p$). This fills every free variable with the given value, keeping only a subset of the augmentations. The count and the polynomials on the page are then for this subset only, and the page does not say so. Use it only when there are many augmentations. |
+| `aug_fill_na` | 0 to p - 1; leave out to keep variables free | Augmentations are found with some variables free (`None`: any value in $\mathbb{Z}/p$). This fills every free variable with the given value, keeping only a subset of the augmentations. The count and the polynomials on the page are then for this subset only, which the page says beside the count. Use it only when there are many augmentations. |
 | `ruling_rho` | Comma separated gradings; default `0,1` | The gradings of the rulings for `rulings` (1 means ungraded). |
 
 #### Planar diagram algebra options
