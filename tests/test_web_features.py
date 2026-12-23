@@ -295,9 +295,9 @@ class TestPages(unittest.TestCase):
             self.assertIn('Saved result: computed', html)
 
     def test_out_of_memory_page(self):
-        # m3_1 fits in the memory the process already has, so ask for a larger computation
+        # A small computation fits in the memory the process already has. This one needs about 35 MB more
         with app_config(COMPUTE_MEMORY_MB=1):
-            status, html = self.get('/?link=m10_132_nv&auto_dgas=lch')
+            status, html = self.get('/?link=m10_132_nv&n_copy=2&lch_signs=true')
         self.assertEqual(status, 503)
         self.assertIn('1 MB of memory', html)
 
