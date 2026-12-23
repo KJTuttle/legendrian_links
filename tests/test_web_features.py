@@ -708,6 +708,12 @@ class TestPages(unittest.TestCase):
         handle = facts('n_strands=2&num_strands_per_handle=2&orientation_flips=true,false&auto_dgas=lch')
         self.assertIn('Linearized LCH, mod 2, degrees at most 0', handle)
 
+    def test_summary_says_when_d_does_not_square_to_zero(self):
+        with app_config():
+            _, html = self.get('/?link=poly_double_trefoil&auto_dgas=rsft&rsft_algebra=tensor')
+        self.assertRegex(summary_facts(html)['Not ranks of a homology'],
+                         r'<small>&part;<sup>2</sup> &ne; 0 for \d+ of \d+ pairs</small>')
+
     def test_augmentations_link_to_the_table_of_pairs(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')

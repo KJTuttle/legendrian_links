@@ -53,7 +53,7 @@
   {% call fact("Bilinearized " ~ ctx["name"] ~ ", " ~ over ~ degrees) %}{{ some(ctx["bilin_poly_list"]) }}{% endcall %}
   {% endif %}
   {% if ctx["d_squared_failures"] %}
-  {% call fact("Not ranks of a homology") %}<small>d<sup>2</sup> &ne; 0 for {{ ctx["d_squared_failures"] }} of {{ ctx["n_bilin_pairs"] }} pairs</small>{% endcall %}
+  {% call fact("Not ranks of a homology") %}<small>&part;<sup>2</sup> &ne; 0 for {{ ctx["d_squared_failures"] }} of {{ ctx["n_bilin_pairs"] }} pairs</small>{% endcall %}
   {% endif %}
   {% endif %}
   {% endfor %}
