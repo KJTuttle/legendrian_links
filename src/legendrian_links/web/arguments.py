@@ -341,6 +341,8 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
         if sum(handles) > n_strands:
             raise BadRequest(f"The 1-handles take {sum(handles)} strands, more than n_strands = {n_strands}",
                              'num_strands_per_handle', 'n_strands')
+        if n_strands % 2 and not handles:
+            raise BadRequest(f"A plat needs an even number of strands, not {n_strands}", 'n_strands')
         if (n_strands - sum(handles)) % 2:
             raise BadRequest(f"The {n_strands - sum(handles)} strands outside the 1-handles cannot be closed into a "
                              f"plat: n_strands minus the strands through 1-handles must be even", 'n_strands')

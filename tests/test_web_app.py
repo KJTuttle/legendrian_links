@@ -69,6 +69,11 @@ class TestWebInputChecks(unittest.TestCase):
         for text in ('1,1,1,', '1,,1', '[]'):
             self.assert_bad(f'/?n_strands=4&crossings={text}', 'crossings has an empty entry')
 
+    def test_odd_number_of_strands(self):
+        self.assert_bad('/?n_strands=3', 'A plat needs an even number of strands, not 3')
+        self.assert_bad('/?n_strands=4&num_strands_per_handle=3', 'minus the strands through 1-handles must be even')
+        self.assertEqual(self.get('/?n_strands=3&num_strands_per_handle=1')[0], 200)
+
     def test_crossings_need_strands(self):
         self.assert_bad('/?crossings=1,1,1', 'n_strands')
 
