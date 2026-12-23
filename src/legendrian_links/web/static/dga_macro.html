@@ -77,6 +77,7 @@
 {% macro differentials(ctx, disks=none) -%}
 {% set show_disks = disks and disks["drawn"] %}
 {% if show_disks and disks["n_disks"] %}<p class="aside js-only">Tap a term over Z to shade its disk in the drawing.</p>{% endif %}
+<button type="button" class="copy js-only" data-copy="{{ ctx['tex'] }}">Copy as LaTeX</button>
 <details {% if ctx["generators"] | length <= fold_generators %}open{% endif %}>
 <summary>{{ ctx["generators"] | length }} {{ ctx["name"] }} generators</summary>
 {# On a phone the disks go below the rest of their row (app.css), which takes the table's roles away, so they are given #}

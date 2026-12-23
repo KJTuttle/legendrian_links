@@ -28,6 +28,7 @@ from legendrian_links.web.arguments import (
     diagram_name,
     request_label,
 )
+from legendrian_links.web.export import differentials_tex
 
 LOG = utils.get_logger(__name__)
 
@@ -251,6 +252,7 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
     ]
     generators.sort(key=lambda g: generator_order(g["name"]))
     output["generators"] = generators
+    output["tex"] = differentials_tex(output)
     # This variable tells us if we should include information about augmentations/bilinearization
     output["skip_augs"] = skip_augs
     if not skip_augs:

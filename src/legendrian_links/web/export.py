@@ -64,20 +64,21 @@ def tex_escape(text: str) -> str:
     return ''.join(replacements.get(ch, ch) for ch in text)
 
 
+def differentials_tex(dga: dict[str, Any]) -> str:
+    """The differentials of a DGA, from its summary or its page context, as a LaTeX align* environment (it needs
+    amsmath) with their gradings, after a comment that names the DGA and its coefficients."""
+    over = 'Z' if dga['coeff_mod'] == 0 else f"Z/{dga['coeff_mod']}"
+    rows = ' \\\\\n'.join(rf"\partial {g['tex_name']} &= {g['tex']} && [{g['grading']}]" for g in dga['generators'])
+    return f"% {dga['name']} DGA over {over}; gradings in brackets\n\\begin{{align*}}\n{rows}\n\\end{{align*}}"
+
+
 def to_tex(data: dict[str, Any]) -> str:
-    """The differentials of each DGA as LaTeX align* environments, with their gradings and the classical
-    invariants, ready to paste into a paper (it needs amsmath). The label, the credit and the invariants are comments,
-    so they do not print."""
+    """The differentials of each DGA as LaTeX, with the classical invariants, ready to paste into a paper. The label,
+    the credit and the invariants are comments, so they do not print."""
     lines = [f"% {tex_escape(data['label'])}, {CREDIT}", f"% {CREDIT_URL}"]
     components = data['diagram']['components']
     lines.append('% ' + '; '.join(f"component {k}: tb {c['tb']}, rot {c['rot']}" for k, c in enumerate(components)))
-    for dga in data['dgas']:
-        over = 'Z' if dga['coeff_mod'] == 0 else f"Z/{dga['coeff_mod']}"
-        lines.append(f"% {dga['name']} DGA over {over}; gradings in brackets")
-        lines.append(r'\begin{align*}')
-        rows = [rf"\partial {g['tex_name']} &= {g['tex']} && [{g['grading']}]" for g in dga['generators']]
-        lines.append(' \\\\\n'.join(rows))
-        lines.append(r'\end{align*}')
+    lines += [differentials_tex(dga) for dga in data['dgas']]
     return '\n'.join(lines) + '\n'
 
 

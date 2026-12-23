@@ -75,6 +75,17 @@ input[type=checkbox], input[type=radio] { flex: none; width: 1.15rem; height: 1.
 input[aria-invalid=true], select[aria-invalid=true] { border: 2px solid var(--wrong-edge); }
 input[type=checkbox][aria-invalid=true] { outline: 2px solid var(--wrong-edge); outline-offset: 2px; }
 .problem { color: var(--wrong); font-weight: 600; margin: 0.2rem 0 0.6rem; }
+/* Copy buttons: two sheets of paper on the ones without a word, and for a moment a note that it worked */
+button.copy { position: relative; }
+button.icon { min-width: 2.25rem; margin: 0 -0.5rem 0 -0.2rem; padding: 0; background: none; border-color: transparent; vertical-align: middle; }
+button.icon::before { content: ""; display: block; width: 0.75rem; height: 0.75rem; margin: 0.25rem auto 0 calc(50% - 0.5rem);
+                      border: 1.5px solid var(--soft); border-radius: 2px;
+                      box-shadow: 0.25rem -0.25rem 0 -1.5px var(--paper), 0.25rem -0.25rem 0 0 var(--soft); }
+button.copy[data-note]::after { content: attr(data-note); position: absolute; z-index: 5; left: 50%; bottom: calc(100% + 2px);
+                                transform: translateX(-50%); padding: 0.1rem 0.5rem; border-radius: 4px;
+                                background: var(--ink); color: var(--paper); white-space: nowrap;
+                                font: 0.85rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.polynomial { display: inline-block; max-width: 100%; }
 pre.code { background: var(--shade); border-radius: 6px; padding: 0.7rem; overflow-x: auto; font-size: 0.85em; }
 
 /* The form */
@@ -228,6 +239,6 @@ td.missing { color: var(--soft); }
   footer a, li a { display: inline-block; }
 }
 @media print {
-  header.top nav, .tools, #form, .jump, .drawing-options, #to-table { display: none; }
+  header.top nav, .tools, .copy, #form, .jump, .drawing-options, #to-table { display: none; }
   .drawing.kept { position: static; }
 }

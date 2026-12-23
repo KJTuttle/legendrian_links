@@ -34,6 +34,7 @@ assert.equal(summary.rulings.find((row) => row.rho === 0).polynomial, '2 + z^2')
 const page = ask(`/?${trefoil}`);
 assert.equal(page.type, 'text/html');
 assert.ok(page.text.includes('window.parent.shell'));
+assert.ok(page.text.includes('data-copy-address="/?link=m3_1'));
 assert.ok(ask('/').text.includes('m10_132_nv'));
 ask('/?link=m3_1&surgery_ch=true&surgery_max_weight=6&sh=true&sh_max_weight=5');
 ask('/?n_strands=4&crossings=1,1,1&num_strands_per_handle=2,2&auto_dgas=lch');

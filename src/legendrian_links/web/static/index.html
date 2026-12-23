@@ -267,11 +267,12 @@
   <a href="/similar?{{ query }}">Same invariants</a>
   <span class="exports">Export <a href="/export.json?{{ query }}">JSON</a> <a href="/export.csv?{{ query }}">CSV</a>
     <a href="/export.tex?{{ query }}">LaTeX</a></span>
+  <button type="button" class="copy js-only" data-copy-address="/?{{ query }}">Copy address</button>
   {% endif %}
   <details class="python">
     <summary>Python code</summary>
     <pre class="code"><code id="python-code">{{ python_code }}</code></pre>
-    <button type="button" class="copy js-only" data-copy="python-code">Copy</button>
+    <button type="button" class="copy js-only" data-copy-from="python-code">Copy</button>
   </details>
   {% if saved %}<span class="aside saved">Saved result: computed {{ saved.created | datetime }} in {{ '%.1f' % saved.seconds }} s</span>{% endif %}
 </div>

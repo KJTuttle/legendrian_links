@@ -3,8 +3,12 @@
 {% from "guide_macro.html" import guide %}
 {% set knots = svg_context["knots"] %}
 {% set show_at_most = 4 %}
+{# A main polynomial, and a button that copies it as the exports write it #}
+{% macro polynomial(p, more=false) -%}
+<span class="polynomial">{{ p | formula }}<button type="button" class="copy icon js-only" data-copy="{{ p }}" aria-label="Copy {{ p }}" title="Copy {{ p }}"></button>{% if more %},{% endif %}</span>
+{%- endmacro %}
 {% macro some(items, show=show_at_most) -%}
-{% for p in items[:show] %}{{ p | formula }}{% if not loop.last %}, {% endif %}{% endfor %}{% if items | length > show %} <small>and {{ items | length - show }} more</small>{% endif %}
+{% for p in items[:show] %}{{ polynomial(p, more=not loop.last) }} {% endfor %}{% if items | length > show %} <small>and {{ items | length - show }} more</small>{% endif %}
 {%- endmacro %}
 {# A value that can still change with the weight cap says so beside the number #}
 {% macro truncated(value, stable) -%}
@@ -54,7 +58,7 @@
   {% endif %}
   {% endfor %}
   {% for row in (rulings or [])[:show_at_most] %}
-  {% call fact("Rulings, rho = " ~ row["rho"]) %}{% if row["polynomial"] is not none %}{{ row["polynomial"] | formula }}{% else %}<small>not computed</small>{% endif %}{% endcall %}
+  {% call fact("Rulings, rho = " ~ row["rho"]) %}{% if row["polynomial"] is not none %}{{ polynomial(row["polynomial"]) }}{% else %}<small>not computed</small>{% endif %}{% endcall %}
   {% endfor %}
   {% if surgery %}
   {% call fact(("Contact homology after surgery, dim CH_k(X), from words of weight at most " ~ surgery["max_weight"]) | subscripts, wide=true) %}

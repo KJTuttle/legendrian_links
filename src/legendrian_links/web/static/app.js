@@ -201,16 +201,53 @@ document.addEventListener('click', (event) => {
     setOn(document.querySelectorAll('svg.plat .on, button.disk-term.on, button.chord.on, button.aug.on'), false);
     document.querySelectorAll('.picked, .picked-both').forEach((e) => e.classList.remove('picked', 'picked-both'));
   } else if (event.target.closest('button.copy')) {
-    const button = event.target.closest('button.copy');
-    const source = document.getElementById(button.dataset.copy);
-    if (source && navigator.clipboard) {
-      navigator.clipboard.writeText(source.textContent).then(() => {
-        button.textContent = 'Copied';
-        setTimeout(() => { button.textContent = 'Copy'; }, 1500);
-      });
-    }
+    copy(event.target.closest('button.copy'));
   }
 });
+
+// --- Copy buttons: data-copy is the text to copy, data-copy-from the id of the element that holds it, and
+// data-copy-address a path of the app to copy as a full address ---
+
+// Tells screen readers what the note on a button says
+const copyStatus = document.createElement('p');
+copyStatus.className = 'visually-hidden';
+copyStatus.setAttribute('role', 'status');
+document.body.appendChild(copyStatus);
+let noteTimer = null;
+
+function showNote(button, note) {
+  document.querySelectorAll('button.copy[data-note]').forEach((other) => { delete other.dataset.note; });
+  if (note) button.dataset.note = note;
+  copyStatus.textContent = note;
+  clearTimeout(noteTimer);
+  if (note) noteTimer = setTimeout(showNote, 1500, button, '');
+}
+
+function textToCopy({copy: text, copyFrom: id, copyAddress: path}) {
+  if (id) return document.getElementById(id).textContent;
+  if (!path) return text;
+  // In the browser version (browser/) the address is that of the page around this one
+  return window.addressInApp ? window.addressInApp(path) : window.location.origin + path;
+}
+
+async function copy(button) {
+  const text = textToCopy(button.dataset);
+  let copied = true;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Browsers have no clipboard on http pages from another computer, but still have this older way
+    const area = document.createElement('textarea');
+    area.className = 'visually-hidden';
+    area.value = text;
+    button.after(area);
+    area.select();
+    copied = document.execCommand('copy');
+    area.remove();
+    button.focus();
+  }
+  showNote(button, copied ? 'Copied' : 'Not copied');
+}
 
 // --- The size of the drawing, and keeping it in view ---
 

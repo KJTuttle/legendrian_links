@@ -47,6 +47,13 @@ from legendrian_links.web.store import ResultStore
 MB = 1024 * 1024
 
 
+def summary_facts(html: str) -> dict[str, str]:
+    """The names and values at the top of a results page, without the copy buttons."""
+    facts = ' '.join(html[html.index('<dl class="facts">'):html.index('</dl>')].split())
+    facts = re.sub(r'<span class="polynomial">(.*?)<button.*?</button>(,?)</span>', r'\1\2', facts)
+    return {name: value.strip() for name, value in re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', facts)}
+
+
 def fail_like_a_refused_allocation(_):
     """What CPython can raise when an allocation fails inside C code under a memory limit."""
     raise SystemError('error return without exception set')
@@ -539,6 +546,33 @@ class TestPages(unittest.TestCase):
         self.assertEqual(used, KNOT_COLORS)
         self.assertIn(f'const COLORS = {json.dumps(KNOT_COLORS)}.map', self.get('/editor')[1])
 
+    def test_copy_buttons(self):
+        """They copy the polynomials and the differentials as the exports write them, and the address of the result."""
+        query = 'link=polyfillable&auto_dgas=lch,rsft&coeff_mod=3&rulings=true'
+        with app_config():
+            _, html = self.get('/?' + query)
+            data = json.loads(self.client.get('/export.json?' + query).data)
+            tex = self.client.get('/export.tex?' + query).get_data(as_text=True)
+            _, home = self.get('/')
+            _, bad = self.get('/?link=not-a-link')
+            facts = html[html.index('<dl class="facts">'):html.index('</dl>')]
+            lch, rsft = data['dgas']
+            self.assertEqual(re.findall(r'data-copy="(.*?)"', facts),
+                             lch['lin_polys'][:4] + lch['bilin_polys'][:4] + rsft['lin_polys'][:4] +
+                             [row['polynomial'] for row in data['rulings']])
+            sections = [html[html.index(f'<section id="{name}">'):] for name in ('lch', 'rsft')]
+            for section, coefficients in zip(sections, ('Z/3', 'Z/2'), strict=True):
+                differentials = unescape(re.search(r'data-copy="(.*?)">Copy as LaTeX', section, re.DOTALL)[1])
+                self.assertIn(f'DGA over {coefficients};', differentials)
+                self.assertTrue(differentials.endswith(r'\end{align*}'))
+                self.assertIn(differentials + '\n', tex)
+            address = unescape(re.search(r'data-copy-address="(.*?)"', html)[1])
+            self.assertEqual(self.get(address)[1].partition('<dl class="facts">')[2].partition('</dl>')[0],
+                             facts.partition('<dl class="facts">')[2])
+        # The address of a bare / names the link, so it still opens this result if the first page changes
+        self.assertIn('data-copy-address="/?link=m3_1&amp;auto_dgas=lch"', home)
+        self.assertNotIn('data-copy-address', bad)
+
     def test_wide_drawing_options(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
@@ -571,8 +605,7 @@ class TestPages(unittest.TestCase):
         summary = re.sub(r'\s+', ' ', summary[:summary.index('</section>')])
         self.assertIn('<h1 class="wrap">m3_1</h1> <p class="aside">Right handed trefoil. 4 strands, 3 crossings, '
                       '1 component.</p>', summary)
-        facts = dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
-        self.assertEqual(facts, {
+        self.assertEqual(summary_facts(html), {
             'tb': '1', 'rot': '0', 'Chords': '5', 'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
             'Bilinearized LCH, mod 2': '1, q + 2', 'Rulings, rho = 0': '2 + z<sup>2</sup>',
             'Rulings, rho = 1': '2 + z<sup>2</sup>'})
@@ -588,8 +621,7 @@ class TestPages(unittest.TestCase):
         def facts(query):
             with app_config():
                 _, html = self.get('/?' + query)
-            summary = ' '.join(html[html.index('<dl class="facts">'):html.index('</dl>')].split())
-            return dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
+            return summary_facts(html)
         self.assertEqual(facts('link=m3_1&auto_dgas=lch&coeff_mod=3')['LCH augmentations, mod 3'], '10')
         self.assertEqual(facts('link=m3_1&lch_signs=true')['LCH augmentations, over Z'], 'not computed')
         self.assertEqual(facts('link=m10_132_nv&auto_dgas=lch')['LCH augmentations, mod 2'], 'none found')
