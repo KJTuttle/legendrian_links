@@ -176,6 +176,14 @@ class TestWebForm(unittest.TestCase):
                 self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m10_132_nv"')
                 self.assertEqual(re.findall(r'value="(lch|rsft)" checked', html), dgas)
 
+    def test_form_page_computes_nothing(self):
+        with mock.patch.object(web, 'compute_results') as computed:
+            html = self.client.get('/form?n_strands=4&crossings=1,1,1&auto_dgas=lch').get_data(as_text=True)
+        computed.assert_not_called()
+        self.assertIn('<details id="form" open>', html)
+        self.assertIn('name="crossings" placeholder="1,1,1" value="1,1,1"', html)
+        self.assertNotIn('LCH generators', html)
+
     def test_form_keeps_the_values_given(self):
         html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&reverse_front=true').get_data(as_text=True)
         self.assertIn('name="crossings" placeholder="1,1,1" value="1,1,1"', html)

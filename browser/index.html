@@ -68,6 +68,7 @@
   const about = byId('about');
   const waiting = new Map();   // the requests the worker has not answered: id -> resolve
   let frame = null;            // the page of the app that shows
+  let shown = null;            // its URL in the app
   let worker = null;
   let ready = false;
   let lastId = 0;
@@ -80,7 +81,8 @@
     worker.onerror = (event) => giveUp(event.message || 'this browser cannot run it');
     worker.onmessage = ({data}) => {
       if (data.progress) {
-        if (!clock || !ready) status.textContent = data.progress;
+        // Python also starts again after Stop. That is worth showing only while a page waits for it
+        if (clock) status.textContent = data.progress;
         byId('progress').value = data.part;
       } else if (data.ready) {
         ready = true;
@@ -103,15 +105,21 @@
     byId('stop').disabled = true;
   }
 
+  // After a computation ended without a page: back to the page that shows, or to the form with what was asked
+  function recover(message) {
+    status.textContent = message;
+    startWorker();
+    if (frame) history.replaceState(null, '', `#${shown}`);
+    else ask(addressed().replace(/^[^?]*/, '/form')).then((answer) => { if (!frame && !clock) showPage(answer.text); });
+  }
+
   function giveUp(message) {
     // Restart only a Python that had started; one that cannot start would fail again
     const restart = ready;
     console.error(message);
     endWork();
-    status.textContent = restart
-      ? 'Python stopped, probably out of memory. Try a smaller link or fewer invariants.'
-      : `Python could not start (${message.trim().split('\n').pop()}). Try reloading, or a newer browser.`;
-    if (restart) startWorker();
+    if (restart) recover('Python stopped, probably out of memory. Try a smaller link or fewer invariants.');
+    else status.textContent = `Python could not start (${message.trim().split('\n').pop()}). Try reloading, or a newer browser.`;
   }
 
   // The answer of the app to a URL such as /?link=m3_1
@@ -162,8 +170,12 @@
     clock = null;
     byId('stop').disabled = true;
     status.textContent = `Done in ${answer.seconds.toFixed(1)} s on this device`;
-    if (answer.filename) saveFile(answer);
-    else showPage(answer.text);
+    if (answer.filename) {
+      saveFile(answer);
+    } else {
+      showPage(answer.text);
+      shown = url;
+    }
   }
 
   // The address of this page holds the URL of the app after #, as in #/?link=m3_1, so that the browser's Back button,
@@ -177,7 +189,10 @@
       if (url.startsWith('/export.') || `#${url}` === location.hash) load(url);
       else location.hash = url;
     },
-    setAddress(url) { history.replaceState(null, '', `#${url}`); },
+    setAddress(url) {
+      shown = url;
+      history.replaceState(null, '', `#${url}`);
+    },
   };
 
   window.addEventListener('hashchange', () => load(addressed()));
@@ -185,8 +200,7 @@
   byId('close-about').addEventListener('click', () => showAbout(false));
   byId('stop').addEventListener('click', () => {
     endWork();
-    status.textContent = 'Stopped. Choose another link or fewer invariants.';
-    startWorker();
+    recover('Stopped. Choose another link or fewer invariants.');
   });
 
   startWorker();

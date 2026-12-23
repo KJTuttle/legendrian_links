@@ -7,9 +7,9 @@ at once. Otherwise compute.compute_results runs in the background (jobs.JobRunne
 and memory limit; the page waits a few seconds for it, and after that shows "still computing" and reloads until the
 result is ready. Finished results are saved (store.ResultStore).
 
-Other pages: /api/search (the link search of the form), /compare (two links side by side), /similar (saved results
-with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and /export.json,
-/export.csv, /export.tex.
+Other pages: /form (the form alone), /api/search (the link search of the form), /compare (two links side by side),
+/similar (saved results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and
+/export.json, /export.csv, /export.tex.
 
 Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
 server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
@@ -285,6 +285,14 @@ def home() -> Response:
     notes += req.notes
     result = get_result(req, query_of(args))
     return render_page(args, result.status, result=result, notes=notes, req=req)
+
+
+@APP.route('/form')
+def form_page() -> Response:
+    """The form alone, filled in from the URL arguments of a result, with nothing computed. The browser version shows
+    it when a computation is stopped before there is a page to go back to."""
+    args = request.args or MultiDict(HOME_ARGS)
+    return render_page(args, 200, notes=unknown_arg_notes(args))
 
 
 # --- Search ---
