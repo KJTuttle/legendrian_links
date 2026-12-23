@@ -489,7 +489,9 @@ class TestPages(unittest.TestCase):
         error, links = self.error_of('link=slice')
         self.assertIn('but 24 links match it, such as these 5:', error)
         self.assertEqual(len(links), 5)
-        self.assertEqual(self.error_of('link=not-a-link')[1], {})
+        error, links = self.error_of('link=5_1')
+        self.assertIn("Unknown link '5_1'. You can give it as a plat or a grid diagram instead.", error)
+        self.assertEqual(links, {})
 
     def test_link_by_common_name(self):
         with app_config():

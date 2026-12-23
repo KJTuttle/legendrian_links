@@ -81,7 +81,10 @@ function setUpSearch(box) {
       value: l.name,
       html: `${escape(l.name)}${l.note ? ` <span class="detail">${escape(l.note.slice(0, 80))}</span>` : ''}`,
     }));
-    open(items.length > 0);
+    if (!items.length && input.value.trim()) {
+      addHeading('Nothing here matches.' + (mode === 'link' ? ' You can give the link as a plat or a grid diagram instead.' : ''));
+    }
+    open(menu.hasChildNodes());
   }
 
   function search() {

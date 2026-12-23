@@ -288,7 +288,7 @@ def unused_name(name: str) -> BadRequest:
     matches = [Found(key, entry['note'], same=False, mirror=False) for key, entry in LINK_NAMES.items()
                if words and has_words(words, key, entry['note'])]
     if not matches:
-        return BadRequest(f"Unknown link {name!r}: choose one from the list in the form", 'link')
+        return BadRequest(f"Unknown link {name!r}. You can give it as a plat or a grid diagram instead", 'link')
     count = '1 link matches' if len(matches) == 1 else f'{len(matches)} links match'
     more = f", such as these {MAX_CHOICES}" if len(matches) > MAX_CHOICES else ''
     return BadRequest(f"Unknown link {name!r}, but {count} it{more}", 'link', choices=matches[:MAX_CHOICES])
