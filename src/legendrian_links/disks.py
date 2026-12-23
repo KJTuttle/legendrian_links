@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from legendrian_links.front import Chord, LineSegment
 
+# (s_u, s_d), the orientation signs of the 'u' and 'd' corners of a crossing (DiskCorner.set_lch_orientation), by the
+# directions of the upper and the lower strand on its left. The sign of the 'l' corner is s_u and that of 'r' is s_d.
+CORNER_SIGNS = {('r', 'r'): (1, -1), ('l', 'l'): (-1, 1), ('r', 'l'): (1, 1), ('l', 'r'): (1, 1)}
+
 
 class DiskCorner:
     """Convex corner of a disk in the Lagrangian projection. Corner type tells the direction it points."""

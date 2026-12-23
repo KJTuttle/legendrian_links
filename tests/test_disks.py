@@ -1,7 +1,11 @@
 """Tests for disks.py: corners, segments and disks, including the helpers used by the web app and debug logs."""
+import random
 import unittest
+from types import SimpleNamespace
 
 import legendrian_links as ll
+from legendrian_links import aug_sweep, disks, utils
+from legendrian_links.algebra import aug_category
 from legendrian_links.disks import Disk, DiskCorner
 
 
@@ -115,6 +119,39 @@ class TestDisks(unittest.TestCase):
             copy = Disk(list(disk.disk_segments))
             self.assertEqual([dc.corner for dc in copy.disk_corners], [dc.corner for dc in disk.disk_corners])
             self.assertEqual(copy.lch_orientation, disk.lch_orientation)
+
+    def test_corner_signs(self):
+        """CORNER_SIGNS holds the signs that DiskCorner gives to the 'u' and 'd' corners; 'l' has the sign of 'u' and
+        'r' that of 'd'."""
+        for (top, bottom), (s_u, s_d) in disks.CORNER_SIGNS.items():
+            chord = SimpleNamespace(top_line_segment=SimpleNamespace(orientation=top),
+                                    bottom_line_segment=SimpleNamespace(orientation=bottom))
+            for corner, sign in (('u', s_u), ('d', s_d), ('l', s_u), ('r', s_d)):
+                dc = DiskCorner(chord, corner)
+                dc.set_lch_orientation()
+                self.assertEqual(dc.lch_orientation, sign, (top, bottom, corner))
+        self.assertEqual(len(disks.CORNER_SIGNS), 4)
+
+    def test_names_shared_with_aug_sweep(self):
+        self.assertIs(aug_sweep.CORNER_SIGNS, disks.CORNER_SIGNS)
+        self.assertIs(aug_sweep.SweepLimitError, utils.SweepLimitError)
+
+    def test_left_cusp_base_points(self):
+        """The base points at a left cusp are those that every LCH disk starting there passes, in the same order."""
+        rng, seen = random.Random(1), set()
+        for _ in range(40):
+            n = rng.randrange(2, 9, 2)
+            pd = ll.PlatDiagram(n, [rng.randrange(n - 1) for _ in range(rng.randrange(8))],
+                                orientation_flips=[rng.random() < 0.5 for _ in range(n // 2)])
+            for disk in pd.disks:
+                first = disk.disk_segments[0]
+                if disk.is_lch() and first.x == 0:
+                    points = pd.left_cusp_base_points(first.top_left_ls.y_right // 2)
+                    letters = [(aug_category.t_letter if exponent == 1 else aug_category.t_inverse_letter)(component)
+                               for component, exponent in points]
+                    self.assertEqual(letters, pd._base_point_letters(disk))
+                    seen.add((len(points), *(exponent for _, exponent in points)))
+        self.assertEqual({(0,), (1, 1), (1, -1)}, seen)
 
 
 if __name__ == '__main__':

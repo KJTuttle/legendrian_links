@@ -86,7 +86,9 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 
 from .algebra.aug_table import AugTable
+from .disks import CORNER_SIGNS
 from .rulings import _component_shifts, _is_graded, _shifted_potential
+from .utils import SweepLimitError
 
 if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
@@ -100,20 +102,6 @@ MAX_BYTES = 1 << 31         # estimated memory
 MAX_ROWS = 10_000_000       # augmentations listed
 
 PAIRING_CHUNK = 1 << 14     # matrices whose pairings are computed at once, which bounds the memory of that step
-
-# (s_u, s_d), the orientation signs of the 'u' and 'd' corners of a crossing (DiskCorner.set_lch_orientation), by the
-# directions of the upper and the lower strand on its left.
-CORNER_SIGNS = {('r', 'r'): (1, -1), ('l', 'l'): (-1, 1), ('r', 'l'): (1, 1), ('l', 'r'): (1, 1)}
-
-
-class SweepLimitError(ValueError):
-    """Raised before a sweep would go over one of its limits. limit is the name of the argument that sets the limit,
-    and crossing the front crossing where it was reached, counted from 0 (None when it was not at a crossing)."""
-
-    def __init__(self, message: str, limit: str, crossing: int | None = None) -> None:
-        super().__init__(message)
-        self.limit = limit
-        self.crossing = crossing
 
 
 def _entry_type(p: int) -> type[np.signedinteger[Any]]:
@@ -567,17 +555,13 @@ def _check_grading_mod(pd: PlatDiagram, grading_mod: int) -> None:
 
 
 def _start_values(pd: PlatDiagram, p: int, units: Sequence[int]) -> tuple[int, ...]:
-    """The value of the t monomial at each left cusp, as get_disk_base_point_exponents reads it off a disk that starts
-    there: each base point on the two strands of the cusp in column 0 gives t_j when it is on the upper strand and that
-    strand points left, or on the lower strand and that strand points right, and otherwise t_j^-1."""
+    """The value of the t monomial at each left cusp, the product of its base points
+    (LCHMixin.left_cusp_base_points)."""
     values = []
-    for i in range(0, pd.n_strands, 2):
+    for i in range(pd.n_strands // 2):
         value = 1
-        for y, direction in ((i, 'l'), (i + 1, 'r')):
-            ls = pd.get_line_segment_by_right_xy(x=1, y=y)
-            if ls.t_label:
-                assert ls.knot_label is not None    # labeled when the diagram is built
-                value = value * pow(units[ls.knot_label], 1 if ls.orientation == direction else -1, p) % p
+        for component, exponent in pd.left_cusp_base_points(i):
+            value = value * pow(units[component], exponent, p) % p
         values.append(value)
     return tuple(values)
 

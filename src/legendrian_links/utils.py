@@ -1,4 +1,4 @@
-"""Logging helpers."""
+"""Helpers shared by the modules: logging, and the error of a sweep of the front that reaches a limit."""
 from __future__ import annotations
 
 import functools
@@ -24,6 +24,18 @@ def get_logger(name: str) -> logging.Logger:
 
 
 LOG = get_logger(__name__)
+
+
+class SweepLimitError(ValueError):
+    """Raised before a sweep of the front would go over one of its limits: the sweep that finds augmentations
+    (aug_sweep.py) or the one that builds the LCH differential (differential_sweep.py). limit is the name of the
+    argument that sets the limit, and crossing the front crossing where it was reached, counted from 0 (None when it was
+    not at a crossing)."""
+
+    def __init__(self, message: str, limit: str, crossing: int | None = None) -> None:
+        super().__init__(message)
+        self.limit = limit
+        self.crossing = crossing
 
 
 def log_start_stop(func: Callable) -> Callable:

@@ -67,6 +67,7 @@ class LCHMixin:
 
         def has_one_handles(self) -> bool: ...
         def get_line_segment_by_left_xy(self, x: int, y: float) -> LineSegment: ...
+        def get_line_segment_by_right_xy(self, x: int, y: float) -> LineSegment: ...
         def _get_handle_boundary_ys(self, handle_idx: int) -> tuple[list[float], list[float]]: ...
 
         def _one_handle_partner_y(self, handle_idx: int, y: float, from_side: str) -> float: ...
@@ -334,6 +335,20 @@ class LCHMixin:
                 to_letter = aug_category.t_letter if ls.orientation == direction else aug_category.t_inverse_letter
                 letters.append(to_letter(ls.knot_label))
         return letters
+
+    def left_cusp_base_points(self, cusp: int) -> list[tuple[int, int]]:
+        """The base points on the two strands of a left cusp in column 0 (cusps numbered from 0 at the top) as pairs
+        (component j, exponent of t_j), the one on the upper strand first: what a disk that starts at the cusp passes
+        there, in the order of its counterclockwise boundary. The exponent is 1 on an upper strand that points left and
+        on a lower strand that points right, and otherwise -1, as in _base_point_letters. For diagrams without
+        1-handles."""
+        output = []
+        for y, direction in ((2 * cusp, 'l'), (2 * cusp + 1, 'r')):
+            ls = self.get_line_segment_by_right_xy(x=1, y=y)
+            if ls.t_label:
+                assert ls.knot_label is not None    # labeled when the diagram is built
+                output.append((ls.knot_label, 1 if ls.orientation == direction else -1))
+        return output
 
     def lch_base_pointed_dga(
         self, coeff_mod: int, grading_mod: int = 0, maslov_shifts: Sequence[int] | None = None
