@@ -669,10 +669,12 @@ def fig_results_annotated():
     logging.getLogger('fontTools').setLevel(logging.ERROR)
     client = ms.APP.test_client()
     html = _marked_results_html(client.get(RESULTS_URL).get_data(as_text=True))
-    # Show what the print style hides (the tools, the links to the sections and the drawing options), and the picks.
+    # Show what the print style hides (the tools, the links to the sections, the drawing options and the copy buttons),
+    # and the picks.
     extra = (' .tools, .jump, .drawing-options { display: flex !important; } td[data-picked] { background: #fff1dc; } '
              '.drawing-options select { width: 170px; } .drawing-options label { white-space: nowrap; } '
-             '.drawing-options button { width: 110px; }')
+             '.drawing-options button { width: 110px; } button.copy { display: inline-block !important; } '
+             'button.copy { width: 130px; } button.icon { width: 36px; }')
     page, bottom = ms.render(client, html, extra)
     zoom = 1.5
     top = ms.first_hit(page, 'How to use it').y1 + 12   # below the header
