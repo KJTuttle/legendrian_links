@@ -580,9 +580,10 @@ def compare_legendrian_knots(
         as many more as the sizes differ. Links with fewer are tried first.
     :param max_grids: The most grids that one search for a path, or one exchange class, may see. If the reduction of a
         plat reaches it, the comparison goes on with the grid reached.
-    :param find_steps: The number of rounds of steps to helper grids; 0 looks for none. Two plats usually need 1 or 2
-        for 'different', as a plat keeps only L+ and its grid can have any L-. Steps keep the size of a grid, so knots
-        whose grids have different sizes meet only by a link between given grids. Helper grids can be missed.
+    :param find_steps: The number of rounds of steps to helper grids; 0 looks for none. Two plats often need 1 or 2
+        for 'different', as a plat keeps only L+ and its grid can have another L- than expected. Steps keep the size of
+        a grid, so knots whose grids have different sizes meet only by a link between given grids. Helper grids can be
+        missed.
 
     Raises TypeError for input that is neither a GridDiagram nor a PlatDiagram, and ValueError for a link with more than
     one component, a plat with 1-handles, a negative max_stabilizations or find_steps, a max_grids below 1, or grids
