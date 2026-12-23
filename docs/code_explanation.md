@@ -686,15 +686,14 @@ column in one strip. The trefoil walkthrough (steps 6 to 8) draws all ten disks.
 
 ### 4.3 The search
 
-`DiskSegmentGraph.compute_paths` finds the disks column by column from the right.
+`DiskSegmentGraph.compute_paths` finds the disks by a depth first search that never gets stuck.
 
-1. It builds a table of outgoing edges once (`compute_edges`).
-2. The paths from each vertex to a terminal vertex are built once, from those of the next column.
-   - A column's paths are dropped once the column to its left is done.
-   - A vertex whose paths all get stuck gets an empty list. (Stuck means that every path from it reaches a vertex
-     that has no outgoing edges and is not terminal.)
-   - The disks are the paths from the initial vertices.
-3. Each disk's corners are put in counterclockwise order (`Disk._set_disk_corners`): the `'l'` and `'d'` corners
+1. A table of outgoing edges is built once (`compute_edges`).
+2. Going through the columns from the right, the search marks each vertex from which a terminal vertex can be reached:
+   the terminal vertices, and those with an edge to a marked vertex (`_onward_vertices`).
+3. It goes depth first from each marked initial vertex, in the order of the vertices, and enters only marked vertices. A
+   terminal vertex ends the path, which is a disk. Pending vertices are kept on a stack, so there is no recursion.
+4. Each disk's corners are put in counterclockwise order (`Disk._set_disk_corners`): the `'l'` and `'d'` corners
    from left to right along the bottom boundary, then the `'u'` and `'r'` corners from right to left along the top
    boundary.
 
@@ -708,11 +707,14 @@ two (disks 6 and 7) have two positive corners each, at `{1}` and `{2}` and at `{
 [trefoil walkthrough](trefoil_walkthrough.md) (step 6) draws all ten. Links with several components have such disks
 too, and section 9 shows what they are for.
 
-**Cost.** The search is exhaustive. Its cost is the total length of the lists of paths it builds: about the number
-of disks times their length, plus the partial paths that no disk uses.
+**Cost.** The search is exhaustive. Marking looks at each edge at most once. After that every partial path is the
+beginning of a disk, so the cost is at most about the number of disks times their length.
 
-**History.** The library used to call the recursive search, which found the paths from a vertex again every time it
-reached that vertex. On large $`n`$-copies the present search is 2 to 3.5 times faster.
+**History.** The library first called the recursive search, which also follows the paths that get stuck. Later it built
+the paths from every vertex once, column by column from the right, also from vertices that no disk reaches. The present
+search replaced this in December 2026. On one machine it finds the disks of the 3-copy of `m10_132_nv` (56,941 disks) in
+1.1 s in place of 3.7 s. For a plat with 24 strands, 191 crossings and six 1-handles (`surface_plat(3)` in
+`tests/test_surgery_laurent.py`, 71,969 disks) it takes 2.0 s in place of 11.6 s.
 
 ## 5. Legendrian contact homology
 
@@ -1035,7 +1037,7 @@ have not been found, that is, after `lazy_disks=True`. If the disks are there, t
 
 The gain is on $`n`$-copies and other large plats. Most of their disks have two positive corners, which LCH does not
 use. For the 3-copy of `m10_132_nv` (18 strands, 225 chords), 6,198 of the 56,941 disks are LCH disks. On one machine
-the disks take 7.0 s and `set_lch` then takes 1.4 s, while `set_lch` with the sweep takes 1.2 s in all. The sweep itself
+the disks take 4.1 s and `set_lch` then takes 1.4 s, while `set_lch` with the sweep takes 1.2 s in all. The sweep itself
 is 0.01 s of that, and the rest is sympy.
 
 **The rule.** Number the $`n`$ strands $`0, \dots, n - 1`$ from the top. Between two crossings the sweep keeps a
