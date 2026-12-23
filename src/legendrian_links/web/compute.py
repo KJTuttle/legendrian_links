@@ -355,7 +355,7 @@ def build_plat(req: LinkRequest) -> ll.PlatDiagram:
         n_components = len(ll.PlatDiagram(lazy_disks=True, **common).knots)
         if len(req.orientation_flips) != n_components:
             raise BadRequest(f"orientation_flips gives {len(req.orientation_flips)} values, but the link has "
-                             f"{n_components} component{'' if n_components == 1 else 's'}")
+                             f"{n_components} component{'' if n_components == 1 else 's'}", 'orientation_flips')
     if req.lch_signs:
         LOG.info("Displaying LCH signs only")
         pd = ll.PlatDiagram(orientation_flips=req.orientation_flips, lazy_disks=False, lazy_lch=True,
@@ -601,10 +601,12 @@ def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
 @dataclass
 class Outcome:
     """What compute_results returns: status 'ok' with the page's html and its summary data, 'bad' with a message for
-    arguments the library refuses, or 'error' with a message for anything else that went wrong."""
+    arguments the library refuses and the fields at fault, if it knows them, or 'error' with a message for anything
+    else that went wrong."""
     status: str
     html: str = ''
     message: str = ''
+    fields: tuple[str, ...] = ()
     data: dict[str, Any] = field(default_factory=dict)
 
 
@@ -615,7 +617,9 @@ def compute_results(req: LinkRequest) -> Outcome:
         try:
             pd = build_plat(req)
         except ValueError as e:
-            return Outcome('bad', message=str(e) if isinstance(e, BadRequest) else f"Bad link arguments: {e}")
+            if isinstance(e, BadRequest):
+                return Outcome('bad', message=str(e), fields=e.fields)
+            return Outcome('bad', message=f"Bad link arguments: {e}")
         context = get_template_context(pd=pd, skip_augs=req.lch_signs)
         context.update(
             link_note=req.link_note,

@@ -136,14 +136,16 @@ def save_outcome(store: ResultStore, req: LinkRequest, query: str, job: Job) -> 
 
 class PageResult:
     """Where a request stands: saved, finished now (ok or with an error) or still computing. status is the HTTP
-    status of its page: 200 with html and data; 202 while computing (job); 400, 500 or 503 with error."""
+    status of its page: 200 with html and data; 202 while computing (job); 400, 500 or 503 with error, and
+    the fields it is about."""
 
     def __init__(self, status: int, html: str = '', data: dict[str, Any] | None = None, error: str = '',
-                 job: Job | None = None, saved: SavedResult | None = None) -> None:
+                 fields: tuple[str, ...] = (), job: Job | None = None, saved: SavedResult | None = None) -> None:
         self.status = status
         self.html = html
         self.data = data
         self.error = error
+        self.fields = fields
         self.job = job
         self.saved = saved
 
@@ -183,7 +185,7 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
         return PageResult(500, error=f"The computation failed: {detail}.")
     outcome: Outcome = job.result
     if outcome.status == 'bad':
-        return PageResult(400, error=outcome.message)
+        return PageResult(400, error=outcome.message, fields=outcome.fields)
     if outcome.status == 'error':
         return PageResult(500, error=f"The computation failed with {outcome.message}. The details are in the server "
                                      f"log.")
@@ -237,6 +239,8 @@ OPTION_GROUPS = {
     'surgery': ('surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight', 'sh_degrees',
                 'sh_handle_model', 'sh_loop_class', 'sh_conjugacy_class', 'simplify'),
 }
+# Arguments that another field of the form stands for
+FORM_FIELDS = {'mirror': 'reverse_front', 'num_one_handle': 'num_strands_per_handle'}
 
 
 def form_state(args: Any, req: LinkRequest | None = None) -> dict[str, Any]:
@@ -270,11 +274,9 @@ def link_names_list() -> list[dict[str, str]]:
             [{'name': name, 'note': LINK_NAMES[name]['note']} for name in atlas.ATLAS_LINKS])
 
 
-def render_page(args: Any, status: int, result: PageResult | None = None, error: str | None = None,
-                notes: list[str] | None = None, req: LinkRequest | None = None) -> Response:
+def render_page(args: Any, result: PageResult, notes: list[str], req: LinkRequest | None = None) -> Response:
     """The main page: the form, filled in from args, then an error, notes or the still-computing message, the tools
     for the result (export, compare, code) and the results."""
-    result = result or PageResult(status, error=error or '')
     page = INDEX_TEMPLATE.render(
         form=form_state(args, req),
         link_names=link_names_list(),
@@ -287,8 +289,9 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
         defaults={'surgery_weight': SURGERY_DEFAULT_MAX_WEIGHT, 'surgery_degrees': SURGERY_DEFAULT_DEGREES,
                   'sh_weight': SH_DEFAULT_MAX_WEIGHT, 'sh_degrees': SH_DEFAULT_DEGREES,
                   'ruling_rho': DEFAULT_RULING_RHOS, 'link': DEFAULT_LINK_KEY},
-        error=error or result.error or None,
-        notes=notes or [],
+        error=result.error,
+        error_fields=[FORM_FIELDS.get(name, name) for name in result.fields],
+        notes=notes,
         computing=computing_state(result.job) if result.job is not None else None,
         saved=result.saved,
         query=query_of(args),
@@ -300,7 +303,7 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
         # The results were rendered by the results template, which escapes what it shows
         results=Markup(result.html) if result.html else None,
     )
-    return make_response(page, status)
+    return make_response(page, result.status)
 
 
 @APP.route('/')
@@ -313,10 +316,10 @@ def home() -> Response:
     try:
         req = request_from(args)
     except BadRequest as e:
-        return render_page(args, 400, error=str(e), notes=notes)
+        return render_page(args, PageResult(400, error=str(e), fields=e.fields), notes)
     notes += req.notes
     result = get_result(req, query_of(args))
-    return render_page(args, result.status, result=result, notes=notes, req=req)
+    return render_page(args, result, notes, req)
 
 
 @APP.route('/form')
@@ -324,7 +327,7 @@ def form_page() -> Response:
     """The form alone, filled in from the URL arguments of a result, with nothing computed. The browser version shows
     it when a computation is stopped before there is a page to go back to."""
     args = request.args or MultiDict(HOME_ARGS)
-    return render_page(args, 200, notes=unknown_arg_notes(args))
+    return render_page(args, PageResult(200), unknown_arg_notes(args))
 
 
 # --- Search ---

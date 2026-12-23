@@ -6,7 +6,16 @@
 {% set v = form["values"] %}
 {% set checked = form["checked"] %}
 
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{# What a field the error is about needs, and the error again beside the first of them #}
+{% macro mark(name) -%}
+{% if name in error_fields %} aria-invalid="true" aria-describedby="problem"{% if name == error_fields[0] and name != "link" %} id="invalid"{% endif %}{% endif %}
+{%- endmacro %}
+{% macro problem() -%}
+{% if error_fields and error_fields[0] in varargs %}<p class="problem" id="problem">{{ error }}</p>{% endif %}
+{%- endmacro %}
+
+{% if error %}<p class="error" role="alert">{{ error }}
+  {%- if error_fields %} <a href="#{{ 'link' if error_fields[0] == 'link' else 'invalid' }}">Go to the field</a>{% endif %}</p>{% endif %}
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
 {% if computing %}
 <p class="computing" role="status">
@@ -36,8 +45,9 @@
     <div class="way by-name {{ 'in-use' if 'name' in form['ways_in_use'] }}">
       <label for="link">Name of the link</label>
       <span class="search" data-search="link">
-        <input type="search" name="link" id="link" autocomplete="off" list="link-names" placeholder="m3_1, trefoil, tb -1" value="{{ v['link'] }}">
+        <input type="search" name="link" id="link" autocomplete="off" list="link-names" placeholder="m3_1, trefoil, tb -1" value="{{ v['link'] }}"{{ mark("link") }}>
       </span>
+      {{ problem("link") }}
       <datalist id="link-names">
         {% for item in link_names %}<option value="{{ item['name'] }}">{{ item['note'] | truncate(70) }}</option>{% endfor %}
       </datalist>
@@ -46,32 +56,35 @@
     </div>
     <div class="way by-plat {{ 'in-use' if 'plat' in form['ways_in_use'] }}">
       <div class="fields">
-        <label>Strands <input type="number" name="n_strands" min="1" max="{{ limits['strands'] }}" placeholder="4" value="{{ v['n_strands'] }}"></label>
-        <label class="grow">Front crossings, left to right <input type="text" name="crossings" placeholder="1,1,1" value="{{ v['crossings'] }}"></label>
-        <label>Strands per 1-handle <input type="text" name="num_strands_per_handle" placeholder="none, or 2,2" value="{{ v['num_strands_per_handle'] }}"></label>
+        <label>Strands <input type="number" name="n_strands" min="1" max="{{ limits['strands'] }}" placeholder="4" value="{{ v['n_strands'] }}"{{ mark("n_strands") }}></label>
+        <label class="grow">Front crossings, left to right <input type="text" name="crossings" placeholder="1,1,1" value="{{ v['crossings'] }}"{{ mark("crossings") }}></label>
+        <label>Strands per 1-handle <input type="text" name="num_strands_per_handle" placeholder="none, or 2,2" value="{{ v['num_strands_per_handle'] }}"{{ mark("num_strands_per_handle") }}></label>
       </div>
+      {{ problem("n_strands", "crossings", "num_strands_per_handle") }}
       <p class="hint">How {{ guide("describing-a-link-plat-diagrams", "plats") }} and
         {{ guide("1-handles", "1-handles") }} are written. At most {{ limits['strands'] }} strands and
         {{ limits['crossings'] }} crossings, after copies.</p>
     </div>
     <div class="way by-grid {{ 'in-use' if 'grid' in form['ways_in_use'] }}">
       <div class="fields">
-        <label class="grow">Row of the X in each column <input type="text" name="grid_x" placeholder="5,4,3,2,1" value="{{ v['grid_x'] }}"></label>
-        <label class="grow">Row of the O in each column <input type="text" name="grid_o" placeholder="2,1,5,4,3" value="{{ v['grid_o'] }}"></label>
-        <label class="whole">Or the corners of each component <input type="text" name="grid" placeholder="0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3" value="{{ v['grid'] }}"></label>
+        <label class="grow">Row of the X in each column <input type="text" name="grid_x" placeholder="5,4,3,2,1" value="{{ v['grid_x'] }}"{{ mark("grid_x") }}></label>
+        <label class="grow">Row of the O in each column <input type="text" name="grid_o" placeholder="2,1,5,4,3" value="{{ v['grid_o'] }}"{{ mark("grid_o") }}></label>
+        <label class="whole">Or the corners of each component <input type="text" name="grid" placeholder="0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3" value="{{ v['grid'] }}"{{ mark("grid") }}></label>
       </div>
+      {{ problem("grid_x", "grid_o", "grid") }}
       <p class="hint">How {{ guide("the-link", "grids") }} are written. Grids of size at most {{ limits['grid'] }}.</p>
     </div>
   </fieldset>
 
   <fieldset>
     <legend>Compute</legend>
-    <label class="choice"><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}> LCH</label>
+    <label class="choice"><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}{% if 'lch' in form['dgas'] %}{{ mark("auto_dgas") }}{% endif %}> LCH</label>
     <p class="hint">The Legendrian contact homology DGA and its augmentations, {{ guide("coefficients", "mod 2") }} unless
       set below</p>
-    <label class="choice"><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}> RSFT</label>
+    <label class="choice"><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}{% if 'rsft' in form['dgas'] %}{{ mark("auto_dgas") }}{% endif %}> RSFT</label>
     <p class="hint">Also called PDA, the {{ guide("planar-diagram-algebra-rsft", "planar diagram algebra") }}</p>
-    <label class="choice"><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}> Ruling polynomials</label>
+    <label class="choice"><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}{{ mark("rulings") }}> Ruling polynomials</label>
+    {{ problem("rulings") }}
     <p class="hint">Graded and ungraded: {{ guide("ruling-polynomials", "rho") }} = 0 and 1 unless set below</p>
   </fieldset>
   </div>
@@ -80,11 +93,14 @@
   <details {% if 'change' in form['open_groups'] %}open{% endif %}>
     <summary>Change the link</summary>
     <div class="fields">
-      <label>Copies <input type="number" name="n_copy" min="1" max="{{ limits['copy'] }}" value="{{ v['n_copy'] }}" placeholder="1"></label>
-      <label>Orientation flips <input type="text" name="orientation_flips" placeholder="true,false" value="{{ v['orientation_flips'] }}"></label>
+      <label>Copies <input type="number" name="n_copy" min="1" max="{{ limits['copy'] }}" value="{{ v['n_copy'] }}" placeholder="1"{{ mark("n_copy") }}></label>
+      <label>Orientation flips <input type="text" name="orientation_flips" placeholder="true,false" value="{{ v['orientation_flips'] }}"{{ mark("orientation_flips") }}></label>
     </div>
-    <label class="choice"><input type="checkbox" name="reverse_front" value="true" {% if 'reverse_front' in checked or 'mirror' in checked %}checked{% endif %}> Reverse the front</label>
-    <label class="choice"><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}> Only draw it (no disks)</label>
+    {{ problem("n_copy", "orientation_flips") }}
+    <label class="choice"><input type="checkbox" name="reverse_front" value="true" {% if 'reverse_front' in checked or 'mirror' in checked %}checked{% endif %}{{ mark("reverse_front") }}> Reverse the front</label>
+    {{ problem("reverse_front") }}
+    <label class="choice"><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}{{ mark("lazy_disks") }}> Only draw it (no disks)</label>
+    {{ problem("lazy_disks") }}
     <p class="hint">What {{ guide("changing-the-diagram", "each change") }} does. Reversing the front does not give the
       mirror knot.</p>
   </details>
@@ -95,18 +111,23 @@
     <fieldset>
       <legend>LCH</legend>
       <div class="fields">
-        <label>Coefficients mod p <input type="number" name="coeff_mod" min="0" max="{{ limits['coeff_mod'] }}" placeholder="2" value="{{ v['coeff_mod'] }}"></label>
+        <label>Coefficients mod p <input type="number" name="coeff_mod" min="0" max="{{ limits['coeff_mod'] }}" placeholder="2" value="{{ v['coeff_mod'] }}"{{ mark("coeff_mod") }}></label>
       </div>
-      <label class="choice"><input type="checkbox" name="lch_signs" value="true" {% if 'lch_signs' in checked %}checked{% endif %}> LCH over Z with signs (no augmentations)</label>
+      {{ problem("coeff_mod") }}
+      <label class="choice"><input type="checkbox" name="lch_signs" value="true" {% if 'lch_signs' in checked %}checked{% endif %}{{ mark("lch_signs") }}> LCH over Z with signs (no augmentations)</label>
+      {{ problem("lch_signs") }}
       <p class="hint">p is a prime; 0 means over Z, with {{ guide("signs", "signs") }}.</p>
     </fieldset>
     <fieldset>
       <legend>Augmentations</legend>
       <div class="fields">
-        <label>Fill unset values with <input type="number" name="aug_fill_na" min="0" placeholder="all" value="{{ v['aug_fill_na'] }}"></label>
+        <label>Fill unset values with <input type="number" name="aug_fill_na" min="0" placeholder="all" value="{{ v['aug_fill_na'] }}"{{ mark("aug_fill_na") }}></label>
       </div>
-      <label class="choice"><input type="checkbox" name="lin_only" value="true" {% if 'lin_only' in checked %}checked{% endif %}> Linearized only</label>
-      <label class="choice"><input type="checkbox" name="spec_poly" value="true" {% if 'spec_poly' in checked %}checked{% endif %}> Spectral sequence polynomials</label>
+      {{ problem("aug_fill_na") }}
+      <label class="choice"><input type="checkbox" name="lin_only" value="true" {% if 'lin_only' in checked %}checked{% endif %}{{ mark("lin_only") }}> Linearized only</label>
+      {{ problem("lin_only") }}
+      <label class="choice"><input type="checkbox" name="spec_poly" value="true" {% if 'spec_poly' in checked %}checked{% endif %}{{ mark("spec_poly") }}> Spectral sequence polynomials</label>
+      {{ problem("spec_poly") }}
       <p class="hint">Filling {{ guide("augmentation-options", "unset values") }} keeps only some of the augmentations.
         {{ guide("poincaré-polynomials-and-spectral-sequences", "Spectral sequence") }} polynomials are for RSFT.</p>
     </fieldset>
@@ -114,21 +135,24 @@
       <legend>RSFT</legend>
       <div class="fields">
         <label>Algebra
-          <select name="rsft_algebra">
+          <select name="rsft_algebra"{{ mark("rsft_algebra") }}>
             <option value="">(default)</option>
             {% for name in rsft_algebras %}<option value="{{ name }}" {% if v['rsft_algebra'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
           </select>
         </label>
-        <label>Partition <input type="text" name="rsft_partition" placeholder="0,1|2" value="{{ v['rsft_partition'] }}"></label>
+        <label>Partition <input type="text" name="rsft_partition" placeholder="0,1|2" value="{{ v['rsft_partition'] }}"{{ mark("rsft_partition") }}></label>
       </div>
-      <label class="choice"><input type="checkbox" name="rsft_h1_coefficients" value="true" {% if 'rsft_h1_coefficients' in checked %}checked{% endif %}> H<sub>1</sub> coefficients</label>
+      {{ problem("rsft_algebra", "rsft_partition") }}
+      <label class="choice"><input type="checkbox" name="rsft_h1_coefficients" value="true" {% if 'rsft_h1_coefficients' in checked %}checked{% endif %}{{ mark("rsft_h1_coefficients") }}> H<sub>1</sub> coefficients</label>
+      {{ problem("rsft_h1_coefficients") }}
       <p class="hint">The {{ guide("planar-diagram-algebra-options", "algebras and partitions") }}</p>
     </fieldset>
     <fieldset>
       <legend>Rulings</legend>
       <div class="fields">
-        <label>Values of rho <input type="text" name="ruling_rho" placeholder="{{ defaults['ruling_rho'] }}" value="{{ v['ruling_rho'] }}"></label>
+        <label>Values of rho <input type="text" name="ruling_rho" placeholder="{{ defaults['ruling_rho'] }}" value="{{ v['ruling_rho'] }}"{{ mark("ruling_rho") }}></label>
       </div>
+      {{ problem("ruling_rho") }}
       <p class="hint">{{ guide("ruling-polynomials", "rho") }} is the grading modulus: 0 for Z-graded rulings, 1 for
         ungraded ones.</p>
     </fieldset>
@@ -140,35 +164,40 @@
     <div class="columns">
     <fieldset>
       <legend>Contact homology</legend>
-      <label class="choice"><input type="checkbox" name="surgery_ch" value="true" {% if 'surgery_ch' in checked %}checked{% endif %}> Compute contact homology</label>
+      <label class="choice"><input type="checkbox" name="surgery_ch" value="true" {% if 'surgery_ch' in checked %}checked{% endif %}{{ mark("surgery_ch") }}> Compute contact homology</label>
+      {{ problem("surgery_ch") }}
       <div class="fields">
-        <label>Weight at most <input type="number" name="surgery_max_weight" min="1" max="{{ limits['surgery_weight'] }}" placeholder="{{ defaults['surgery_weight'] }}" value="{{ v['surgery_max_weight'] }}"></label>
-        <label>Degrees <input type="text" name="surgery_degrees" placeholder="{{ defaults['surgery_degrees'] }}" value="{{ v['surgery_degrees'] }}"></label>
+        <label>Weight at most <input type="number" name="surgery_max_weight" min="1" max="{{ limits['surgery_weight'] }}" placeholder="{{ defaults['surgery_weight'] }}" value="{{ v['surgery_max_weight'] }}"{{ mark("surgery_max_weight") }}></label>
+        <label>Degrees <input type="text" name="surgery_degrees" placeholder="{{ defaults['surgery_degrees'] }}" value="{{ v['surgery_degrees'] }}"{{ mark("surgery_degrees") }}></label>
       </div>
+      {{ problem("surgery_max_weight", "surgery_degrees") }}
       <p class="hint">Bounds on the {{ guide("surgery-contact-homology", "contact homology") }}, from words up to a
         {{ guide("what-is-computed", "weight") }}, which stands in for action</p>
     </fieldset>
     <fieldset>
       <legend>Symplectic homology</legend>
-      <label class="choice"><input type="checkbox" name="sh" value="true" {% if 'sh' in checked %}checked{% endif %}> Compute symplectic homology</label>
+      <label class="choice"><input type="checkbox" name="sh" value="true" {% if 'sh' in checked %}checked{% endif %}{{ mark("sh") }}> Compute symplectic homology</label>
+      {{ problem("sh") }}
       <div class="fields">
-        <label>Weight at most <input type="number" name="sh_max_weight" min="1" max="{{ limits['sh_weight'] }}" placeholder="{{ defaults['sh_weight'] }}" value="{{ v['sh_max_weight'] }}"></label>
-        <label>Degrees <input type="text" name="sh_degrees" placeholder="{{ defaults['sh_degrees'] }}" value="{{ v['sh_degrees'] }}"></label>
+        <label>Weight at most <input type="number" name="sh_max_weight" min="1" max="{{ limits['sh_weight'] }}" placeholder="{{ defaults['sh_weight'] }}" value="{{ v['sh_max_weight'] }}"{{ mark("sh_max_weight") }}></label>
+        <label>Degrees <input type="text" name="sh_degrees" placeholder="{{ defaults['sh_degrees'] }}" value="{{ v['sh_degrees'] }}"{{ mark("sh_degrees") }}></label>
         <label>1-handle model
-          <select name="sh_handle_model">
+          <select name="sh_handle_model"{{ mark("sh_handle_model") }}>
             <option value="">(default)</option>
             {% for name in sh_handle_models %}<option value="{{ name }}" {% if v['sh_handle_model'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
           </select>
         </label>
-        <label>Loop class (laurent) <input type="text" name="sh_loop_class" placeholder="1,0" value="{{ v['sh_loop_class'] }}"></label>
-        <label>Conjugacy class (laurent) <input type="text" name="sh_conjugacy_class" placeholder="u0" value="{{ v['sh_conjugacy_class'] }}"></label>
+        <label>Loop class (laurent) <input type="text" name="sh_loop_class" placeholder="1,0" value="{{ v['sh_loop_class'] }}"{{ mark("sh_loop_class") }}></label>
+        <label>Conjugacy class (laurent) <input type="text" name="sh_conjugacy_class" placeholder="u0" value="{{ v['sh_conjugacy_class'] }}"{{ mark("sh_conjugacy_class") }}></label>
       </div>
+      {{ problem("sh_max_weight", "sh_degrees", "sh_handle_model", "sh_loop_class", "sh_conjugacy_class") }}
       <p class="hint">{{ guide("symplectic-homology", "Symplectic homology") }} in Hochschild degrees j, so SH<sup>2 &minus; j</sup>,
         from words up to a {{ guide("what-is-computed", "weight") }}. The {{ guide("with-1-handles", "1-handle models") }}
         and {{ guide("the-laurent-model", "laurent") }} classes</p>
     </fieldset>
     </div>
-    <label class="choice"><input type="checkbox" name="simplify" value="true" {% if 'simplify' in checked %}checked{% endif %}> Cancel pairs of generators first (faster, same answer)</label>
+    <label class="choice"><input type="checkbox" name="simplify" value="true" {% if 'simplify' in checked %}checked{% endif %}{{ mark("simplify") }}> Cancel pairs of generators first (faster, same answer)</label>
+    {{ problem("simplify") }}
     <p class="hint">Weights up to {{ limits['surgery_weight'] }} (contact homology) and {{ limits['sh_weight'] }}
       (symplectic homology); the legendrian-surgery command has no limit.</p>
   </details>

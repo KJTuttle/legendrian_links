@@ -97,6 +97,40 @@ class TestWebInputChecks(unittest.TestCase):
         self.assertIn('n_strand', html)
 
 
+class TestWebInvalidFields(unittest.TestCase):
+
+    def test_the_fields_at_fault_are_marked(self):
+        for query, fields in (
+            ('n_strands=4&crossings=9', ['crossings']),
+            ('n_strands=5&crossings=1', ['n_strands']),
+            ('crossings=1,1,1', ['n_strands']),
+            ('link=no_such_link', ['link']),
+            ('link=m3_1&n_strands=4', ['link', 'n_strands']),
+            ('grid_x=1,2', ['grid_o']),
+            ('grid_x=1,1&grid_o=2,2', ['grid_x', 'grid_o']),
+            ('grid=0,0;x', ['grid']),
+            ('link=m3_1&coeff_mod=4', ['coeff_mod']),
+            ('link=m3_1&mirror=maybe', ['reverse_front']),
+            ('link=m3_1&orientation_flips=true,false', ['orientation_flips']),
+            ('link=m3_1&rsft_partition=x', ['rsft_partition']),
+            ('link=m3_1&rulings=true&ruling_rho=99', ['ruling_rho']),
+            ('link=m3_1&sh=true&sh_loop_class=1', ['sh_handle_model']),
+            ('link=m3_1&surgery_ch=true&surgery_degrees=x', ['surgery_degrees']),
+            ('link=m3_1&lazy_disks=true&auto_dgas=lch', ['auto_dgas', 'lazy_disks']),
+        ):
+            with self.subTest(query=query):
+                response = APP.test_client().get('/?' + query)
+                html = response.get_data(as_text=True)
+                self.assertEqual(response.status_code, 400)
+                marked = re.findall(r'<(?:input|select)[^>]* name="(\w+)"[^>]* aria-invalid="true" '
+                                    r'aria-describedby="problem"', html)
+                self.assertCountEqual(marked, fields)
+                # The error, at the top of the page and beside one field, links to a field
+                self.assertEqual(html.count('id="problem"'), 1)
+                target = re.search(r'<a href="#(\w+)">Go to the field</a>', html)[1]
+                self.assertEqual(html.count(f' id="{target}"'), 1)
+
+
 class TestWebEscaping(unittest.TestCase):
 
     def setUp(self):

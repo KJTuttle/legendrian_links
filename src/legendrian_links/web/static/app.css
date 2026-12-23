@@ -17,6 +17,8 @@ td.formula { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0
 details { margin: 0.5rem 0; }
 summary { cursor: pointer; color: #0b57d0; }
 .error { background: #fde8e8; border: 1px solid #f5a3a3; color: #8a1111; padding: 0.6rem 0.8rem; border-radius: 6px; }
+.problem { color: #8a1111; margin: 0.2rem 0 0.6rem; }
+[aria-invalid=true] { border: 2px solid #b3261e; outline-color: #b3261e; }
 .note { background: #fff8db; border: 1px solid #f0d98a; padding: 0.4rem 0.8rem; border-radius: 6px; margin: 0.4rem 0; }
 .computing { background: #e8f0fe; border: 1px solid #a8c7fa; padding: 0.6rem 0.8rem; border-radius: 6px; }
 .aside, .hint { color: #555; }
@@ -117,6 +119,7 @@ table.pairs td.picked-both { background: #ffd08a; }
   td.diagonal { background: #0f4a3d; }
   summary { color: #8ab4f8; }
   .error { background: #3d1a1a; border-color: #8a3b3b; color: #f6b8b8; }
+  .problem { color: #f6b8b8; }
   .note { background: #3a3215; border-color: #7a6a2a; }
   .computing { background: #172a45; border-color: #33548a; }
   .aside, .hint { color: #a8a8a8; }
@@ -133,6 +136,7 @@ table.pairs td.picked-both { background: #ffd08a; }
   td.missing { color: #8a8a8a; }
   input[type=text], input[type=search], input[type=number], select { background: #222327; color: inherit;
                                                                      border: 1px solid #4a4b4f; border-radius: 3px; }
+  input[aria-invalid=true], select[aria-invalid=true] { border: 2px solid #f28b82; }
   svg.plat, #front, #lagrangian, .sides img { background: #fff; color: #1d1d1f; border-radius: 6px; }
   #front .gap:hover { fill: rgba(11, 87, 208, 0.12); }
 }
