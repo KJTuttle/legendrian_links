@@ -1052,7 +1052,7 @@ letter $`z_i`$ for each left cusp $`i`$.
 ```math
 \begin{aligned}
 D'_{k+1,j} &= D_{k,j} + s_u\, c\, D_{k+1,j}, & D'_{k,j} &= D_{k+1,j} & (j > k + 1), \\
-D'_{i,k} &= D_{i,k+1} + s_d\, D_{i,k}\, c, & D'_{i,k+1} &= D_{i,k} & (i < k),
+D'_{i,k} &= D_{i,k+1} + s_d\, D_{i,k}\, c, & D'_{i,k+1} &= D_{i,k} & (i < k).
 \end{aligned}
 ```
 
