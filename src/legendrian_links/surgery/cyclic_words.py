@@ -8,48 +8,67 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     from legendrian_links.surgery.quiver_dga import QuiverDGA
 
 
-def rotation_sign(dga: QuiverDGA, word: tuple[int, ...], word_degree: int | None = None) -> int:
-    """The sign of P on c_1 ... c_m: (-1)^{|c_1| (|c_2| + ... + |c_m|)}. The only place the sign is written.
+def rotation_sign(dga: QuiverDGA, word: tuple[int, ...], word_degree: int | None = None, letters: int = 1) -> int:
+    """The sign of P^letters on c_1 ... c_m, for 0 <= letters <= m: (-1)^{|A| |B|}, where A is the first `letters`
+    letters, which go to the end, and B the rest. For one letter this is (-1)^{|c_1| (|c_2| + ... + |c_m|)}. The only
+    place the sign is written.
 
     word_degree, the degree |c_1| + ... + |c_m| of the whole word, can be passed to save adding it up again; the
-    degree of the rest is then word_degree - |c_1|."""
-    if not word:
-        return 1
-    first = dga.generators[word[0]].degree
+    degree of the rest is then word_degree - |A|."""
+    first = dga.word_degree(word[:letters])
     if word_degree is None:
         word_degree = dga.word_degree(word)
     rest = word_degree - first
     return -1 if (first * rest) % 2 else 1
 
 
-def canonical(dga: QuiverDGA, word: tuple[int, ...]) -> Any:
-    """(sign, rep) with [word] = sign * [rep], where rep is the least rotation of word in index order. The sign is 0
-    when the class is zero, which happens exactly for bad words."""
-    word = tuple(word)
+class RotationData(NamedTuple):
+    """How a word v sits in its rotation class, see rotation_data."""
+    sign: int                 # P^r v = sign * rep; 0 when v is bad
+    rep: tuple[int, ...]      # the least rotation of v in index order
+    r: int                    # the number in 1, ..., period with P^r v = +-rep, so r = period when v is rep
+    period: int               # the least n >= 1 such that the rotation of v by n letters is v
+
+
+def rotation_data(dga: QuiverDGA, word: tuple[int, ...]) -> RotationData:
+    """The least rotation of a nonempty closed word, the rotation that leads to it with its sign, and the period.
+
+    For a good word sign is 1 or -1. A bad word has P^period v = -v, so its class is zero and sign is 0, but rep, r and
+    period are given for it too. Only the rotations that start with the least letter are compared."""
     m = len(word)
     if m == 0:
         raise ValueError("the empty word has no cyclic class")
-    best, best_sign = word, 1
-    sign, current = 1, word
-    # Rotating does not change the degree of the word, so it is added up once
-    word_degree = dga.word_degree(word)
-    for _r in range(1, m + 1):
-        sign *= rotation_sign(dga, current, word_degree)
-        current = current[1:] + current[:1]
-        if current == word:
-            # r is the period; P^r acts on the word by sign, so the class is zero when sign == -1
-            if sign == -1:
-                return 0, best
+    least = min(word)
+    rep, first, period = None, 0, m
+    for g, c in enumerate(word):
+        if c != least:
+            continue
+        rotated = word[g:] + word[:g]
+        if rep is None or rotated < rep:
+            rep, first = rotated, g
+        elif rotated == rep:
+            # The second place where rep starts is one period after the first
+            period = g - first
             break
-        if current < best:
-            best, best_sign = current, sign
-    return best_sign, best
+    assert rep is not None  # the least letter is in the word
+    r = first or period
+    word_degree = dga.word_degree(word)
+    if period < m and rotation_sign(dga, word, word_degree, period) == -1:
+        return RotationData(0, rep, r, period)
+    return RotationData(rotation_sign(dga, word, word_degree, r), rep, r, period)
+
+
+def canonical(dga: QuiverDGA, word: tuple[int, ...]) -> Any:
+    """(sign, rep) with [word] = sign * [rep], where rep is the least rotation of word in index order. The sign is 0
+    when the class is zero, which happens exactly for bad words."""
+    data = rotation_data(dga, tuple(word))
+    return data.sign, data.rep
 
 
 def is_cyclically_composable(dga: QuiverDGA, word: Sequence[int]) -> bool:

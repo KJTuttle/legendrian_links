@@ -50,13 +50,10 @@ def _sign(exponent: int) -> int:
     return -1 if exponent % 2 else 1
 
 
-class HochschildComplex(FilteredComplex):
-    """The small Hochschild complex of a QuiverDGA with the given action weights (by default the least ones, see
-    weights.py). Bases and boundaries are computed on demand and cached, so one instance serves every degree and cap.
-
-    :param include_tau: include the empty loops t_i. Leaving them out gives the reduced complex (the quotient by the
-        chains of R), which differs only in degree 0 and, through d(check w) hitting t_i, in degree 1.
-    """
+class ClosedWordComplex(FilteredComplex):
+    """What the complexes on the empty loops ('t', i), the words ('c', w) and the marked words ('h', w) share: the
+    weight, the degree and the name of an element. HochschildComplex takes every closed word w, and RotationComplex
+    (rotation_complex.py) one for each rotation class. Subclasses give basis and compute_boundary."""
 
     def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None, include_tau: bool = True) -> None:
         self.dga = dga
@@ -64,11 +61,8 @@ class HochschildComplex(FilteredComplex):
         if any(w < 1 for w in self.weights):
             raise ValueError("every generator needs action weight >= 1")
         self.include_tau = include_tau
-        self._words: dict[tuple[int, int | None, int | None], dict[tuple[int, ...], tuple[int, int]]] = {}
         self._basis: dict[tuple[int, int], tuple[Any, ...]] = {}
         self._boundary: dict[Any, dict[Any, int]] = {}
-
-    # ---- elements ----
 
     def weight(self, element: Any) -> int:
         """The action weight of an element: 0 for an empty loop ('t', i), otherwise the weight of its word."""
@@ -79,6 +73,30 @@ class HochschildComplex(FilteredComplex):
         if element[0] == 't':
             return 0
         return self.dga.word_degree(element[1]) + (1 if element[0] == 'h' else 0)
+
+    def show(self, element: tuple[Any, ...]) -> str:
+        """A readable name: 't0', or the word's generator names with the marked letter hatted."""
+        if element[0] == 't':
+            return f"t{element[1]}"
+        names = [self.dga.generators[c].name for c in element[1]]
+        if element[0] == 'h':
+            names[0] = '^' + names[0]
+        return ' '.join(names)
+
+
+class HochschildComplex(ClosedWordComplex):
+    """The small Hochschild complex of a QuiverDGA with the given action weights (by default the least ones, see
+    weights.py). Bases and boundaries are computed on demand and cached, so one instance serves every degree and cap.
+
+    :param include_tau: include the empty loops t_i. Leaving them out gives the reduced complex (the quotient by the
+        chains of R), which differs only in degree 0 and, through d(check w) hitting t_i, in degree 1.
+    """
+
+    def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None, include_tau: bool = True) -> None:
+        super().__init__(dga, weights, include_tau)
+        self._words: dict[tuple[int, int | None, int | None], dict[tuple[int, ...], tuple[int, int]]] = {}
+
+    # ---- the words and the basis ----
 
     def _degree_reach(self, max_weight: int) -> tuple[list[int], list[int]]:
         """(rise, fall): rise[r] and fall[r] are the most a word's degree can go up or down when letters of total weight
@@ -180,12 +198,3 @@ class HochschildComplex(FilteredComplex):
                 for w, v in dga.apply_differential(u).items():
                     out[('h', (c,) + w)] += sign * v
         return {e: v for e, v in out.items() if v}
-
-    def show(self, element: tuple[Any, ...]) -> str:
-        """A readable name: 't0', or the word's generator names with the marked letter hatted."""
-        if element[0] == 't':
-            return f"t{element[1]}"
-        names = [self.dga.generators[c].name for c in element[1]]
-        if element[0] == 'h':
-            names[0] = '^' + names[0]
-        return ' '.join(names)

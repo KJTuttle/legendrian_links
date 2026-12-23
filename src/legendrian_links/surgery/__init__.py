@@ -45,6 +45,7 @@ from .one_relator import (
     one_relator_shape,
 )
 from .quiver_dga import Generator, InvalidDGA, QuiverDGA
+from .rotation_complex import RotationComplex
 from .weights import NotActionDecreasing, action_weights
 
 __all__ = [
@@ -62,6 +63,7 @@ __all__ = [
     'NotActionDecreasing',
     'OneRelatorShape',
     'QuiverDGA',
+    'RotationComplex',
     'SurgeryResult',
     'SymplecticResult',
     'UnitPair',
