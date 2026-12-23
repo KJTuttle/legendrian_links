@@ -10,7 +10,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 
 ![The polyfillable link, a two-component Legendrian link given as a plat. Left: its front, with crossings 3,1,2,2,1,3,3. Right: the resolved diagram the program computes with, its chords labeled {1} to {10}, a base point t0 or t1 on each component, and arrows for the orientations](docs/figures/polyfillable.svg)
 
-**Contents:** [Overview](#overview) · [Quick start](#quick-start) · [Web interface](#web-interface) · [Python interface](#python-interface) · [Command line](#command-line) · [Conventions](#conventions) · [1-handles](#1-handles) · [Planar diagram algebra](#planar-diagram-algebra-rsft) · [Surgery contact homology](#surgery-contact-homology) · [Symplectic homology](#symplectic-homology) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Changes that affect old results](#changes-that-affect-old-results) · [To do list](#to-do-list) · [Credits](#credits)
+**Contents:** [Overview](#overview) · [Quick start](#quick-start) · [Web interface](#web-interface) · [Python interface](#python-interface) · [Command line](#command-line) · [Conventions](#conventions) · [1-handles](#1-handles) · [Planar diagram algebra](#planar-diagram-algebra-rsft) · [Surgery contact homology](#surgery-contact-homology) · [Symplectic homology](#symplectic-homology) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Changes that affect old results](#changes-that-affect-old-results) · [To do list](#to-do-list) · [How to cite](#how-to-cite) · [Credits](#credits)
 
 ## Overview
 
@@ -118,22 +118,34 @@ The web application has minimal dependencies and is built for visual inspection 
 A bare URL (`http://127.0.0.1:5000/`) opens the form, filled in for the trefoil `m3_1` and its LCH, with that result below.
 
 1. **Choose a link,** in one of three ways.
-   - **Name:** type part of a link's name or description, such as `m3_1` or `trefoil`, and pick it from the menu. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
+   - **Name:** type a [name](#names-of-links), such as `m3_1` or `Whitehead link`, or part of a description, and pick a link from the menu. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
    - **Plat** or **Grid diagram:** give its numbers (see [The link](#the-link)), or draw a plat in the editor.
 2. **Tick what to compute:** LCH, RSFT (the [PDA](#planar-diagram-algebra-rsft)) or ruling polynomials. Everything else is in the three groups below, which open by themselves when an option in them is in use.
 3. **Press Compute.** If a value cannot be used, the form marks it and says why.
 
 The form fills in the [URL arguments](#url-arguments), so you can share or bookmark a result by its URL. To read the drawing, see [Describing a link: plat diagrams](#describing-a-link-plat-diagrams).
 
+### Names of links
+
+Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots, and the Thistlethwaite table for links. There, 3_1 is the left-handed trefoil, and an `m` means the mirror. Other tables can differ: [KnotInfo](https://knotinfo.math.indiana.edu/)'s 3_1 is right-handed.
+
+- **Spelling:** capitals, spaces and parentheses do not matter, so `m3_1`, `m(3_1)` and `M3_1` are the same.
+- **Common names:** unknot, trefoil (the right-handed one, unless you type left-handed), figure eight, stevedore, Hopf link, Whitehead link and Solomon's link.
+- **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
+- **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
+- **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
+
 ### What the results page shows
 
 - **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that can still change with the weight cap is marked "not stable" (see [Conventions and checks](#conventions-and-checks)).
-- **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), and the Python code for the same result, which runs with no time limit.
+- **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), the address of the result to copy, and the Python code for the same result, which runs with no time limit.
+- **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
 - **Links to the sections** (3), which stay in view.
 - **The drawing** (4): fits the page, or is wrapped into rows when it would be too small to read. The menu changes this, and "Full size" scrolls sideways. "Keep in view" keeps the drawing beside the chords and differentials, when it and the links take at most half the screen. Your browser keeps both choices (in its local storage).
 - **Clickable chords and disks** (5): tap a chord to circle it, or a term over $\mathbb{Z}$ in the LCH differentials to shade its disk.
 - **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
 - **Generators** are sorted by number: the chords and words of chords first, then the 1-handle generators `Cp_i_j_l` by handle `l`, level `p` and strands `i`, `j`. The exports use the same order.
+- **Formulas** are written without `*`, as in 2q + 2 and {1}{2}, with the factors of every word in order. The JSON and CSV exports and Python write `2*q + 2` and `{1}*{2}`.
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
   - The search box also finds saved results by name or invariant.
   - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
@@ -141,7 +153,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
 
-<img src="docs/figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators">
+<img src="docs/figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators">
 
 *The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list above.*
 
@@ -165,7 +177,7 @@ The export pages and `/similar` take the results page's URL arguments.
 - In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
 - Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot the polynomials and rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
 - For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`) and for a given `rsft_partition`.
-- With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: `2*p*q*r + 2*p*q` and `2*p*q` count as equal. The page still shows both polynomials in full.
+- With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: 2pqr + 2pq and 2pq count as equal. The page still shows both polynomials in full.
 - An entry's name says which options it was computed with, so results with different options are not compared.
 - Surgery and symplectic homology ranks are for reference only, since they are truncated.
 
@@ -173,6 +185,7 @@ The export pages and `/similar` take the results page's URL arguments.
 
 | Name | Diagram | What it is |
 |---|---|---|
+| `unknot` | `n_strands=2` | The standard Legendrian unknot, tb = -1. |
 | `m3_1` | `n_strands=4&crossings=1,1,1` | The right-handed trefoil, tb = 1. |
 | — (the atlas's first m(3_1); give the grid) | `grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, which gives 4 strands with crossings `1,2,0,2,0,2,1` | The same Legendrian knot type as `m3_1`, as a larger plat. |
 | `polyfillable` | `n_strands=6&crossings=3,1,2,2,1,3,3` | A two-component [polyfillable link](https://arxiv.org/abs/1307.7998) (screenshot below). |
@@ -206,11 +219,11 @@ The + and − marks are corner types. A disk has a positive corner where it fill
 
 `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft` gives the polyfillable link:
 
-![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, the linearized polynomial 2*q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative), the 3 by 3 table of polynomials by pair of augmentations and the values of the augmentations](./src/legendrian_links/web/static/screenshot.png)
+![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, the linearized polynomial 2q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative), the 3 by 3 table of polynomials by pair of augmentations and the values of the augmentations](./src/legendrian_links/web/static/screenshot.png)
 
 Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, to replace the Poincaré polynomials by spectral sequence polynomials (see [Poincaré polynomials and spectral sequences](#poincaré-polynomials-and-spectral-sequences)):
 
-![The RSFT augmentations on the same page with spec_poly=True: the spectral sequence polynomial 2*p*q*r + 2*p*q + 2*p*r + 2*p of each augmentation](./src/legendrian_links/web/static/spec_poly_screenshot.png)
+![The RSFT augmentations on the same page with spec_poly=True: the spectral sequence polynomial 2pqr + 2pq + 2pr + 2p of each augmentation](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
 #### Drawing without computing
 
@@ -227,7 +240,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `link` | A link name from the form's menu, such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With other arguments but no link, plat or grid, the page shows `m10_132_nv`, with its PDA if `auto_dgas` is left out too. With no arguments at all, it shows `link=m3_1&auto_dgas=lch`. |
+| `link` | A [link name](#names-of-links), such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With other arguments but no link, plat or grid, the page shows `m10_132_nv`, with its PDA if `auto_dgas` is left out too. With no arguments at all, it shows `link=m3_1&auto_dgas=lch`. |
 | `n_strands` | Positive integer | Number of strands of the plat. Must be even once the strands through 1-handles are left out. |
 | `crossings` | Positions from 0 to `n_strands` - 2, left to right | Crossings of the plat in the front projection, resolved by Lagrangian resolution. |
 | `grid_x`, `grid_o` | Comma separated lists | A grid diagram, converted to a plat (see [Grid diagrams](#grid-diagrams)); the page names the grid. Entry i of each list is the row of the X (or O) in column i; columns (from the left) and rows (from the bottom) count from 1, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. Example: `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, the atlas's first m(3_1). |
@@ -1282,16 +1295,13 @@ For anyone with old pickles or results:
 
 - LCH with 1-handles for gradings mod 2 or mod 2r: infinitely many `c^p` fall in each degree, so no degree cutoff works. The finite model of [Etgü and Lekili](https://arxiv.org/abs/1703.04515) (Theorem 12), already used for symplectic homology (`handle_model='etgu-lekili'`), would fix this, but it is a quasi-isomorphism, not a stable tame isomorphism, so raw augmentation counts may differ. Their conventions differ from Ekholm and Ng's: products are read right to left, gradings are negated, and the sign in `d(c^0_{ij})` is `(-1)^{m_r+m_j}`.
 - Capping paths store too much information. We really only need them for rotation numbers. Only `rsft_capping_path_grading` uses them, which the tests use to cross-check the gradings from Maslov potentials.
-- Normalized Euler characteristic and normalized augmentation count.
 - Compute the full augmentation tree?
 - `DGA.linearized_poincare_counts` over $\mathbb{Z}/p$ for odd primes $p$. It now works over $\mathbb{Z}/2$ only, with one bit per augmentation, and $\mathbb{Z}/p$ needs more bits for each value.
 - Tools for decompressing augmentations. We want to control the order of augmentations so that we can track them by indices. [The sweep](#listing-augmentations-by-a-sweep) lists them in lexicographic order; the solver's order still depends on its search.
 - How do we store augmentations more efficiently? Maybe as `SubsNode`s? The sweep's list is an integer array, which takes little memory. The solver's compressed augmentations can expand enormously.
 - Is there any way to speed up the computations of Poincaré polynomials? This should boil down to speeding up `rref` computations.
 - Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
-- UI: the ordering of generators is annoyingly out of place. The page should also count numbers of augmentations.
-- A public web instance: the web app on a server with a web address, so that anyone can use it in a browser without installing the package.
-- Make tables nicer using some JS library. Big tables can be condensed. It would also be nice to sort data.
+- Sort the data in the tables of the web interface.
 - RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles, and Ng's LSFT. No published construction defines RSFT for links in $\#^k(S^1\times S^2)$: Avdek's planar diagram algebra is for contactizations R x W, and Ekholm and Ng treat 1-handles only for LCH (hence the [`NotImplementedError`](#what-is-and-is-not-computed)).
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
@@ -1309,6 +1319,22 @@ For anyone with old pickles or results:
 ### Data sets
 
 - Port more knots from the Legendrian knot atlas or other resources into `links.json`. The two-component links of the link atlas are already in `atlas.py`.
+
+## How to cite
+
+> Kevin Tuttle, *Legendrian Links*, https://github.com/KJTuttle/legendrian_links, commit [commit], accessed [date]. Based on Russell Avdek's legendrian_links, https://github.com/RAvdek/legendrian_links.
+
+```bibtex
+@misc{tuttle-legendrian-links,
+  author       = {Tuttle, Kevin},
+  title        = {{Legendrian Links}},
+  howpublished = {\url{https://github.com/KJTuttle/legendrian_links}},
+  note         = {Commit [commit], accessed [date]. Based on Russell Avdek's legendrian\_links,
+                  \url{https://github.com/RAvdek/legendrian_links}},
+}
+```
+
+Please give the commit you used, since some fixes have [changed old results](#changes-that-affect-old-results). In your copy of the code, `git rev-parse --short HEAD` prints it. The entry needs the LaTeX package `url` or `hyperref`.
 
 ## Credits
 

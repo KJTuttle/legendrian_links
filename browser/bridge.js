@@ -4,6 +4,7 @@
 (() => {
   const shell = window.parent.shell;
   window.openInApp = shell.open;
+  window.addressInApp = shell.address;
 
   // The plat editor writes its plat into the address
   history.replaceState = (state, title, url) => shell.setAddress(url);

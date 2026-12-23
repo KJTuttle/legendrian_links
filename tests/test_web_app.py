@@ -125,10 +125,12 @@ class TestWebInvalidFields(unittest.TestCase):
                 marked = re.findall(r'<(?:input|select)[^>]* name="(\w+)"[^>]* aria-invalid="true" '
                                     r'aria-describedby="problem"', html)
                 self.assertCountEqual(marked, fields)
-                # The error, at the top of the page and beside one field, links to a field
+                # The error is at the top of the page, with a link to a field, and right under that field
                 self.assertEqual(html.count('id="problem"'), 1)
                 target = re.search(r'<a href="#(\w+)">Go to the field</a>', html)[1]
                 self.assertEqual(html.count(f' id="{target}"'), 1)
+                between = html[html.index(f' id="{target}"'):html.index('id="problem"')]
+                self.assertNotRegex(between, r'<(input|select|fieldset|summary)')
 
 
 class TestWebEscaping(unittest.TestCase):
@@ -320,13 +322,43 @@ class TestWebInvariants(unittest.TestCase):
     def setUp(self):
         self.client = APP.test_client()
 
+    def test_no_augmentations_says_what_was_searched(self):
+        def message(query):
+            html = self.client.get('/?' + query).get_data(as_text=True)
+            text = re.search(r'<p>(No augmentations.*?)</p>', html, re.DOTALL)[1]
+            return ' '.join(re.sub(r'<.*?>', '', text).split())
+        searched = 'The search covered every augmentation that is graded over Z (zero on generators of nonzero degree)'
+        rest = 'Other coefficients and gradings were not searched.'
+        knot, link = 'n_strands=4&crossings=1,0', 'n_strands=6&crossings=1,0'
+        for query, expected in (
+                # Over Z/2, 1 and -1 are the same, and 1 is the only unit
+                (f'{knot}&auto_dgas=lch',
+                 f'No augmentations of the LCH DGA to Z/2 were found. {searched} and sends each tj to 1. {rest}'),
+                (f'{knot}&auto_dgas=lch&coeff_mod=3',
+                 f'No augmentations of the LCH DGA to Z/3 were found. {searched} and sends each tj to &minus;1. '
+                 f'{rest}'),
+                (f'{link}&auto_dgas=lch',
+                 f'No augmentations of the LCH DGA to Z/2 were found. {searched} and sends each tj to 1. {rest}'),
+                (f'{link}&auto_dgas=lch&coeff_mod=5',
+                 f'No augmentations of the LCH DGA to Z/5 were found. {searched} and sends each tj to &minus;1. {rest} '
+                 'Nor were other values of tj.'),
+                ('link=m10_132_nv&auto_dgas=rsft',
+                 f'No augmentations of the RSFT DGA to Z/2 were found. {searched}. {rest}'),
+                # The words of a link with rotation numbers are graded mod 2 gcd(rot), unless the T_j carry the grading
+                (f'{knot}&auto_dgas=rsft',
+                 f"No augmentations of the RSFT DGA to Z/2 were found. {searched.replace('over Z ', 'over Z/2 ')}. "
+                 f'{rest}'),
+                (f'{knot}&auto_dgas=rsft&rsft_h1_coefficients=true',
+                 f'No augmentations of the RSFT DGA to Z/2 were found. {searched} and sends each Tj to 1. {rest}')):
+            self.assertEqual(message(query), expected, query)
+
     def test_lch_mod_p(self):
         """The trefoil has 5 augmentations to Z/2 and 10 to Z/3 (tests/test_dga.py)."""
         html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
         self.assertIn('LCH has 5 augmentations', html)
         html = self.client.get('/?link=m3_1&auto_dgas=lch&coeff_mod=3').get_data(as_text=True)
         self.assertIn('LCH has 10 augmentations', html)
-        self.assertIn('del (over Z/3Z)', html)
+        self.assertIn('aria-label="differential">&part;</span> (over Z/3Z)', html)
         self.assertEqual(self.client.get('/?link=m3_1&auto_dgas=lch&coeff_mod=4').status_code, 400)
         self.assertEqual(self.client.get(f'/?link=m3_1&auto_dgas=lch&coeff_mod={web.MAX_COEFF_MOD + 4}').status_code,
                          400)

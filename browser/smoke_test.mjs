@@ -34,6 +34,7 @@ assert.equal(summary.rulings.find((row) => row.rho === 0).polynomial, '2 + z^2')
 const page = ask(`/?${trefoil}`);
 assert.equal(page.type, 'text/html');
 assert.ok(page.text.includes('window.parent.shell'));
+assert.ok(page.text.includes('data-copy-address="/?link=m3_1'));
 assert.ok(ask('/').text.includes('m10_132_nv'));
 ask('/?link=m3_1&surgery_ch=true&surgery_max_weight=6&sh=true&sh_max_weight=5');
 ask('/?n_strands=4&crossings=1,1,1&num_strands_per_handle=2,2&auto_dgas=lch');
@@ -45,5 +46,7 @@ ask(`/similar?${trefoil}`);
 assert.equal(ask('/draw.svg?link=m3_1').type, 'image/svg+xml');
 assert.ok(ask(`/export.tex?${trefoil}`).filename.endsWith('.tex'));
 ask('/api/search?q=m3');
+assert.ok(ask('/?link=Hopf+link').text.includes('L2a1_1</h1>'));
+assert.ok(ask('/?link=3_1', 400).text.includes('the mirror of'));
 ask('/?link=not-a-link', 400);
 console.log('All pages answered as expected');

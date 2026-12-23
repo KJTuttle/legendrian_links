@@ -18,7 +18,7 @@ LEGENDRIAN_WEB_STORE and LEGENDRIAN_WEB_STORE_MB (see store.py)."""
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import lru_cache, partial
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlencode
@@ -35,7 +35,6 @@ from legendrian_links.web.arguments import (
     DEFAULT_RULING_RHOS,
     HOME_ARGS,
     KNOWN_ARGS,
-    LINK_NAMES,
     MAX_COEFF_MOD,
     MAX_COPY,
     MAX_CROSSINGS,
@@ -60,6 +59,7 @@ from legendrian_links.web.arguments import (
 from legendrian_links.web.compute import (
     HANDLE_TINTS,
     JINJA_ENV,
+    KNOT_COLORS,
     TOOLS_MARK,
     Outcome,
     classical_invariants,
@@ -87,6 +87,7 @@ from legendrian_links.web.jobs import (
     read_timeout,
     run_with_timeout,
 )
+from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names
 from legendrian_links.web.store import (
     ResultStore,
     SavedResult,
@@ -108,6 +109,8 @@ DEFAULT_WAIT = 4.0
 REFRESH_SECONDS = 2
 # Results listed by a search
 SEARCH_LIMIT = 12
+# Words of a search that are used
+MAX_SEARCH_WORDS = 8
 
 INDEX_TEMPLATE = JINJA_ENV.get_template('index.html')
 COMPARE_TEMPLATE = JINJA_ENV.get_template('compare.html')
@@ -137,16 +140,18 @@ def save_outcome(store: ResultStore, req: LinkRequest, query: str, job: Job) -> 
 
 class PageResult:
     """Where a request stands: saved, finished now (ok or with an error) or still computing. status is the HTTP
-    status of its page: 200 with html and data; 202 while computing (job); 400, 500 or 503 with error, and
-    the fields it is about."""
+    status of its page: 200 with html and data; 202 while computing (job); 400, 500 or 503 with error, the fields
+    it is about and links to choose from instead."""
 
     def __init__(self, status: int, html: str = '', data: dict[str, Any] | None = None, error: str = '',
-                 fields: tuple[str, ...] = (), job: Job | None = None, saved: SavedResult | None = None) -> None:
+                 fields: tuple[str, ...] = (), choices: Sequence[Found] = (), job: Job | None = None,
+                 saved: SavedResult | None = None) -> None:
         self.status = status
         self.html = html
         self.data = data
         self.error = error
         self.fields = fields
+        self.choices = choices
         self.job = job
         self.saved = saved
 
@@ -204,6 +209,13 @@ def query_of(args: Any) -> str:
     """The URL arguments of a request in standard form, as a query string."""
     pairs = args.items(multi=True) if isinstance(args, MultiDict) else args.items()
     return urlencode(canonical_args(pairs))
+
+
+def query_with_link(args: Any, name: str) -> str:
+    """query_of(args) with another link."""
+    others = MultiDict(args)
+    others['link'] = name
+    return query_of(others)
 
 
 def unknown_arg_notes(args: Mapping[str, str]) -> list[str]:
@@ -294,6 +306,10 @@ def render_page(args: Any, result: PageResult, notes: list[str], req: LinkReques
                   'ruling_rho': DEFAULT_RULING_RHOS, 'link': DEFAULT_LINK_KEY},
         error=result.error,
         error_fields=[FORM_FIELDS.get(name, name) for name in result.fields],
+        # The same request with each of the links to choose from
+        choices=[{'name': item.name, 'note': item.note, 'query': query_with_link(args, item.name)}
+                 for item in result.choices],
+        naming_note=NAMING_NOTE if any(item.mirror for item in result.choices) else '',
         notes=notes,
         computing=computing_state(result.job) if result.job is not None else None,
         saved=result.saved,
@@ -319,7 +335,7 @@ def home() -> Response:
     try:
         req = request_from(args)
     except BadRequest as e:
-        return render_page(args, PageResult(400, error=str(e), fields=e.fields), notes)
+        return render_page(args, PageResult(400, error=e.message, fields=e.fields, choices=e.choices), notes)
     notes += req.notes
     result = get_result(req, query_of(args))
     return render_page(args, result, notes, req)
@@ -335,29 +351,37 @@ def form_page() -> Response:
 
 # --- Search ---
 
-def search_links(words: list[str], limit: int = SEARCH_LIMIT) -> list[dict[str, str]]:
-    """Links whose name or note contains every word, names that start with the first word first."""
-    matches = [item for item in link_names_list()
-               if all(word in f"{item['name']} {item['note']}".lower() for word in words)]
+def search_links(text: str, found: list[Found], limit: int = SEARCH_LIMIT) -> list[dict[str, str]]:
+    """The links found by the name text, then those whose name or note contains every word of it, names that start with
+    the first word first."""
+    names = {item.name for item in found}
+    words = text.lower().split()[:MAX_SEARCH_WORDS]
+    others = [item for item in link_names_list() if item['name'] not in names
+              and all(word in f"{item['name']} {item['note']}".lower() for word in words)]
     if words:
-        matches.sort(key=lambda item: not item['name'].lower().startswith(words[0]))
-    return matches[:limit]
+        others.sort(key=lambda item: not item['name'].lower().startswith(words[0]))
+    return ([{'name': item.name, 'note': item.note} for item in found] + others)[:limit]
 
 
 @APP.route('/api/search')
 def api_search() -> Response:
     """JSON for the link search: saved results whose label or invariants match the words of q (most recent first),
     then links by name. A q that is a polynomial matches saved results with that whole polynomial, and no links.
-    Each saved result has its label, its page's URL and when it was computed."""
+    Each saved result has its label, its page's URL and when it was computed, and a note when its link does not have the
+    name searched for but is its mirror, or may be. about says which tables the names follow when a mirror is found."""
     text = request.args.get('q', '')
     # A polynomial is searched as a whole, so q + 2 finds q + 2 (or 2 + q) and not 2*q + 1/q
     polynomial = looks_like_polynomial(text)
-    words = [polynomial_key(text)] if polynomial else text.lower().split()[:8]
+    words = [polynomial_key(text)] if polynomial else text.lower().split()[:MAX_SEARCH_WORDS]
+    found = find_names(text)
+    other_hand = {item.name: item.note for item in found if not item.same}
     store: ResultStore = APP.config['STORE']
     saved = [{'label': item.label, 'query': item.query, 'url': f"/?{item.query}", 'seconds': round(item.seconds, 1),
-              'created': time.strftime('%Y-%m-%d %H:%M', time.localtime(item.created))}
+              'created': time.strftime('%Y-%m-%d %H:%M', time.localtime(item.created)),
+              'note': other_hand.get(dict(parse_qsl(item.query)).get('link', ''), '')}
              for item in store.search(words, SEARCH_LIMIT, code=APP.config['CODE_FINGERPRINT'])]
-    return jsonify(saved=saved, links=[] if polynomial else search_links(words))
+    return jsonify(saved=saved, links=[] if polynomial else search_links(text, found),
+                   about=NAMING_NOTE if any(item.mirror for item in found) else '')
 
 
 # --- The drawing alone ---
@@ -397,7 +421,7 @@ def export_response(kind: str) -> Response:
                              {'Retry-After': str(REFRESH_SECONDS)})
     if result.status != 200 or result.data is None:
         return make_response(result.error, result.status, {'Content-Type': 'text/plain; charset=utf-8'})
-    stem = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in request_label(req))
+    stem = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in request_label(req, export=True))
     if kind == 'json':
         body, mimetype = export.to_json(result.data), 'application/json'
     elif kind == 'csv':
@@ -562,7 +586,7 @@ def editor() -> Response:
         else:
             start = {'n_strands': req.n_strands, 'crossings': req.crossings, 'handles': req.strands_per_handle}
     page = EDITOR_TEMPLATE.render(start=start, note=note, max_strands=MAX_STRANDS, max_crossings=MAX_CROSSINGS,
-                                  handle_tints=HANDLE_TINTS)
+                                  handle_tints=HANDLE_TINTS, knot_colors=KNOT_COLORS)
     return make_response(page, 200)
 
 

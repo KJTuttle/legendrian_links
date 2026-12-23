@@ -6,15 +6,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from legendrian_links import atlas
-from legendrian_links.data import LINKS
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.rsft import RSFT_ONE_HANDLES_MESSAGE
 from legendrian_links.surgery import parse_degrees
+from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, entry_called, find_names, plain_form
 
 # What a bare / shows, as URL arguments
 HOME_ARGS = {'link': 'm3_1', 'auto_dgas': 'lch'}
@@ -41,6 +40,8 @@ MAX_DEGREES = 15
 MAX_RULING_RHOS = 4
 MAX_RULING_RHO = 20
 DEFAULT_RULING_RHOS = '0,1'
+# Links that an error about a link name offers
+MAX_CHOICES = 5
 
 # Contact homology after Legendrian surgery (surgery_ch=True)
 SURGERY_DEFAULT_MAX_WEIGHT = 8
@@ -72,11 +73,16 @@ GRID_ARGS = ('grid', 'grid_x', 'grid_o')
 
 class BadRequest(ValueError):
     """A URL argument the page cannot use. The message is shown to the user, and fields names the arguments at fault,
-    which the form marks."""
+    which the form marks. choices are links to choose from instead: the main page lists them, and str() of the error
+    has them in words."""
 
-    def __init__(self, message: str, *fields: str) -> None:
-        super().__init__(message)
+    def __init__(self, message: str, *fields: str, choices: Sequence[Found] = ()) -> None:
+        listed = ': ' + '; '.join(f'{item.name} ({item.note})' for item in choices) if choices else ''
+        about = f'. {NAMING_NOTE}' if any(item.mirror for item in choices) else ''
+        super().__init__(message + listed + about)
+        self.message = message
         self.fields = fields
+        self.choices = list(choices)
 
 
 # --- Reading URL arguments ---
@@ -223,21 +229,6 @@ def copied_crossing_count(n_strands: int, n_crossings: int, n_copy: int) -> int:
     return n_copy ** 2 * n_crossings + n_strands * n_copy * (n_copy - 1) // 2
 
 
-def all_link_names() -> dict[str, dict[str, Any]]:
-    """The links the page can show by name: the examples of data/links.json, then the two-component atlas links."""
-    names: dict[str, dict[str, Any]] = {}
-    for key, value in LINKS.items():
-        names[key] = {'n_strands': value['n_strands'], 'front_crossings': value['front_crossings'],
-                      'note': value.get('comment', '').strip()}
-    for key, value in atlas.ATLAS_LINKS.items():
-        names[key] = {'n_strands': value['n_strands'], 'front_crossings': value['front_crossings'],
-                      'note': f"two-component link of the Legendrian link atlas, tb {value['tb']}, rot {value['rot']}"}
-    return names
-
-
-LINK_NAMES = all_link_names()
-
-
 @dataclass
 class LinkRequest:
     """Everything the URL arguments ask for, checked by parse_request. It holds only plain values, so it can be sent
@@ -283,15 +274,24 @@ def is_prime(p: int) -> bool:
     return p >= 2 and all(p % d for d in range(2, int(p ** 0.5) + 1))
 
 
-def unknown_link_message(name: str, most: int = 5) -> str:
-    """Why a link name is refused, with the names whose name or note contains every word of it."""
+def unused_name(name: str) -> BadRequest:
+    """Why a link name does not give one link: several have it, only mirrors or the like do, or none does. Then it
+    lists the links whose name or note contains every word of it."""
+    found = find_names(name)
+    same = [item for item in found if item.same]
+    if same:
+        return BadRequest(f"{len(same)} links here are called {name!r}. Choose one", 'link', choices=same)
+    if found:
+        near = 'its mirror' if all(item.mirror for item in found) else 'links that may be its mirror'
+        return BadRequest(f"No link here is called {name!r}, only {near}", 'link', choices=found)
     words = name.lower().split()
-    matches = [key for key, entry in LINK_NAMES.items()
-               if words and all(word in f"{key} {entry.get('note') or ''}".lower() for word in words)]
+    matches = [Found(key, entry['note'], same=False, mirror=False) for key, entry in LINK_NAMES.items()
+               if words and all(word in f"{key} {entry['note']}".lower() for word in words)]
     if not matches:
-        return f"Unknown link {name!r}: choose one from the list in the form"
-    shown = ', '.join(matches[:most]) + (f" and {len(matches) - most} more" if len(matches) > most else '')
-    return f"Unknown link {name!r}. Links that match it: {shown}. Pick one from the list in the form"
+        return BadRequest(f"Unknown link {name!r}: choose one from the list in the form", 'link')
+    count = '1 link matches' if len(matches) == 1 else f'{len(matches)} links match'
+    more = f", such as these {MAX_CHOICES}" if len(matches) > MAX_CHOICES else ''
+    return BadRequest(f"Unknown link {name!r}, but {count} it{more}", 'link', choices=matches[:MAX_CHOICES])
 
 
 def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
@@ -340,9 +340,9 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
             raise BadRequest(f"The {n_strands - sum(handles)} strands outside the 1-handles cannot be closed into a "
                              f"plat: n_strands minus the strands through 1-handles must be even", 'n_strands')
     else:
-        name = link or DEFAULT_LINK_KEY
-        if name not in LINK_NAMES:
-            raise BadRequest(unknown_link_message(name), 'link')
+        name = entry_called(link or DEFAULT_LINK_KEY)
+        if name is None:
+            raise unused_name(link or DEFAULT_LINK_KEY)
         entry = LINK_NAMES[name]
         n_strands, crossings = entry['n_strands'], list(entry['front_crossings'])
         link_note = f"{name}: {entry['note']}" if entry['note'] else name
@@ -359,8 +359,9 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
     if len(crossings) > MAX_CROSSINGS:
         raise BadRequest(f"This plat has {len(crossings)} crossings; the web app takes at most {MAX_CROSSINGS}",
                          'crossings')
+    notes = [f"{link} is {link_note} here."] if link and link_name and plain_form(link) != plain_form(link_name) else []
     return LinkRequest(n_strands=n_strands, crossings=crossings, strands_per_handle=handles, link_note=link_note,
-                       link_name=link_name, grid_note=grid_note)
+                       link_name=link_name, grid_note=grid_note, notes=notes)
 
 
 def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) -> LinkRequest:
@@ -508,21 +509,26 @@ def request_key(req: LinkRequest, fingerprint: str = '') -> str:
     return hashlib.sha256(f"{fingerprint}\n{text}".encode()).hexdigest()[:32]
 
 
-def diagram_name(req: LinkRequest, longest: int = 40) -> str:
-    """A short name for the diagram of a request: the link's name, 'grid diagram', or the plat's crossings."""
+def diagram_name(req: LinkRequest, longest: int = 40, export: bool = False) -> str:
+    """A short name for the diagram of a request: the link's name, 'grid diagram', or the plat's crossings. The exports
+    keep their own form for a plat without crossings, which ends at the colon."""
     if req.link_name:
         return req.link_name
     if req.grid_note:
         return 'grid diagram'
-    text = f"plat {req.n_strands}: {','.join(map(str, req.crossings))}"
+    if req.crossings or export:
+        text = f"plat {req.n_strands}: {','.join(map(str, req.crossings))}"
+    else:
+        text = f"plat {req.n_strands}, no crossings"
     if req.strands_per_handle:
-        text += f" handles {','.join(map(str, req.strands_per_handle))}"
+        text += f"{'' if req.crossings or export else ','} handles {','.join(map(str, req.strands_per_handle))}"
     return text if len(text) <= longest else text[:longest - 1] + '…'
 
 
-def request_label(req: LinkRequest) -> str:
-    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'."""
-    parts = [diagram_name(req)]
+def request_label(req: LinkRequest, export: bool = False) -> str:
+    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. export: see
+    diagram_name."""
+    parts = [diagram_name(req, export=export)]
     if req.n_copy > 1:
         parts.append(f"{req.n_copy}-copy")
     if req.reverse_front:
@@ -546,7 +552,8 @@ def request_label(req: LinkRequest) -> str:
 
 def canonical_args(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
     """The URL arguments of a request in a standard form: only the arguments the page reads, without empty ones, in
-    the order of KNOWN_ARGS, with every auto_dgas value in one sorted list. Equal forms give equal pages."""
+    the order of KNOWN_ARGS, with every auto_dgas value in one sorted list and a link by its entry's own name. Equal
+    forms give equal pages."""
     values: dict[str, str] = {}
     dgas: set[str] = set()
     for name, value in pairs:
@@ -559,4 +566,6 @@ def canonical_args(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
             values[name] = value
     if dgas:
         values['auto_dgas'] = ','.join(sorted(dgas))
+    if 'link' in values:
+        values['link'] = entry_called(values['link']) or values['link']
     return [(name, values[name]) for name in KNOWN_ARGS if name in values]

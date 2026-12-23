@@ -7,7 +7,7 @@
 <p>Poincare polynomials for {{ ctx["name"] }} augmentations{% if ctx["max_degree"] is not none %}, in degrees at most
   {{ ctx["max_degree"] }} only{% endif %}:</p>
 <ul>
-  <li>Linearized: {% for p in ctx["lin_poly_list"] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
+  <li>Linearized: {% for p in ctx["lin_poly_list"] %}{{ p | formula }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% if ctx["commutative"] %}
   <li>Bilinearized: not computed. This DGA is commutative, so only the linearized polynomials (the diagonal of the
     table) are computed.</li>
@@ -15,7 +15,7 @@
   <li>Bilinearized: not computed, because lin_only is set. The table shows only the linearized polynomials on its
     diagonal.</li>
   {% else %}
-  <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
+  <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p | formula }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% endif %}
 </ul>
 {% if ctx["max_degree"] is not none %}
@@ -41,7 +41,7 @@
   </tr>
   {% for i in range(ctx["n_augs"]) %}
   <tr>
-    <th><button type="button" class="aug" data-aug="{{ i }}" title="Highlight augmentation {{ i }}">{{ i }}</button></th>{% for j in range(ctx["n_augs"]) %}<td data-i="{{ i }}" data-j="{{ j }}"{% if i == j %} class="diagonal"{% endif %}>{{ ctx["bilin_polys"].get((i,j), "") | powers }}</td>{% endfor %}
+    <th><button type="button" class="aug" data-aug="{{ i }}" title="Highlight augmentation {{ i }}">{{ i }}</button></th>{% for j in range(ctx["n_augs"]) %}<td data-i="{{ i }}" data-j="{{ j }}"{% if i == j %} class="diagonal"{% endif %}>{{ ctx["bilin_polys"].get((i,j), "") | formula }}</td>{% endfor %}
   </tr>
   {% endfor %}
 </table>
@@ -70,13 +70,19 @@
 </details>
 </div>
 {% else %}
-<p>No non-trivial augmentations found for {{ ctx["name"] }}.</p>
+{% set units = ctx["unit_values"] %}
+<p>No augmentations of the {{ ctx["name"] }} DGA to Z/{{ ctx["coeff_mod"] }} were found. The search covered every
+  augmentation that is graded over Z{% if ctx["grading_mod"] %}/{{ ctx["grading_mod"] }}{% endif %} (zero on generators of nonzero degree)
+  {%- if units %} and sends each {{ "t" if ctx["name"] == "LCH" else "T" }}<sub>j</sub> to {{ "1" if units[0] == 1 else "&minus;1" | safe }}{% endif %}.
+  Other coefficients and gradings were not searched.
+  {%- if units | length > 1 and ctx["coeff_mod"] > 2 %} Nor were other values of t<sub>j</sub>.{% endif %}</p>
 {% endif %}
 {%- endmacro %}
 
 {% macro differentials(ctx, disks=none) -%}
 {% set show_disks = disks and disks["drawn"] %}
 {% if show_disks and disks["n_disks"] %}<p class="aside js-only">Tap a term over Z to shade its disk in the drawing.</p>{% endif %}
+<button type="button" class="copy js-only" data-copy="{{ ctx['tex'] }}">Copy as LaTeX</button>
 <details {% if ctx["generators"] | length <= fold_generators %}open{% endif %}>
 <summary>{{ ctx["generators"] | length }} {{ ctx["name"] }} generators</summary>
 {# On a phone the disks go below the rest of their row (app.css), which takes the table's roles away, so they are given #}
@@ -86,7 +92,7 @@
   <tr role="row">
     <th role="columnheader">Generator</th>
     <th role="columnheader">Grading (over {% if ctx["grading_mod"] == 0 %}Z{% else %}Z/{{ ctx["grading_mod"] }}Z{% endif %})</th>
-    <th role="columnheader">del (over {% if ctx["coeff_mod"] == 0 %}Z{% else %}Z/{{ ctx["coeff_mod"] }}Z{% endif %})</th>
+    <th role="columnheader"><span role="img" aria-label="differential">&part;</span> (over {% if ctx["coeff_mod"] == 0 %}Z{% else %}Z/{{ ctx["coeff_mod"] }}Z{% endif %})</th>
     {% if show_disks %}<th role="columnheader">Disks, with their terms over Z</th>{% endif %}
   </tr>
   </thead>
@@ -95,8 +101,8 @@
   <tr role="row">
     <td role="cell" class="formula">{{ g["name"] }}</td>
     <td role="cell">{{ g["grading"] }}</td>
-    <td role="cell" class="formula">{{ g["del"] | powers }}</td>
-    {% if show_disks %}<td role="cell" class="formula disks">{% for disk in disks["by_generator"].get(g["name"], []) %}<button type="button" class="disk-term" data-disk="{{ disk['id'] }}">{{ disk["term"] | powers }}</button>{% endfor %}</td>{% endif %}
+    <td role="cell" class="formula">{{ g["del"] | formula }}</td>
+    {% if show_disks %}<td role="cell" class="formula disks">{% for disk in disks["by_generator"].get(g["name"], []) %}<button type="button" class="disk-term" data-disk="{{ disk['id'] }}">{{ disk["term"] | formula }}</button>{% endfor %}</td>{% endif %}
   </tr>
   {% endfor %}
   </tbody>

@@ -3,8 +3,12 @@
 {% from "guide_macro.html" import guide %}
 {% set knots = svg_context["knots"] %}
 {% set show_at_most = 4 %}
+{# A main polynomial, and a button that copies it as the exports write it #}
+{% macro polynomial(p, more=false) -%}
+<span class="polynomial">{{ p | formula }}<button type="button" class="copy icon js-only" data-copy="{{ p }}" aria-label="Copy {{ p }}" title="Copy {{ p }}"></button>{% if more %},{% endif %}</span>
+{%- endmacro %}
 {% macro some(items, show=show_at_most) -%}
-{% for p in items[:show] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}{% if items | length > show %} <small>and {{ items | length - show }} more</small>{% endif %}
+{% for p in items[:show] %}{{ polynomial(p, more=not loop.last) }} {% endfor %}{% if items | length > show %} <small>and {{ items | length - show }} more</small>{% endif %}
 {%- endmacro %}
 {# A value that can still change with the weight cap says so beside the number #}
 {% macro truncated(value, stable) -%}
@@ -54,10 +58,10 @@
   {% endif %}
   {% endfor %}
   {% for row in (rulings or [])[:show_at_most] %}
-  {% call fact("Rulings, rho = " ~ row["rho"]) %}{% if row["polynomial"] is not none %}{{ row["polynomial"] | powers }}{% else %}<small>not computed</small>{% endif %}{% endcall %}
+  {% call fact("Rulings, rho = " ~ row["rho"]) %}{% if row["polynomial"] is not none %}{{ polynomial(row["polynomial"]) }}{% else %}<small>not computed</small>{% endif %}{% endcall %}
   {% endfor %}
   {% if surgery %}
-  {% call fact("Contact homology after surgery, dim CH_k(X), from words of weight at most " ~ surgery["max_weight"], wide=true) %}
+  {% call fact(("Contact homology after surgery, dim CH_k(X), from words of weight at most " ~ surgery["max_weight"]) | subscripts, wide=true) %}
   {%- if surgery["error"] %}not computed{% else %}
   {%- for row in surgery["rows"][:6] %}<span class="by-degree">k = {{ row["k"] }}: {{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}</span> {% endfor %}
   {%- if surgery["rows"] | length > 6 %}<small>and more</small>{% endif %}<p class="aside">{{ unmarked }}</p>{% endif %}
@@ -93,7 +97,7 @@
 <section id="diagram">
 <h2>Diagram</h2>
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
-<p class="aside">Lagrangian resolution of the plat with front crossings <span class="wrap">{{ front_crossings or "none" }}</span>.
+<p class="aside">Lagrangian resolution of the plat with {% if front_crossings %}front crossings <span class="wrap">{{ front_crossings }}</span>{% else %}no front crossings{% endif %}.
   {{ guide("describing-a-link-plat-diagrams", "How to read it") }}</p>
 {% if disks and disks["n_disks"] and not disks["drawn"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
@@ -174,7 +178,7 @@
   <tr>
     <td>{{ row["rho"] }}</td>
     {% if row["polynomial"] is not none %}
-    <td>{{ row["polynomial"] | powers }}</td>
+    <td>{{ row["polynomial"] | formula }}</td>
     <td>{{ row["count"] }}</td>
     {% else %}
     <td colspan="2">{{ row["reason"] }}</td>
@@ -197,16 +201,16 @@ pairs of generators{% endif %}.</p>
 {% else %}
 <div class="scroll">
 <table>
-  <tr><th>k</th><th>h_k</th><th>stable</th><th>c_k</th><th>dim CH_k(X)</th></tr>
+  <tr><th>k</th><th>h<sub>k</sub></th><th>stable</th><th>c<sub>k</sub></th><th>dim CH<sub>k</sub>(X)</th></tr>
   {% for row in surgery["rows"] %}
   <tr><td>{{ row["k"] }}</td><td>{{ truncated(row["h"], row["stable"] != "no") }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}</td></tr>
   {% endfor %}
 </table>
 </div>
 <p>The connecting map from CH(B<sup>4</sup>) is bounded, not computed, so a range means its rank is not known.</p>
-<p class="aside">Stable means that h_k did not change from one window of weights to the next. That is evidence, not
-  proof. dim CH_k(X) is marked not stable when an h it is computed from is not.</p>
-{% for warning in surgery["warnings"] %}<p class="aside">{{ warning }}</p>{% endfor %}
+<p class="aside">Stable means that h<sub>k</sub> did not change from one window of weights to the next. That is evidence, not
+  proof. dim CH<sub>k</sub>(X) is marked not stable when an h it is computed from is not.</p>
+{% for warning in surgery["warnings"] %}<p class="aside">{{ warning | subscripts }}</p>{% endfor %}
 {% endif %}
 </section>
 {% endif %}

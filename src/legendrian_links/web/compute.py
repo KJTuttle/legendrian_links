@@ -28,6 +28,7 @@ from legendrian_links.web.arguments import (
     diagram_name,
     request_label,
 )
+from legendrian_links.web.export import differentials_tex
 
 LOG = utils.get_logger(__name__)
 
@@ -36,11 +37,20 @@ STATIC_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 JINJA_ENV = Environment(loader=FileSystemLoader(STATIC_PATH), autoescape=select_autoescape(['html', 'svg']))
 
 
-def show_powers(text: Any) -> Markup:
-    """Text with its powers raised and base point variables lowered, for the page: z^2 and q**-1 show as z<sup>2</sup>
-    and q<sup>-1</sup>, and t_0 as t<sub>0</sub>, as in the drawing. The text is escaped first."""
+def show_formula(text: Any) -> Markup:
+    """A formula as the page writes it: z^2 and q**-1 as z<sup>2</sup> and q<sup>-1</sup>, t_0 as t<sub>0</sub>, as in
+    the drawing, and products without *, as in 2q and {1}{2}. The factors keep their order, since the algebra is not
+    commutative. The text is escaped first."""
     raised = re.sub(r'(?:\*\*|\^)\(?(-?\d+)\)?', r'<sup>\1</sup>', str(escape(text)))
-    return Markup(re.sub(r'\bt_(\d+)', r't<sub>\1</sub>', raised))
+    lowered = re.sub(r'\b([tT])_(\d+)', r'\1<sub>\2</sub>', raised)
+    # A thin space ends the name of a 1-handle generator, and a number keeps the * before it: 2*3 is not 23
+    spaced = re.sub(r'\b(C\d+_\d+_\d+_\d+)\*', '\\1\N{THIN SPACE}', lowered)
+    return Markup(re.sub(r'\*(?!\d)', '', spaced))
+
+
+def show_subscripts(text: str) -> Markup:
+    """Text with the k of CH_k, h_k and c_k as a subscript, for the page. The text is escaped first."""
+    return Markup(re.sub(r'\b(CH|h|c)_k\b', r'\1<sub>k</sub>', str(escape(text))))
 
 
 def show_links(text: str) -> Markup:
@@ -57,19 +67,22 @@ def show_time(seconds: float) -> str:
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(seconds))
 
 
-JINJA_ENV.filters['powers'] = show_powers
+JINJA_ENV.filters['formula'] = show_formula
+JINJA_ENV.filters['subscripts'] = show_subscripts
 JINJA_ENV.filters['links'] = show_links
 JINJA_ENV.filters['datetime'] = show_time
 RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
 # Where the page puts its tools (export, compare, ...) in the results: after the summary, before the drawing
 TOOLS_MARK = Markup('<!-- tools -->')
 
+# The colors of the components, in the drawings and the editor. Each has a contrast of at least 3 to 1 with white, which
+# a test checks
 KNOT_COLORS = [
     (255, 0, 0),
     (128, 0, 128),
     (0, 0, 255),
     (0, 128, 128),
-    (0, 255, 0),
+    (0, 160, 0),
     (128, 128, 0)
 ]
 
@@ -239,6 +252,7 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
     ]
     generators.sort(key=lambda g: generator_order(g["name"]))
     output["generators"] = generators
+    output["tex"] = differentials_tex(output)
     # This variable tells us if we should include information about augmentations/bilinearization
     output["skip_augs"] = skip_augs
     if not skip_augs:
@@ -265,6 +279,9 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
         # Pairs whose (bi)linearized differential has d^2 != 0 (set_all_bilin checks; older pickles have no record)
         output["d_squared_failures"] = len(getattr(dga, "bilin_d_squared_failures", None) or [])
         output["n_bilin_pairs"] = len(output["bilin_polys"])
+        # The value that the search for augmentations gives each t_j of LCH, or T_j of RSFT with H_1 coefficients: none,
+        # -1 or 1. Mod 2 they are the same
+        output["unit_values"] = [1 if dga.coeff_mod == 2 else value for value in dga.coefficient_subs.values()]
     return output
 
 
@@ -446,7 +463,7 @@ def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
     invariants. Everything in it is plain JSON."""
     svg = context['svg_context']
     data = {
-        'label': request_label(req),
+        'label': request_label(req, export=True),
         'request': {key: value for key, value in vars(req).items() if key != 'notes'},
         'diagram': {
             'n_strands': context['n_strands'],
@@ -595,7 +612,7 @@ def polynomial_key(text: str) -> str:
 def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
     """Words a search can match for a saved result: its label, the link's note, tb and rot, and the polynomials, each
     also written as its polynomial_key so a search for a whole polynomial matches only that polynomial."""
-    words = [data['label'], req.link_note or '', req.grid_note or '']
+    words = [request_label(req), req.link_note or '', req.grid_note or '']
     words += [f"tb {c['tb']} rot {c['rot']}" for c in data['diagram']['components']]
     polynomials = []
     for dga in data['dgas']:
