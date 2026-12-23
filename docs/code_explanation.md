@@ -83,6 +83,7 @@ the log messages, which the code prints for every step:
     - [5.4 Example: the Hopf link over Z](#54-example-the-hopf-link-over-z)
     - [5.5 Ng's L-infinity operations](#55-ngs-l-infinity-operations)
     - [5.6 The Poisson bracket on H_0](#56-the-poisson-bracket-on-h_0)
+    - [5.7 Building the differential by a sweep of the front](#57-building-the-differential-by-a-sweep-of-the-front)
 6. [Augmentations](#6-augmentations)
     - [6.1 What an augmentation is](#61-what-an-augmentation-is)
     - [6.2 Setting t_j = -1](#62-setting-t_j---1)
@@ -685,15 +686,14 @@ column in one strip. The trefoil walkthrough (steps 6 to 8) draws all ten disks.
 
 ### 4.3 The search
 
-`DiskSegmentGraph.compute_paths` finds the disks column by column from the right.
+`DiskSegmentGraph.compute_paths` finds the disks by a depth first search that never gets stuck.
 
-1. It builds a table of outgoing edges once (`compute_edges`).
-2. The paths from each vertex to a terminal vertex are built once, from those of the next column.
-   - A column's paths are dropped once the column to its left is done.
-   - A vertex whose paths all get stuck gets an empty list. (Stuck means that every path from it reaches a vertex
-     that has no outgoing edges and is not terminal.)
-   - The disks are the paths from the initial vertices.
-3. Each disk's corners are put in counterclockwise order (`Disk._set_disk_corners`): the `'l'` and `'d'` corners
+1. A table of outgoing edges is built once (`compute_edges`).
+2. Going through the columns from the right, the search marks each vertex from which a terminal vertex can be reached:
+   the terminal vertices, and those with an edge to a marked vertex (`_onward_vertices`).
+3. It goes depth first from each marked initial vertex, in the order of the vertices, and enters only marked vertices. A
+   terminal vertex ends the path, which is a disk. Pending vertices are kept on a stack, so there is no recursion.
+4. Each disk's corners are put in counterclockwise order (`Disk._set_disk_corners`): the `'l'` and `'d'` corners
    from left to right along the bottom boundary, then the `'u'` and `'r'` corners from right to left along the top
    boundary.
 
@@ -707,11 +707,14 @@ two (disks 6 and 7) have two positive corners each, at `{1}` and `{2}` and at `{
 [trefoil walkthrough](trefoil_walkthrough.md) (step 6) draws all ten. Links with several components have such disks
 too, and section 9 shows what they are for.
 
-**Cost.** The search is exhaustive. Its cost is the total length of the lists of paths it builds: about the number
-of disks times their length, plus the partial paths that no disk uses.
+**Cost.** The search is exhaustive. Marking looks at each edge at most once. After that every partial path is the
+beginning of a disk, so the cost is at most about the number of disks times their length.
 
-**History.** The library used to call the recursive search, which found the paths from a vertex again every time it
-reached that vertex. On large $`n`$-copies the present search is 2 to 3.5 times faster.
+**History.** The library first called the recursive search, which also follows the paths that get stuck. Later it built
+the paths from every vertex once, column by column from the right, also from vertices that no disk reaches. The present
+search replaced this in December 2026. On one machine it finds the disks of the 3-copy of `m10_132_nv` (56,941 disks) in
+1.1 s in place of 3.7 s. For a plat with 24 strands, 191 crossings and six 1-handles (`surface_plat(3)` in
+`tests/test_surgery_laurent.py`, 71,969 disks) it takes 2.0 s in place of 11.6 s.
 
 ## 5. Legendrian contact homology
 
@@ -734,7 +737,8 @@ this, with many worked examples.
 The code builds this DGA in `LCHMixin._set_lch_dga` (in `lch.py`). For each LCH disk, `get_lch_word` reads the
 positive chord and the word of negative chords from the counterclockwise boundary, and the term is added to the
 differential of the positive chord. The result is an `algebra.DGA`, which holds the gradings, the differentials and
-everything computed from them (section 12.4).
+everything computed from them (section 12.4). For a diagram whose disks have not been found, section 5.7 gives the same
+DGA without them.
 
 ### 5.2 Signs
 
@@ -1008,6 +1012,119 @@ True
 
 If `is_isomorphism` is True, the two Poisson algebras are isomorphic. If it is False, this only says that these two maps
 are not inverse isomorphisms, and nothing about the algebras. The code does not search for maps.
+
+### 5.7 Building the differential by a sweep of the front
+
+For a plat in $`\mathbb{R}^3`$ the differential can be built without listing disks, by one pass over the front from left
+to right. The result is the DGA of section 5.1, with the same signs, the same $`t_j`$ and the same order of terms. The
+code is in `differential_sweep.py`. The recursion is that of section 6.8 with words in place of values.
+
+**When it is used.** `set_lch` and `lch_base_pointed_dga` use the sweep when the diagram has no 1-handles and its disks
+have not been found, that is, after `lazy_disks=True`. If the disks are there, they are used.
+
+```pycon
+>>> no_disks = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True)
+>>> no_disks.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+>>> for g, d in no_disks.lch_dga.differentials.items():
+...     print(g, '->', d)
+{1} -> 0
+{2} -> 0
+{3} -> 0
+{4} -> 1 + {1}/t_0 + {1}*{2}*{3}/t_0 + {3}/t_0
+{5} -> 1 - {1} - {3} - {3}*{2}*{1}
+
+```
+
+The gain is on $`n`$-copies and other large plats. Most of their disks have two positive corners, which LCH does not
+use. For the 3-copy of `m10_132_nv` (18 strands, 225 chords), 6,198 of the 56,941 disks are LCH disks. On one machine
+the disks take 4.0 s and `set_lch` then takes 0.8 s, while `set_lch` with the sweep takes 0.6 s in all. The sweep itself
+is 0.01 s of that, and the rest is mostly sympy.
+
+**The rule.** Number the $`n`$ strands $`0, \dots, n - 1`$ from the top. Between two crossings the sweep keeps a
+strictly upper triangular $`n \times n`$ matrix $`D`$. Its entries are sums of signed words in the chords and in one
+letter $`z_i`$ for each left cusp $`i`$.
+
+- **Start.** $`D_{2i,2i+1} = z_i`$, and all other entries are 0.
+- **At a front crossing** of strands $`k`$ and $`k + 1`$ with chord $`c`$, let $`s_u`$ and $`s_d`$ be the signs of its
+  `u` and `d` corners (section 5.2): $`(s_u, s_d)`$ is $`(1, -1)`$ if both strands point right, $`(-1, 1)`$ if both
+  point left, and $`(1, 1)`$ otherwise. Then $`\partial c = s_d D_{k,k+1}`$, and the matrix after the crossing is
+
+```math
+\begin{aligned}
+D'_{k+1,j} &= D_{k,j} + s_u\, c\, D_{k+1,j}, & D'_{k,j} &= D_{k+1,j} & (j > k + 1), \\
+D'_{i,k} &= D_{i,k+1} + s_d\, D_{i,k}\, c, & D'_{i,k+1} &= D_{i,k} & (i < k).
+\end{aligned}
+```
+
+Here $`D'_{k,k+1} = 0`$, and the other entries stay.
+
+- **End.** After the last front crossing, the chord of right cusp $`i`$ has differential $`1 + D_{2i,2i+1}`$.
+- **Base points.** In the DGA, $`z_i`$ becomes the base points that a disk passes at left cusp $`i`$ (section 5.3): a
+  $`t_j^{\pm 1}`$, or nothing.
+
+**The trefoil.** The strands of `[1, 1, 1]` point right, left, left, right, so $`(s_u, s_d) = (-1, 1)`$ at every
+crossing. The base point gives $`z_0 = t_0^{-1}`$ and $`z_1 = 1`$. Write $`x_1, x_2, x_3`$ for the chords of the
+crossings.
+
+| After | $`D_{01}`$ | $`D_{02}`$ | $`D_{13}`$ | $`D_{23}`$ |
+|---|---|---|---|---|
+| the left cusps | $`z_0`$ | 0 | 0 | $`z_1`$ |
+| crossing 1 | $`z_0 x_1`$ | $`z_0`$ | $`z_1`$ | $`-x_1 z_1`$ |
+| crossing 2 | $`z_0 + z_0 x_1 x_2`$ | $`z_0 x_1`$ | $`-x_1 z_1`$ | $`z_1 + x_2 x_1 z_1`$ |
+| crossing 3 | $`z_0 x_1 + z_0 x_3 + z_0 x_1 x_2 x_3`$ | $`z_0 + z_0 x_1 x_2`$ | $`z_1 + x_2 x_1 z_1`$ | $`-x_1 z_1 - x_3 z_1 - x_3 x_2 x_1 z_1`$ |
+
+The entry $`D_{12}`$ is 0 before every crossing, so $`\partial x_1 = \partial x_2 = \partial x_3 = 0`$. The right cusps
+have differentials $`1 + D_{01}`$ and $`1 + D_{23}`$ from the last row, which are the last two lines of the output
+above.
+
+`differential_words` gives the words themselves. There the chord in column $`x`$ is the number $`x`$, and $`z_i`$ is
+$`-(i + 1)`$:
+
+```pycon
+>>> from legendrian_links.differential_sweep import differential_words
+>>> for terms in differential_words(4, [1, 1, 1], 'rllr')[3:]:
+...     print(terms)
+[(1, (-1, 3)), (1, (-1, 1)), (1, (-1, 1, 2, 3)), (1, ())]
+[(-1, (3, -2)), (-1, (1, -2)), (-1, (3, 2, 1, -2)), (1, ())]
+
+```
+
+**Why it is right, in short.** The docstring of `differential_sweep.py` has the proof in the conventions of the code.
+
+- *Partial disks.* $`D_{ij}`$ is the sum of the signed words of the partial disks that begin at a left cusp and have
+  strand $`i`$ on top and strand $`j`$ at the bottom at this place. The word is the chords of the `u` corners from right
+  to left, then $`z`$ of the left cusp, then the chords of the `d` corners from left to right. At a crossing such a disk
+  goes on without a corner, or it turns at a `u` corner, which puts $`c`$ first in the word, or at a `d` corner, which
+  puts $`c`$ last. This is the rule above.
+- *The differential.* The LCH disks whose positive corner is a front crossing of strands $`k`$ and $`k + 1`$ are the
+  partial disks with these ends, which stop there. Read counterclockwise from that corner, their words are those of the
+  partial disks. The corner has the sign $`s_d`$. A right cusp has one more disk, its loop, which gives the 1.
+- *No like terms.* A word determines the left cusp and the turns, and so the partial disk. So every coefficient is
+  $`\pm 1`$, and an entry is a plain list of signed words.
+- *Order.* The disks are listed by left cusp from the top. For the same left cusp, at the first crossing where two disks
+  differ, the one that passes comes before the one that turns. The words show this as long as the $`z_i`$ are in place,
+  so the sweep sorts the terms before the base points are put in.
+
+Unlike in section 6.8, $`D_{k,k+1}`$ need not be 0 before a crossing, and nothing is dropped.
+
+**Sources.** Ng, Rutherford, Shende, Sivek and Zaslow ([arXiv:1502.04939v3](https://arxiv.org/abs/1502.04939v3)) have
+the rule for one crossing over $`\mathbb{Z}`$. They give a DGA to every piece of a front, with a generator $`a_{ij}`$ for
+each pair of strands at its left end (Definition 6.6), and glue the DGA of a front from those of its pieces (Theorem
+6.13). For a piece with one crossing $`c`$ they have $`\partial c = a_{k,k+1}`$ (Section 7.2.2) and the map from the
+pairs at its right end (proof of Proposition 7.25). This is the rule above with $`(s_u, s_d) = (-1, 1)`$ when
+$`\vert c \vert`$ is even and $`(1, 1)`$ when it is odd, and with $`\partial c = +a_{k,k+1}`$. The two agree after $`c`$ is
+replaced by $`-c`$ at every crossing whose strands both point right. Cutting a front into pieces goes back to Sivek's
+bordered algebra ([arXiv:1004.4929v2](https://arxiv.org/abs/1004.4929v2), Theorem 2.14, over $`\mathbb{Z}/2`$).
+
+**Limits.**
+
+- `set_lch` and `lch_base_pointed_dga` take `max_terms` (default 1,000,000), the most terms the sweep holds at once: those
+  of the matrix together with those already given to the front crossings. It stops with a `SweepLimitError` before it
+  goes over, and the diagram keeps the DGA it had. The message names the crossing.
+- With 1-handles the differential needs the disks. Without them `set_lch` raises a `ValueError` that says to build the
+  diagram with `lazy_disks=False` or to call `set_disks()` first.
+- Everything else that needs disks still needs them: the PDA (`set_rsft`), the $`L_\infty`$ operations of section 5.5
+  and the pictures of disks in the web app.
 
 ## 6. Augmentations
 
@@ -3604,7 +3721,7 @@ All paths are under `src/legendrian_links/`.
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
 | `generators.py` | Generators of the DGAs: `LCHGenerator` (a chord), `HandleGenerator` (a $`c^p_{ij;l}`$), `RSFTGenerator` (a word). Each has a grading and a non-commuting sympy symbol. |
-| `lch.py` | `LCHMixin`: generators, gradings, 1-handle generators and their differentials, $`t`$ variables, disk signs and words, and `_set_lch_dga`. |
+| `lch.py` | `LCHMixin`: generators, gradings, 1-handle generators and their differentials, $`t`$ variables, disk signs and words, and `_set_lch_dga`, which takes the differential from the disks or from the sweep of section 5.7. |
 | `rsft.py` | `RSFTMixin`: admissible words, their gradings, and `_set_rsft_dga`. Also the older `'legacy'` method (`DiskExtension`, chosen with `rsft_method='legacy'`), which extends each disk by words at its negative corners instead of inscribing it into $`PD(w)`$, kept for comparison. |
 | `pda.py` | The planar diagram algebra on plain tuples: `inscribe`, `order_output_words`, `differential`, `to_algebra`. It only needs each chord's `top` and `bottom` components, so it does not depend on the rest of the package. |
 | `algebra/linear.py` | `Differential` (one generator's differential, with `linearize` and `bilinearize`), `Matrix` (row reduction mod $`p`$), `LinearMap`. |
@@ -3621,9 +3738,10 @@ All paths are under `src/legendrian_links/`.
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
+| `differential_sweep.py` | The sweep of a front that gives the words of the LCH differential of a plat in $`\mathbb{R}^3`$ without its disks (`differential_words`), on plain integers (section 5.7). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
-| `utils.py` | Logging, and a decorator that logs when the main steps start and end. |
+| `utils.py` | Logging, a decorator that logs when the main steps start and end, and `SweepLimitError`, the error of the two sweeps of the front. |
 | `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
 | `web/arguments.py` | Checks the URL arguments (or the form) and turns them into a `LinkRequest`, with its label and the key it is saved under. |
 | `web/compute.py` | Builds the `PlatDiagram` of a request and renders the diagram and the tables, with the disk outlines for clickable disks, and the summary of the invariants that saved results, compare and export use. |
@@ -3649,8 +3767,10 @@ has the test suite, described in section 12.5. The figures of this document are 
 2. `_set_line_segments`: the resolved diagram, column by column (section 2.3).
 3. `_label_line_segments`: components, orientations and base points (section 2.4).
 4. `_set_chords`, `_set_knots`, `_set_linking_matrix`: chords and the classical invariants.
-5. If `lazy_disks=True`, stop here. This is enough to draw the diagram, for any number of crossings.
-6. `assign_local_maslov_potentials`: potentials and parity (section 3).
+5. `assign_local_maslov_potentials`: potentials and parity (section 3).
+6. If `lazy_disks=True`, stop here. This is enough to draw the diagram, for any number of crossings, and for what needs
+   no disks: the rulings of section 6.4, the sweep of section 6.8 and, for a link in $`\mathbb{R}^3`$, `set_lch`
+   (section 5.7).
 7. `set_disks` (formerly `set_disks_and_gradings`): composable pairs of chords, the columns (`PlatSegment`s), the
    disk segment graph and the disks (section 4).
 8. `set_lch()` if `lazy_lch=False`, and `set_rsft()` if `lazy_rsft=False`. By default both are lazy, and you call
@@ -3663,7 +3783,8 @@ and then builds `pd.lch_dga`. `set_rsft()` builds the words, their gradings, the
 section 6.8.
 
 The flags `lazy_disks`, `lazy_lch`, `lazy_rsft`, `lazy_augs` and `lazy_bilin` exist because each step can be much
-more expensive than the one before. Drawing is cheap. Disks are fine for diagrams with dozens of crossings.
+more expensive than the one before. Drawing is cheap. Disks are fine for diagrams with dozens of crossings. On larger
+plats in $`\mathbb{R}^3`$, such as $`n`$-copies, `lazy_disks=True` with a later `set_lch()` gives the LCH DGA without them.
 Augmentations can take hours, or be impossible, and bilinearized homology needs a computation for every pair of
 augmentations.
 
@@ -3713,6 +3834,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Grid input | tables that do not come from the converter: the $`tb`$ numbers of Chongchitmate and Ng's link atlas and the Jones polynomials of the Knot Atlas; the atlas knots and the web arguments; the $`tb`$ and rotation numbers of Petkova and Schwartz's atlas (on a sample, or on the whole file when `PETKOVA_LAYER1_CSV` points to it) | `test_atlas_links.py`, `test_grid_input.py`, `test_petkova_atlas.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
+| The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
 | The sweep and its table in the DGA (section 6.8) | the trefoil and the Hopf link by hand; Henry and Rutherford's formula; the augmentations of the solver, and everything numbered by them; partial disks summed one by one | `test_aug_sweep.py`, `test_aug_method.py`, `test_aug_table.py` |
 | Counts of linearized homology over $`\mathbb{Z}/2`$ | one augmentation at a time, from the solver's list and from a table | `test_bitsliced.py`, `test_aug_method.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
@@ -3902,6 +4024,8 @@ section, but readers jumping between sections should watch for these.
 - B. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9 (2005).
   The two linearized polynomials of $`m(8_{21})`$ in the tests (section 12.5).
 - S. Sivek's `lch.sage`, the Sage program that the augmentation search was adapted from.
+- S. Sivek, *A bordered Chekanov-Eliashberg algebra*, [arXiv:1004.4929](https://arxiv.org/abs/1004.4929); numbers as in
+  v2. Cutting a front into pieces and gluing their DGAs, over $`\mathbb{Z}/2`$ (Theorem 2.14, section 5.7).
 
 **1-handles**
 
@@ -3939,6 +4063,8 @@ section, but readers jumping between sections should watch for these.
   triangle and duality of Theorem 1.2 (Proposition 5.4, Corollary 5.6 and section 5.2), DGA homotopy as isomorphism
   in $`\mathcal{A}ug_+`$ for a knot with one base point (Proposition 5.19; section 6.5, which leaves out
   `grading_mod` 1), and the matrix model of the copies used by the augmentation category (Propositions 4.14 and 4.26 and Lemma 5.16, section 6.6).
+  The DGA of a piece of a front over $`\mathbb{Z}`$ and its rule for one crossing (Definition 6.6, Theorem 6.13, Section
+  7.2.2 and the proof of Proposition 7.25; section 5.7).
 - L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); numbers as in v1. The homotopy
   cardinality of $`\mathcal{A}ug_+`$ (Theorem 1 and Corollary 2; section 6.7), isomorphisms by their coefficients on the

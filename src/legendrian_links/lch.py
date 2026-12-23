@@ -5,13 +5,13 @@ from __future__ import annotations
 import itertools
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 import sympy
 from sympy import Expr
 
-from . import algebra, utils
+from . import algebra, differential_sweep, utils
 from .algebra import aug_category
 from .algebra.aug_category import BasePointedDGA
 from .algebra.linear import prod
@@ -57,7 +57,9 @@ class LCHMixin:
         knots: list[dict[str, Any]]
         line_segments: list[LineSegment]
         num_strands_per_handle: list[int]
-        disks: list[Disk]
+        n_strands: int
+        front_crossings: list[int]
+        disks: list[Disk]   # missing until set_disks has run
         n_components: int
         handle_max_degree: int
         aug_fill_na: int | None
@@ -67,6 +69,7 @@ class LCHMixin:
 
         def has_one_handles(self) -> bool: ...
         def get_line_segment_by_left_xy(self, x: int, y: float) -> LineSegment: ...
+        def get_line_segment_by_right_xy(self, x: int, y: float) -> LineSegment: ...
         def _get_handle_boundary_ys(self, handle_idx: int) -> tuple[list[float], list[float]]: ...
 
         def _one_handle_partner_y(self, handle_idx: int, y: float, from_side: str) -> float: ...
@@ -78,6 +81,32 @@ class LCHMixin:
         if chord not in self._lch_generator_by_chord:
             raise RuntimeError(f"Found no LCH generator for chord {chord}")
         return self._lch_generator_by_chord[chord]
+
+    def _disks_are_found(self) -> bool:
+        """Has set_disks run? With lazy_disks=True it has not, unless it was called later."""
+        return hasattr(self, 'disks')
+
+    def _uses_differential_sweep(self) -> bool:
+        """Whether the LCH differential comes from the sweep of the front (differential_sweep.py) and not from the
+        disks: when the diagram has no 1-handles and its disks have not been found. Both ways give the same DGA."""
+        return not self.has_one_handles() and not self._disks_are_found()
+
+    def _check_differential_source(self) -> None:
+        """Raise ValueError for a diagram with 1-handles whose disks have not been found."""
+        if self.has_one_handles() and not self._disks_are_found():
+            raise ValueError("With 1-handles the LCH differential needs the disks: build the PlatDiagram with "
+                             "lazy_disks=False, or call set_disks() first")
+
+    def _differential_words(self, max_terms: int) -> list[list[differential_sweep.Term]]:
+        """The differential of each LCH generator, in the order of self.lch_generators, as signed words from the sweep
+        of the front. The words are described in differential_sweep.py: the letter x >= 1 is the chord in column x,
+        which is lch_generators[x - 1], and the letters of the left cusps stand for their base points
+        (left_cusp_base_points). For diagrams without 1-handles."""
+        strands = [self.get_line_segment_by_left_xy(x=1, y=y) for y in range(self.n_strands)]
+        words = differential_sweep.differential_words(
+            self.n_strands, self.front_crossings, [str(ls.orientation) for ls in strands], max_terms)
+        LOG.info(f"The sweep of the front found {sum(map(len, words))} terms of the LCH differential")
+        return words
 
     def _set_lch_grading_mod(self) -> None:
         """The LCH DGA is always Z graded, on purpose: the t_j carry the rotation numbers (|t_j| = -2 rot), so the
@@ -210,10 +239,14 @@ class LCHMixin:
         arXiv:1811.10966, section 3.1 and Examples 3.5, 3.6). A base point lies at x = 1 on a segment in column 0, so
         the boundary passes it exactly when the disk's first segment is in column 0 and has that segment on top
         (traversed right to left) or on the bottom (left to right)."""
+        return self._t_monomial(enumerate(self.get_disk_base_point_exponents(disk)))
+
+    def _t_monomial(self, exponents: Iterable[tuple[int, int]]) -> Expr | int:
+        """The product of t_j^{n_j} over the pairs (j, n_j)."""
         output = 1
-        for knot_label, exponent in enumerate(self.get_disk_base_point_exponents(disk)):
+        for component, exponent in exponents:
             if exponent != 0:
-                output *= self.t_symbols[knot_label] ** exponent
+                output *= self.t_symbols[component] ** exponent
         return output
 
     def get_disk_base_point_exponents(self, disk: Disk) -> list[int]:
@@ -335,8 +368,23 @@ class LCHMixin:
                 letters.append(to_letter(ls.knot_label))
         return letters
 
+    def left_cusp_base_points(self, cusp: int) -> list[tuple[int, int]]:
+        """The base points on the two strands of a left cusp in column 0 (cusps numbered from 0 at the top) as pairs
+        (component j, exponent of t_j), the one on the upper strand first: what a disk that starts at the cusp passes
+        there, in the order of its counterclockwise boundary. The exponent is 1 on an upper strand that points left and
+        on a lower strand that points right, and otherwise -1, as in _base_point_letters. For diagrams without
+        1-handles."""
+        output = []
+        for y, direction in ((2 * cusp, 'l'), (2 * cusp + 1, 'r')):
+            ls = self.get_line_segment_by_right_xy(x=1, y=y)
+            if ls.t_label:
+                assert ls.knot_label is not None    # labeled when the diagram is built
+                output.append((ls.knot_label, 1 if ls.orientation == direction else -1))
+        return output
+
     def lch_base_pointed_dga(
-        self, coeff_mod: int, grading_mod: int = 0, maslov_shifts: Sequence[int] | None = None
+        self, coeff_mod: int, grading_mod: int = 0, maslov_shifts: Sequence[int] | None = None,
+        max_terms: int = differential_sweep.MAX_TERMS
     ) -> BasePointedDGA:
         """The LCH DGA of a link in R^3 with its base point letters t_j^{+-1} kept in place in each word, over
         Z/coeff_mod and with gradings mod grading_mod (which must make every |t_j| = -2 rot_j zero): the semi-free DGA
@@ -351,10 +399,38 @@ class LCHMixin:
         allowed are in _shifted_lch_gradings.
 
         The base points sit at x = 1 on segments in column 0 (_set_t_variables), so a disk passes them at its left
-        end. Disk.disk_corners starts right after the left end (bottom corners left to right, then top corners right to
+        end. The terms come from the disks, or from the sweep of the front when the disks have not been found
+        (_uses_differential_sweep). They are the same terms in the same order.
+
+        :param max_terms: the limit of that sweep, as for set_lch
+        """
+        gradings = tuple(self._shifted_lch_gradings(coeff_mod, grading_mod, maslov_shifts))
+        differentials = (self._base_pointed_terms_from_sweep(coeff_mod, max_terms) if self._uses_differential_sweep()
+                         else self._base_pointed_terms_from_disks(coeff_mod))
+        components = [self._chord_components(g.chord) for g in self.lch_generators]
+        return BasePointedDGA(gradings=gradings, differentials=tuple(tuple(terms) for terms in differentials),
+                              coeff_mod=coeff_mod, grading_mod=grading_mod,
+                              upper_components=tuple(upper for upper, _ in components),
+                              lower_components=tuple(lower for _, lower in components),
+                              n_components=self.n_components)
+
+    def _base_pointed_terms_from_sweep(self, coeff_mod: int, max_terms: int) -> list[list[tuple[int, tuple[int, ...]]]]:
+        """The terms (coefficient, word) of lch_base_pointed_dga for each generator, from the sweep of the front: each
+        chord becomes the number of its generator, and each left cusp the letters of its base points."""
+        letters = {x: [x - 1] for x in range(1, len(self.lch_generators) + 1)}
+        for cusp in range(self.n_strands // 2):
+            letters[differential_sweep.left_cusp_letter(cusp)] = [
+                aug_category.t_letter(component) if exponent == 1 else aug_category.t_inverse_letter(component)
+                for component, exponent in self.left_cusp_base_points(cusp)]
+        return [[(sign % coeff_mod, tuple(new for letter in word for new in letters[letter])) for sign, word in terms]
+                for terms in self._differential_words(max_terms)]
+
+    def _base_pointed_terms_from_disks(self, coeff_mod: int) -> list[list[tuple[int, tuple[int, ...]]]]:
+        """The terms (coefficient, word) of lch_base_pointed_dga for each generator, from the disks.
+
+        Disk.disk_corners starts right after the left end (bottom corners left to right, then top corners right to
         left), so in the word read from the positive corner the base points come after the corners that follow the
         positive corner in that list: len(boundary) - pos_index - 1 letters."""
-        gradings = tuple(self._shifted_lch_gradings(coeff_mod, grading_mod, maslov_shifts))
         position = {g.symbol: i for i, g in enumerate(self.lch_generators)}
         differentials: list[list[tuple[int, tuple[int, ...]]]] = [[] for _ in self.lch_generators]
         for disk in self.disks:
@@ -366,12 +442,7 @@ class LCHMixin:
             g = position[self.get_lch_generator_from_chord(pos_chord).symbol]
             coefficient = self.get_lch_disk_orientation(disk) % coeff_mod
             differentials[g].append((coefficient, tuple(word[:seam] + self._base_point_letters(disk) + word[seam:])))
-        components = [self._chord_components(g.chord) for g in self.lch_generators]
-        return BasePointedDGA(gradings=gradings, differentials=tuple(tuple(terms) for terms in differentials),
-                              coeff_mod=coeff_mod, grading_mod=grading_mod,
-                              upper_components=tuple(upper for upper, _ in components),
-                              lower_components=tuple(lower for _, lower in components),
-                              n_components=self.n_components)
+        return differentials
 
     def _t_choices(self, t_values: tuple[int, ...] | str | None, coeff_mod: int) -> list[tuple[int, ...]]:
         """The choices of units t_j that _set_lch_dga builds a DGA for: all of them for 'all', and otherwise one."""
@@ -387,6 +458,32 @@ class LCHMixin:
             raise ValueError(f"t_values must be units of {ring}, not {units}")
         return [units]
 
+    def _lch_terms_from_sweep(self, max_terms: int) -> dict[LCHGenerator, list[Expr]]:
+        """The terms of the differential of each LCH generator, from the sweep of the front: the sign times the t
+        monomial of the left cusp times the word of chords."""
+        symbols = [g.symbol for g in self.lch_generators]
+        monomials = {differential_sweep.left_cusp_letter(cusp): self._t_monomial(self.left_cusp_base_points(cusp))
+                     for cusp in range(self.n_strands // 2)}
+        return {g: [sympy.Mul(sign, *(monomials[letter] for letter in word if letter < 0),
+                              *(symbols[letter - 1] for letter in word if letter > 0)) for sign, word in terms]
+                for g, terms in zip(self.lch_generators, self._differential_words(max_terms), strict=True)}
+
+    def _lch_terms_from_disks(self) -> dict[LCHGenerator, list[Expr]]:
+        """The terms of the differential of each LCH generator, one for each LCH disk: (orientation sign) * (t monomial)
+        * (word of negative chords)."""
+        lch_terms: dict[LCHGenerator, list[Expr]] = {g: [] for g in self.lch_generators}
+        for d in self.disks:
+            if not d.is_lch():
+                continue
+            pos_chord, neg_symbols = self.get_lch_word(d)
+            pos_generator = self.get_lch_generator_from_chord(pos_chord)
+            if LOG.isEnabledFor(logging.DEBUG):
+                LOG.debug(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
+            neg_monomial = prod(neg_symbols)
+            lch_terms[pos_generator].append(
+                self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial)
+        return lch_terms
+
     @utils.log_start_stop
     def _set_lch_dga(
         self,
@@ -395,10 +492,12 @@ class LCHMixin:
         coeff_mod: int = 2,
         t_values: tuple[int, ...] | str | None = None,
         aug_method: str = 'solver',
+        max_terms: int = differential_sweep.MAX_TERMS,
     ) -> None:
         """Build self.lch_dga. Each LCH disk adds (orientation sign) * (t monomial) * (word of negative chords) to the
-        differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Augmentations take
-        t_j = -1 (coefficient_subs) unless t_values says otherwise.
+        differential of its positive chord; 1-handle generators get the Ekholm-Ng differentials. Without 1-handles these
+        terms come from the sweep of the front when the disks have not been found (_uses_differential_sweep).
+        Augmentations take t_j = -1 (coefficient_subs) unless t_values says otherwise.
 
         :param lazy_augs: skip computing augmentations
         :param lazy_bilin: skip computing bilinearized homologies
@@ -407,6 +506,7 @@ class LCHMixin:
             for each choice of units t_j in Z/coeff_mod (self.lch_dgas_by_t), as augmentations of a link may send the
             t_j to any units (Henry-Rutherford, arXiv:1308.4662). self.lch_dga is then the one at t_j = -1.
         :param aug_method: 'solver' or 'sweep' (see PlatDiagram.set_lch). Each DGA gets the sweep at its own units
+        :param max_terms: the limit of the sweep that builds the differential (see PlatDiagram.set_lch)
         """
         minus_ones = (-1,) * self.n_components
         choices = self._t_choices(t_values, coeff_mod)
@@ -414,16 +514,8 @@ class LCHMixin:
         # without units, which has no choices.
         sources = {units: self._sweep_source(coeff_mod, self.lch_grading_mod, units, None)
                    for units in [minus_ones, *choices]} if aug_method == 'sweep' else {}
-        lch_disks = [d for d in self.disks if d.is_lch()]
-        lch_terms: dict[LCHGenerator, list[Expr]] = {g: [] for g in self.lch_generators}
-        for d in lch_disks:
-            pos_chord, neg_symbols = self.get_lch_word(d)
-            pos_generator = self.get_lch_generator_from_chord(pos_chord)
-            if LOG.isEnabledFor(logging.DEBUG):
-                LOG.debug(f"[LCH disk] pos={pos_chord.x}, neg word={[str(s) for s in neg_symbols]}")
-            neg_monomial = prod(neg_symbols)
-            lch_terms[pos_generator].append(
-                self.get_lch_disk_orientation(d) * self.get_lch_disk_t_monomial(d) * neg_monomial)
+        lch_terms = (self._lch_terms_from_sweep(max_terms) if self._uses_differential_sweep()
+                     else self._lch_terms_from_disks())
         lch_del = {g: sympy.Add(*terms) for g, terms in lch_terms.items()}
 
         generators = self.lch_generators + list(self.handle_generators.values())

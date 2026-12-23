@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from legendrian_links.front import Chord, LineSegment
 
+# (s_u, s_d), the orientation signs of the 'u' and 'd' corners of a crossing (DiskCorner.set_lch_orientation), by the
+# directions of the upper and the lower strand on its left. The sign of the 'l' corner is s_u and that of 'r' is s_d.
+CORNER_SIGNS = {('r', 'r'): (1, -1), ('l', 'l'): (-1, 1), ('r', 'l'): (1, 1), ('l', 'r'): (1, 1)}
+
 
 class DiskCorner:
     """Convex corner of a disk in the Lagrangian projection. Corner type tells the direction it points."""
@@ -177,28 +181,42 @@ class DiskSegmentGraph:
             return [[i]]
         return [[i] + p for v in self._outgoing_vertices(i) for p in self.compute_paths_from_vertex(v)]
 
+    def _onward_vertices(self) -> dict[int, list[int]]:
+        """The vertices from which some path reaches a terminal vertex, each with the vertices among them that can
+        follow it, in the order of _outgoing_vertices. A terminal vertex ends its path, so nothing follows it. Every
+        other vertex here has at least one that follows. Goes through the columns from the right, as edges only go one
+        column to the right."""
+        onward: dict[int, list[int]] = {}
+        for i in sorted(range(len(self.vertices)), key=lambda i: self.vertices[i].x, reverse=True):
+            if self.vertex_is_terminal(i):
+                onward[i] = []
+            else:
+                following = [j for j in self._outgoing_vertices(i) if j in onward]
+                if following:
+                    onward[i] = following
+        return onward
+
     def compute_paths(self) -> list[list[int]]:
         """All paths from an initial vertex to a terminal vertex; each one is a disk. The same paths, in the same
-        order, as compute_paths_from_vertex for each initial vertex in turn, but found column by column from the right:
-        the paths from each vertex are built once from those of the next column (edges only go one column to the
-        right), and a column's paths are dropped once the column to its left is done."""
-        columns: dict[int, list[int]] = {}
-        for i, v in enumerate(self.vertices):
-            columns.setdefault(v.x, []).append(i)
-        paths_from: dict[int, list[list[int]]] = {}
-        from_initial: dict[int, list[list[int]]] = {}
-        for x in sorted(columns, reverse=True):
-            for i in columns[x]:
-                if self.vertex_is_terminal(i):
-                    paths = [[i]]
+        order, as compute_paths_from_vertex for each initial vertex in turn. This search is depth first too, but it only
+        enters vertices from which a terminal vertex can be reached (_onward_vertices), so no partial path gets
+        stuck."""
+        onward = self._onward_vertices()
+        paths = []
+        for start in range(len(self.vertices)):
+            if start not in onward or not self.vertex_is_initial(start):
+                continue
+            path: list[int] = []
+            stack = [(start, 0)]    # vertices to visit, each with its position in the path; the last one is next
+            while stack:
+                i, position = stack.pop()
+                del path[position:]
+                path.append(i)
+                if onward[i]:
+                    stack.extend((j, position + 1) for j in reversed(onward[i]))
                 else:
-                    paths = [[i] + p for v in self._outgoing_vertices(i) for p in paths_from.get(v, [])]
-                paths_from[i] = paths
-                if self.vertex_is_initial(i):
-                    from_initial[i] = paths
-            for i in columns.get(x + 1, []):
-                del paths_from[i]
-        return [p for i in sorted(from_initial) for p in from_initial[i]]
+                    paths.append(path.copy())
+        return paths
 
     def path_to_disk(self, index_path: list[int]) -> Disk:
         """The Disk made of the vertices along a path of vertex indices."""

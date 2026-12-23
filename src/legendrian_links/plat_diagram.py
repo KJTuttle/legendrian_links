@@ -5,7 +5,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from . import aug_sweep, utils
+from . import aug_sweep, differential_sweep, utils
 from .algebra import DGA
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
@@ -85,6 +85,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
         See the README for the other parameters.
 
+        :param lazy_disks: Do not find the disks. set_lch then builds the LCH DGA of a link in R^3 by a sweep of the
+            front. set_rsft, and set_lch with 1-handles, need set_disks() first.
         :param reverse_front: Reverse the order of the front crossings: the map (x, y, z) -> (-x, -y, z), a rotation
             about the z-axis that is contact isotopic to the identity, so the link is Legendrian isotopic to the
             original (not its mirror).
@@ -159,7 +161,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         self._set_linking_matrix()
         self.assign_local_maslov_potentials()   # rulings need the potentials but no disks
         if lazy_disks:
-            LOG.debug("lazy_disks=True: skipping disks and DGAs")
+            LOG.debug("lazy_disks=True: skipping disks and DGAs. set_lch can still build the LCH DGA of a link in R^3")
             return
         self.set_disks()
         if not lazy_lch:
@@ -403,9 +405,14 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         coeff_mod: int = 2,
         t_values: tuple[int, ...] | str | None = None,
         aug_method: str = 'solver',
+        max_terms: int = differential_sweep.MAX_TERMS,
     ) -> None:
         """Build self.lch_dga. The steps are in lch.py. self.lch_dga and self.lch_dgas_by_t change only when all the
         DGAs are built, so they stay as they were when this raises.
+
+        The differential comes from the disks. If they have not been found (lazy_disks=True), it comes from one sweep of
+        the front (differential_sweep.py), which gives the same DGA and is much faster on large plats. That needs a link
+        in R^3: with 1-handles and no disks this raises ValueError.
 
         :param t_values: Values of the t_j in augmentations: None for every t_j = -1, a tuple with one value per
             component, or 'all' to also find the augmentations at every choice of units (self.lch_dgas_by_t and
@@ -415,6 +422,8 @@ class PlatDiagram(LCHMixin, RSFTMixin):
             rotation number 0, as this DGA is graded over Z, and a prime coeff_mod, and otherwise raises ValueError.
             With lazy_augs the DGA remembers the choice. The limits of the sweep are arguments of set_augmentations,
             so for a list over a limit use lazy_augs=True and then self.lch_dga.set_augmentations(max_rows=...).
+        :param max_terms: The most terms of the differential that the sweep of the front holds at once
+            (differential_sweep.differential_words). Over it this raises SweepLimitError. Not used with the disks.
         """
         check_aug_method(aug_method)
         # With 1-handles the internal generators c^p are kept up to degree handle_max_degree. Augmentations only see
@@ -423,12 +432,15 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         # The sweep refuses 1-handles by itself.
         if self.has_one_handles() and not lazy_augs and self.handle_max_degree < 1 and aug_method == 'solver':
             raise ValueError(f"Augmentations with 1-handles need handle_max_degree >= 1, not {self.handle_max_degree}")
+        # aug_method='sweep' refuses every diagram with 1-handles, so finding the disks would not help it
+        if aug_method == 'solver':
+            self._check_differential_source()
         self._set_lch_grading_mod()
         self._set_t_variables()
         self._set_lch_generators()
         self._set_handle_generators()
         self._set_lch_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, coeff_mod=coeff_mod, t_values=t_values,
-                          aug_method=aug_method)
+                          aug_method=aug_method, max_terms=max_terms)
 
     def _sweep_source(self, p: int, grading_mod: int, t_values: Sequence[int],
                       maslov_shifts: Sequence[int] | None) -> aug_sweep.SweepSource:

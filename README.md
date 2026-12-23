@@ -372,13 +372,29 @@ The `lazy...` options skip potentially heavy steps, so you can run them later, o
 
 | Option | Of | Skips | Default |
 |---|---|---|---|
-| `lazy_disks` | `PlatDiagram` | the holomorphic disks | `False` |
+| `lazy_disks` | `PlatDiagram` | the holomorphic disks, which `set_lch` does not need for a link in $\mathbb{R}^3$ (see [LCH without the disks](#lch-without-the-disks)) | `False` |
 | `lazy_lch` | `PlatDiagram` | the LCH DGA | `True` |
 | `lazy_rsft` | `PlatDiagram` | the PDA | `True` |
 | `lazy_augs` | `set_lch`, `set_rsft` | augmentations | `False` |
 | `lazy_bilin` | `set_lch`, `set_rsft` | (bi)linearized homology | `False` |
 
 `set_lch` also takes `coeff_mod` (default 2), `t_values` (see [Values of t](#values-of-t-used-for-augmentations)) and `aug_method`: `'solver'` (the default) or `'sweep'` (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)).
+
+### LCH without the disks
+
+For a link in $\mathbb{R}^3$ made with `lazy_disks=True`, `set_lch` builds the LCH DGA by one sweep of the front from left to right. It is exactly the DGA from the disks, with the same signs and $t_j$. On n-copies and other large plats this saves most of the time, because most of their disks are not used by LCH:
+
+```pycon
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], n_copy=3, lazy_disks=True)
+>>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
+```
+
+- `lch_base_pointed_dga` works without the disks too. Diagrams that have their disks use them as before.
+- **Limit.** `max_terms` (default 1,000,000), an argument of both functions, bounds the number of terms held at once. Over it they stop with a `SweepLimitError`.
+- **What still needs the disks:** diagrams with 1-handles, the PDA and the $L_\infty$ operations. Leave out `lazy_disks=True` there. For the first two, calling `pd.set_disks()` before `set_lch` or `set_rsft` also works.
+- `lazy_disks=True` cannot be combined with `lazy_lch=False` or `lazy_rsft=False`.
+
+Section 5.7 of [docs/code_explanation.md](docs/code_explanation.md) explains the method.
 
 ### Setting up a `PlatDiagram`
 
@@ -1145,6 +1161,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
+| `src/legendrian_links/differential_sweep.py` | The LCH differential of a plat in $\mathbb{R}^3$ by a sweep of its front (see [LCH without the disks](#lch-without-the-disks)). |
 | `src/legendrian_links/aug_sweep.py` | Counts and lists of the augmentations of a plat in $\mathbb{R}^3$ by a sweep of its front (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |
 | `src/legendrian_links/data/links.json` | The table of links shown in the web app. |
