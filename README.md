@@ -10,7 +10,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 
 ![The polyfillable link, a two-component Legendrian link given as a plat. Left: its front, with crossings 3,1,2,2,1,3,3. Right: the resolved diagram the program computes with, its chords labeled {1} to {10}, a base point t0 or t1 on each component, and arrows for the orientations](docs/figures/polyfillable.svg)
 
-**Contents:** [Overview](#overview) · [Quick start](#quick-start) · [Web interface](#web-interface) · [Python interface](#python-interface) · [Command line](#command-line) · [Conventions](#conventions) · [1-handles](#1-handles) · [Planar diagram algebra](#planar-diagram-algebra-rsft) · [Surgery contact homology](#surgery-contact-homology) · [Symplectic homology](#symplectic-homology) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Changes that affect old results](#changes-that-affect-old-results) · [To do list](#to-do-list) · [Credits](#credits)
+**Contents:** [Overview](#overview) · [Quick start](#quick-start) · [Web interface](#web-interface) · [Python interface](#python-interface) · [Command line](#command-line) · [Conventions](#conventions) · [1-handles](#1-handles) · [Planar diagram algebra](#planar-diagram-algebra-rsft) · [Surgery contact homology](#surgery-contact-homology) · [Symplectic homology](#symplectic-homology) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Changes that affect old results](#changes-that-affect-old-results) · [To do list](#to-do-list) · [How to cite](#how-to-cite) · [Credits](#credits)
 
 ## Overview
 
@@ -1319,6 +1319,22 @@ For anyone with old pickles or results:
 ### Data sets
 
 - Port more knots from the Legendrian knot atlas or other resources into `links.json`. The two-component links of the link atlas are already in `atlas.py`.
+
+## How to cite
+
+> Kevin Tuttle, *Legendrian Links*, https://github.com/KJTuttle/legendrian_links, commit [commit], accessed [date]. Based on Russell Avdek's legendrian_links, https://github.com/RAvdek/legendrian_links.
+
+```bibtex
+@misc{tuttle-legendrian-links,
+  author       = {Tuttle, Kevin},
+  title        = {Legendrian Links},
+  howpublished = {\url{https://github.com/KJTuttle/legendrian_links}},
+  note         = {Commit [commit], accessed [date]. Based on Russell Avdek's legendrian\_links,
+                  \url{https://github.com/RAvdek/legendrian_links}},
+}
+```
+
+Please give the commit you used, since some fixes have [changed old results](#changes-that-affect-old-results). In your copy of the code, `git rev-parse --short HEAD` prints it. The entry needs the LaTeX package `url` or `hyperref`.
 
 ## Credits
 
