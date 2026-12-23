@@ -83,7 +83,7 @@
 <table>
   <tr><th>Invariant</th><th>First</th><th>Second</th></tr>
   {% for row in reference %}
-  <tr><td>{{ row['name'] }}</td>{% for value in (row['a'], row['b']) %}{% if value is none %}<td class="missing">not computed</td>{% else %}<td>{{ value }}</td>{% endif %}{% endfor %}</tr>
+  <tr><td>{{ row['name'] | subscripts }}</td>{% for value in (row['a'], row['b']) %}{% if value is none %}<td class="missing">not computed</td>{% else %}<td>{{ value }}</td>{% endif %}{% endfor %}</tr>
   {% endfor %}
 </table>
 </div>

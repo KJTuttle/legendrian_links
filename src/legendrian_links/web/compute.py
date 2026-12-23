@@ -49,8 +49,10 @@ def show_formula(text: Any) -> Markup:
 
 
 def show_subscripts(text: str) -> Markup:
-    """Text with the k of CH_k, h_k and c_k as a subscript, for the page. The text is escaped first."""
-    return Markup(re.sub(r'\b(CH|h|c)_k\b', r'\1<sub>k</sub>', str(escape(text))))
+    """Text with the degree of CH_k, h_k, c_k and CH_0 as a subscript, and that of SH^2 raised, for the page. The text
+    is escaped first."""
+    lowered = re.sub(r'\b(CH|h|c)_(k|\d+)\b', r'\1<sub>\2</sub>', str(escape(text)))
+    return Markup(re.sub(r'\bSH\^(-?\d+)', r'SH<sup>\1</sup>', lowered))
 
 
 def show_links(text: str) -> Markup:

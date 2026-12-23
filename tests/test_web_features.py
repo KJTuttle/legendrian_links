@@ -439,6 +439,15 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('Unknown link', html)
 
+    def test_compare_degrees_after_surgery(self):
+        self.assertEqual(str(show_subscripts('dim CH_0, rank SH^2 and rank SH^-1')),
+                         'dim CH<sub>0</sub>, rank SH<sup>2</sup> and rank SH<sup>-1</sup>')
+        options = '&surgery_ch=true&surgery_max_weight=4&sh=true&sh_max_weight=4'
+        html = self.compared('link=m3_1' + options, 'reverse_front=true')
+        for text in ('dim CH<sub>0</sub> after surgery', 'rank SH<sup>-2</sup> (weight'):
+            self.assertIn(text, html)
+        self.assertNotRegex(html, r'CH_\d|SH\^')
+
     def test_compare_bare_names_and_stray_arguments(self):
         with app_config():
             status, html = self.get('/compare?a=m3_1&b=4_1&auto_dgas=lch')
