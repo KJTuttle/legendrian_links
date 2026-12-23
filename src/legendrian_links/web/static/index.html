@@ -131,13 +131,11 @@
   // Leave empty fields out of the URL, so it only shows what was chosen
   const linkForm = document.querySelector('#form form');
   linkForm.addEventListener('submit', () => {
-    for (const field of linkForm.elements) {
-      if (field.name && field.value === '' && field.type !== 'checkbox') field.disabled = true;
-    }
-  });
-  // Turn them back on when the page comes back from the browser's history
-  window.addEventListener('pageshow', () => {
-    for (const field of linkForm.elements) field.disabled = false;
+    const empty = Array.from(linkForm.elements)
+      .filter((field) => field.name && field.value === '' && field.type !== 'checkbox');
+    for (const field of empty) field.disabled = true;
+    // The form is read by then, and this page can stay: Stop in the browser version, or the browser's Back button
+    setTimeout(() => { for (const field of empty) field.disabled = false; });
   });
 </script>
 {% endblock %}
