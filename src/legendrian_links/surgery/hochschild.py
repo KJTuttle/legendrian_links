@@ -52,7 +52,8 @@ def _sign(exponent: int) -> int:
 
 class ClosedWordComplex(FilteredComplex):
     """What the complexes on the empty loops ('t', i), the words ('c', w) and the marked words ('h', w) share: the
-    weight, the degree and the name of an element. Subclasses give basis and compute_boundary."""
+    weight, the degree and the name of an element. HochschildComplex takes every closed word w, and RotationComplex
+    (rotation_complex.py) one for each rotation class. Subclasses give basis and compute_boundary."""
 
     def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None, include_tau: bool = True) -> None:
         self.dga = dga
