@@ -133,7 +133,7 @@ class TestNothingChangesWithoutSteps(unittest.TestCase):
 class TestHelperGrids(unittest.TestCase):
 
     def test_undecided_knots(self):
-        """Without trivial_symmetry these stay undecided, whatever is found."""
+        """Chekanov's pair, and the two plats of m(10_132) in links.json."""
         for pair in ([plat_of(grid) for grid in CHEKANOV], [menu_plat('m10_132_v'), menu_plat('m10_132_nv')]):
             self.assertEqual(compare_legendrian_knots(*pair, find_steps=2).answer, 'undecided')
 
