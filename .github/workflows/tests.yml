@@ -30,7 +30,8 @@ jobs:
       - run: ruff check .
       - run: mypy
       # The fast tests, including the doc examples (tests/test_docs.py).
-      - run: python -m pytest
+      # A few tests take much longer than the rest: with worksteal an idle worker takes over tests that wait behind them.
+      - run: python -m pytest -n auto --dist worksteal
 
   slow:
     # About 5 minutes; on pull requests, the schedule and manual runs, not on every push.
@@ -42,4 +43,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest -m slow
+      - run: python -m pytest -m slow -n auto --dist worksteal
