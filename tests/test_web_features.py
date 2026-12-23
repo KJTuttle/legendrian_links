@@ -362,7 +362,7 @@ class TestPages(unittest.TestCase):
             found = json.loads(self.client.get('/api/search?q=trefoil').data)
             self.assertIn('m3_1', [item['name'] for item in found['links']])
             self.assertEqual(json.loads(self.client.get('/api/search?q=no_such_link_at_all').data),
-                             {'saved': [], 'links': []})
+                             {'saved': [], 'links': [], 'about': ''})
 
     def test_search_by_polynomial(self):
         with app_config():
@@ -448,11 +448,74 @@ class TestPages(unittest.TestCase):
         self.assertIn('it ignored auto_dgas', html)
         self.assertIn('tb 1, |rot| 0', html)
 
-    def test_unknown_link_suggests_names(self):
-        status, html = self.get('/?link=trefoil')
+    def error_of(self, query):
+        """The error of a page, as text, and the links it offers: name -> address."""
+        with app_config():
+            status, html = self.get('/?' + query)
         self.assertEqual(status, 400)
-        self.assertIn('Links that match it: m3_1', html)
-        status, html = self.get('/?link=m3_1&crossings=1')
+        error = re.search(r'<div class="error" role="alert">(.*?)</div>', html, re.DOTALL)[1]
+        links = {name: unescape(address) for address, name in re.findall(r'<a href="(/\?.*?)">(.*?)</a>', error)}
+        return ' '.join(unescape(re.sub(r'<.*?>', '', error)).split()), links
+
+    def test_unknown_link_suggests_names(self):
+        # Words of a note, which is not a name
+        error, links = self.error_of('link=pair+of+trefoils')
+        self.assertIn("Unknown link 'pair of trefoils', but 1 link matches it: poly_double_trefoil", error)
+        self.assertEqual(links, {'poly_double_trefoil': '/?link=poly_double_trefoil'})
+        error, links = self.error_of('link=slice')
+        self.assertIn('but 24 links match it, such as these 5:', error)
+        self.assertEqual(len(links), 5)
+        self.assertEqual(self.error_of('link=not-a-link')[1], {})
+
+    def test_link_by_common_name(self):
+        with app_config():
+            for typed, name in (('trefoil', 'm3_1'), ('m(3_1)', 'm3_1'), ('Hopf link', 'L2a1_1')):
+                status, html = self.get('/?' + urlencode({'link': typed, 'auto_dgas': 'lch'}))
+                self.assertEqual(status, 200, typed)
+                self.assertIn(f'<h1 class="wrap">{name}</h1>', html)
+                # The addresses on the page have the entry's own name
+                self.assertIn(unescape(re.search(r'data-copy-address="(.*?)"', html)[1]),
+                              f'/?{urlencode({"link": name, "auto_dgas": "lch"})}')
+                # A common name says what it found. Another spelling of the same name needs no note
+                self.assertEqual(f'{typed} is {name}: ' in html, typed != 'm(3_1)')
+
+    def test_name_of_several_links(self):
+        error, links = self.error_of('link=whitehead+link&auto_dgas=lch&rulings=true')
+        self.assertIn("3 links here are called 'whitehead link'. Choose one:", error)
+        self.assertEqual(links, {name: '/?' + urlencode({'link': name, 'auto_dgas': 'lch', 'rulings': 'true'})
+                                 for name in ('L5a1_1', 'L5a1_2', 'm(L5a1)_1')})
+        self.assertIn('m(L5a1)_1 the mirror of L5a1;', error)
+        self.assertIn('3_1 is the left-handed trefoil', error)
+        # Both have the name that was typed, so nothing is called a mirror
+        error, links = self.error_of('link=m(10_132)')
+        self.assertEqual(list(links), ['m10_132_v', 'm10_132_nv'])
+        self.assertNotIn('mirror', error)
+
+    def test_mirror_is_only_suggested(self):
+        for typed in ('3_1', 'left-handed trefoil'):
+            error, links = self.error_of(urlencode({'link': typed}))
+            self.assertIn(f"No link here is called '{typed}', only its mirror: m3_1 right-handed trefoil, "
+                          "the mirror of Rolfsen's 3_1", error)
+            self.assertIn('3_1 is the left-handed trefoil. Other tables can differ.', error)
+            self.assertEqual(links, {'m3_1': '/?link=m3_1'})
+            # In the menu of the form, and in words where an error is only text
+            found = json.loads(self.client.get('/api/search', query_string={'q': typed}).data)
+            self.assertEqual(found['links'][0], {'name': 'm3_1',
+                                                 'note': "right-handed trefoil, the mirror of Rolfsen's 3_1"})
+            self.assertIn('Other tables can differ', found['about'])
+            text = self.client.get('/export.json', query_string={'link': typed}).get_data(as_text=True)
+            self.assertIn("m3_1 (right-handed trefoil, the mirror of Rolfsen's 3_1). Names follow", text)
+        self.assertIn('only links that may be its mirror: K9_46 from lch.sage', self.error_of('link=9_46')[0])
+        self.assertEqual(json.loads(self.client.get('/api/search?q=trefoil').data)['about'], '')
+        # A saved result says it too
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            for typed, note in (('3_1', "right-handed trefoil, the mirror of Rolfsen's 3_1"), ('m3_1', '')):
+                found = json.loads(self.client.get('/api/search', query_string={'q': typed}).data)
+                self.assertEqual([(item['label'], item['note']) for item in found['saved']], [('m3_1 · LCH', note)])
+
+    def test_link_with_crossings(self):
+        _, html = self.get('/?link=m3_1&crossings=1')
         self.assertIn('Give a link by name or a plat', html)
 
     def test_cpu_backstop(self):

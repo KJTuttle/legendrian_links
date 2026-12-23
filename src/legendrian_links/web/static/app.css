@@ -52,6 +52,8 @@ summary { cursor: pointer; color: var(--link); padding: 0.3rem 0; }
 .error, .note, .computing { border: 1px solid; border-radius: 6px; padding: 0.6rem 0.9rem; margin: 0.8rem 0; }
 .error { background: var(--wrong-paper); border-color: var(--wrong-edge); color: var(--wrong); }
 .error a { color: inherit; }
+.error > * { margin: 0; }
+.error ul { margin: 0.4rem 0; padding-left: 1.2rem; }
 .note { background: var(--note-paper); border-color: var(--note-edge); }
 .computing { background: var(--busy-paper); border-color: var(--busy-edge); }
 .aside, .hint { color: var(--soft); }
@@ -236,7 +238,7 @@ td.missing { color: var(--soft); }
   button.disk-term, button.chord, button.aug { min-width: 2.5rem; min-height: 2.5rem; }
   .choice, .choices label, .drawing-options label { min-height: 2.75rem; }
   summary, .jump a, .tools > a, .exports a, .choices a, .examples a, footer a, li a { padding: 0.65rem 0; }
-  footer a, li a { display: inline-block; }
+  footer a, li a, .error li span { display: inline-block; }
 }
 @media print {
   header.top nav, .tools, .copy, #form, .jump, .drawing-options, #to-table { display: none; }

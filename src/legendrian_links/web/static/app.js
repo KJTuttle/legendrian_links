@@ -47,13 +47,16 @@ function setUpSearch(box) {
     items = [];
     active = -1;
     input.removeAttribute('aria-activedescendant');
-    const add = (heading, entries, build) => {
-      if (!entries.length) return;
+    const addHeading = (text) => {
       const li = document.createElement('li');
       li.className = 'heading';
       li.setAttribute('role', 'presentation');
-      li.textContent = heading;
+      li.textContent = text;
       menu.appendChild(li);
+    };
+    const add = (heading, entries, build) => {
+      if (!entries.length) return;
+      addHeading(heading);
       for (const entry of entries) {
         const item = build(entry);
         const row = document.createElement('li');
@@ -68,9 +71,11 @@ function setUpSearch(box) {
       }
     };
     const escape = (text) => String(text).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    // First, since a long list scrolls
+    if (data.about) addHeading(data.about);
     add('Computed before', data.saved, (s) => ({
       url: s.url, value: s.query,
-      html: `<span class="ready" title="Ready">●</span>${escape(s.label)} <span class="detail">${escape(s.created)}, ${escape(s.seconds)} s</span>`,
+      html: `<span class="ready" title="Ready">●</span>${escape(s.label)} <span class="detail">${s.note ? `${escape(s.note)}, ` : ''}${escape(s.created)}, ${escape(s.seconds)} s</span>`,
     }));
     add('Links', data.links, (l) => ({
       value: l.name,

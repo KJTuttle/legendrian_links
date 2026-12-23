@@ -118,12 +118,22 @@ The web application has minimal dependencies and is built for visual inspection 
 A bare URL (`http://127.0.0.1:5000/`) opens the form, filled in for the trefoil `m3_1` and its LCH, with that result below.
 
 1. **Choose a link,** in one of three ways.
-   - **Name:** type part of a link's name or description, such as `m3_1` or `trefoil`, and pick it from the menu. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
+   - **Name:** type a [name](#names-of-links), such as `m3_1` or `Whitehead link`, or part of a description, and pick a link from the menu. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
    - **Plat** or **Grid diagram:** give its numbers (see [The link](#the-link)), or draw a plat in the editor.
 2. **Tick what to compute:** LCH, RSFT (the [PDA](#planar-diagram-algebra-rsft)) or ruling polynomials. Everything else is in the three groups below, which open by themselves when an option in them is in use.
 3. **Press Compute.** If a value cannot be used, the form marks it and says why.
 
 The form fills in the [URL arguments](#url-arguments), so you can share or bookmark a result by its URL. To read the drawing, see [Describing a link: plat diagrams](#describing-a-link-plat-diagrams).
+
+### Names of links
+
+Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots, and the Thistlethwaite table for links. There, 3_1 is the left-handed trefoil, and an `m` means the mirror. Other tables can differ: [KnotInfo](https://knotinfo.math.indiana.edu/)'s 3_1 is right-handed.
+
+- **Spelling:** capitals, spaces and parentheses do not matter, so `m3_1`, `m(3_1)` and `M3_1` are the same.
+- **Common names:** unknot, trefoil (the right-handed one, unless you type left-handed), figure eight, stevedore, Hopf link, Whitehead link and Solomon's link.
+- **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
+- **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
+- **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
 
 ### What the results page shows
 
@@ -230,7 +240,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `link` | A link name from the form's menu, such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With other arguments but no link, plat or grid, the page shows `m10_132_nv`, with its PDA if `auto_dgas` is left out too. With no arguments at all, it shows `link=m3_1&auto_dgas=lch`. |
+| `link` | A [link name](#names-of-links), such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With other arguments but no link, plat or grid, the page shows `m10_132_nv`, with its PDA if `auto_dgas` is left out too. With no arguments at all, it shows `link=m3_1&auto_dgas=lch`. |
 | `n_strands` | Positive integer | Number of strands of the plat. Must be even once the strands through 1-handles are left out. |
 | `crossings` | Positions from 0 to `n_strands` - 2, left to right | Crossings of the plat in the front projection, resolved by Lagrangian resolution. |
 | `grid_x`, `grid_o` | Comma separated lists | A grid diagram, converted to a plat (see [Grid diagrams](#grid-diagrams)); the page names the grid. Entry i of each list is the row of the X (or O) in column i; columns (from the left) and rows (from the bottom) count from 1, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. Example: `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, the atlas's first m(3_1). |

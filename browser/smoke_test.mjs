@@ -46,5 +46,7 @@ ask(`/similar?${trefoil}`);
 assert.equal(ask('/draw.svg?link=m3_1').type, 'image/svg+xml');
 assert.ok(ask(`/export.tex?${trefoil}`).filename.endsWith('.tex'));
 ask('/api/search?q=m3');
+assert.ok(ask('/?link=Hopf+link').text.includes('L2a1_1</h1>'));
+assert.ok(ask('/?link=3_1', 400).text.includes('the mirror of'));
 ask('/?link=not-a-link', 400);
 console.log('All pages answered as expected');
