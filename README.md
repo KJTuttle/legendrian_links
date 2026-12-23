@@ -596,7 +596,7 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 - `aug_category.isomorphism_class_size(base, e)` gives the number of augmentations isomorphic to `e`, for knots and links with $\mathbb{Z}$ gradings.
 - `aug_category.hom_dimension_table(base, augmentations)` gives the dimensions of $H^*\mathrm{Hom}_+$ for all pairs, and `dimension_profiles` turns the table into one profile for each augmentation.
 - `aug_category.composition(base, e_1, e_2, e_3, i, j)` gives the product of $H^i\mathrm{Hom}_+(e_2, e_3)$ and $H^j\mathrm{Hom}_+(e_1, e_2)$, with its `rank_profile()`, and `product_profile(base, e)` those profiles for the endomorphisms of `e`.
-- `aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0)` looks for a value of the augmentation categories that tells two knots apart. `None` means only that the values it compares agree, not that the knots are isotopic. For knots given by grids, `compare_legendrian_knots` can also prove that two knots are the same (see [Comparing Legendrian knots by their grids](#comparing-legendrian-knots-by-their-grids)).
+- `aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0)` looks for a value of the augmentation categories that tells two knots apart. `None` means only that the values it compares agree, not that the knots are isotopic. `compare_legendrian_knots` can also prove that two knots are the same (see [Comparing Legendrian knots by their grids](#comparing-legendrian-knots-by-their-grids)).
 - `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's count for a knot ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724), Theorem 1 and Corollary 2). Three numbers must agree over $\mathbb{F}_q$:
   - `cardinality`: the homotopy cardinality of the augmentation category, a sum over homotopy classes of $q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|$;
   - `from_count`: $q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}$, from the number of augmentations;
@@ -654,6 +654,7 @@ The cylinder needs a DGA over $\mathbb{Z}/2$, such as the (2, 5) torus knot `pd`
 
 - Other keyword arguments (`lazy_lch`, `reverse_front`, ...) are passed on to `PlatDiagram`, and the grid is kept as `pd.grid_diagram`.
 - `GridDiagram.from_xo` and `GridDiagram.to_xo` convert between the two forms. `from_grid` and `from_xo` also take `rows_from_bottom` and `one_based`, for other numberings.
+- `pd.to_grid()` goes the other way: it gives a `GridDiagram` of the same oriented link, for any plat without 1-handles. This is not `pd.grid_diagram`, which can have other orientations. The grid need not be the smallest one.
 
 **How the conversion works.**
 
@@ -675,7 +676,7 @@ The cylinder needs a DGA over $\mathbb{Z}/2$, such as the (2, 5) torus knot `pd`
 
 ### Comparing Legendrian knots by their grids
 
-`grid_equivalence.compare_legendrian_knots(grid_1, grid_2)` takes two `GridDiagram`s of knots and answers `'same'`, `'different'` or `'undecided'` for the oriented Legendrian knots of their fronts. It can prove that two knots are the same, and it can tell apart knots whose invariants all agree. It searches for moves between the grids and rests on two theorems in Dynnikov and Shastin's [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), Theorems 4.1 and 4.2.
+`grid_equivalence.compare_legendrian_knots(grid_1, grid_2)` takes two knots, each given as a `GridDiagram` or a `PlatDiagram`, and answers `'same'`, `'different'` or `'undecided'` for the oriented Legendrian knots of their fronts. A plat is first converted to a grid and made smaller. It can prove that two knots are the same, and it can tell apart knots whose invariants all agree. It searches for moves between the grids and rests on two theorems in Dynnikov and Shastin's [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), Theorems 4.1 and 4.2.
 
 The first pair below is a knot of type $9_{42}$ and its reverse, which are the same (their Proposition 7.1). The second is two knots of type $9_{45}$, which are different (Proposition 7.4).
 
@@ -697,12 +698,29 @@ True
 'undecided'
 ```
 
+Two plats work the same way. The next two are the knot of type $9_{42}$ above and its Legendrian mirror, which are different (Proposition 7.1). Here the program has to find further grids by itself, with `find_steps`:
+
+```python
+>>> import legendrian_links as ll
+>>> plat_1 = ll.PlatDiagram(8, [1, 2, 3, 4, 2, 3, 5, 6, 0, 4, 1, 3, 0, 6, 4, 1, 0, 6, 5, 3, 2, 4, 3, 2, 1], lazy_disks=True)
+>>> plat_2 = ll.PlatDiagram(8, [1, 2, 3, 4, 5, 6, 4, 5, 6, 2, 5, 3, 6, 0, 5, 2, 6, 5, 4, 6, 5, 4, 3, 2, 1], lazy_disks=True)
+>>> compare_legendrian_knots(plat_1, plat_2, trivial_symmetry=True).answer
+'undecided'
+>>> comparison = compare_legendrian_knots(plat_1, plat_2, trivial_symmetry=True, find_steps=1)
+>>> comparison.answer, check_certificate(plat_1, plat_2, comparison)
+('different', True)
+```
+
 - **The assumption.** If tb or the rotation numbers differ, `'different'` needs no assumption, and neither does `'same'`. Any other `'different'` needs `trivial_symmetry=True`. With it you state, from a published source, that the orientation-preserving symmetry group of the knot is trivial. The code cannot check this, and the answer can be wrong if it is not true. Dynnikov and Shastin prove it for $9_{42}$, $9_{43}$, $9_{44}$, $9_{45}$, $10_{128}$ and $10_{160}$ (Proposition 6.1).
 - **`'undecided'`** does not mean that the knots are the same, or that they are hard to tell apart. It means only that this search did not decide. `comparison.reason` says whether a limit was reached, or whether only the assumption is missing.
-- **Options.** `max_stabilizations` (1) and `max_grids` (100,000) bound the search. `through=[...]` gives further grids of the same knot as steps between the two.
-- **Reverse and Legendrian mirror.** Compare the knot with `GridDiagram.from_xo(O, X)` for its reverse, and with `GridDiagram.from_xo([n + 1 - x for x in reversed(X)], [n + 1 - o for o in reversed(O)])`, where `n = len(X)`, for its Legendrian mirror. Orientation counts everywhere.
+- **Options.** `max_stabilizations` (1) and `max_grids` (100,000) bound the search. `through=[...]` gives further grids or plats of the same knot as steps between the two.
+- **`find_steps`** (0) is the number of rounds in which the program looks for such steps itself. From plats, `'different'` often needs it: of the 48 pairs that the tests take from the paper as different, 24 needed 1 or 2 rounds when given as plats. It can take much longer: `find_steps=2` took up to about 40 seconds on them.
+  - With `find_steps=k`, a `'different'` that needs `trivial_symmetry=True` comes only after k rounds found no `'same'`. This does not check the assumption.
+  - The search can miss grids that would decide. It keeps the size of the grids, so two knots whose plats were reduced to grids of different sizes can meet only through a link that the comparison finds without `find_steps`, or through a grid in `through`.
+- **Orientation of plats.** A `PlatDiagram` orients its knot by its own rule, so one made with `from_grid` can be the reverse of the grid's knot. `orientation_flips=[True]` turns it around.
+- **Reverse and Legendrian mirror.** For a grid, compare the knot with `GridDiagram.from_xo(O, X)` for its reverse, and with `GridDiagram.from_xo([n + 1 - x for x in reversed(X)], [n + 1 - o for o in reversed(O)])`, where `n = len(X)`, for its Legendrian mirror. Orientation counts everywhere.
 
-It is for knots given by grids. `aug_invariants.distinguishing_value` compares knots given by plats, by their augmentations (see [Homotopy of augmentations](#homotopy-of-augmentations)). The [code explanation](docs/code_explanation.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
+It is for knots, not links. `aug_invariants.distinguishing_value` compares two knots by their augmentations instead (see [Homotopy of augmentations](#homotopy-of-augmentations)). The [code explanation](docs/code_explanation.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
 
 ### Poincaré polynomials and spectral sequences
 
@@ -1190,8 +1208,9 @@ Raising it far can crash Python.
 | Path | Contents |
 |---|---|
 | `src/legendrian_links/` | The package. `plat_diagram.py` holds `PlatDiagram`, with the front pieces in `front.py`, disks in `disks.py` and generators in `generators.py`. The LCH and PDA methods of `PlatDiagram` are in `lch.py` and `rsft.py`; `pda.py` computes the PDA differential. |
-| `src/legendrian_links/grid_diagrams.py` | Grid diagrams and their conversion to plats. |
-| `src/legendrian_links/grid_equivalence.py` | Comparing two Legendrian knots by the moves between their grids (see [Comparing Legendrian knots by their grids](#comparing-legendrian-knots-by-their-grids)). |
+| `src/legendrian_links/grid_diagrams.py` | Grid diagrams and their conversion to plats and back. |
+| `src/legendrian_links/grid_moves.py` | The moves between grids: exchange moves, stabilizations and exchange classes. |
+| `src/legendrian_links/grid_equivalence.py` | Comparing two Legendrian knots, given by grids or plats, by the moves between their grids (see [Comparing Legendrian knots by their grids](#comparing-legendrian-knots-by-their-grids)). |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
