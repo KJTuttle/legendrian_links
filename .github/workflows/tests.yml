@@ -8,6 +8,16 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
+# A new push cancels the older runs of the same branch or pull request, separately for push and pull_request events.
+# Runs on master, scheduled runs and manual runs are never cancelled: each has a group of its own (run_id), since
+# GitHub also drops the waiting runs of a shared group.
+concurrency:
+  group: >-
+    tests-${{ github.event_name }}-${{
+    (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/master'))
+    && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
