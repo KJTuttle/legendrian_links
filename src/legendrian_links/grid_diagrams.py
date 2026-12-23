@@ -23,13 +23,16 @@ right cusp to the far right, below the waiting cusps, by Legendrian Reidemeister
 by adding two crossings. In front_crossings, strand 0 is the top strand (largest z) and crossing i swaps strands i
 and i + 1, as in PlatDiagram. to_plat checks the plat's tb and linking numbers against the grid's and raises if they
 differ.
+
+From a plat to a grid. plat_to_grid is the converse: a grid whose front is the front of a plat, up to an isotopy of the
+plane that keeps it a front, so without any Reidemeister move. PlatSweep says how the grid is laid out.
 """
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
 from fractions import Fraction
-from typing import Any
+from typing import Any, Literal, NamedTuple
 
 
 class GridDiagram:
@@ -456,6 +459,229 @@ class GridDiagram:
             for b in range(a + 1, n):
                 if abs(lk[(a, b)]) != 2 * abs(self.linking_number(a, b)):
                     raise RuntimeError('plat linking number differs from the grid')
+
+
+# ---- from a plat to a grid ----
+
+class SweepStrand(NamedTuple):
+    """A strand at one moment of PlatSweep: it goes down a column ('V') or right along a row ('H')."""
+    kind: Literal['V', 'H']
+    line: int    # the name of the column or row
+
+
+class PlatSweep:
+    """A grid laid out while a plat front is read from left to right.
+
+    Every Legendrian front can be turned into a grid: stretch it until nothing is steeper than 45 degrees, approximate
+    it by segments of slope +1 and -1, turn it by 45 degrees and move the segments to consecutive integers (Ozsvath,
+    Szabo and Thurston, arXiv:math/0611841v2, proof of Proposition 4.4; their cusps are the southwest and northeast
+    corners, so they turn it the other way). This class is one explicit choice of the segments and their places.
+
+    In the grid each strand goes right along rows and down along columns. self.strands lists the strands from top to
+    bottom. A new column is put directly to the left of the column of the nearest V strand above its place in the list,
+    or at the far right if there is none. A new row is put directly above the row of the nearest H strand below its
+    place, or at the very bottom if there is none.
+
+    Why nothing else is met: from bottom to top of the list, the columns of the V strands go from left to right and the
+    rows of the H strands go upwards. If a V strand is above an H strand, nothing has yet been drawn at or beyond the
+    point where its column and that row meet, that is both to the right of or on the column and below or on the row. A
+    new line is put directly beside such lines, so it meets nothing that is drawn, and each step keeps both statements.
+    """
+
+    def __init__(self) -> None:
+        self.strands: list[SweepStrand] = []
+        # Lines are named by numbers in the order they are made, and listed here by their places in the grid
+        self.columns: list[int] = []            # from left to right
+        self.rows: list[int] = []               # from top to bottom
+        self.rows_of: list[list[int]] = []      # the two rows in which each column has its corners, upper one first
+        self.columns_of: list[list[int]] = []   # the two columns in which each row has its corners, left one first
+
+    def _corner(self, column: int, row: int) -> None:
+        self.rows_of[column].append(row)
+        self.columns_of[row].append(column)
+
+    def _new_column(self, place: int) -> int:
+        """A new column for a strand with this many strands above it."""
+        column = len(self.rows_of)
+        self.rows_of.append([])
+        above = [s.line for s in self.strands[:place] if s.kind == 'V']
+        self.columns.insert(self.columns.index(above[-1]) if above else len(self.columns), column)
+        return column
+
+    def _new_row(self, place: int) -> int:
+        """A new row for a strand that has strands[place:] below it."""
+        row = len(self.columns_of)
+        self.columns_of.append([])
+        below = [s.line for s in self.strands[place:] if s.kind == 'H']
+        self.rows.insert(self.rows.index(below[0]) if below else len(self.rows), row)
+        return row
+
+    def left_cusp(self, place: int) -> tuple[int, int]:
+        """A left cusp with this many strands above it, at the northwest corner (column, row) that is returned. Its
+        upper strand starts along the row, its lower one down the column."""
+        column, row = self._new_column(place), self._new_row(place)
+        self._corner(column, row)
+        self.strands[place:place] = [SweepStrand('H', row), SweepStrand('V', column)]
+        return column, row
+
+    def _meet(self, i: int) -> tuple[int, int]:
+        """Turn strand i onto a column and strand i + 1 onto a row, each only if it is not on one, and return the
+        column and the row."""
+        if self.strands[i].kind == 'H':
+            column = self._new_column(i)
+            self._corner(column, self.strands[i].line)
+            self.strands[i] = SweepStrand('V', column)
+        if self.strands[i + 1].kind == 'V':
+            row = self._new_row(i + 2)
+            self._corner(self.strands[i + 1].line, row)
+            self.strands[i + 1] = SweepStrand('H', row)
+        return self.strands[i].line, self.strands[i + 1].line
+
+    def crossing(self, i: int) -> tuple[int, int]:
+        """Cross strands i and i + 1, at the point (column, row) that is returned."""
+        point = self._meet(i)
+        self.strands[i], self.strands[i + 1] = self.strands[i + 1], self.strands[i]
+        return point
+
+    def right_cusp(self, i: int) -> tuple[int, int]:
+        """End strands i and i + 1 in a right cusp, at the southeast corner (column, row) that is returned."""
+        point = self._meet(i)
+        self._corner(*point)
+        del self.strands[i:i + 2]
+        return point
+
+    def component_from(self, corner: tuple[int, int]) -> list[tuple[int, int]]:
+        """The corners of the component of a corner, starting there and going along its row first."""
+        corners = [corner]
+        while True:
+            column, row = corners[-1]
+            if len(corners) % 2:
+                left, right = self.columns_of[row]
+                column = left if column == right else right
+            else:
+                upper, lower = self.rows_of[column]
+                row = upper if row == lower else lower
+            if (column, row) == corner:
+                return corners
+            corners.append((column, row))
+
+
+# One thing a component meets on its way: ('over' or 'under', number of the crossing, 1 going right or -1 going left) or
+# ('left cusp' or 'right cusp', number of the cusp, 1 going up through it or -1 going down)
+_Meeting = tuple[str, int, int]
+
+
+def _from_least(meetings: list[_Meeting]) -> list[_Meeting]:
+    """The cyclic list, started at its least entry. No entry of the lists used here comes twice."""
+    start = meetings.index(min(meetings))
+    return meetings[start:] + meetings[:start]
+
+
+def _plat_meetings(n_strands: int, front_crossings: Sequence[int], flips: Sequence[bool]) -> list[list[_Meeting]]:
+    """What each component of a plat meets, in cyclic order. The components are numbered and oriented as by
+    trace_plat, and those with a true entry in flips the other way."""
+    components: list[list[_Meeting]] = []
+    seen: set[int] = set()    # the left cusps passed
+    for first in range(n_strands // 2):
+        if first in seen:
+            continue
+        meetings: list[_Meeting] = []
+        place = 2 * first
+        while True:
+            # Here the walk leaves the left cusp place // 2 to the right
+            seen.add(place // 2)
+            meetings.append(('left cusp', place // 2, 1 if place % 2 == 0 else -1))
+            for t, i in enumerate(front_crossings):
+                if place in (i, i + 1):
+                    meetings.append(('over' if place == i else 'under', t, 1))
+                    place = 2 * i + 1 - place
+            place ^= 1
+            meetings.append(('right cusp', place // 2, 1 if place % 2 == 0 else -1))
+            for t, i in reversed(list(enumerate(front_crossings))):
+                if place in (i, i + 1):
+                    meetings.append(('over' if place == i + 1 else 'under', t, -1))
+                    place = 2 * i + 1 - place
+            place ^= 1
+            if place == 2 * first:
+                break
+        components.append(meetings)
+    if len(flips) != len(components):
+        raise ValueError(f"flips needs one entry per component ({len(components)}), not {len(flips)}")
+    return [[(kind, number, -direction) for kind, number, direction in reversed(meetings)] if flip else meetings
+            for meetings, flip in zip(components, flips, strict=True)]
+
+
+def _grid_meetings(grid: GridDiagram, crossings: dict[tuple[int, int], int], left_cusps: dict[tuple[int, int], int],
+                   right_cusps: dict[tuple[int, int], int]) -> list[list[_Meeting]]:
+    """What each component of a grid meets, in cyclic order, with the numbers given for the points (column, row).
+    RuntimeError if the crossings and cusps of the grid are not exactly the points given."""
+    corners = {kind: sorted(v for k, component in enumerate(grid.components) for i, v in enumerate(component)
+                            if grid.corner_type(k, i) == kind) for kind in ('NW', 'SE')}
+    if (sorted((c, r) for _, _, c, r in grid.crossings()) != sorted(crossings)
+            or corners['NW'] != sorted(left_cusps) or corners['SE'] != sorted(right_cusps)):
+        raise RuntimeError("The crossings or cusps of the grid are not those of the plat")
+    components = []
+    for k, component in enumerate(grid.components):
+        meetings: list[_Meeting] = []
+        for i, (c, r) in enumerate(component):
+            next_c, next_r = component[(i + 1) % len(component)]
+            leaves_by_row = r == next_r
+            # At a northwest corner the row is the upper branch, and at a southeast corner the column is
+            match grid.corner_type(k, i):
+                case 'NW':
+                    meetings.append(('left cusp', left_cusps[c, r], 1 if leaves_by_row else -1))
+                case 'SE':
+                    meetings.append(('right cusp', right_cusps[c, r], -1 if leaves_by_row else 1))
+            direction = 1 if (next_c, next_r) > (c, r) else -1    # right along a row or down a column is to the right
+            points = [(x, r) for x in range(c, next_c, direction)] if leaves_by_row else [
+                (c, y) for y in range(r, next_r, direction)]
+            meetings += [('under' if leaves_by_row else 'over', crossings[p], direction)
+                         for p in points[1:] if p in crossings]
+        components.append(meetings)
+    return components
+
+
+def plat_to_grid(n_strands: int, front_crossings: Sequence[int], flips: Sequence[bool] | None = None) -> GridDiagram:
+    """A grid whose front is the front of a plat, up to an isotopy of the plane that keeps it a front. PlatSweep has
+    the construction. No Reidemeister move is used, and the grid need not be the smallest one.
+
+    The components are numbered and oriented as by trace_plat, except that those with a true entry in flips are
+    oriented the other way. The result is checked: its crossings and cusps are those of the plat and no others, and
+    each component meets them in the same cyclic order and direction, over or under as in the plat. RuntimeError if not.
+
+    >>> plat_to_grid(4, [1, 1, 1]).to_xo()
+    ([4, 3, 2, 1, 5], [1, 5, 4, 3, 2])
+    """
+    if n_strands < 2 or n_strands % 2:
+        raise ValueError(f"A plat has an even number of strands, at least 2, not {n_strands}")
+    if any(not 0 <= i <= n_strands - 2 for i in front_crossings):
+        raise ValueError(f"A plat with {n_strands} strands has crossings 0 to {n_strands - 2}")
+    n_components = len(set(trace_plat(n_strands, front_crossings)[0]))
+    flips = [False] * n_components if flips is None else list(flips)
+    expected = _plat_meetings(n_strands, front_crossings, flips)
+
+    sweep = PlatSweep()
+    left_cusps = [sweep.left_cusp(place) for place in range(0, n_strands, 2)]
+    crossings = [sweep.crossing(i) for i in front_crossings]
+    right_cusps = [sweep.right_cusp(0) for _ in range(n_strands // 2)]
+
+    components: list[list[tuple[int, int]]] = []
+    for corner in left_cusps:
+        if not any(corner in component for component in components):
+            components.append(sweep.component_from(corner))
+    column_place = {name: place for place, name in enumerate(sweep.columns)}
+    row_place = {name: place for place, name in enumerate(sweep.rows)}
+
+    def point(line_names: tuple[int, int]) -> tuple[int, int]:
+        return column_place[line_names[0]], row_place[line_names[1]]
+
+    placed = [[point(corner) for corner in component] for component in components]
+    grid = GridDiagram([component[::-1] if flip else component for component, flip in zip(placed, flips, strict=True)])
+    numbers = [{point(names): number for number, names in enumerate(points)}
+               for points in (crossings, left_cusps, right_cusps)]
+    if list(map(_from_least, _grid_meetings(grid, *numbers))) != list(map(_from_least, expected)):
+        raise RuntimeError("The components of the grid do not meet its crossings and cusps as those of the plat do")
+    return grid
 
 
 # ---- Jones polynomial of a plat, for checking topological types ----

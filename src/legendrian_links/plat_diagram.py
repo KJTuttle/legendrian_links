@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from itertools import combinations
 from typing import Any
 
 from . import aug_sweep, differential_sweep, utils
 from .algebra import DGA
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
-from .grid_diagrams import GridDiagram
+from .grid_diagrams import GridDiagram, plat_to_grid
 from .lch import LCHMixin, check_aug_method
 from .rsft import RSFTMixin
 
@@ -59,6 +60,29 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         pd = cls(n_strands=n_strands, front_crossings=front_crossings, **kwargs)
         pd.grid_diagram = g
         return pd
+
+    def to_grid(self) -> GridDiagram:
+        """A grid diagram of the same oriented Legendrian link: its front is the front of this plat, up to an isotopy of
+        the plane that keeps it a front (grid_diagrams.plat_to_grid). Component k of the grid is component k here.
+
+        This is not pd.grid_diagram, the grid that from_grid was given, which can have other orientations. ValueError
+        for a diagram with 1-handles, and RuntimeError if the grid does not have the crossings, cusps, tb, rotation
+        numbers and linking numbers of this diagram.
+
+        >>> grid = PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True).to_grid()
+        >>> grid.to_xo(), grid.tb(), grid.rot()
+        (([4, 3, 2, 1, 5], [1, 5, 4, 3, 2]), [1], [0])
+        """
+        if self.has_one_handles() or self.linking_matrix is None:
+            raise ValueError("A diagram with 1-handles has no grid diagram")
+        # plat_to_grid orients each component to the right on the strand that comes first in line_segments
+        flips = [knot['line_segments'][0].orientation == 'l' for knot in self.knots]
+        grid = plat_to_grid(self.n_strands, self.front_crossings, flips)
+        if (grid.tb() != [knot['tb'] for knot in self.knots] or grid.rot() != [knot['rot'] for knot in self.knots]
+                or any(grid.linking_number(a, b) != self.linking_matrix[a, b]
+                       for a, b in combinations(range(self.n_components), 2))):
+            raise RuntimeError("tb, rot or the linking numbers of the grid differ from those of the plat")
+        return grid
 
     def __init__(
         self,
