@@ -71,7 +71,7 @@ input, select { max-width: 100%; }
 input[type=text], input[type=search], input[type=number], select {
   font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--edge); border-radius: 6px;
   min-height: 2.5rem; padding: 0.3rem 0.7rem; }
-input[type=checkbox], input[type=radio] { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--link); }
+input[type=checkbox], input[type=radio] { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--link); }
 input[aria-invalid=true], select[aria-invalid=true] { border: 2px solid var(--wrong-edge); }
 input[type=checkbox][aria-invalid=true] { outline: 2px solid var(--wrong-edge); outline-offset: 2px; }
 .problem { color: var(--wrong); font-weight: 600; margin: 0.2rem 0 0.6rem; }
