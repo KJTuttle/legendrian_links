@@ -125,10 +125,12 @@ class TestWebInvalidFields(unittest.TestCase):
                 marked = re.findall(r'<(?:input|select)[^>]* name="(\w+)"[^>]* aria-invalid="true" '
                                     r'aria-describedby="problem"', html)
                 self.assertCountEqual(marked, fields)
-                # The error, at the top of the page and beside one field, links to a field
+                # The error is at the top of the page, with a link to a field, and right under that field
                 self.assertEqual(html.count('id="problem"'), 1)
                 target = re.search(r'<a href="#(\w+)">Go to the field</a>', html)[1]
                 self.assertEqual(html.count(f' id="{target}"'), 1)
+                between = html[html.index(f' id="{target}"'):html.index('id="problem"')]
+                self.assertNotRegex(between, r'<(input|select|fieldset|summary)')
 
 
 class TestWebEscaping(unittest.TestCase):

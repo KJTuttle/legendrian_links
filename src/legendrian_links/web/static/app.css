@@ -85,7 +85,9 @@ form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 form legend { font-size: 1.1rem; font-weight: 650; padding: 0; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.2rem 3.5rem; }
 .fields { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; margin: 0.4rem 0; }
-.fields label { display: flex; flex-direction: column; gap: 0.2rem; max-width: 100%; }
+.field { max-width: 100%; }
+.field label { display: flex; flex-direction: column; gap: 0.2rem; }
+.field:not(.grow, .whole) .problem { max-width: 20rem; }
 .fields .grow { flex: 1 1 14rem; }
 .fields .whole { flex: 1 1 100%; }
 .fields input[type=number] { width: 7rem; }
