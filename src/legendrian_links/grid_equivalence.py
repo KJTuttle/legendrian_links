@@ -40,6 +40,7 @@ from .grid_moves import (
     MAX_SIZE,
     XO,
     Corner,
+    Destabilization,
     LinkType,
     TooManyGrids,
     _check_grid,
@@ -350,6 +351,165 @@ def _separated_grids(links: _Links, first_chains: dict[int, tuple[Link, ...]],
     return None
 
 
+# ---- helper grids found by the program ----
+
+class _Classes:
+    """Exchange classes, numbered in the order they are found, each with one grid that is kept to stand for it. Only
+    complete classes get a number, so two grids whose classes have different numbers are not related by exchange moves.
+
+    A chain below is a tuple of links of one type between grids that are kept."""
+
+    def __init__(self, max_grids: int) -> None:
+        self.max_grids = max_grids
+        self.limit_reached = False
+        self.grids: list[XO] = []     # the grid kept for each class
+        self.sizes: list[int] = []
+        self._numbers: dict[bytes, int | None] = {}    # by the code of a grid; None if its class is above the limit
+        self._steps: dict[tuple[int, LinkType], dict[int, tuple[Link, ...]]] = {}
+
+    def locate(self, grid: XO, link_type: LinkType) -> tuple[int, tuple[Link, ...]] | None:
+        """The number of the class of a grid, and the links from the grid to the one that is kept: none if they are
+        translates, and otherwise one of the given type without stabilizations. None if the class is above the limit."""
+        code = _code(*grid)
+        if code not in self._numbers:
+            parents: dict[bytes, bytes | None] = {}
+            number: int | None = len(self.grids)
+            try:
+                for _ in _walk_class(code, self.max_grids, parents):
+                    pass
+                self.grids.append(grid)
+                self.sizes.append(len(parents))
+            except TooManyGrids:
+                self.limit_reached = True
+                number = None
+            self._numbers.update(dict.fromkeys(parents, number))
+        number = self._numbers[code]
+        if number is None:
+            return None
+        kept = self.grids[number]
+        if _code(*kept) == code:
+            return number, ()
+        search = _find_path(code, _code(*kept), self.max_grids)
+        if search.outcome != 'found':
+            raise RuntimeError("Two grids of one exchange class are not joined by a path")
+        return number, (Link(link_type, grid, kept, (), (), tuple(map(_xo_from_code, search.path))),)
+
+    def steps(self, number: int, link_type: LinkType) -> dict[int, tuple[Link, ...]]:
+        """The other classes that one step of a type reaches from a class, each with a chain between the grids kept.
+
+        For each corner of the type, the grid kept is stabilized at the X of column 1, and stabilizations of the same
+        type at an X are undone wherever a grid of the complete exchange class of the result allows it. A class above
+        the limit is left out with all its links."""
+        if (number, link_type) in self._steps:
+            return self._steps[number, link_type]
+        grid = self.grids[number]
+        reached: dict[int, tuple[Link, ...]] = {}
+        for corner in CORNERS[link_type]:
+            parents: dict[bytes, bytes | None] = {}
+            found: dict[bytes, tuple[bytes, Destabilization]] = {}    # by the code of the smaller grid
+            try:
+                for code in _walk_class(_code(*stabilize(*grid, 1, corner)), self.max_grids, parents):
+                    for smaller in _destabilizations(code, link_type):
+                        found.setdefault(_code(*smaller.grid), (code, smaller))
+            except TooManyGrids:
+                self.limit_reached = True
+                continue
+            for code, smaller in found.values():
+                located = self.locate(smaller.grid, link_type)
+                if located is None or located[0] == number or located[0] in reached:
+                    continue
+                path = tuple(map(_xo_from_code, reversed(_path_back(parents, code))))
+                link = Link(link_type, grid, smaller.grid, (Stabilization(1, corner),),
+                            (Stabilization(smaller.column, smaller.corner),), path)
+                reached[located[0]] = (link, *located[1])
+        self._steps[number, link_type] = reached
+        return reached
+
+    def chains_from(self, starts: dict[int, tuple[Link, ...]], link_type: LinkType, rounds: int,
+                    stop_at: Collection[int] = ()) -> dict[int, tuple[Link, ...]]:
+        """The chains of starts, continued by up to this many steps to each further class that they reach. It ends
+        early when it reaches a class of stop_at."""
+        chains = dict(starts)
+        frontier = list(starts)
+        for _ in range(rounds):
+            new = []
+            for number in frontier:
+                for other, step in self.steps(number, link_type).items():
+                    if other not in chains:
+                        chains[other] = (*chains[number], *step)
+                        if other in stop_at:
+                            return chains
+                        new.append(other)
+            frontier = new
+        return chains
+
+
+class _HelperSearch:
+    """The search for helper grids between two knots, from all the grids that links are known to reach.
+
+    first_chains and second_chains are the chains of type I from each knot, by the positions of their last grids in
+    links.grids."""
+
+    def __init__(self, links: _Links, first_chains: dict[int, tuple[Link, ...]],
+                 second_chains: dict[int, tuple[Link, ...]]) -> None:
+        self.links = links
+        self.classes = _Classes(links.max_grids)
+        self.given = first_chains
+        self.first = self._located(first_chains, 'I')
+        self.second = self._located(second_chains, 'I')
+
+    def _located(self, chains: dict[int, tuple[Link, ...]], link_type: LinkType) -> dict[int, tuple[Link, ...]]:
+        """Chains to given grids, continued to the grids kept, by the numbers of the classes."""
+        located: dict[int, tuple[Link, ...]] = {}
+        for i, chain in chains.items():
+            found = self.classes.locate(self.links.grids[i], link_type)
+            if found is not None:
+                located.setdefault(found[0], (*chain, *found[1]))
+        return located
+
+    def chain(self, find_steps: int) -> tuple[Link, ...] | None:
+        """A chain of type I from the first knot to the second, by at most find_steps rounds of steps from both, or
+        None. Without one, self.first and self.second then have the chains to all the classes reached."""
+        starts = self.first, self.second
+        for rounds in range(1, find_steps + 1):
+            self.first = self.classes.chains_from(starts[0], 'I', rounds)
+            self.second = self.classes.chains_from(starts[1], 'I', rounds, stop_at=self.first)
+            for number, chain in self.second.items():
+                if number in self.first:
+                    return (*self.first[number], *_reversed_chain(chain))
+        return None
+
+    def separated_grids(self, max_stabilizations: int, find_steps: int) -> SeparatedGrids | None:
+        """Grids A and B as in SeparatedGrids, or None. A stands for a class of self.first and B for one of
+        self.second, which have no class in common once chain has returned None. The chain of type II has at most
+        find_steps steps, from A or from a given grid that links of type II join to A."""
+        starts = {a: self._joined_to(a, max_stabilizations) for a in self.first}
+        for rounds in range(1, find_steps + 1):
+            for a, first_to_a in self.first.items():
+                a_chains = self.classes.chains_from(starts[a], 'II', rounds, stop_at=self.second)
+                for b, a_to_b in a_chains.items():
+                    # The class of A is complete, and that of B has another number, so A and B are not related by
+                    # exchange moves
+                    if b in self.second and b != a:
+                        return SeparatedGrids(self.classes.grids[a], self.classes.grids[b], first_to_a,
+                                              self.second[b], a_to_b, self.classes.sizes[a])
+        return None
+
+    def _joined_to(self, a: int, max_stabilizations: int) -> dict[int, tuple[Link, ...]]:
+        """Chains of type II from the grid kept for class a to itself and to the given grids that links join to it."""
+        joined: dict[int, tuple[Link, ...]] = {a: ()}
+        for i in self.given:
+            located = self.classes.locate(self.links.grids[i], 'II')
+            if located is not None and located[0] == a:
+                back = _reversed_chain(located[1])
+                chains = self._located(self.links.chains_from(i, 'II', max_stabilizations), 'II')
+                for number, chain in chains.items():
+                    joined.setdefault(number, (*back, *chain))
+        return joined
+
+
+# ---- the comparison ----
+
 def _knot_grid(diagram: GridDiagram | PlatDiagram) -> XO:
     """The X and O of a grid of a knot, or of the grid that a plat of a knot is converted to. Raises TypeError or
     ValueError for anything else."""
@@ -379,6 +539,7 @@ def compare_legendrian_knots(
     trivial_symmetry: bool = False,
     max_stabilizations: int = 1,
     max_grids: int = 100_000,
+    find_steps: int = 0,
 ) -> Comparison:
     """Whether two diagrams give the same oriented Legendrian knot: for a grid its L+, the knot of the front that
     GridDiagram makes, and for a plat its own knot.
@@ -393,7 +554,15 @@ def compare_legendrian_knots(
       does not contain B. If the knots were the same, A and B would have the same L+ and the same L-, and DS, Theorem
       4.2, would put B in the exchange class of A;
     - 'undecided' otherwise. This says nothing about the knots: they can be the same or different, and more
-      stabilizations, a higher limit or other grids in through may decide it.
+      stabilizations, a higher limit, more find_steps or other grids in through may decide it.
+
+    The rules are tried in this order, and with find_steps = k > 0 the program looks for helper grids itself, by steps
+    of one type. A step from a grid stabilizes it at the X of column 1, goes through the complete exchange class of the
+    result, and undoes stabilizations of the same type at an X. First come up to k rounds of steps of type I from both
+    knots, and the answer is 'same' if they meet. Only then can it be 'different' by Theorem 4.2, by the links between
+    the given grids or by up to k steps of type II from a grid A to a grid B that the steps of type I reached. So with
+    find_steps = k that answer comes only after k rounds found no 'same'. This does not check what trivial_symmetry
+    says. The steps start from the two knots and from the grids of through that links join to them.
 
     To compare the knots L-, give all the grids with their columns in reverse order. A plat keeps only L+, so the L- of
     its grid means nothing.
@@ -411,10 +580,13 @@ def compare_legendrian_knots(
         as many more as the sizes differ. Links with fewer are tried first.
     :param max_grids: The most grids that one search for a path, or one exchange class, may see. If the reduction of a
         plat reaches it, the comparison goes on with the grid reached.
+    :param find_steps: The number of rounds of steps to helper grids; 0 looks for none. Two plats usually need 1 or 2
+        for 'different', as a plat keeps only L+ and its grid can have any L-. Steps keep the size of a grid, so knots
+        whose grids have different sizes meet only by a link between given grids. Helper grids can be missed.
 
     Raises TypeError for input that is neither a GridDiagram nor a PlatDiagram, and ValueError for a link with more than
-    one component, a plat with 1-handles, a negative max_stabilizations, a max_grids below 1, or grids that would grow
-    beyond size 255.
+    one component, a plat with 1-handles, a negative max_stabilizations or find_steps, a max_grids below 1, or grids
+    that would grow beyond size 255.
 
     >>> knot = GridDiagram.from_xo([8, 4, 3, 2, 5, 7, 6, 1], [2, 1, 7, 6, 8, 4, 3, 5])    # 9_42
     >>> reverse = GridDiagram.from_xo([2, 1, 7, 6, 8, 4, 3, 5], [8, 4, 3, 2, 5, 7, 6, 1])
@@ -430,10 +602,13 @@ def compare_legendrian_knots(
         raise ValueError(f"max_stabilizations must not be negative, not {max_stabilizations}")
     if max_grids < 1:
         raise ValueError(f"max_grids must be at least 1, not {max_grids}")
-    largest = max(len(grid.X) for grid in grids) + max_stabilizations
+    if find_steps < 0:
+        raise ValueError(f"find_steps must not be negative, not {find_steps}")
+    growth = max(max_stabilizations, 1) if find_steps else max_stabilizations    # a step makes one stabilization
+    largest = max(len(grid.X) for grid in grids) + growth
     if largest > MAX_SIZE:
-        raise ValueError(f"The largest grid would have size {largest} after max_stabilizations = {max_stabilizations} "
-                         f"stabilizations, and grids are compared up to size {MAX_SIZE}")
+        raise ValueError(f"The largest grid would have size {largest} after the {growth} stabilizations that "
+                         f"max_stabilizations and find_steps allow, and grids are compared up to size {MAX_SIZE}")
 
     invariants = ClassicalInvariants(_classical(*grids[0]), _classical(*grids[1]))
     if invariants.first != invariants.second:
@@ -455,12 +630,21 @@ def compare_legendrian_knots(
             chain = (*first_chains[1], *_reversed_chain(reductions[1].links))
             return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(chain))
     second_chains = chains_from(1, max_stabilizations)
+    helpers = _HelperSearch(links, first_chains, second_chains) if find_steps else None
+    if helpers is not None:
+        # Before any 'different' by Theorem 4.2, which would be wrong for these knots if trivial_symmetry is not true
+        found = helpers.chain(find_steps)
+        if found is not None:
+            return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(found))
     separated = _separated_grids(links, first_chains, second_chains, max_stabilizations)
+    if separated is None and helpers is not None:
+        separated = helpers.separated_grids(max_stabilizations, find_steps)
     if separated is not None:
         if trivial_symmetry:
             return Comparison('different', Reason.THEOREM_4_2, separated)
         return Comparison('undecided', Reason.SYMMETRY_NOT_STATED)
-    return Comparison('undecided', Reason.LIMIT_REACHED if links.limit_reached else Reason.NO_LINK)
+    limit_reached = links.limit_reached or (helpers is not None and helpers.classes.limit_reached)
+    return Comparison('undecided', Reason.LIMIT_REACHED if limit_reached else Reason.NO_LINK)
 
 
 # ---- checking a certificate ----

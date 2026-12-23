@@ -37,7 +37,7 @@ def plat_of(grid):
     n_strands, crossings, _ = diagram(grid).to_plat()
     for flipped in (False, True):
         pd = plat(n_strands, crossings, orientation_flips=[flipped])
-        if compare_legendrian_knots(pd, diagram(grid)).answer == 'same':
+        if compare_legendrian_knots(pd, diagram(grid), find_steps=2).answer == 'same':
             return pd
     raise AssertionError(f"neither orientation of the plat was found to be the knot of {grid}")
 
@@ -114,7 +114,7 @@ class TestMovesOfAPlat(unittest.TestCase):
 
     def test_knots_with_a_trivial_symmetry_group(self):
         rng = random.Random(3)
-        for knot, name in [('9_42', 'R'), ('10_160', '1R')]:
+        for knot, name in [('9_42', 'R'), ('10_160', '2R')]:
             check_moved_plats(rng, *ds_plats(knot, 'L+', name), 3, trivial_symmetry=True)
 
 
@@ -125,8 +125,8 @@ def test_moves_of_the_plats_of_ds(name):
     check_moved_plats(random.Random(name), *ds_plats(knot, 'L+', grid), 4, trivial_symmetry=True)
 
 
-# Printed pairs that need no helper grids when they are given by plats
-PAIRS = [pair for pair in FAST_PAIRS if pair[:2] in {('7.1', '9_42'), ('7.4', '9_45')} and pair[3:5] != ('R', 'mu(R)')]
+# Some printed pairs that need no helper grids when they are given by plats. All of them are in test_find_steps.py
+PAIRS = [pair for pair in FAST_PAIRS if pair[1] in ('9_42', '9_45') and pair[3] in ('R', '-R', '1R') and not pair[-1]]
 
 
 @pytest.mark.parametrize('proposition, knot, side, first, second, answer, through', PAIRS)
