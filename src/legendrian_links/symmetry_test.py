@@ -1,4 +1,14 @@
-"""Conditions on the Alexander polynomial of a knot with a period or a free period.
+"""A test that can prove that the orientation-preserving symmetry group of a knot is trivial.
+
+The group is that of the diffeomorphisms of S^3 that keep the orientations of S^3 and of the knot K, up to isotopy
+through such diffeomorphisms (DS, Definition 3.1). trivial_symmetry_test answers 'trivial' or 'undecided', and never
+that the group is not trivial. The argument is that of the proof of DS, Proposition 6.2, for a hyperbolic knot K:
+
+- The symmetry group of (S^3, K) is finite, and a finite group acting on (S^3, K) realizes it (BRW1, Theorem 3.4 and
+  Proposition 3.5).
+- If the part that keeps both orientations is not trivial, it has an element of prime order p. By Smith theory and the
+  Smith conjecture this fixes a circle off K, and p is a period of K, or it fixes nothing, and p is a free period.
+- The conditions below on the Alexander polynomial, which hold for every period and free period, exclude every prime p.
 
 A polynomial is a list of its integer coefficients from power 0 up, and D is an Alexander polynomial of degree d as
 alexander_polynomial normalizes it: D(0) is not 0, D is symmetric and D(1) = 1. An integer polynomial f is called
@@ -15,6 +25,9 @@ Free periods (Hartley, Theorem 1.2). If a knot has prime free period p, there is
 
 Sources:
 
+- DS: I. Dynnikov and V. Shastin, "Distinguishing Legendrian knots with trivial orientation-preserving symmetry group",
+  arXiv:1810.06460v4.
+- BRW1: K. Boyle, N. Rouse and B. Williams, "Types of symmetries of knots", arXiv:2306.04812v3.
 - K. Murasugi, "On periodic knots", Comment. Math. Helv. 46 (1971), 162-174; restated in J. Hillman, C. Livingston and
   S. Naik, "Twisted Alexander polynomials of periodic knots", arXiv:math/0412380v3, Theorems 1 and 2.
 - J. Davis and C. Livingston, "Alexander polynomials of periodic knots", Topology 30 (1991), 551-564.
@@ -28,11 +41,16 @@ Sources:
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from enum import Enum
 from itertools import count, islice
+from typing import Literal
 
 from sympy import Poly, Symbol, integer_nthroot, isprime, nextprime, primefactors, primerange
 
-from .knot_diagrams import _determinant
+from .grid_diagrams import GridDiagram
+from .knot_diagrams import _determinant, alexander_polynomial
+from .plat_diagram import PlatDiagram
 
 MAX_DEGREE = 54    # the largest degree for which the least Mahler measure above 1 is known (Mossinghoff, Rhin and Wu)
 _PRIMES_TRIED = 40    # the number of primes q with which power_residue_exclusion tries to exclude a free period
@@ -223,3 +241,91 @@ def free_period_factor(D: Sequence[int], p: int) -> list[int] | None:
                for factor, multiplicity in irreducible_factors(_stretch(D, p))]
     return next((G for G in _products(factors, degree)
                  if len(G) - 1 == degree and is_knot_like(G) and _is_rotation_product(D, G, p)), None)
+
+
+# ---- the test ----
+
+class SymmetryReason(Enum):
+    """Why trivial_symmetry_test gives its answer. Only the first one belongs to 'trivial'."""
+    NO_PERIODS = 'the knot is hyperbolic, as stated, and its polynomial excludes every period and free period'
+    CYCLOTOMIC = 'the Alexander polynomial is 1 or a product of cyclotomic polynomials'
+    DEGREE = f'the degree of the Alexander polynomial is above {MAX_DEGREE}'
+    PERIOD = 'the Alexander polynomial does not exclude a period'
+    FREE_PERIOD = 'the Alexander polynomial does not exclude a free period'
+    NOT_KNOWN_HYPERBOLIC = ('the polynomial excludes every period and free period, but the knot was not said to be '
+                            'hyperbolic')
+
+
+@dataclass(frozen=True)
+class SymmetryTest:
+    """The answer of trivial_symmetry_test and the data behind it.
+
+    If the test stops early, period_primes and free_period_primes have only the primes tested so far. The last of them
+    is then the prime that was not excluded."""
+    answer: Literal['trivial', 'undecided']
+    reason: SymmetryReason
+    polynomial: dict[int, int]            # the Alexander polynomial, as alexander_polynomial returns it
+    prime: int | None = None              # the prime that was not excluded, for PERIOD and FREE_PERIOD
+    period_primes: tuple[int, ...] = ()
+    free_period_primes: tuple[int, ...] = ()
+
+
+def trivial_symmetry_test(diagram: GridDiagram | PlatDiagram, *, hyperbolic: bool = False) -> SymmetryTest:
+    """Try to prove that the orientation-preserving symmetry group of a knot is trivial (DS, Definition 3.1).
+
+    The answer is 'trivial' or 'undecided'. 'undecided' says nothing about the group, and it is common, mostly because
+    the polynomial allows a period 2. It does so for 10_128, whose group is trivial (DS, Proposition 6.1). The answer
+    depends only on the Alexander polynomial D of the knot and on what the caller says. The steps, each of which can end
+    the test with 'undecided', are:
+
+    0. CYCLOTOMIC if D is 1 or a product of cyclotomic polynomials, as for torus knots, and DEGREE if the degree of D is
+       above 54. The bound in step 2 does not cover these.
+    1. PERIOD if Murasugi's condition allows a prime period p (period_primes, period_factorization).
+    2. FREE_PERIOD if Hartley's condition allows a prime free period p (free_period_primes, power_residue_exclusion,
+       free_period_factor).
+    3. NOT_KNOWN_HYPERBOLIC if hyperbolic is False.
+
+    Otherwise the group is trivial, by the argument at the top of this module.
+
+    :param hyperbolic: The caller states that the knot is hyperbolic. This is not checked, and 'trivial' can be wrong if
+        it is not true: steps 0 to 2 can also exclude all periods of a satellite knot. There are two ways to know it: an
+        angle structure on an ideal triangulation of the complement of this knot (angle_structures.angle_structure),
+        where another program can make the triangulation from knot_diagrams.planar_diagram_code, or a published source.
+        The step comes last, so the test can first be run without it, to see whether it is worth the trouble.
+
+    If the test stops early, the lists of primes in the result have only those tested so far.
+
+    Raises TypeError or ValueError as knot_grid does for anything but a knot given by a grid or by a plat without
+    1-handles, and TypeError if hyperbolic is not a bool.
+
+    >>> knot = GridDiagram.from_xo([8, 4, 3, 2, 5, 7, 6, 1], [2, 1, 7, 6, 8, 4, 3, 5])    # 9_42, which is hyperbolic
+    >>> trivial_symmetry_test(knot).reason.name
+    'NOT_KNOWN_HYPERBOLIC'
+    >>> test = trivial_symmetry_test(knot, hyperbolic=True)
+    >>> test.answer, test.period_primes, test.free_period_primes
+    ('trivial', (2, 3, 5), (2, 3))
+    >>> test = trivial_symmetry_test(PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1]), hyperbolic=True)    # the figure eight knot
+    >>> test.answer, test.reason.name, test.prime
+    ('undecided', 'PERIOD', 2)
+    """
+    if not isinstance(hyperbolic, bool):
+        raise TypeError(f"hyperbolic must be True or False, not {hyperbolic!r}")
+    polynomial = alexander_polynomial(diagram)
+    degree = max(polynomial)
+    D = [polynomial.get(power, 0) for power in range(degree + 1)]
+    if all(is_cyclotomic(factor) for factor, _ in irreducible_factors(D)):
+        return SymmetryTest('undecided', SymmetryReason.CYCLOTOMIC, polynomial)
+    if degree > MAX_DEGREE:
+        return SymmetryTest('undecided', SymmetryReason.DEGREE, polynomial)
+
+    periods = tuple(period_primes(D))
+    for i, p in enumerate(periods, 1):
+        if period_factorization(D, p) is not None:
+            return SymmetryTest('undecided', SymmetryReason.PERIOD, polynomial, p, periods[:i])
+    free_periods = tuple(free_period_primes(D))
+    for i, p in enumerate(free_periods, 1):
+        if power_residue_exclusion(D, p) is None and free_period_factor(D, p) is not None:
+            return SymmetryTest('undecided', SymmetryReason.FREE_PERIOD, polynomial, p, periods, free_periods[:i])
+    if not hyperbolic:
+        return SymmetryTest('undecided', SymmetryReason.NOT_KNOWN_HYPERBOLIC, polynomial, None, periods, free_periods)
+    return SymmetryTest('trivial', SymmetryReason.NO_PERIODS, polynomial, None, periods, free_periods)

@@ -4,15 +4,20 @@ group (symmetry_test.py).
 DS is Dynnikov-Shastin, arXiv:1810.06460v4, and BRW is Boyle-Rouse-Williams, arXiv:2310.01705v3. Polynomials are lists
 of coefficients from power 0 up.
 """
+import doctest
 import random
 import unittest
 from itertools import product
+from unittest import mock
 
 import pytest
 from sympy import Poly, Symbol, cyclotomic_poly, primerange, totient
 
 from legendrian_links import symmetry_test
+from legendrian_links.grid_diagrams import GridDiagram
+from legendrian_links.grid_moves import XO
 from legendrian_links.symmetry_test import (
+    SymmetryReason,
     free_period_factor,
     free_period_primes,
     is_cyclotomic,
@@ -20,8 +25,11 @@ from legendrian_links.symmetry_test import (
     period_factorization,
     period_primes,
     power_residue_exclusion,
+    trivial_symmetry_test,
 )
-from test_knot_diagrams import K1_POLYNOMIAL, POLYNOMIALS
+from test_grid_equivalence import DS_GRIDS, diagram
+from test_knot_diagrams import K1, K1_POLYNOMIAL, POLYNOMIALS, TREFOIL, coefficients
+from test_plat_to_grid import LINKS, plat
 
 FIGURE_EIGHT = [-1, 3, -1]
 # BRW, Example 2.7: the condition for free period 2 holds, with the G printed there
@@ -247,3 +255,125 @@ def test_cyclotomic_polynomials():
     lehmer = [1, 1, 0, -1, -1, -1, -1, -1, 0, 1, 1]
     for f in (lehmer, FIGURE_EIGHT, POLYNOMIALS['9_42'], K1_POLYNOMIAL, [2, -5, 2], [1, 1, 1, 2, 1, 1, 1], [-2, 1]):
         assert not is_cyclotomic(f)
+
+
+# ---- the test for a trivial group ----
+
+# The primes that the test goes through. The groups are trivial by DS, Propositions 6.1 and 6.2.
+TRIVIAL = {
+    '9_42 R': ((2, 3, 5), (2, 3)),
+    '9_43 1R': ((2, 3, 5, 7), (2, 3, 5)),
+    '9_45 1R': ((2, 3, 5), (2, 3, 5, 7)),
+    '10_160 1R': ((2, 3, 5, 7), (2, 3, 5)),
+}
+# Three strands along a trefoil: a satellite, which is not hyperbolic
+SATELLITE = XO((3, 1, 2, 6, 4, 5, 8, 9, 7, 11, 12, 10, 13, 15, 14), (11, 10, 12, 15, 13, 14, 1, 3, 2, 4, 6, 5, 8, 9, 7))
+
+
+def outcome(knot, **options):
+    """The answer, the name of the reason and the prime."""
+    test = trivial_symmetry_test(knot, **options)
+    return test.answer, test.reason.name, test.prime
+
+
+def to_plat(grid):
+    return plat(*diagram(grid).to_plat()[:2])
+
+
+class TestTrivialSymmetry(unittest.TestCase):
+    def check_trivial(self, knot, polynomial, primes):
+        test = trivial_symmetry_test(knot, hyperbolic=True)
+        self.assertEqual((test.answer, test.reason, test.prime), ('trivial', SymmetryReason.NO_PERIODS, None))
+        self.assertEqual(coefficients(test.polynomial), polynomial)
+        self.assertEqual((test.period_primes, test.free_period_primes), primes)
+        without = trivial_symmetry_test(knot)
+        self.assertEqual((without.answer, without.reason), ('undecided', SymmetryReason.NOT_KNOWN_HYPERBOLIC))
+        self.assertEqual((without.period_primes, without.free_period_primes), primes)
+
+    def test_knots_with_a_trivial_group(self):
+        for name, primes in TRIVIAL.items():
+            for knot in (diagram(DS_GRIDS[name]), to_plat(DS_GRIDS[name])):
+                self.check_trivial(knot, POLYNOMIALS[name.split()[0]], primes)
+
+    def test_without_the_fast_exclusion(self):
+        """The factoring alone gives the same answers."""
+        with mock.patch.object(symmetry_test, 'power_residue_exclusion', return_value=None):
+            for name, primes in TRIVIAL.items():
+                self.check_trivial(diagram(DS_GRIDS[name]), POLYNOMIALS[name.split()[0]], primes)
+
+    def test_the_plats_of_the_readme(self):
+        for crossings in ([1, 2, 3, 4, 2, 3, 5, 6, 0, 4, 1, 3, 0, 6, 4, 1, 0, 6, 5, 3, 2, 4, 3, 2, 1],
+                          [1, 2, 3, 4, 5, 6, 4, 5, 6, 2, 5, 3, 6, 0, 5, 2, 6, 5, 4, 6, 5, 4, 3, 2, 1]):
+            self.check_trivial(plat(8, crossings), POLYNOMIALS['9_42'], TRIVIAL['9_42 R'])
+
+    def test_k1(self):
+        self.check_trivial(diagram(K1), K1_POLYNOMIAL, ((2, 3, 5, 7, 11, 13, 17, 19), (2, 3, 5, 7, 11, 13)))
+
+    def test_a_trivial_group_that_is_not_found(self):
+        for hyperbolic in (False, True):
+            for knot in (diagram(DS_GRIDS['10_128 1R']), to_plat(DS_GRIDS['10_128 1R'])):
+                test = trivial_symmetry_test(knot, hyperbolic=hyperbolic)
+                self.assertEqual((test.answer, test.reason, test.prime), ('undecided', SymmetryReason.PERIOD, 2))
+                self.assertEqual((test.period_primes, test.free_period_primes), ((2,), ()))    # it stops at once
+
+    def test_two_bridge_knots(self):
+        """They have a period 2, so the group is not trivial."""
+        for name in ('4_1', 'm5_2_1', '6_1', 'm6_1_2'):
+            knot = plat(LINKS[name]['n_strands'], LINKS[name]['front_crossings'])
+            for hyperbolic in (False, True):
+                self.assertEqual(outcome(knot, hyperbolic=hyperbolic), ('undecided', 'PERIOD', 2), name)
+
+    def test_torus_knots_and_the_unknot(self):
+        for knot in (plat(2, []), diagram(TREFOIL), plat(4, [1, 1, 1]), plat(4, [1] * 5)):
+            for hyperbolic in (False, True):
+                self.assertEqual(outcome(knot, hyperbolic=hyperbolic), ('undecided', 'CYCLOTOMIC', None))
+
+    def test_why_the_knot_must_be_known_to_be_hyperbolic(self):
+        for knot in (diagram(SATELLITE), to_plat(SATELLITE)):
+            self.assertEqual(outcome(knot), ('undecided', 'NOT_KNOWN_HYPERBOLIC', None))
+
+    def test_translations_reverse_and_mirror_image(self):
+        rng = random.Random(6)
+        for name in (*TRIVIAL, '10_128 1R'):
+            grid = DS_GRIDS[name]
+            n = len(grid.X)
+            expected = trivial_symmetry_test(diagram(grid), hyperbolic=True)
+            columns, rows = rng.randrange(1, n), rng.randrange(1, n)
+            translated = XO(*(tuple((r - 1 + rows) % n + 1 for r in side[columns:] + side[:columns]) for side in grid))
+            for other in (translated, XO(grid.O, grid.X), XO(grid.X[::-1], grid.O[::-1])):
+                self.assertEqual(trivial_symmetry_test(diagram(other), hyperbolic=True), expected)
+
+    def test_a_polynomial_that_allows_a_free_period(self):
+        polynomial = dict(enumerate(BRW_POLYNOMIAL))
+        with mock.patch.object(symmetry_test, 'alexander_polynomial', return_value=polynomial):
+            for hyperbolic in (False, True):
+                test = trivial_symmetry_test(diagram(TREFOIL), hyperbolic=hyperbolic)
+                self.assertEqual((test.answer, test.reason, test.prime), ('undecided', SymmetryReason.FREE_PERIOD, 2))
+                self.assertEqual((test.period_primes, test.free_period_primes), ((2, 3, 5, 7), (2,)))
+
+    def test_the_degree(self):
+        """The bound is 54, and the step comes before the periods."""
+        for degree, reason in ((54, 'PERIOD'), (56, 'DEGREE')):
+            polynomial = {0: 2, degree // 2: -3, degree: 2}    # a power of t modulo 2
+            with mock.patch.object(symmetry_test, 'alexander_polynomial', return_value=polynomial):
+                self.assertEqual(outcome(diagram(TREFOIL), hyperbolic=True)[:2], ('undecided', reason))
+
+    def test_refusals(self):
+        with self.assertRaisesRegex(ValueError, 'this grid has 2 components'):
+            trivial_symmetry_test(GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2]))
+        with self.assertRaisesRegex(ValueError, 'this plat has 2 components'):
+            trivial_symmetry_test(plat(4, [1, 1]), hyperbolic=True)
+        with self.assertRaisesRegex(ValueError, '1-handles'):
+            trivial_symmetry_test(plat(2, [], num_one_handle=1, num_strands_per_handle=[2]))
+        with self.assertRaisesRegex(TypeError, 'Expected a GridDiagram or a PlatDiagram'):
+            trivial_symmetry_test(DS_GRIDS['9_42 R'])
+        for wrong in (None, 1, 'no', [1, 2]):
+            with self.assertRaisesRegex(TypeError, 'hyperbolic must be True or False'):
+                trivial_symmetry_test(diagram(TREFOIL), hyperbolic=wrong)
+        with self.assertRaises(TypeError):
+            trivial_symmetry_test(diagram(TREFOIL), True)
+
+
+def test_docstrings():
+    result = doctest.testmod(symmetry_test)
+    assert result.attempted and not result.failed
