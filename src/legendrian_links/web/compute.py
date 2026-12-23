@@ -300,6 +300,9 @@ def get_surgery_context(pd: ll.PlatDiagram, max_weight: int, degrees: list[int],
             "ch": str(upper) if lower == upper else f"{lower} to {upper}",
         })
     output["rows"] = rows
+    # The degrees whose bounds on dim CH_k(X) use an h that is not stable: h_k, and h_(k - 1) when c_k is not 0
+    output["unstable_ch"] = [k for k in result.degrees
+                             if not (result.h_stable[k] and (result.c[k] == 0 or result.h_stable[k - 1]))]
     output["warnings"] = result.warnings
     return output
 
@@ -529,6 +532,10 @@ def diagram_dependent_values(data: dict[str, Any]) -> dict[str, Any]:
     return {entry.name: entry.value for entry in _invariant_entries(data) if not entry.invariant}
 
 
+# What /compare calls the stable column of the symplectic homology table
+SH_STABILITY = {'yes': 'stable', 'no': 'not stable', 'proven': 'proven'}
+
+
 def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
     """The surgery and symplectic homology tables by degree. They come from words of bounded action weight, and the
     bound cuts different diagrams of the same link differently, so they are shown side by side but never taken as
@@ -536,13 +543,13 @@ def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
     output: dict[str, Any] = {}
     surgery = data.get('surgery') or {}
     for row in surgery.get('rows', []):
-        output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = (
-            f"{row['ch']} (h_k {row['h']}, stable: {row['stable']})")
+        stable = 'not stable' if row['k'] in surgery['unstable_ch'] else 'stable'
+        output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = f"{row['ch']} ({stable})"
     sh = data.get('sh') or {}
     where = ', '.join(f"{key} {sh[key]}" for key in ('handle_model', 'loop_class', 'conjugacy_class') if sh.get(key))
     for row in sh.get('rows', []):
         output[f"rank SH^{row['sh_degree']} (weight at most {sh['max_weight']}{', ' + where if where else ''})"] = (
-            f"{row['rank']} (stable: {row['stable']})")
+            f"{row['rank']} ({SH_STABILITY[row['stable']]})")
     return output
 
 

@@ -21,6 +21,8 @@ summary { cursor: pointer; color: #0b57d0; }
 .computing { background: #e8f0fe; border: 1px solid #a8c7fa; padding: 0.6rem 0.8rem; border-radius: 6px; }
 .aside, .hint { color: #555; }
 .hint { font-size: 0.9em; }
+/* Beside a number that can still change with the weight cap */
+.unstable { font-size: 0.85em; white-space: nowrap; border-bottom: 2px dotted #b45309; }
 /* The summary at the top of the results */
 table.summary { margin: 0.8rem 0 0.4rem; }
 table.summary th { white-space: nowrap; }

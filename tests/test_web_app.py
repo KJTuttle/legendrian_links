@@ -5,8 +5,10 @@ import contextlib
 import re
 import time
 import unittest
+from unittest import mock
 
-from legendrian_links.web import app as web
+from legendrian_links.surgery.assemble import SurgeryResult
+from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
@@ -268,6 +270,42 @@ class TestWebInvariants(unittest.TestCase):
         self.assertNotIn('Not computed', section)
         # SH^2 in the class of u0 has rank 1, stable by weight 4
         self.assertRegex(section, r'<td>0</td>\s*<td>2</td>\s*<td>1</td>\s*<td>yes</td>')
+
+    def test_unstable_values_say_so(self):
+        """Every number that is not stable is marked beside it, in the summary, the tables and /compare."""
+        url = '/?link=m3_1&surgery_ch=true&sh=true'
+        html = ' '.join(self.client.get(url).get_data(as_text=True).split())
+        mark = ' <span class="unstable">not stable</span>'
+        rest = 'Unmarked values are stable, which is evidence, not proof.'
+        summary = html[html.index('class="summary"'):html.index('</section>')]
+        # The trefoil at weight 8: h_0 and h_1, and SH in degrees 2, 1 and 0, change from the window below
+        for text in (f'k = 0: 697{mark}; k = 1: 19{mark}; k = 2: 0; k = 3: 1; k = 4: 0. {rest}',
+                     f'2: 698{mark}; 1: 716{mark}; 0: 19{mark}; -1: 0; -2: 0. {rest}'):
+            self.assertIn(text, summary)
+        self.assertIn(f'<td>0</td><td>697{mark}</td><td>no</td><td>0</td><td>697{mark}</td>', html)
+        self.assertIn(f'<td>0</td> <td>2</td> <td>698{mark}</td> <td>no</td>', html)
+        self.assertEqual(html.count('That is evidence, not proof'), 2)
+        compared = self.client.get('/compare?a=m3_1%26surgery_ch%3Dtrue%26sh%3Dtrue&b=m3_1').get_data(as_text=True)
+        self.assertIn('<td>697 (not stable)</td>', compared)
+        self.assertIn('<td>698 (not stable)</td>', compared)
+
+    def test_bounds_that_use_an_unstable_rank(self):
+        """The lower bound on dim CH_3 uses h_2, so it is not stable when h_2 is not, even if h_3 is."""
+        def result(stable):
+            return SurgeryResult(
+                degrees=(3,), max_weight=8, window=2, h={2: 1, 3: 0}, h_stable={2: stable, 3: True}, h_ranks={},
+                certified={}, c={2: 0, 3: 1, 4: 0}, ch_bounds={3: (0, 1)}, word_counts={}, weights={},
+                conventions={}, necklace=None)
+        for stable, unstable in ((True, []), (False, [3])):
+            with mock.patch.object(compute, 'compute_surgery_ch', return_value=result(stable)):
+                self.assertEqual(compute.get_surgery_context(None, 8, [3])['unstable_ch'], unstable)
+
+    def test_proven_zeros_are_not_called_evidence(self):
+        """This stabilized unknot has SH = 0 with a proof, so its ranks are proven, not just stable."""
+        html = self.client.get('/?n_strands=6&crossings=1,0,3,2&sh=true').get_data(as_text=True)
+        self.assertEqual(html.count('<td>proven</td>'), 5)
+        self.assertIn('(proven)', html[html.index('class="summary"'):html.index('</section>')])
+        self.assertNotIn('evidence', html)
 
     def test_simplify(self):
         url = '/?link=m3_1&surgery_ch=true&surgery_max_weight=4'

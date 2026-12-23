@@ -5,6 +5,11 @@
 {% macro some(items, show=show_at_most) -%}
 {% for p in items[:show] %}{{ p | powers }}{% if not loop.last %}, {% endif %}{% endfor %}{% if items | length > show %} and {{ items | length - show }} more{% endif %}
 {%- endmacro %}
+{# A value that can still change with the weight cap says so beside the number #}
+{% macro truncated(value, stable) -%}
+{{ value }}{% if not stable %} <span class="unstable">not stable</span>{% endif %}
+{%- endmacro %}
+{% set unmarked = "Unmarked values are stable, which is evidence, not proof." %}
 <section class="summary" aria-label="Summary">
 <table class="summary">
   <tr>
@@ -42,13 +47,13 @@
   {% if surgery %}
   <tr>
     <th><a href="#surgery">Surgery</a></th>
-    <td>{% if surgery["error"] %}Not computed.{% else %}dim CH<sub>k</sub>(X): {% for row in surgery["rows"][:6] %}k = {{ row["k"] }}: {{ row["ch"] }}{% if not loop.last %}; {% endif %}{% endfor %}{% if surgery["rows"] | length > 6 %} and more{% endif %}.{% endif %}</td>
+    <td>{% if surgery["error"] %}Not computed.{% else %}dim CH<sub>k</sub>(X): {% for row in surgery["rows"][:6] %}k = {{ row["k"] }}: {{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}{% if not loop.last %}; {% endif %}{% endfor %}{% if surgery["rows"] | length > 6 %} and more{% endif %}. {{ unmarked }}{% endif %}</td>
   </tr>
   {% endif %}
   {% if sh %}
   <tr>
     <th><a href="#sh">Symplectic homology</a></th>
-    <td>{% if sh["error"] %}Not computed.{% else %}Ranks of SH by degree: {% for row in sh["rows"][:6] %}{{ row["sh_degree"] }}: {{ row["rank"] }}{% if not loop.last %}; {% endif %}{% endfor %}{% if sh["rows"] | length > 6 %} and more{% endif %}.{% endif %}</td>
+    <td>{% if sh["error"] %}Not computed.{% else %}Ranks of SH by degree: {% for row in sh["rows"][:6] %}{{ row["sh_degree"] }}: {{ truncated(row["rank"], row["stable"] != "no") }}{% if not loop.last %}; {% endif %}{% endfor %}{% if sh["rows"] | length > 6 %} and more{% endif %}{% if sh["acyclic"] %} (proven).{% else %}. {{ unmarked }}{% endif %}{% endif %}</td>
   </tr>
   {% endif %}
 </table>
@@ -141,10 +146,12 @@ pairs of generators{% endif %}.</p>
 <table>
   <tr><th>k</th><th>h_k</th><th>stable</th><th>c_k</th><th>dim CH_k(X)</th></tr>
   {% for row in surgery["rows"] %}
-  <tr><td>{{ row["k"] }}</td><td>{{ row["h"] }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ row["ch"] }}</td></tr>
+  <tr><td>{{ row["k"] }}</td><td>{{ truncated(row["h"], row["stable"] != "no") }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}</td></tr>
   {% endfor %}
 </table>
 <p>The connecting map from CH(B<sup>4</sup>) is bounded, not computed, so a range means its rank is not known.</p>
+<p class="aside">Stable means that h_k did not change from one window of weights to the next. That is evidence, not
+  proof. dim CH_k(X) is marked not stable when an h it is computed from is not.</p>
 {% for warning in surgery["warnings"] %}<p class="aside">{{ warning }}</p>{% endfor %}
 {% endif %}
 </section>
@@ -172,7 +179,7 @@ pairs of generators{% endif %}.</p>
   <tr>
     <td>{{ row["j"] }}</td>
     <td>{{ row["sh_degree"] }}</td>
-    <td>{{ row["rank"] }}</td>
+    <td>{{ truncated(row["rank"], row["stable"] != "no") }}</td>
     <td>{{ row["stable"] }}</td>
   </tr>
   {% endfor %}
