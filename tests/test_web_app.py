@@ -11,7 +11,7 @@ from unittest import mock
 from legendrian_links.surgery.assemble import SurgeryResult
 from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
-from legendrian_links.web.arguments import KNOWN_ARGS
+from legendrian_links.web.arguments import KNOWN_ARGS, parse_int_list
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
 
@@ -58,6 +58,16 @@ class TestWebInputChecks(unittest.TestCase):
         self.assert_bad('/?n_strands=3', 'n_strands')
         self.assert_bad('/?n_strands=4&crossings=1&n_copy=0', 'n_copy must be at least 1')
         self.assert_bad('/?n_strands=4&crossings=1&n_copy=-1', 'n_copy must be at least 1')
+
+    def test_lists_of_numbers(self):
+        for text in ('1,1,1', '1, 1, 1', '1 1 1', ' [1, 1, 1] ', '[1 1 1]'):
+            self.assertEqual(parse_int_list(text, 'crossings'), [1, 1, 1], text)
+        self.assertEqual(self.get('/?n_strands=4&crossings=1+1+1')[0], 200)
+        self.assertEqual(self.get('/?grid_x=5+4+3+2+1&grid_o=[2,1,5,4,3]')[0], 200)
+        self.assert_bad('/?n_strands=4&crossings=1;1;1', 'crossings must be whole numbers separated by commas or '
+                                                         'spaces, such as 1,1,1, not &#39;1;1;1&#39;')
+        for text in ('1,1,1,', '1,,1', '[]'):
+            self.assert_bad(f'/?n_strands=4&crossings={text}', 'crossings has an empty entry')
 
     def test_crossings_need_strands(self):
         self.assert_bad('/?crossings=1,1,1', 'n_strands')

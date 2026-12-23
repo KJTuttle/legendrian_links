@@ -128,11 +128,16 @@ def int_arg(args: Mapping[str, str], name: str, default: int, low: int | None = 
 
 
 def parse_int_list(text: str, name: str) -> list[int]:
-    """Comma-separated integers, such as '1,1,1'."""
-    parts = [part.strip() for part in text.split(',')]
+    """Integers separated by commas or spaces, such as '1,1,1' or '1 1 1', with or without the brackets of a list."""
+    inner = text.strip().removeprefix('[').removesuffix(']')
+    parts = [part.strip() for part in (inner.split(',') if ',' in inner else inner.split() or [''])]
     if any(not part for part in parts):
         raise BadRequest(f"{name} has an empty entry: {text!r}", name)
-    return [parse_int(part, name) for part in parts]
+    try:
+        return [int(part) for part in parts]
+    except ValueError:
+        raise BadRequest(f"{name} must be whole numbers separated by commas or spaces, such as 1,1,1, not {text!r}",
+                         name) from None
 
 
 def parse_flag_list(text: str, name: str) -> list[bool]:
