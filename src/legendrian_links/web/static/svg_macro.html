@@ -1,7 +1,9 @@
 {% macro drawing(ctx, disks=none, chord_marks=none, standalone=false) -%}
-{#- On a page, a small drawing grows to fill the width, up to grow times its size; a large one keeps its size and scrolls #}
+{#- On a page, a drawing fits the width between shrink and grow times its size, and scrolls when that is too wide.
+    setUpDrawing in app.js does better: it can wrap the drawing into rows #}
+{%- set shrink = 0.7 -%}
 {%- set grow = 1.6 -%}
-<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ ctx['width'] }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" {% endif %}{% if not standalone %}data-left="{{ ctx['left_x'] }}" data-increment="{{ ctx['increment'] }}" data-columns="{{ ctx['columns'] }}" {% endif %}class="plat" height="{{ ctx["height"] + ctx["view_top"] }}" width="{{ ctx["width"] }}" viewBox="0 {{ -ctx["view_top"] }} {{ ctx["width"] }} {{ ctx["height"] + ctx["view_top"] }}" font-family="Arial, sans-serif">
+<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ (ctx['width'] * shrink) | round | int }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" data-shrink="{{ shrink }}" data-grow="{{ grow }}" data-left="{{ ctx['left_x'] }}" data-increment="{{ ctx['increment'] }}" data-columns="{{ ctx['columns'] }}" {% endif %}class="plat" height="{{ ctx["height"] + ctx["view_top"] }}" width="{{ ctx["width"] }}" viewBox="0 {{ -ctx["view_top"] }} {{ ctx["width"] }} {{ ctx["height"] + ctx["view_top"] }}" font-family="Arial, sans-serif">
   {% if disks and disks["drawn"] %}
   <g class="disks">{% for path in disks["paths"] %}<path id="disk-{{ loop.index0 }}" data-mark="disk-{{ loop.index0 }}" d="{{ path }}" visibility="hidden"/>{% endfor %}</g>
   {% endif %}
@@ -46,9 +48,10 @@
 {%- endmacro %}
 
 {% macro knot_table(ctx) -%}
+<div class="scroll">
 <table>
   <tr>
-    <th>Knot label</th>
+    <th>Knot</th>
     <th>Color</th>
     <th>tb</th>
     <th>rot</th>
@@ -59,7 +62,7 @@
   <tr>
     <td>{{ knot["label"] }}</td>
     <td>
-      <svg width="14" height="14">
+      <svg width="14" height="14" aria-hidden="true">
         <circle cx="7" cy="7" r="7" fill="rgb({{ knot['rgb'][0] }},{{ knot['rgb'][1] }},{{ knot['rgb'][2] }})" />
       </svg>
     </td>
@@ -70,28 +73,20 @@
   </tr>
   {% endfor %}
 </table>
-{% if not ctx["link_is_connected"] and ctx["linking_matrix"] is none %}
-<br><br>
-Linking matrix: undefined (diagram has one handles)
-{% elif not ctx["link_is_connected"] %}
-<br><br>
-Linking matrix
-<br><br>
-<table>
-  <tr><th>Knot label</th> {% for kl in ctx["knot_labels"] %}<th>{{ kl }}</th>{% endfor %}</tr>
+</div>
+{% if not ctx["link_is_connected"] %}
+<h3>Linking matrix</h3>
+{% if ctx["linking_matrix"] is none %}
+<p>Undefined, since the diagram has 1-handles.</p>
+{% else %}
+<div class="scroll">
+<table class="numbers">
+  <tr><th>Knot</th>{% for kl in ctx["knot_labels"] %}<th>{{ kl }}</th>{% endfor %}</tr>
   {% for kl in ctx["knot_labels"] %}
-    <tr>
-      <th>{{ kl }}</th>{% for kl_2 in ctx["knot_labels"] %}<td>{{ ctx["linking_matrix"][(kl, kl_2)] }}</td>{% endfor %}
-    </tr>
+  <tr><th>{{ kl }}</th>{% for kl_2 in ctx["knot_labels"] %}<td>{{ ctx["linking_matrix"][(kl, kl_2)] }}</td>{% endfor %}</tr>
   {% endfor %}
 </table>
+</div>
 {% endif %}
-{%- endmacro %}
-
-{% macro diagram(ctx, disks=none, chord_marks=none) -%}
-{{ drawing(ctx, disks, chord_marks) }}
-<br><br>
-Knots with classical invariants:
-<br><br>
-{{ knot_table(ctx) }}
+{% endif %}
 {%- endmacro %}

@@ -115,31 +115,35 @@ The web application has minimal dependencies and is built for visual inspection 
 
 ### Using the form
 
-A bare URL (`http://127.0.0.1:5000/`) opens the form and, below it, the default link `m10_132_nv` with its PDA computed.
+A bare URL (`http://127.0.0.1:5000/`) opens the form, filled in for the trefoil `m3_1` and its LCH, with that result below.
 
-1. **Choose a link.** Type a link's *name*, such as `m3_1` (the right-handed trefoil), and pick it from the menu; descriptions are not searched. Or give a plat or grid diagram. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
-2. **Tick what to compute.**
-3. **Press Compute.**
+1. **Choose a link,** in one of three ways.
+   - **Name:** type part of a link's name or description, such as `m3_1` or `trefoil`, and pick it from the menu. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
+   - **Plat** or **Grid diagram:** give its numbers (see [The link](#the-link)), or draw a plat in the editor.
+2. **Tick what to compute:** LCH, RSFT (the [PDA](#planar-diagram-algebra-rsft)) or ruling polynomials. Everything else is in the three groups below, which open by themselves when an option in them is in use.
+3. **Press Compute.** If a value cannot be used, the form marks it and says why.
 
 The form fills in the [URL arguments](#url-arguments), so you can share or bookmark a result by its URL. To read the drawing, see [Describing a link: plat diagrams](#describing-a-link-plat-diagrams).
 
 ### What the results page shows
 
-- **Summary** (1) at the top: the classical invariants, the number of chords and each computation's main answers (such as the linearized polynomials), each linked to its section.
-- **Clickable disks** (2): tap a term in the LCH table to shade its disk. Tap a chord in the chords table to circle it.
-- **Augmentations by number** (3): tap an augmentation's number, in the table of augmentations or of pairs, to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
+- **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that can still change with the weight cap is marked "not stable" (see [Conventions and checks](#conventions-and-checks)).
+- **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), and the Python code for the same result, which runs with no time limit.
+- **Links to the sections** (3), which stay in view.
+- **The drawing** (4): fits the page, or is wrapped into rows when it would be too small to read. The menu changes this, and "Full size" scrolls sideways. "Keep in view" keeps the drawing beside the chords and differentials, when it and the links take at most half the screen. Your browser keeps both choices (in its local storage).
+- **Clickable chords and disks** (5): tap a chord to circle it, or a term over $\mathbb{Z}$ in the LCH differentials to shade its disk.
+- **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
+- **Generators** are sorted by number: the chords and words of chords first, then the 1-handle generators `Cp_i_j_l` by handle `l`, level `p` and strands `i`, `j`. The exports use the same order.
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
   - The search box also finds saved results by name or invariant.
   - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
   - A computation that takes more than a few seconds shows a "still computing" page, which reloads itself until done.
-- **Export** (4): JSON, CSV or LaTeX (see [Other pages](#other-pages)), and a box with the Python code for the same result, which runs with no time limit.
-- **Wide drawings** (5): two boxes, "Wrap into rows" and "Fit to page width", wrap a wide drawing into rows or fit it to the page. Your browser keeps their settings (in its local storage), so they stay set on later visits. When it scrolls sideways, the crossing positions on the left stay in view.
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
 
-<img src="docs/figures/results_annotated.png" width="100%" alt="Parts of the trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the summary table, with 4 strands, 3 crossings, 5 chords, 5 augmentations and the linearized polynomial q + 2. 2: the hint above the drawing with the Clear marks button, the drawing with disk 0 shaded and chord 4 circled, the chords table with chord 4 pressed, and the table of generators with the term {3}/t0 of d{4} pressed. 3: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of augmentations. 4: the export links JSON, CSV and LaTeX. 5: the two boxes for wide drawings, Wrap into rows and Fit to page width">
+<img src="docs/figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators">
 
-*Parts of one results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list above.*
+*The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list above.*
 
 ### Other pages
 
@@ -149,6 +153,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/editor` | Draw a plat by tapping the front projection, then compute it. Starts from `n_strands` and `crossings`, or `link`. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
+| `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. |
 | `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). |
 
 The export pages and `/similar` take the results page's URL arguments.
@@ -172,7 +177,7 @@ The export pages and `/similar` take the results page's URL arguments.
 | — (the atlas's first m(3_1); give the grid) | `grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, which gives 4 strands with crossings `1,2,0,2,0,2,1` | The same Legendrian knot type as `m3_1`, as a larger plat. |
 | `polyfillable` | `n_strands=6&crossings=3,1,2,2,1,3,3` | A two-component [polyfillable link](https://arxiv.org/abs/1307.7998) (screenshot below). |
 | `poly_double_trefoil` | `n_strands=8&crossings=5,1,1,3,2,4,3,3,2,4,3,1,5,5` | A polyfillable link of a pair of trefoils. |
-| `m10_132_nv` | 6 strands, 22 crossings (below) | A Legendrian m(10_132) with non-vanishing contact homology, from [arXiv:1012.5038](https://arxiv.org/pdf/1012.5038.pdf). The page's default link. |
+| `m10_132_nv` | 6 strands, 22 crossings (below) | A Legendrian m(10_132) with non-vanishing contact homology, from [arXiv:1012.5038](https://arxiv.org/pdf/1012.5038.pdf). The link of a URL that has arguments but no diagram, such as `/?auto_dgas=lch`. |
 | `m10_132_v` | 8 strands, 19 crossings (below) | A Legendrian m(10_132) with vanishing contact homology, from the same paper. |
 
 <details>
@@ -187,7 +192,7 @@ The export pages and `/similar` take the results page's URL arguments.
 
 `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` computes the LCH DGA of the trefoil over the integers (see [Signs](#signs) and [t variables](#t-variables)).
 
-![Web results page for the trefoil with lch_signs=True: the summary, the Lagrangian resolution with the base point t0, the classical invariants, the chords table and the LCH generators with their gradings and integer differentials, which carry powers of t0](./src/legendrian_links/web/static/screenshot_trefoil_signs.png)
+![Web results page for the trefoil with lch_signs=True: the main invariants, the Lagrangian resolution with the base point t0, the chords table, the classical invariants and the LCH generators with their gradings, integer differentials, which carry powers of t0, and disks](./src/legendrian_links/web/static/screenshot_trefoil_signs.png)
 
 Each term of the differentials is one disk. Here they all are, so each term in the table above can be matched to a picture:
 
@@ -201,11 +206,11 @@ The + and − marks are corner types. A disk has a positive corner where it fill
 
 `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft` gives the polyfillable link:
 
-![Web results page for the two-component polyfillable link with auto_dgas=rsft: the summary, the drawing with base points t0 and t1, the classical invariants, the linking matrix, the chords, the linearized polynomial 2*q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative) and the 3 by 3 table of polynomials by pair of augmentations](./src/legendrian_links/web/static/screenshot.png)
+![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, the linearized polynomial 2*q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative), the 3 by 3 table of polynomials by pair of augmentations and the values of the augmentations](./src/legendrian_links/web/static/screenshot.png)
 
 Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, to replace the Poincaré polynomials by spectral sequence polynomials (see [Poincaré polynomials and spectral sequences](#poincaré-polynomials-and-spectral-sequences)):
 
-![The RSFT section of the same page with spec_poly=True: the spectral sequence polynomial 2*p*q*r + 2*p*q + 2*p*r + 2*p of each augmentation](./src/legendrian_links/web/static/spec_poly_screenshot.png)
+![The RSFT augmentations on the same page with spec_poly=True: the spectral sequence polynomial 2*p*q*r + 2*p*q + 2*p*r + 2*p of each augmentation](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
 #### Drawing without computing
 
@@ -222,7 +227,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `link` | A link name from the form's menu, such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With no link, plat or grid, the page shows `m10_132_nv` with its PDA. |
+| `link` | A link name from the form's menu, such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With other arguments but no link, plat or grid, the page shows `m10_132_nv`, with its PDA if `auto_dgas` is left out too. With no arguments at all, it shows `link=m3_1&auto_dgas=lch`. |
 | `n_strands` | Positive integer | Number of strands of the plat. Must be even once the strands through 1-handles are left out. |
 | `crossings` | Positions from 0 to `n_strands` - 2, left to right | Crossings of the plat in the front projection, resolved by Lagrangian resolution. |
 | `grid_x`, `grid_o` | Comma separated lists | A grid diagram, converted to a plat (see [Grid diagrams](#grid-diagrams)); the page names the grid. Entry i of each list is the row of the X (or O) in column i; columns (from the left) and rows (from the bottom) count from 1, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. Example: `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, the atlas's first m(3_1). |
@@ -256,7 +261,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 | Argument | Value | Meaning |
 |---|---|---|
 | `coeff_mod` | A prime from 2 to 97, or 0 | LCH augmentations and linearized homology over $\mathbb{Z}/p$. The `rsft` DGA stays over $\mathbb{Z}/2$. `coeff_mod=0` means the integers, as in Python, and is the same as `lch_signs=True`. |
-| `aug_fill_na` | 0 to p - 1; leave out to keep variables free | Augmentations are found with some variables free (`None`: any value in $\mathbb{Z}/p$). This fills every free variable with the given value, keeping only a subset of the augmentations. The count and the polynomials on the page are then for this subset only, and the page does not say so. Use it only when there are many augmentations. |
+| `aug_fill_na` | 0 to p - 1; leave out to keep variables free | Augmentations are found with some variables free (`None`: any value in $\mathbb{Z}/p$). This fills every free variable with the given value, keeping only a subset of the augmentations. The count and the polynomials on the page are then for this subset only, which the page says beside the count. Use it only when there are many augmentations. |
 | `ruling_rho` | Comma separated gradings; default `0,1` | The gradings of the rulings for `rulings` (1 means ungraded). |
 
 #### Planar diagram algebra options
@@ -286,7 +291,7 @@ The web app uses `window=2` for both `surgery_ch` and `sh` (see [What is compute
 #### Argument values and errors
 
 - True/false arguments are true when they read `True`, `1`, `yes` or `on`, and false when they read `False`, `0`, `no` or `off` (in any case). Anything else is refused.
-- A bad argument (a crossing out of range, a number where a list is expected, an `orientation_flips` list of the wrong length) returns the form with the reason (HTTP 400).
+- A bad argument (a crossing out of range, a number where a list is expected, an `orientation_flips` list of the wrong length) returns the form with the reason and the field marked (HTTP 400).
 - An unknown argument gets a note and is otherwise ignored.
 
 ### Limits, performance and configuration
@@ -338,7 +343,7 @@ Each computation runs in a separate process, so the [Groebner timeout](#threadin
 
 - **Download:** about 28 MB on the first visit. Browsers usually keep it for later visits.
 - **Speed:** slower than the installed code. In our tests, longer computations took 1.5 to 3 times as long, after 4 to 5 seconds for Python to start.
-- **No time or memory limits:** press Stop to end a computation. A very large one can run out of memory, above all on a phone.
+- **No time or memory limits:** press Stop to end a computation, which leaves the page you were on, or the form with what you asked for. A very large one can run out of memory, above all on a phone.
 - **Saved results** last until the page is closed. The address of a page computes it again, so it can still be shared or bookmarked. URL arguments go after `#/?`, or after `?` as here.
 - **Browsers:** Chrome or Edge 119, Firefox 124, Safari 17.4, or later.
 

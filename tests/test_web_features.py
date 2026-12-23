@@ -30,9 +30,11 @@ from legendrian_links.web.arguments import (
 )
 from legendrian_links.web.compute import (
     comparable_invariants,
+    generator_order,
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
+    show_links,
     show_powers,
     tex_symbol_name,
 )
@@ -208,6 +210,33 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
         self.assertEqual(str(show_powers('part_0')), 'part_0')
 
+    def test_links_in_notes(self):
+        self.assertEqual(str(show_links('CH from https://arxiv.org/pdf/1012.5038.pdf')),
+                         'CH from <a href="https://arxiv.org/pdf/1012.5038.pdf">arXiv:1012.5038</a>')
+        self.assertEqual(str(show_links('See https://arxiv.org/abs/1307.7998. <b>')),
+                         'See <a href="https://arxiv.org/abs/1307.7998">arXiv:1307.7998</a>. &lt;b&gt;')
+        self.assertEqual(str(show_links('https://a.org/x')), '<a href="https://a.org/x">https://a.org/x</a>')
+
+
+class TestGeneratorOrder(unittest.TestCase):
+
+    def test_numbers_compare_as_numbers(self):
+        ordered = ['{1}', '{2}', '{2,4}', '{2,10}', '{10}', '{10,2}', 'C0_0_1_0', 'C0_0_10_0', 'C1_0_0_0', 'C1_2_10_0',
+                   'C1_10_2_0', 'C2_0_0_0', 'C10_0_0_0', 'C0_2_3_1', 'C1_2_2_1', 'C2_2_2_1', 'C0_30_31_10']
+        self.assertEqual(sorted(sorted(ordered), key=generator_order), ordered)
+
+    def test_tables_and_exports_use_it(self):
+        with app_config():
+            data = json.loads(APP.test_client().get('/export.json?link=m10_132_nv&auto_dgas=lch').data)
+            self.assertEqual([g['name'] for g in data['dgas'][0]['generators']],
+                             [f'{{{n}}}' for n in range(1, 26)])
+            html = APP.test_client().get('/?link=K9_46&auto_dgas=lch&lin_only=true').get_data(
+                as_text=True)
+        augs = html[html.index('<table class="augs numbers">'):]
+        columns = [int(n) for n in re.findall(r'<th>\{(\d+)\}</th>', augs[:augs.index('</tr>')])]
+        self.assertEqual(columns, sorted(columns))
+        self.assertGreater(columns[-1], 9)
+
 
 class TestDisks(unittest.TestCase):
 
@@ -266,9 +295,9 @@ class TestPages(unittest.TestCase):
             self.assertIn('Saved result: computed', html)
 
     def test_out_of_memory_page(self):
-        # m3_1 fits in the memory the process already has, so ask for a larger computation
+        # A small computation fits in the memory the process already has. This one needs about 35 MB more
         with app_config(COMPUTE_MEMORY_MB=1):
-            status, html = self.get('/?link=m10_132_nv&auto_dgas=lch')
+            status, html = self.get('/?link=m10_132_nv&n_copy=2&lch_signs=true')
         self.assertEqual(status, 503)
         self.assertIn('1 MB of memory', html)
 
@@ -447,14 +476,16 @@ class TestPages(unittest.TestCase):
         # The knot table is outside the drawing's scroll box, so the box's scroll bar sits under the drawing
         drawing_box = html[html.index('<div class="scroll drawing-box">\n<svg'):]
         self.assertLess(drawing_box.index('</svg>'), drawing_box.index('</div>'))
-        self.assertNotIn('Knot label', drawing_box[:drawing_box.index('</div>')])
+        self.assertNotIn('Base point', drawing_box[:drawing_box.index('</div>')])
 
     def test_wide_drawing_options(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
-        # The two boxes the page's script reads, the box it wraps into rows, and what it needs from the drawing
-        for part in ('id="wrap-rows"', 'id="fit-width"', '<div class="drawing-rows" hidden>', '<g class="y-labels">',
-                     'class="label-backdrop"', 'data-left="60" data-increment="50" data-columns="7"'):
+        # The menu the page's script reads, the box it wraps into rows, and what it needs from the drawing
+        for part in ('id="keep-in-view" checked', '<select id="drawing-size">', '<option value="fit">',
+                     '<option value="rows">', '<option value="full">', '<div class="drawing-rows" hidden>',
+                     '<g class="y-labels">', 'class="label-backdrop"',
+                     'data-shrink="0.7" data-grow="1.6" data-left="60" data-increment="50" data-columns="7"'):
             self.assertIn(part, html)
         # Each disk and chord mark says what it marks, so a copy of it in a row can be found too
         self.assertEqual(set(re.findall(r'<path id="disk-(\d+)" data-mark="disk-(\d+)"', html)),
@@ -477,24 +508,47 @@ class TestPages(unittest.TestCase):
             _, html = self.get('/?link=m3_1&auto_dgas=lch&rulings=true')
         summary = html[html.index('<section class="summary"'):]
         summary = re.sub(r'\s+', ' ', summary[:summary.index('</section>')])
-        self.assertNotIn('Jump to', html)
-        # The summary names the link, so the diagram's section doesn't again
-        self.assertIn('m3_1: Right handed trefoil.', summary)
-        self.assertNotIn('Link m3_1', html)
-        self.assertLess(html.index('<section class="summary"'), html.index('<section id="diagram">'))
-        for section in ('diagram', 'chords', 'lch', 'rulings'):
-            self.assertIn(f'<a href="#{section}">', summary)
-            self.assertIn(f'id="{section}"', html)
-        self.assertIn('tb 1, rot 0.', summary)
-        self.assertIn('5 augmentations. Linearized: q + 2. Bilinearized: 1, q + 2.', summary)
-        self.assertIn('rho 0: 2 + z<sup>2</sup>', summary)
+        self.assertIn('<h1 class="wrap">m3_1</h1> <p class="aside">Right handed trefoil. 4 strands, 3 crossings, '
+                      '1 component.</p>', summary)
+        facts = dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
+        self.assertEqual(facts, {
+            'tb': '1', 'rot': '0', 'Chords': '5', 'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
+            'Bilinearized LCH, mod 2': '1, q + 2', 'Rulings, rho = 0': '2 + z<sup>2</sup>',
+            'Rulings, rho = 1': '2 + z<sup>2</sup>'})
+        # The tools come next, then the sections and links to them
+        self.assertLess(html.index('</dl>'), html.index('<div class="tools">'))
+        self.assertLess(html.index('<div class="tools">'), html.index('<nav class="jump"'))
+        links = re.findall(r'href="#([\w-]+)"', html[html.index('<nav class="jump"'):html.index('</nav>\n\n')])
+        self.assertEqual(links, ['diagram', 'chords', 'lch', 'lch-augmentations', 'rulings'])
+        sections = re.findall(r'<section id="([\w-]+)">', html)
+        self.assertEqual([section for section in sections if section != 'components'], links)
+
+    def test_summary_names_the_coefficients_and_what_is_missing(self):
+        def facts(query):
+            with app_config():
+                _, html = self.get('/?' + query)
+            summary = ' '.join(html[html.index('<dl class="facts">'):html.index('</dl>')].split())
+            return dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
+        self.assertEqual(facts('link=m3_1&auto_dgas=lch&coeff_mod=3')['LCH augmentations, mod 3'], '10')
+        self.assertEqual(facts('link=m3_1&lch_signs=true')['LCH augmentations, over Z'], 'not computed')
+        self.assertEqual(facts('link=m10_132_nv&auto_dgas=lch')['LCH augmentations, mod 2'], 'none found')
+        # RSFT stays mod 2, and its commutative algebra has no bilinearized polynomials
+        rsft = facts('link=polyfillable&auto_dgas=rsft,lch&coeff_mod=3')
+        self.assertEqual(rsft['Linearized RSFT, mod 2'], '2*q + 2')
+        self.assertIn('Bilinearized LCH, mod 3', rsft)
+        self.assertNotIn('Bilinearized RSFT, mod 2', rsft)
+        self.assertEqual((rsft['tb, rot of knot 0'], rsft['tb, rot of knot 1']), ('-1, 0', '1, 0'))
+        partial = facts('n_strands=4&crossings=1,2,2,0,2,1&auto_dgas=lch&aug_fill_na=1')
+        self.assertEqual(partial['LCH augmentations, mod 2'], '2 <small>of 6, by aug_fill_na</small>')
+        handle = facts('n_strands=2&num_strands_per_handle=2&orientation_flips=true,false&auto_dgas=lch')
+        self.assertIn('Linearized LCH, mod 2, degrees at most 0', handle)
 
     def test_augmentations_link_to_the_table_of_pairs(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
-        pairs = html[html.index('<table class="pairs">'):]
+        pairs = html[html.index('<table class="pairs numbers">'):]
         pairs = pairs[:pairs.index('</table>')]
-        augs = html[html.index('<table class="augs">'):]
+        augs = html[html.index('<table class="augs numbers">'):]
         augs = augs[:augs.index('</table>')]
         n = 5
         self.assertEqual(set(re.findall(r'class="aug" data-aug="(\d+)"', augs)), {str(i) for i in range(n)})
@@ -504,11 +558,11 @@ class TestPages(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<td data-i="\d+" data-j="\d+"', pairs)), n * n)
         self.assertEqual(len(re.findall(r'<tr class="aug-row" data-aug="\d+">', augs)), n)
 
-    def test_small_drawings_grow(self):
+    def test_drawings_fit_the_page(self):
         with app_config():
             _, html = self.get('/?link=m3_1')
-            # A small drawing grows to fill the page, up to 1.6 times its size, and never shrinks below it
-            self.assertIn('style="width: max(436px, min(100%, 698px)); height: auto"', html)
+            # Without the page's script, a drawing fits the page between 0.7 and 1.6 times its size
+            self.assertIn('style="width: max(305px, min(100%, 698px)); height: auto"', html)
             # The drawing alone, as a file, keeps its size
             self.assertNotIn(b'max(', self.client.get('/draw.svg?link=m3_1').data)
 

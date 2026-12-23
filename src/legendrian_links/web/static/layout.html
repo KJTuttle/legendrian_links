@@ -1,3 +1,4 @@
+{% from "guide_macro.html" import guide %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -5,17 +6,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% block head %}{% endblock %}
 <title>{% block title %}Legendrian links{% endblock %}</title>
+{# In the page itself, since the browser version has no files under /static/. The front of the Legendrian unknot #}
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23124e66'/%3E%3Cpath d='M4 16C12 16 11 7 16 7S20 16 28 16C20 16 21 25 16 25S12 16 4 16Z' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <a class="home" href="/">Legendrian links</a>
-  <nav>
-    <a href="/editor">Plat editor</a>
+  <nav class="page" aria-label="Pages">
+    <a class="home" href="/">Legendrian links</a>
+    <a href="/editor">Editor</a>
     <a href="/compare">Compare</a>
+    <span class="guide">{{ guide("web-interface", "How to use it") }}</span>
   </nav>
 </header>
+<main class="page">
 {% block body %}{% endblock %}
+</main>
+<footer class="page">By Kevin Tuttle, based on <a href="https://github.com/RAvdek/legendrian_links">Russell Avdek's code</a> ·
+  <a href="https://github.com/KJTuttle/legendrian_links/blob/master/LICENSE">MIT License</a> ·
+  <a href="https://github.com/KJTuttle/legendrian_links">Source code</a></footer>
 <script src="/static/app.js"></script>
 {% block script %}{% endblock %}
 </body>

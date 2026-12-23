@@ -26,7 +26,8 @@ class TestWebLinkPage(unittest.TestCase):
         self.assertEqual(compute.get_dga_context(pd.lch_dga, name='LCH')['d_squared_failures'], 0)
         pd.lch_dga.bilin_d_squared_failures = [(0, 1), (1, 0)]
         ctx = compute.get_dga_context(pd.lch_dga, name='LCH')
-        html = compute.JINJA_ENV.from_string('{% import "dga_macro.html" as m %}{{ m.dga(ctx) }}').render(ctx=ctx)
+        section = compute.JINJA_ENV.from_string('{% import "dga_macro.html" as m %}{{ m.augmentations(ctx) }}')
+        html = section.render(ctx=ctx)
         self.assertIn('For 2 of the 25 pairs of augmentations', ' '.join(html.split()))
 
     def test_bad_arguments_are_rejected(self):

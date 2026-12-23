@@ -7,10 +7,8 @@
   <p class="hint">Give each side as a link name, a page's URL, or its URL arguments. Type to search the examples, the
     atlas and results computed before.</p>
   <label><span class="side-name">First</span> <span class="search" data-search="compare"><input type="search" name="a" class="wide" autocomplete="off" value="{{ a_text }}" placeholder="m3_1 or n_strands=4&amp;crossings=1,1,1&amp;auto_dgas=lch"></span></label>
-  <br>
-  <label><span class="side-name">Second</span> <span class="search" data-search="compare"><input type="search" name="b" class="wide" autocomplete="off" value="{{ b_text }}" placeholder="m3_1&amp;mirror=true"></span></label>
-  <br>
-  <button type="submit">Compare</button>
+  <label><span class="side-name">Second</span> <span class="search" data-search="compare"><input type="search" name="b" class="wide" autocomplete="off" value="{{ b_text }}" placeholder="m3_1&amp;reverse_front=true"></span></label>
+  <button type="submit" class="primary">Compare</button>
 </form>
 
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
@@ -81,12 +79,14 @@
 {% if reference %}
 <details open>
 <summary>After Legendrian surgery (computed up to an action weight, so shown for reference only)</summary>
+<div class="scroll">
 <table>
   <tr><th>Invariant</th><th>First</th><th>Second</th></tr>
   {% for row in reference %}
   <tr><td>{{ row['name'] }}</td>{% for value in (row['a'], row['b']) %}{% if value is none %}<td class="missing">not computed</td>{% else %}<td>{{ value }}</td>{% endif %}{% endfor %}</tr>
   {% endfor %}
 </table>
+</div>
 </details>
 {% endif %}
 <p class="hint">Augmentation counts and the DGAs themselves depend on the diagram, so only invariants of the

@@ -1,8 +1,8 @@
-{% macro dga(ctx, disks=none) -%}
-{% set show_disks = disks and disks["drawn"] %}
-{# Tables longer than this many rows start folded away #}
-{% set fold_rows = 12 %}
-{% if not ctx["skip_augs"] %}
+{# Longer tables than this start folded away #}
+{% set fold_augs = 12 %}
+{% set fold_generators = 30 %}
+
+{% macro augmentations(ctx) -%}
 {% if ctx["has_augs"] %}
 <p>Poincare polynomials for {{ ctx["name"] }} augmentations{% if ctx["max_degree"] is not none %}, in degrees at most
   {{ ctx["max_degree"] }} only{% endif %}:</p>
@@ -27,12 +27,17 @@
   (bi)linearized differential does not square to zero, so their polynomials are not the ranks of a homology. This can
   happen in the tensor algebra (rsft_algebra=tensor).</p>
 {% endif %}
-<details {% if ctx["n_augs"] <= fold_rows %}open{% endif %}>
-<summary>Table of polynomials by pair of augmentations ({{ ctx["n_augs"] }} by {{ ctx["n_augs"] }})</summary>
+<p>{{ ctx["name"] }} has {{ ctx["n_augs"] }} augmentations{% if ctx["deg_0_gens"] %}, given by their values on the
+  degree 0 generators{% endif %}.{% if ctx["n_augs_in_all"] is not none %} aug_fill_na keeps only these of the
+  {{ ctx["n_augs_in_all"] }} augmentations, so the polynomials above can be missing some.{% endif %}</p>
+<p class="aside js-only">Tap an augmentation's number to highlight its row and column in the table of pairs.</p>
+<div class="side-by-side">
+<details {% if ctx["n_augs"] <= fold_augs %}open{% endif %}>
+<summary>Polynomials by pair of augmentations ({{ ctx["n_augs"] }} by {{ ctx["n_augs"] }})</summary>
 <div class="scroll">
-<table class="pairs">
+<table class="pairs numbers">
   <tr>
-    <th>Aug indices</th>{% for j in range(ctx["n_augs"]) %}<th><button type="button" class="aug" data-aug="{{ j }}" title="Highlight augmentation {{ j }}">{{ j }}</button></th>{% endfor %}
+    <th><span class="visually-hidden">Augmentation</span></th>{% for j in range(ctx["n_augs"]) %}<th><button type="button" class="aug" data-aug="{{ j }}" title="Highlight augmentation {{ j }}">{{ j }}</button></th>{% endfor %}
   </tr>
   {% for i in range(ctx["n_augs"]) %}
   <tr>
@@ -42,16 +47,12 @@
 </table>
 </div>
 </details>
-<p>{{ ctx["name"] }} has {{ ctx["n_augs"] }} augmentations{% if ctx["deg_0_gens"] %}, given by their values on the
-  degree 0 generators{% endif %}.{% if ctx["n_augs_in_all"] is not none %} aug_fill_na keeps only these of the
-  {{ ctx["n_augs_in_all"] }} augmentations, so the polynomials above can be missing some.{% endif %}</p>
-<details {% if ctx["n_augs"] <= fold_rows %}open{% endif %}>
-<summary>Augmentations</summary>
-<p class="hint">Tap an augmentation's number, here or in the table of pairs, to highlight its row and column there.</p>
+<details {% if ctx["n_augs"] <= fold_augs %}open{% endif %}>
+<summary>Values on the degree 0 generators</summary>
 <div class="scroll">
-<table class="augs">
+<table class="augs numbers">
   <tr>
-    <th>Aug</th>
+    <th><span class="visually-hidden">Augmentation</span></th>
     {% for g in ctx["deg_0_gens"] %}
     <th>{{ g["name"] }}</th>
     {% endfor %}
@@ -67,28 +68,38 @@
 </table>
 </div>
 </details>
+</div>
 {% else %}
 <p>No non-trivial augmentations found for {{ ctx["name"] }}.</p>
 {% endif %}
-{% endif %}
-<details {% if ctx["generators"] | length <= fold_rows %}open{% endif %}>
-<summary>{{ ctx["generators"] | length }} generators and their differentials</summary>
+{%- endmacro %}
+
+{% macro differentials(ctx, disks=none) -%}
+{% set show_disks = disks and disks["drawn"] %}
+{% if show_disks and disks["n_disks"] %}<p class="aside js-only">Tap a term over Z to shade its disk in the drawing.</p>{% endif %}
+<details {% if ctx["generators"] | length <= fold_generators %}open{% endif %}>
+<summary>{{ ctx["generators"] | length }} {{ ctx["name"] }} generators</summary>
+{# On a phone the disks go below the rest of their row (app.css), which takes the table's roles away, so they are given #}
 <div class="scroll">
-<table>
-  <tr>
-    <th>{{ ctx["name"] }} generators</th>
-    <th>Grading (over {% if ctx["grading_mod"] == 0 %}Z{% else %}Z/{{ ctx["grading_mod"] }}Z{% endif %})</th>
-    <th>del (over {% if ctx["coeff_mod"] == 0 %}Z{% else %}Z/{{ ctx["coeff_mod"] }}Z{% endif %})</th>
-    {% if show_disks %}<th>Disks, with their terms over Z (tap to mark)</th>{% endif %}
+<table class="differentials" role="table">
+  <thead role="rowgroup">
+  <tr role="row">
+    <th role="columnheader">Generator</th>
+    <th role="columnheader">Grading (over {% if ctx["grading_mod"] == 0 %}Z{% else %}Z/{{ ctx["grading_mod"] }}Z{% endif %})</th>
+    <th role="columnheader">del (over {% if ctx["coeff_mod"] == 0 %}Z{% else %}Z/{{ ctx["coeff_mod"] }}Z{% endif %})</th>
+    {% if show_disks %}<th role="columnheader">Disks, with their terms over Z</th>{% endif %}
   </tr>
+  </thead>
+  <tbody role="rowgroup">
   {% for g in ctx["generators"] %}
-  <tr>
-    <td>{{ g["name"] }}</td>
-    <td>{{ g["grading"] }}</td>
-    <td class="formula">{{ g["del"] | powers }}</td>
-    {% if show_disks %}<td class="formula">{% for disk in disks["by_generator"].get(g["name"], []) %}<button type="button" class="disk-term" data-disk="{{ disk['id'] }}">{{ disk["term"] | powers }}</button>{% endfor %}</td>{% endif %}
+  <tr role="row">
+    <td role="cell" class="formula">{{ g["name"] }}</td>
+    <td role="cell">{{ g["grading"] }}</td>
+    <td role="cell" class="formula">{{ g["del"] | powers }}</td>
+    {% if show_disks %}<td role="cell" class="formula disks">{% for disk in disks["by_generator"].get(g["name"], []) %}<button type="button" class="disk-term" data-disk="{{ disk['id'] }}">{{ disk["term"] | powers }}</button>{% endfor %}</td>{% endif %}
   </tr>
   {% endfor %}
+  </tbody>
 </table>
 </div>
 </details>

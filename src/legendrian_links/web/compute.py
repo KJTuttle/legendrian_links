@@ -20,7 +20,14 @@ from markupsafe import Markup, escape
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.surgery import compute_surgery_ch, compute_symplectic_homology
-from legendrian_links.web.arguments import SH_WINDOW, SURGERY_WINDOW, BadRequest, LinkRequest, request_label
+from legendrian_links.web.arguments import (
+    SH_WINDOW,
+    SURGERY_WINDOW,
+    BadRequest,
+    LinkRequest,
+    diagram_name,
+    request_label,
+)
 
 LOG = utils.get_logger(__name__)
 
@@ -36,14 +43,26 @@ def show_powers(text: Any) -> Markup:
     return Markup(re.sub(r'\bt_(\d+)', r't<sub>\1</sub>', raised))
 
 
+def show_links(text: str) -> Markup:
+    """Text with its web addresses as links, an arXiv one shown as arXiv:1012.5038. The text is escaped first."""
+    def link(match: re.Match[str]) -> str:
+        address = match[0]
+        paper = re.fullmatch(r'https://arxiv\.org/(?:abs|pdf)/(.+?)(?:\.pdf)?', address)
+        return f'<a href="{address}">{f"arXiv:{paper[1]}" if paper else address}</a>'
+    return Markup(re.sub(r'https?://\S*[^\s.,]', link, str(escape(text))))
+
+
 def show_time(seconds: float) -> str:
     """A time (seconds since 1970) as local date and time, such as 2026-12-18 17:34."""
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(seconds))
 
 
 JINJA_ENV.filters['powers'] = show_powers
+JINJA_ENV.filters['links'] = show_links
 JINJA_ENV.filters['datetime'] = show_time
 RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
+# Where the page puts its tools (export, compare, ...) in the results: after the summary, before the drawing
+TOOLS_MARK = Markup('<!-- tools -->')
 
 KNOT_COLORS = [
     (255, 0, 0),
@@ -187,6 +206,16 @@ def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) 
     }
 
 
+def generator_order(name: str) -> tuple[int, list[int], str]:
+    """Where a generator goes in the page's tables and the exports, comparing numbers as numbers: the chords and words
+    of chords such as {2,4} first, by their entries, then the 1-handle generators Cp_i_j_l by handle l, level p and
+    strands i, j."""
+    if match := re.fullmatch(r'C(\d+)_(\d+)_(\d+)_(\d+)', name):
+        p, i, j, handle = map(int, match.groups())
+        return 1, [handle, p, i, j], name
+    return 0, [int(digits) for digits in re.findall(r'\d+', name)], name
+
+
 def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> dict[str, Any]:
     """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
     output: dict[str, Any] = {}
@@ -208,7 +237,7 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
         }
         for g in dga.symbols
     ]
-    generators = sorted(generators, key=lambda g: g["name"])
+    generators.sort(key=lambda g: generator_order(g["name"]))
     output["generators"] = generators
     # This variable tells us if we should include information about augmentations/bilinearization
     output["skip_augs"] = skip_augs
@@ -290,6 +319,9 @@ def get_surgery_context(pd: ll.PlatDiagram, max_weight: int, degrees: list[int],
             "ch": str(upper) if lower == upper else f"{lower} to {upper}",
         })
     output["rows"] = rows
+    # The degrees whose bounds on dim CH_k(X) use an h that is not stable: h_k, and h_(k - 1) when c_k is not 0
+    output["unstable_ch"] = [k for k in result.degrees
+                             if not (result.h_stable[k] and (result.c[k] == 0 or result.h_stable[k - 1]))]
     output["warnings"] = result.warnings
     return output
 
@@ -332,7 +364,7 @@ def build_plat(req: LinkRequest) -> ll.PlatDiagram:
         n_components = len(ll.PlatDiagram(lazy_disks=True, **common).knots)
         if len(req.orientation_flips) != n_components:
             raise BadRequest(f"orientation_flips gives {len(req.orientation_flips)} values, but the link has "
-                             f"{n_components} component{'' if n_components == 1 else 's'}")
+                             f"{n_components} component{'' if n_components == 1 else 's'}", 'orientation_flips')
     if req.lch_signs:
         LOG.info("Displaying LCH signs only")
         pd = ll.PlatDiagram(orientation_flips=req.orientation_flips, lazy_disks=False, lazy_lch=True,
@@ -519,6 +551,10 @@ def diagram_dependent_values(data: dict[str, Any]) -> dict[str, Any]:
     return {entry.name: entry.value for entry in _invariant_entries(data) if not entry.invariant}
 
 
+# What /compare calls the stable column of the symplectic homology table
+SH_STABILITY = {'yes': 'stable', 'no': 'not stable', 'proven': 'proven'}
+
+
 def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
     """The surgery and symplectic homology tables by degree. They come from words of bounded action weight, and the
     bound cuts different diagrams of the same link differently, so they are shown side by side but never taken as
@@ -526,13 +562,13 @@ def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
     output: dict[str, Any] = {}
     surgery = data.get('surgery') or {}
     for row in surgery.get('rows', []):
-        output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = (
-            f"{row['ch']} (h_k {row['h']}, stable: {row['stable']})")
+        stable = 'not stable' if row['k'] in surgery['unstable_ch'] else 'stable'
+        output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = f"{row['ch']} ({stable})"
     sh = data.get('sh') or {}
     where = ', '.join(f"{key} {sh[key]}" for key in ('handle_model', 'loop_class', 'conjugacy_class') if sh.get(key))
     for row in sh.get('rows', []):
         output[f"rank SH^{row['sh_degree']} (weight at most {sh['max_weight']}{', ' + where if where else ''})"] = (
-            f"{row['rank']} (stable: {row['stable']})")
+            f"{row['rank']} ({SH_STABILITY[row['stable']]})")
     return output
 
 
@@ -574,10 +610,12 @@ def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
 @dataclass
 class Outcome:
     """What compute_results returns: status 'ok' with the page's html and its summary data, 'bad' with a message for
-    arguments the library refuses, or 'error' with a message for anything else that went wrong."""
+    arguments the library refuses and the fields at fault, if it knows them, or 'error' with a message for anything
+    else that went wrong."""
     status: str
     html: str = ''
     message: str = ''
+    fields: tuple[str, ...] = ()
     data: dict[str, Any] = field(default_factory=dict)
 
 
@@ -588,10 +626,17 @@ def compute_results(req: LinkRequest) -> Outcome:
         try:
             pd = build_plat(req)
         except ValueError as e:
-            return Outcome('bad', message=str(e) if isinstance(e, BadRequest) else f"Bad link arguments: {e}")
+            if isinstance(e, BadRequest):
+                return Outcome('bad', message=str(e), fields=e.fields)
+            return Outcome('bad', message=f"Bad link arguments: {e}")
         context = get_template_context(pd=pd, skip_augs=req.lch_signs)
         context.update(
-            link_note=req.link_note,
+            title=diagram_name(req),
+            # Without the name, which the title gives
+            link_note=(req.link_note or '').removeprefix(req.link_name or '').removeprefix(': '),
+            n_copy=req.n_copy,
+            reverse_front=req.reverse_front,
+            tools_mark=TOOLS_MARK,
             grid_note=req.grid_note,
             lazy_disks=req.lazy_disks,
             lch_signs=req.lch_signs,

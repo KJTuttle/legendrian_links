@@ -2,13 +2,21 @@
 escaped, big or slow requests are stopped, and the page offers the form, the link menu, mod p coefficients,
 rulings, symplectic homology and simplify."""
 import contextlib
+import re
 import time
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from legendrian_links.web import app as web
+from legendrian_links.surgery.assemble import SurgeryResult
+from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
+from legendrian_links.web.arguments import KNOWN_ARGS
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
+
+README = Path(__file__).resolve().parent.parent / 'README.md'
+STATIC = Path(web.__file__).parent / 'static'
 
 
 @contextlib.contextmanager
@@ -89,6 +97,40 @@ class TestWebInputChecks(unittest.TestCase):
         self.assertIn('n_strand', html)
 
 
+class TestWebInvalidFields(unittest.TestCase):
+
+    def test_the_fields_at_fault_are_marked(self):
+        for query, fields in (
+            ('n_strands=4&crossings=9', ['crossings']),
+            ('n_strands=5&crossings=1', ['n_strands']),
+            ('crossings=1,1,1', ['n_strands']),
+            ('link=no_such_link', ['link']),
+            ('link=m3_1&n_strands=4', ['link', 'n_strands']),
+            ('grid_x=1,2', ['grid_o']),
+            ('grid_x=1,1&grid_o=2,2', ['grid_x', 'grid_o']),
+            ('grid=0,0;x', ['grid']),
+            ('link=m3_1&coeff_mod=4', ['coeff_mod']),
+            ('link=m3_1&mirror=maybe', ['reverse_front']),
+            ('link=m3_1&orientation_flips=true,false', ['orientation_flips']),
+            ('link=m3_1&rsft_partition=x', ['rsft_partition']),
+            ('link=m3_1&rulings=true&ruling_rho=99', ['ruling_rho']),
+            ('link=m3_1&sh=true&sh_loop_class=1', ['sh_handle_model']),
+            ('link=m3_1&surgery_ch=true&surgery_degrees=x', ['surgery_degrees']),
+            ('link=m3_1&lazy_disks=true&auto_dgas=lch', ['auto_dgas', 'lazy_disks']),
+        ):
+            with self.subTest(query=query):
+                response = APP.test_client().get('/?' + query)
+                html = response.get_data(as_text=True)
+                self.assertEqual(response.status_code, 400)
+                marked = re.findall(r'<(?:input|select)[^>]* name="(\w+)"[^>]* aria-invalid="true" '
+                                    r'aria-describedby="problem"', html)
+                self.assertCountEqual(marked, fields)
+                # The error, at the top of the page and beside one field, links to a field
+                self.assertEqual(html.count('id="problem"'), 1)
+                target = re.search(r'<a href="#(\w+)">Go to the field</a>', html)[1]
+                self.assertEqual(html.count(f' id="{target}"'), 1)
+
+
 class TestWebEscaping(unittest.TestCase):
 
     def setUp(self):
@@ -156,10 +198,30 @@ class TestWebForm(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('<title>Legendrian links', html)
         self.assertIn('<form method="get"', html)
-        self.assertIn(f'<td>{web.DEFAULT_LINK_KEY}: ', html)
-        self.assertIn('RSFT generators', html)
-        # The RSFT box is ticked, since the default page shows it
-        self.assertRegex(html, r'value="rsft" checked')
+        # The form is filled in for the result below it, the trefoil's LCH
+        self.assertIn('<h1 class="wrap">m3_1</h1>', html)
+        self.assertIn('LCH generators', html)
+        self.assertNotIn('RSFT generators', html)
+        self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')
+        self.assertRegex(html, r'value="lch" checked')
+        self.assertNotRegex(html, r'value="rsft" checked')
+
+    def test_arguments_without_a_link(self):
+        """Any argument, even one the page ignores, gives the default link, with the RSFT DGA if no DGA is named."""
+        for query, dgas in (('auto_dgas=lch', ['lch']), ('rulings=true', ['rsft']), ('unknown=1', ['rsft'])):
+            with self.subTest(query=query):
+                html = self.client.get('/?' + query).get_data(as_text=True)
+                self.assertIn('<h1 class="wrap">m10_132_nv</h1>', html)
+                self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m10_132_nv"')
+                self.assertEqual(re.findall(r'value="(lch|rsft)" checked', html), dgas)
+
+    def test_form_page_computes_nothing(self):
+        with mock.patch.object(web, 'compute_results') as computed:
+            html = self.client.get('/form?n_strands=4&crossings=1,1,1&auto_dgas=lch').get_data(as_text=True)
+        computed.assert_not_called()
+        self.assertIn('<details id="form" open>', html)
+        self.assertIn('name="crossings" placeholder="1,1,1" value="1,1,1"', html)
+        self.assertNotIn('LCH generators', html)
 
     def test_form_keeps_the_values_given(self):
         html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&reverse_front=true').get_data(as_text=True)
@@ -171,6 +233,28 @@ class TestWebForm(unittest.TestCase):
         self.assertRegex(html, r'value="lch" checked')
         self.assertNotRegex(html, r'value="rsft" checked')
 
+    def test_options_in_use_are_shown(self):
+        """Each option is in the form, and a group of options, or a way to give the link, that holds one is open."""
+        html = self.client.get('/form').get_data(as_text=True)
+        fields = set(re.findall(r'<(?:input|select)[^>]* name="(\w+)"', html))
+        # mirror is the old name of reverse_front, and num_one_handle counts num_strands_per_handle
+        self.assertEqual(fields - {'way'}, set(KNOWN_ARGS) - {'mirror', 'num_one_handle'})
+        groups = re.compile(r'<details (open)?>\s*<summary>(Change|LCH|After)')
+        for names, summary in zip(web.OPTION_GROUPS.values(), ('Change', 'LCH', 'After'), strict=True):
+            for name in names:
+                with self.subTest(name=name):
+                    html = self.client.get(f'/form?link=m3_1&{name}=1').get_data(as_text=True)
+                    self.assertEqual([title for is_open, title in groups.findall(html) if is_open], [summary])
+        for way, names in web.WAYS.items():
+            for name in names:
+                with self.subTest(name=name):
+                    html = self.client.get(f'/form?{name}=1').get_data(as_text=True)
+                    self.assertEqual(re.findall(r'id="by-(\w+)" checked', html), [way])
+                    self.assertEqual(re.findall(r'class="way by-(\w+) in-use"', html), [way])
+        # Two ways are an error, and the form shows both
+        html = self.client.get('/?link=m3_1&n_strands=4').get_data(as_text=True)
+        self.assertEqual(re.findall(r'class="way by-(\w+) in-use"', html), ['name', 'plat'])
+
     def test_two_auto_dgas_boxes(self):
         """The form sends a ticked LCH box and a ticked RSFT box as two auto_dgas arguments."""
         html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&auto_dgas=rsft').get_data(as_text=True)
@@ -179,7 +263,7 @@ class TestWebForm(unittest.TestCase):
 
     def test_link_menu(self):
         html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
-        self.assertIn('<td>m3_1: Right handed trefoil.', html)
+        self.assertIn('<p class="aside">Right handed trefoil.', html)
         self.assertIn('front crossings <span class="wrap">1,1,1</span>', html)
         # The link box keeps the name, and its list offers every link
         self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')
@@ -188,6 +272,47 @@ class TestWebForm(unittest.TestCase):
         response = self.client.get(f'/?link={atlas_name}&lazy_disks=true')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get('/?link=no_such_link').status_code, 400)
+
+
+def github_anchor(heading):
+    """The anchor GitHub gives a heading: lower case, without punctuation, with - for each space."""
+    return re.sub(r'[^\w\- ]', '', heading.strip().lower()).replace(' ', '-')
+
+
+class TestWebGuide(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+        self.readme = README.read_text()
+
+    def test_every_page_links_to_the_guide(self):
+        for url in ('/', '/?link=m3_1', '/?link=no_such_link', '/form', '/editor', '/compare', '/similar?link=m3_1'):
+            with self.subTest(url=url):
+                self.assertRegex(self.client.get(url).get_data(as_text=True),
+                                 r'legendrian_links#web-interface"[^>]*>How to use it</a>')
+
+    def test_every_page_has_the_credit_once(self):
+        for url in ('/', '/?link=no_such_link', '/form', '/editor', '/compare', '/similar?link=m3_1'):
+            with self.subTest(url=url):
+                html = self.client.get(url).get_data(as_text=True)
+                footer = html[html.index('<footer'):html.index('</footer>')]
+                for text in ('Kevin Tuttle', "Russell Avdek's code", 'MIT License', 'Source code'):
+                    self.assertIn(text, footer)
+                self.assertEqual(html.count('Russell Avdek'), 1)
+
+    def test_guide_links_lead_to_headings(self):
+        headings = {github_anchor(line.lstrip('#')) for line in self.readme.splitlines() if re.match(r'#+ ', line)}
+        for template in STATIC.glob('*.html'):
+            for anchor in re.findall(r'guide\("([^"]+)"', template.read_text()):
+                with self.subTest(template=template.name, anchor=anchor):
+                    self.assertIn(anchor, headings)
+
+    def test_examples_work(self):
+        html = self.client.get('/').get_data(as_text=True)
+        for name, arguments in web.EXAMPLES.items():
+            with self.subTest(name=name):
+                self.assertIn(f'<a href="/?{arguments.replace("&", "&amp;")}">{name}</a>', html)
+                self.assertEqual(self.client.get('/?' + arguments).status_code, 200)
 
 
 class TestWebInvariants(unittest.TestCase):
@@ -255,6 +380,45 @@ class TestWebInvariants(unittest.TestCase):
         self.assertNotIn('Not computed', section)
         # SH^2 in the class of u0 has rank 1, stable by weight 4
         self.assertRegex(section, r'<td>0</td>\s*<td>2</td>\s*<td>1</td>\s*<td>yes</td>')
+
+    def test_unstable_values_say_so(self):
+        """Every number that is not stable is marked beside it, in the summary, the tables and /compare."""
+        url = '/?link=m3_1&surgery_ch=true&sh=true'
+        html = ' '.join(self.client.get(url).get_data(as_text=True).split())
+        mark = ' <span class="unstable">not stable</span>'
+        rest = 'Unmarked values are stable, which is evidence, not proof.'
+        summary = html[html.index('class="summary"'):html.index('</section>')]
+        # The trefoil at weight 8: h_0 and h_1, and SH in degrees 2, 1 and 0, change from the window below
+        for values in ({'k = 0': f'697{mark}', 'k = 1': f'19{mark}', 'k = 2': '0', 'k = 3': '1', 'k = 4': '0'},
+                       {'SH<sup>2</sup>': f'698{mark}', 'SH<sup>1</sup>': f'716{mark}', 'SH<sup>0</sup>': f'19{mark}',
+                        'SH<sup>-1</sup>': '0', 'SH<sup>-2</sup>': '0'}):
+            row = ' '.join(f'<span class="by-degree">{degree}: {value}</span>'
+                           for degree, value in values.items())
+            self.assertIn(f'{row} <p class="aside">{rest}</p>', summary)
+        self.assertIn(f'<td>0</td><td>697{mark}</td><td>no</td><td>0</td><td>697{mark}</td>', html)
+        self.assertIn(f'<td>0</td> <td>2</td> <td>698{mark}</td> <td>no</td>', html)
+        self.assertEqual(html.count('That is evidence, not proof'), 2)
+        compared = self.client.get('/compare?a=m3_1%26surgery_ch%3Dtrue%26sh%3Dtrue&b=m3_1').get_data(as_text=True)
+        self.assertIn('<td>697 (not stable)</td>', compared)
+        self.assertIn('<td>698 (not stable)</td>', compared)
+
+    def test_bounds_that_use_an_unstable_rank(self):
+        """The lower bound on dim CH_3 uses h_2, so it is not stable when h_2 is not, even if h_3 is."""
+        def result(stable):
+            return SurgeryResult(
+                degrees=(3,), max_weight=8, window=2, h={2: 1, 3: 0}, h_stable={2: stable, 3: True}, h_ranks={},
+                certified={}, c={2: 0, 3: 1, 4: 0}, ch_bounds={3: (0, 1)}, word_counts={}, weights={},
+                conventions={}, necklace=None)
+        for stable, unstable in ((True, []), (False, [3])):
+            with mock.patch.object(compute, 'compute_surgery_ch', return_value=result(stable)):
+                self.assertEqual(compute.get_surgery_context(None, 8, [3])['unstable_ch'], unstable)
+
+    def test_proven_zeros_are_not_called_evidence(self):
+        """This stabilized unknot has SH = 0 with a proof, so its ranks are proven, not just stable."""
+        html = self.client.get('/?n_strands=6&crossings=1,0,3,2&sh=true').get_data(as_text=True)
+        self.assertEqual(html.count('<td>proven</td>'), 5)
+        self.assertIn('All proven.', html[html.index('class="summary"'):html.index('</section>')])
+        self.assertNotIn('evidence', html)
 
     def test_simplify(self):
         url = '/?link=m3_1&surgery_ch=true&surgery_max_weight=4'

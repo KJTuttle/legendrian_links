@@ -15,7 +15,10 @@ CREDIT_URL = 'https://kjtuttle.github.io/legendrian_links/'
 
 
 def to_json(data: dict[str, Any]) -> str:
-    """The summary of a computation (compute.results_data) as indented JSON."""
+    """The summary of a computation (compute.results_data) as indented JSON, without what only the pages use."""
+    surgery = data.get('surgery')
+    if surgery:
+        data = {**data, 'surgery': {key: value for key, value in surgery.items() if key != 'unstable_ch'}}
     return json.dumps(data, indent=2)
 
 

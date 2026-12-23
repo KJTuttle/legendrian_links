@@ -7,9 +7,9 @@ at once. Otherwise compute.compute_results runs in the background (jobs.JobRunne
 and memory limit; the page waits a few seconds for it, and after that shows "still computing" and reloads until the
 result is ready. Finished results are saved (store.ResultStore).
 
-Other pages: /api/search (the link search of the form), /compare (two links side by side), /similar (saved results
-with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and /export.json,
-/export.csv, /export.tex.
+Other pages: /form (the form alone), /api/search (the link search of the form), /compare (two links side by side),
+/similar (saved results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and
+/export.json, /export.csv, /export.tex.
 
 Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
 server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
@@ -33,6 +33,7 @@ from legendrian_links.web import export
 from legendrian_links.web.arguments import (
     DEFAULT_LINK_KEY,
     DEFAULT_RULING_RHOS,
+    HOME_ARGS,
     KNOWN_ARGS,
     LINK_NAMES,
     MAX_COEFF_MOD,
@@ -59,6 +60,7 @@ from legendrian_links.web.arguments import (
 from legendrian_links.web.compute import (
     HANDLE_TINTS,
     JINJA_ENV,
+    TOOLS_MARK,
     Outcome,
     classical_invariants,
     comparable_invariants,
@@ -135,14 +137,16 @@ def save_outcome(store: ResultStore, req: LinkRequest, query: str, job: Job) -> 
 
 class PageResult:
     """Where a request stands: saved, finished now (ok or with an error) or still computing. status is the HTTP
-    status of its page: 200 with html and data; 202 while computing (job); 400, 500 or 503 with error."""
+    status of its page: 200 with html and data; 202 while computing (job); 400, 500 or 503 with error, and
+    the fields it is about."""
 
     def __init__(self, status: int, html: str = '', data: dict[str, Any] | None = None, error: str = '',
-                 job: Job | None = None, saved: SavedResult | None = None) -> None:
+                 fields: tuple[str, ...] = (), job: Job | None = None, saved: SavedResult | None = None) -> None:
         self.status = status
         self.html = html
         self.data = data
         self.error = error
+        self.fields = fields
         self.job = job
         self.saved = saved
 
@@ -182,7 +186,7 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
         return PageResult(500, error=f"The computation failed: {detail}.")
     outcome: Outcome = job.result
     if outcome.status == 'bad':
-        return PageResult(400, error=outcome.message)
+        return PageResult(400, error=outcome.message, fields=outcome.fields)
     if outcome.status == 'error':
         return PageResult(500, error=f"The computation failed with {outcome.message}. The details are in the server "
                                      f"log.")
@@ -215,14 +219,52 @@ def request_from(args: Any) -> LinkRequest:
 
 # --- The main page ---
 
-def form_state(args: Any) -> dict[str, Any]:
-    """What to fill the form with: the URL arguments as given, read leniently (it never raises)."""
+# The examples above the form, all from the README, as names and URL arguments
+EXAMPLES = {
+    'trefoil over Z, with signs': 'n_strands=4&crossings=1,1,1&lch_signs=true',
+    'trefoil from a grid': 'grid_x=5,4,3,2,1&grid_o=2,1,5,4,3&auto_dgas=lch',
+    'polyfillable link, RSFT': 'link=polyfillable&auto_dgas=rsft',
+    'plat with a 1-handle': 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&lch_signs=true',
+}
+# The ways to give the link in the form, and the groups of options that start folded, with their URL arguments. One
+# that holds a value is shown
+WAYS = {
+    'name': ('link',),
+    'plat': ('n_strands', 'crossings', 'num_one_handle', 'num_strands_per_handle'),
+    'grid': ('grid', 'grid_x', 'grid_o'),
+}
+OPTION_GROUPS = {
+    'change': ('n_copy', 'reverse_front', 'mirror', 'orientation_flips', 'lazy_disks'),
+    'options': ('coeff_mod', 'aug_fill_na', 'lin_only', 'spec_poly', 'lch_signs', 'rsft_algebra',
+                'rsft_h1_coefficients', 'rsft_partition', 'ruling_rho'),
+    'surgery': ('surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight', 'sh_degrees',
+                'sh_handle_model', 'sh_loop_class', 'sh_conjugacy_class', 'simplify'),
+}
+# Arguments that another field of the form stands for
+FORM_FIELDS = {'mirror': 'reverse_front', 'num_one_handle': 'num_strands_per_handle'}
+
+
+def form_state(args: Any, req: LinkRequest | None = None) -> dict[str, Any]:
+    """What to fill the form with: the URL arguments as given, read leniently (it never raises), and the link and the
+    RSFT DGA that req, the checked request, has by default."""
+    values = {name: args.get(name, '') for name in KNOWN_ARGS}
+    dgas = {name.strip().lower() for text in args.getlist('auto_dgas') for name in text.split(',')}
+    if req is not None:
+        values['link'] = req.link_name or ''
+        if req.rsft:
+            dgas.add('rsft')
+
+    def in_use(groups: dict[str, tuple[str, ...]]) -> list[str]:
+        return [group for group, names in groups.items() if any(values[name].strip() for name in names)]
+
+    ways = in_use(WAYS)
     return {
-        'values': {name: args.get(name, '') for name in KNOWN_ARGS},
+        'values': values,
         'checked': {name for name in KNOWN_ARGS if args.get(name, '').strip().lower() in TRUE_WORDS},
-        # The default page (no arguments) shows the RSFT DGA, so its box starts ticked
-        'dgas': ({name.strip().lower() for text in args.getlist('auto_dgas') for name in text.split(',')}
-                 if args else {'rsft'}),
+        'dgas': dgas,
+        'ways_in_use': ways,
+        'way': ways[0] if ways else 'name',
+        'open_groups': in_use(OPTION_GROUPS),
     }
 
 
@@ -233,14 +275,15 @@ def link_names_list() -> list[dict[str, str]]:
             [{'name': name, 'note': LINK_NAMES[name]['note']} for name in atlas.ATLAS_LINKS])
 
 
-def render_page(args: Any, status: int, result: PageResult | None = None, error: str | None = None,
-                notes: list[str] | None = None, req: LinkRequest | None = None) -> Response:
+def render_page(args: Any, result: PageResult, notes: list[str], req: LinkRequest | None = None) -> Response:
     """The main page: the form, filled in from args, then an error, notes or the still-computing message, the tools
     for the result (export, compare, code) and the results."""
-    result = result or PageResult(status, error=error or '')
+    # The results were rendered by the results template, which escapes what it shows
+    summary, _, sections = (Markup(part) for part in result.html.partition(TOOLS_MARK))
     page = INDEX_TEMPLATE.render(
-        form=form_state(args),
+        form=form_state(args, req),
         link_names=link_names_list(),
+        examples=EXAMPLES,
         rsft_algebras=RSFT_ALGEBRAS,
         sh_handle_models=SH_HANDLE_MODELS,
         limits={'strands': MAX_STRANDS, 'crossings': MAX_CROSSINGS, 'copy': MAX_COPY, 'grid': MAX_GRID_SIZE,
@@ -249,8 +292,9 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
         defaults={'surgery_weight': SURGERY_DEFAULT_MAX_WEIGHT, 'surgery_degrees': SURGERY_DEFAULT_DEGREES,
                   'sh_weight': SH_DEFAULT_MAX_WEIGHT, 'sh_degrees': SH_DEFAULT_DEGREES,
                   'ruling_rho': DEFAULT_RULING_RHOS, 'link': DEFAULT_LINK_KEY},
-        error=error or result.error or None,
-        notes=notes or [],
+        error=result.error,
+        error_fields=[FORM_FIELDS.get(name, name) for name in result.fields],
+        notes=notes,
         computing=computing_state(result.job) if result.job is not None else None,
         saved=result.saved,
         query=query_of(args),
@@ -258,27 +302,35 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
         python_code=export.python_code(req) if req is not None else '',
         editable=req is not None,
         # A first visit (no arguments) opens the form, so a new user sees where to start
-        form_open=not args,
-        # The results were rendered by the results template, which escapes what it shows
-        results=Markup(result.html) if result.html else None,
+        form_open=not request.args,
+        summary=summary,
+        sections=sections,
     )
-    return make_response(page, status)
+    return make_response(page, result.status)
 
 
 @APP.route('/')
 def home() -> Response:
-    """The main page. Without a diagram it shows the default link, otherwise the diagram the URL arguments give. A
-    bad argument gets the form back with the reason (400); a computation still running 202, and one past the time
-    or memory limit 503."""
-    args = request.args
+    """The main page: the diagram the URL arguments give, or the default link if they give none. A bare / shows
+    HOME_ARGS. A bad argument gets the form back with the reason (400); a computation still running 202, and one past
+    the time or memory limit 503."""
+    args = request.args or MultiDict(HOME_ARGS)
     notes = unknown_arg_notes(args)
     try:
         req = request_from(args)
     except BadRequest as e:
-        return render_page(args, 400, error=str(e), notes=notes)
+        return render_page(args, PageResult(400, error=str(e), fields=e.fields), notes)
     notes += req.notes
     result = get_result(req, query_of(args))
-    return render_page(args, result.status, result=result, notes=notes, req=req)
+    return render_page(args, result, notes, req)
+
+
+@APP.route('/form')
+def form_page() -> Response:
+    """The form alone, filled in from the URL arguments of a result, with nothing computed. The browser version shows
+    it when a computation is stopped before there is a page to go back to."""
+    args = request.args or MultiDict(HOME_ARGS)
+    return render_page(args, PageResult(200), unknown_arg_notes(args))
 
 
 # --- Search ---

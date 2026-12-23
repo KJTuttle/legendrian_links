@@ -37,6 +37,8 @@ assert.ok(page.text.includes('window.parent.shell'));
 assert.ok(ask('/').text.includes('m10_132_nv'));
 ask('/?link=m3_1&surgery_ch=true&surgery_max_weight=6&sh=true&sh_max_weight=5');
 ask('/?n_strands=4&crossings=1,1,1&num_strands_per_handle=2,2&auto_dgas=lch');
+// What Stop shows when there is no page to go back to
+assert.ok(!ask('/form?link=m10_132_nv&auto_dgas=lch').text.includes('id="diagram"'));
 ask('/editor?link=m3_1');
 ask('/compare?a=m3_1&b=m10_132_nv');
 ask(`/similar?${trefoil}`);
