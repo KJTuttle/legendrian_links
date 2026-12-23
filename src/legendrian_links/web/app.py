@@ -7,7 +7,8 @@ at once. Otherwise compute.compute_results runs in the background (jobs.JobRunne
 and memory limit; the page waits a few seconds for it, and after that shows "still computing" and reloads until the
 result is ready. Finished results are saved (store.ResultStore).
 
-Other pages: /form (the form alone), /api/search (the link search of the form), /compare (two links side by side),
+Other pages: /form (the form alone), /stop (ends a computation), /api/progress (whether one still runs), /api/search
+(the link search of the form), /compare (two links side by side),
 /similar (saved results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and
 /export.json, /export.csv, /export.tex.
 
@@ -23,7 +24,7 @@ from functools import lru_cache, partial
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlencode
 
-from flask import Flask, Response, jsonify, make_response, request
+from flask import Flask, Response, jsonify, make_response, redirect, request
 from markupsafe import Markup
 from werkzeug.datastructures import MultiDict
 
@@ -79,6 +80,7 @@ from legendrian_links.web.jobs import (
     TIMEOUT_ENV,
     ComputationCrashed,
     ComputationOutOfMemory,
+    ComputationStopped,
     ComputationTimeout,
     Job,
     JobRunner,
@@ -105,8 +107,10 @@ __all__ = ['APP', 'DEFAULT_LINK_KEY', 'MAX_COEFF_MOD', 'MAX_COPY', 'MAX_CROSSING
 
 WAIT_ENV = 'LEGENDRIAN_WEB_WAIT'
 DEFAULT_WAIT = 4.0
-# The still-computing page reloads itself after this many seconds
+# The still-computing page asks for the result, or without JavaScript reloads itself, after this many seconds
 REFRESH_SECONDS = 2
+# After the Stop button, here as in the browser version (browser/index.html)
+STOPPED_NOTE = 'Stopped. Choose another link or fewer invariants.'
 # Results listed by a search
 SEARCH_LIMIT = 12
 # Words of a search that are used
@@ -186,6 +190,8 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
         return PageResult(503, error=(
             f"The computation needed more than the {memory_mb} MB of memory the web app allows, and was stopped. "
             f"Try a smaller diagram or fewer invariants, or compute it in Python (see the code below)."))
+    if isinstance(job.error, ComputationStopped):
+        return PageResult(503, error=STOPPED_NOTE)
     if job.error is not None:
         detail = str(job.error) if isinstance(job.error, ComputationCrashed) else repr(job.error)
         return PageResult(500, error=f"The computation failed: {detail}.")
@@ -198,11 +204,17 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
     return PageResult(200, html=outcome.html, data=outcome.data)
 
 
-def computing_state(job: Job) -> dict[str, Any]:
-    """What the still-computing message says about a job."""
+def computing_state(job: Job, label: str) -> dict[str, Any]:
+    """What the still-computing pages say about the job that computes label."""
     jobs: JobRunner = APP.config['JOBS']
-    return {'seconds': int(job.seconds_running()), 'ahead': jobs.queue_position(job),
-            'queued': job.state == 'queued', 'limit': APP.config['COMPUTE_TIMEOUT'], 'refresh': REFRESH_SECONDS}
+    seconds, limit = int(job.seconds_running()), APP.config['COMPUTE_TIMEOUT']
+    if job.state == 'queued':
+        ahead = jobs.queue_position(job) + 1
+        message = f"Waiting for {ahead} other computation{'' if ahead == 1 else 's'} to finish before {label} starts."
+    else:
+        message = f"Still computing {label}: {seconds} s so far{f' (the limit is {limit:g} s)' if limit else ''}."
+    # With no time limit the computation runs in the server process, where nothing can stop it
+    return {'seconds': seconds, 'message': message, 'can_stop': bool(limit), 'refresh': REFRESH_SECONDS}
 
 
 def query_of(args: Any) -> str:
@@ -317,7 +329,7 @@ def render_page(args: Any, result: PageResult, notes: list[str], req: LinkReques
                  for item in result.choices],
         naming_note=naming_note(result.choices),
         notes=notes,
-        computing=computing_state(result.job) if result.job is not None else None,
+        computing=computing_state(result.job, request_label(req)) if result.job and req else None,
         saved=result.saved,
         query=query_of(args),
         label=request_label(req) if req is not None else '',
@@ -349,10 +361,38 @@ def home() -> Response:
 
 @APP.route('/form')
 def form_page() -> Response:
-    """The form alone, filled in from the URL arguments of a result, with nothing computed. The browser version shows
-    it when a computation is stopped before there is a page to go back to."""
-    args = request.args or MultiDict(HOME_ARGS)
-    return render_page(args, PageResult(200), unknown_arg_notes(args))
+    """The form alone, filled in from the URL arguments of a result, with nothing computed. /stop leads here, with
+    stopped=true. The browser version shows it when a computation is stopped before there is a page to go back to."""
+    args = MultiDict(request.args or HOME_ARGS)
+    notes = [STOPPED_NOTE] if args.pop('stopped', None) else []
+    return render_page(args, PageResult(200), notes + unknown_arg_notes(args))
+
+
+@APP.route('/api/progress')
+def api_progress() -> Response:
+    """JSON for the still-computing page: whether the result of the URL arguments is still computing, with the message
+    to show, and whether the user stopped it. It never starts a computation or takes its result."""
+    try:
+        req = request_from(request.args)
+    except BadRequest:
+        return jsonify(computing=False, stopped=False)
+    jobs: JobRunner = APP.config['JOBS']
+    job = jobs.get(request_key(req, APP.config['CODE_FINGERPRINT']))
+    if job is None or job.state == 'done' or job.stop.is_set():
+        return jsonify(computing=False, stopped=job is not None and job.stop.is_set())
+    return jsonify(computing=True, stopped=False, message=computing_state(job, request_label(req))['message'])
+
+
+@APP.route('/stop', methods=['POST'])
+def stop() -> Response:
+    """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form."""
+    try:
+        req = request_from(request.args)
+    except BadRequest as e:
+        return render_page(request.args, PageResult(400, error=e.message, fields=e.fields, choices=e.choices), [])
+    jobs: JobRunner = APP.config['JOBS']
+    jobs.stop(request_key(req, APP.config['CODE_FINGERPRINT']))
+    return make_response(redirect(f"/form?{query_of(request.args)}&stopped=true", 303))
 
 
 # --- Search ---
@@ -495,7 +535,7 @@ def side_of(text: str) -> dict[str, Any]:
         return side
     result = get_result(req, side['query'])
     side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
-                computing=computing_state(result.job) if result.job is not None else None)
+                computing=computing_state(result.job, request_label(req)) if result.job is not None else None)
     return side
 
 
@@ -559,7 +599,8 @@ def similar() -> Response:
     result = get_result(req, query)
     if result.status != 200 or result.data is None:
         page = SIMILAR_TEMPLATE.render(error=result.error, label=request_label(req), query=query,
-                                       computing=computing_state(result.job) if result.job else None,
+                                       computing=(computing_state(result.job, request_label(req))
+                                                  if result.job else None),
                                        refresh=REFRESH_SECONDS)
         return make_response(page, result.status)
     store: ResultStore = APP.config['STORE']

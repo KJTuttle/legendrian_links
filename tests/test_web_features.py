@@ -20,7 +20,7 @@ from werkzeug.datastructures import MultiDict
 
 import legendrian_links as ll
 from legendrian_links.web import jobs
-from legendrian_links.web.app import APP, side_args
+from legendrian_links.web.app import APP, computing_state, side_args
 from legendrian_links.web.arguments import (
     LINK_NAMES,
     LinkRequest,
@@ -114,6 +114,32 @@ class TestJobs(unittest.TestCase):
         self.assertIs(runner.get('b'), second)
         for job in (first, second, third):
             self.assertTrue(job.wait(10))
+
+    def test_stop(self):
+        runner = jobs.JobRunner(1)
+        running = runner.submit('running', time.sleep, 60, 60, 0)
+        while running.state != 'running':
+            time.sleep(0.01)
+        waiting = runner.submit('waiting', time.sleep, 0, 60, 0)
+        began = time.monotonic()
+        # The one that waits ends at once, and never runs
+        runner.stop('waiting')
+        self.assertTrue(waiting.wait(0))
+        self.assertIsInstance(waiting.error, jobs.ComputationStopped)
+        self.assertIsNone(waiting.started)
+        # The one that runs ends soon, which frees its place. The same request then starts afresh
+        runner.stop('running')
+        self.assertTrue(running.wait(30))
+        self.assertIsInstance(running.error, jobs.ComputationStopped)
+        again = runner.submit('running', abs, -3, 60, 0)
+        self.assertIsNot(again, running)
+        self.assertTrue(again.wait(30))
+        self.assertEqual(again.result, 3)
+        self.assertLess(time.monotonic() - began, 30)
+        # Nothing to stop
+        runner.stop('running')
+        runner.stop('no such job')
+        self.assertIsNone(again.error)
 
     def test_errors_and_on_done(self):
         runner = jobs.JobRunner(1)
@@ -344,6 +370,34 @@ class TestPages(unittest.TestCase):
             status, html = self.get('/?auto_dgas=lch&link=m3_1')
             self.assertEqual(status, 200)
             self.assertIn('Saved result: computed', html)
+
+    def test_stop_a_computation(self):
+        slow = 'link=polyfillable&n_copy=2&auto_dgas=lch%2Crsft'     # takes minutes
+        with app_config(COMPUTE_WAIT=0):
+            def progress():
+                return json.loads(self.client.get('/api/progress?' + slow).data)
+            self.assertEqual(progress(), {'computing': False, 'stopped': False})   # asking starts nothing
+            status, html = self.get('/?' + slow)
+            self.assertEqual(status, 202)
+            self.assertIn(f'action="/stop?{slow.replace("&", "&amp;")}"', html)
+            self.assertIn('>Stop</button>', html)
+            # Without JavaScript the page still reloads itself
+            self.assertRegex(html, r'<noscript><meta http-equiv="refresh"')
+            self.assertTrue(progress()['computing'])
+            self.assertIn('polyfillable · 2-copy · LCH · RSFT', progress()['message'])
+            self.assertEqual(self.client.get('/stop?' + slow).status_code, 405)    # a link must not stop it
+            self.assertTrue(progress()['computing'])
+            response = self.client.post('/stop?' + slow)
+            self.assertEqual((response.status_code, response.location), (303, f'/form?{slow}&stopped=true'))
+            self.assertEqual(progress(), {'computing': False, 'stopped': True})
+            status, html = self.get(response.location)
+            self.assertEqual(status, 200)
+            self.assertIn('Stopped. Choose another link or fewer invariants.', html)
+            self.assertNotIn('is not one the page reads', html)
+            self.assertRegex(html, r'name="link"[^>]* value="polyfillable"')
+        # With no time limit the computation runs in the server, where nothing can stop it
+        with app_config(COMPUTE_TIMEOUT=0):
+            self.assertFalse(computing_state(jobs.Job('a'), 'm3_1')['can_stop'])
 
     def test_out_of_memory_page(self):
         # A small computation fits in the memory the process already has. This one needs about 35 MB more

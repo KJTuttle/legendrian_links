@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 {% from "guide_macro.html" import guide %}
 {% from "choices_macro.html" import choices_list %}
-{% block head %}{% if computing %}<meta http-equiv="refresh" content="{{ computing['refresh'] }}">{% endif %}{% endblock %}
+{% block head %}{% if computing %}<noscript><meta http-equiv="refresh" content="{{ computing['refresh'] }}"></noscript>{% endif %}{% endblock %}
 {% block title %}Legendrian links{% if label %}: {{ label }}{% endif %}{% endblock %}
 {% block body %}
 {% set v = form["values"] %}
@@ -21,11 +21,11 @@
 </div>{% endif %}
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
 {% if computing %}
-<p class="computing" role="status">
-  {% if computing["queued"] %}Waiting for {{ computing["ahead"] + 1 }} other computation{{ '' if computing["ahead"] == 0 else 's' }} to finish before {{ label }} starts.
-  {% else %}Still computing {{ label }}: {{ computing["seconds"] }} s so far{% if computing["limit"] %} (the limit is {{ computing["limit"] | int }} s){% endif %}.{% endif %}
-  This page reloads itself; you can also leave and come back to the same link later.
-</p>
+<form method="post" action="/stop?{{ query }}" class="computing" data-progress="/api/progress?{{ query }}" data-refresh="{{ computing['refresh'] }}" data-label="{{ label }}">
+  <p role="status"><span class="message" aria-live="off">{{ computing["message"] }}</span>
+    This page shows the result when it is ready. You can leave and come back to the same address later.</p>
+  {% if computing["can_stop"] %}<button type="submit">Stop</button>{% endif %}
+</form>
 {% endif %}
 
 <details id="form" {% if form_open or (not summary and not computing) %}open{% endif %}>
