@@ -1327,7 +1327,7 @@ For anyone with old pickles or results:
 ```bibtex
 @misc{tuttle-legendrian-links,
   author       = {Tuttle, Kevin},
-  title        = {Legendrian Links},
+  title        = {{Legendrian Links}},
   howpublished = {\url{https://github.com/KJTuttle/legendrian_links}},
   note         = {Commit [commit], accessed [date]. Based on Russell Avdek's legendrian\_links,
                   \url{https://github.com/RAvdek/legendrian_links}},
