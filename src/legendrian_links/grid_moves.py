@@ -120,6 +120,55 @@ def stabilize(X: Sequence[int], O: Sequence[int], column: int, corner: Corner) -
     return XO(tuple(new_X), tuple(new_O))
 
 
+class Destabilization(NamedTuple):
+    """A smaller grid whose stabilization at the X of a column, numbered from 1, that leaves a corner empty is a given
+    grid up to translation (see stabilize)."""
+    grid: XO
+    column: int
+    corner: Corner
+
+
+def _destabilizations(code: bytes, link_type: LinkType) -> Iterator[Destabilization]:
+    """destabilizations of the grid with this code."""
+    X, O = _rows_from_code(code)
+    n = len(X)
+    column_of_x = [0] * n
+    for c, x in enumerate(X):
+        column_of_x[x] = c
+    for c in range(n):
+        up = (X[c] - O[c]) % n
+        if up not in (1, n - 1):
+            continue
+        d = column_of_x[O[c]]
+        right = (d - c) % n
+        # If d has its O in the row of the X of c, these four corners are a component of a link, with nothing smaller
+        if right not in (1, n - 1) or O[d] == X[c]:
+            continue
+        vertical, horizontal = 'N' if up == 1 else 'S', 'E' if right == 1 else 'W'
+        for corner in CORNERS[link_type]:
+            if corner == vertical + horizontal:
+                row = O[c]
+                new_X = [X[c] if k == d else x for k, x in enumerate(X)]
+                yield Destabilization(XO(*(tuple(r + 1 - (r > row) for k, r in enumerate(rows) if k != c)
+                                           for rows in (new_X, O))), d + 1 - (d > c), corner)
+
+
+def destabilizations(X: Sequence[int], O: Sequence[int], link_type: LinkType) -> list[Destabilization]:
+    """The ways to undo a stabilization of a type at an X in a grid. stabilize(*smaller.grid, smaller.column,
+    smaller.corner) is the grid again, up to translation.
+
+    There is one for each O with an X directly above or below it in its column and an X directly to its right or left in
+    its row, where the last row is next to the first and the same for columns. The empty corner is on the side of the
+    two X's. To undo the stabilization, the column and the row of the O are removed, and the X of the neighbouring
+    column is put in the row of the other X (DS, Definition 4.3, read backwards).
+
+    >>> [smaller.grid for smaller in destabilizations([4, 3, 6, 2, 5, 1], [3, 5, 1, 4, 6, 2], 'I')]
+    [XO(X=(1, 3, 5, 2, 4), O=(2, 4, 1, 3, 5))]
+    """
+    _check_grid(X, O)
+    return list(_destabilizations(_code(X, O), link_type))
+
+
 # ---- exchange moves ----
 
 def _unlinked(a: int, b: int, c: int, d: int) -> bool:
@@ -175,18 +224,34 @@ def _neighbours(code: bytes) -> list[bytes]:
     return [_code(X, O) for X, O in _swaps(*_rows_from_code(code))]
 
 
+def _walk_class(start: bytes, max_grids: int, parents: dict[bytes, bytes | None]) -> Iterator[bytes]:
+    """The codes of the exchange class of the grid with code start, breadth first, or TooManyGrids after max_grids of
+    them. parents, empty at first, gets the code from which each one was reached (None for start)."""
+    parents[start] = None
+    yield start
+    todo = [start]
+    for code in todo:    # grows below
+        for neighbour in _neighbours(code):
+            if neighbour not in parents:
+                if len(parents) >= max_grids:
+                    raise TooManyGrids(f"The exchange class has more than max_grids = {max_grids} grids")
+                parents[neighbour] = code
+                todo.append(neighbour)
+                yield neighbour
+
+
+def _path_back(parents: dict[bytes, bytes | None], code: bytes | None) -> list[bytes]:
+    """The codes from code back to where its search started."""
+    path = []
+    while code is not None:
+        path.append(code)
+        code = parents[code]
+    return path
+
+
 def _exchange_codes(start: bytes, max_grids: int) -> set[bytes]:
     """The codes of the complete exchange class of the grid with code start, or TooManyGrids."""
-    seen = {start}
-    todo = [start]
-    while todo:
-        for code in _neighbours(todo.pop()):
-            if code not in seen:
-                if len(seen) >= max_grids:
-                    raise TooManyGrids(f"The exchange class has more than max_grids = {max_grids} grids")
-                seen.add(code)
-                todo.append(code)
-    return seen
+    return set(_walk_class(start, max_grids, {}))
 
 
 def exchange_class(X: Sequence[int], O: Sequence[int], max_grids: int = 100_000) -> frozenset[XO]:

@@ -43,9 +43,12 @@ from .grid_moves import (
     TooManyGrids,
     _check_grid,
     _code,
+    _destabilizations,
     _exchange_codes,
     _is_grid,
     _neighbours,
+    _path_back,
+    _walk_class,
     _xo_from_code,
     exchange_class as exchange_class,  # not used here, but part of this module's interface
     exchange_moves,
@@ -97,15 +100,6 @@ class PathSearch(NamedTuple):
     """The outcome of a search: 'found', 'none' when there is no path, or 'limit' when the limit stopped it."""
     outcome: Literal['found', 'none', 'limit']
     path: tuple[bytes, ...] = ()
-
-
-def _path_back(parents: dict[bytes, bytes | None], code: bytes | None) -> list[bytes]:
-    """The codes from code back to where its side of the search started."""
-    path = []
-    while code is not None:
-        path.append(code)
-        code = parents[code]
-    return path
 
 
 def _find_path(start: bytes, goal: bytes, max_grids: int) -> PathSearch:
@@ -197,6 +191,46 @@ def find_link(grid_1: XO, grid_2: XO, link_type: LinkType, stabilizations: int =
                 tuple(Stabilization(1, corner) for corner in corners_2), tuple(map(_xo_from_code, search.path))))
         limited |= search.outcome == 'limit'
     return LinkSearch('limit' if limited else 'none')
+
+
+# ---- making a grid smaller ----
+
+class Reduction(NamedTuple):
+    """The outcome of reduce_grid."""
+    grid: XO
+    links: tuple[Link, ...]    # of type I, from the given grid to this one
+    limit_reached: bool        # whether the search ended at max_grids and not with a complete exchange class
+
+
+def reduce_grid(grid: XO, max_grids: int = 100_000) -> Reduction:
+    """A grid with the same L+, made smaller by exchange moves and undone stabilizations of type I at an X.
+
+    The exchange class is searched breadth first for a grid that is such a stabilization (destabilizations). The search
+    goes on from the smaller grid, and ends when a complete exchange class has none, or has more than max_grids grids.
+    The result can depend on the order of the search, and a smaller grid with the same L+ can exist.
+
+    >>> grid = XO((6, 3, 5, 7, 2, 1, 4), (5, 7, 1, 4, 6, 3, 2))    # a figure eight knot
+    >>> smaller = reduce_grid(grid)
+    >>> len(smaller.grid.X), len(smaller.links), smaller.limit_reached
+    (6, 1, False)
+    """
+    _check_grid(*grid)
+    if max_grids < 1:
+        raise ValueError(f"max_grids must be at least 1, not {max_grids}")
+    links: list[Link] = []
+    while True:
+        parents: dict[bytes, bytes | None] = {}
+        try:
+            found = next(((code, smaller) for code in _walk_class(_code(*grid), max_grids, parents)
+                          for smaller in _destabilizations(code, 'I')), None)
+        except TooManyGrids:
+            return Reduction(grid, tuple(links), True)
+        if found is None:
+            return Reduction(grid, tuple(links), False)
+        code, (smaller_grid, column, corner) = found
+        path = tuple(map(_xo_from_code, reversed(_path_back(parents, code))))
+        links.append(Link('I', grid, smaller_grid, (), (Stabilization(column, corner),), path))
+        grid = smaller_grid
 
 
 # ---- comparing two knots ----
