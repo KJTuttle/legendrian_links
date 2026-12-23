@@ -3432,6 +3432,8 @@ lower is 0.
   Milnor fiber has rank $`n`$ in each degree $`* \leq 2`$.
 - For the Hopf link, degrees $`j = 3, 4`$ give 2 and 2 too, stable from cap 20 with window 6 (2 seconds;
   timings from December 2026). Degrees 5 and 6 are 2 and stable at cap 30 (21 minutes, 2 GB). There, degrees 7 and 8 also give 2, not yet stable.
+  With `basis='classes'` (below), degrees 0 to 6 take 2 minutes and 120 MB at cap 30 with window 6, and degrees 0 to 8
+  are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB).
 
 **Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight and removes
 the components that have one (section 11.5). It repeats this until no certificate is found, since removing one component
@@ -3519,6 +3521,185 @@ Adding a standard unknot beside it gives $`T^*S^2`$ again, in both models (`'tru
 
 From the command line, the surgery script (`legendrian-surgery`, section 12.1) computes symplectic homology with
 `--sh`, and takes the strands through each 1-handle with `--strands-per-handle`.
+
+#### A smaller complex: one cell for each rotation class
+
+`HochschildComplex` has a checked and a hatted element for every rotation of a closed word. Over $`\mathbb{Q}`$ one of
+each for every rotation *class* is enough. This is `RotationComplex` (`surgery/rotation_complex.py`), and
+`compute_symplectic_homology(..., basis='classes')` uses it. The default is `basis='words'`, the complex above.
+
+**Notation.** For a closed word $`v = AB`$ with $`A`$ of length $`g`$, write
+$`T^g v = (-1)^{\vert A \vert \vert B \vert} B A`$, which is $`\mathrm{rot}(v, g + 1)`$. Positions count from 0.
+
+- $`n(v)`$ is the period: the least $`n \geq 1`$ such that the rotation of $`v`$ by $`n`$ letters is $`v`$. And
+  $`m(v)`$ is the length of $`v`$ divided by $`n(v)`$.
+- $`v`$ is good when $`T^{n(v)} v = v`$ and bad when it is $`-v`$, as in section 11.3.
+- $`\mathrm{rep}(v)`$ is the least rotation, and $`r(v)`$ is the number in $`1, \ldots, n(v)`$ with
+  $`T^{r(v)} v = s(v) \, \mathrm{rep}(v)`$, $`s(v) = \pm 1`$. So $`r(v) = n(v)`$ when $`v = \mathrm{rep}(v)`$.
+
+`rotation_data` in `surgery/cyclic_words.py` computes these.
+
+**The cells** are the empty loops $`\tau_i`$ and, for every good word $`w = \mathrm{rep}(w)`$, a plain cell
+$`[w]^{\vee}`$ of degree $`\vert w \vert`$ and a marked cell $`\widehat{[w]}`$ of degree $`\vert w \vert + 1`$. The
+weights are 0 and the weight of $`w`$.
+
+**The differential.** $`\partial \tau_i = 0`$ and:
+
+- **(a)** With $`c(w, w')`$ the coefficient of $`w'`$ in the cyclic differential of $`w`$ (section 11.1),
+
+  ```math
+  \partial \widehat{[w]} = - \sum_{w'} \frac{m(w')}{m(w)} \, c(w, w') \, \widehat{[w']}.
+  ```
+
+  The divisions are exact.
+- **(b)** $`\partial [w]^{\vee}`$ is the cyclic differential of $`w`$ in plain cells, plus the constants of
+  $`\partial w`$ times $`\tau_{\mathrm{top}(c_1)}`$, plus a marked part. For the marked part, take each term $`c \, v`$
+  of $`\partial w`$ with $`v`$ a nonempty word, bad words included. Set $`x = 2`$ and
+  $`I = \{r(v), \ldots, n(v) - 1\}`$ if $`v`$ is good, and $`x = -1`$ and $`I = \{0, \ldots, n(v) - 1\}`$ if it is bad.
+  Then, for every way to write $`v = A e B`$ with a letter $`e`$ and every term $`\lambda b`$ of $`\partial e`$, let
+  $`y = A b B`$. If $`y`$ is not empty and good, add
+
+  ```math
+  c \, x \, (-1)^{\vert A \vert} \, \lambda \, s(y) \, N \; \widehat{[\mathrm{rep}(y)]},
+  ```
+
+  where $`N`$ is the number of positions $`g'`$ of $`y`$ with $`g' + 1 \equiv r(y)`$ mod $`n(y)`$ whose letter comes
+  from a position of $`v`$ in $`I`$. The letters of $`b`$ come from the position of $`e`$, and the others from their own.
+
+**The unknot by hand.** The word $`c^m`$ is bad for even $`m`$, since the first letter passes $`m - 1`$ odd letters. So
+the cells are $`\tau_0`$ and $`[c^m]^{\vee}`$, $`\widehat{[c^m]}`$ for odd $`m`$, one in each degree $`j \geq 0`$. The
+differential is 0, and rank 1 in each degree can be read off:
+
+```pycon
+>>> from legendrian_links.surgery import RotationComplex
+>>> classes = RotationComplex(unknot_q)
+>>> [classes.basis(j, 3) for j in range(6)]
+[(('t', 0),), (('c', (0,)),), (('h', (0,)),), (('c', (0, 0, 0)),), (('h', (0, 0, 0)),), ()]
+
+```
+
+**The Hopf link by hand.** Take $`x, y, p, q`$ of degrees $`-1, 1, 1, 1`$ with $`\partial p = -xy`$ and
+$`\partial q = -yx`$ (the DGA of the plat with crossings `[1, 1]`). The marked part of $`\partial [x y p p]^{\vee}`$ is
+$`-2 \widehat{[x y x y x y]}`$:
+
+- $`\partial(x y p p) = -x y x y p + x y p x y`$. The first word is its own $`\mathrm{rep}`$, so $`I`$ is empty.
+- The second word $`v = x y p x y`$ is good with $`r = 3`$, $`n = 5`$ and sign $`+`$, so its plain cell cancels that of
+  the first word, and $`x = 2`$, $`I = \{3, 4\}`$.
+- Only $`p`$, at position 2, has $`\partial \neq 0`$. It gives $`y = x y x y x y`$ with $`\lambda = -1`$,
+  $`\vert A \vert = 0`$, $`r(y) = n(y) = 2`$ and $`s(y) = 1`$.
+- The positions $`g' = 1, 3, 5`$ of $`y`$ come from positions 1, 2 and 4 of $`v`$. Only 4 is in $`I`$, so $`N = 1`$, and
+  the coefficient is $`1 \cdot 2 \cdot 1 \cdot (-1) \cdot 1 \cdot 1 = -2`$.
+
+```pycon
+>>> from legendrian_links.surgery import QuiverDGA
+>>> hopf_q = QuiverDGA.from_terms([('x', -1, 0, 1), ('y', 1, 1, 0), ('p', 1, 0, 0), ('q', 1, 1, 1)],
+...                               {'p': [(-1, ('x', 'y'))], 'q': [(-1, ('y', 'x'))]})
+>>> hopf_classes = RotationComplex(hopf_q)
+>>> hopf_classes.boundary(('c', (0, 1, 2, 2)))
+{('h', (0, 1, 0, 1, 0, 1)): -2}
+>>> hopf_classes.boundary(('h', (2, 2, 2)))
+{('h', (0, 1, 2, 2)): 1}
+
+```
+
+The last line is formula (a): $`\partial(p p p)`$ has cyclic class $`-3 [x y p p]`$, and
+$`-\tfrac{1}{3} \cdot (-3) = 1`$.
+
+**Why the ranks are the same.** The proof of formulas (a) and (b) below has not been verified by a person. The tests
+compare both formulas with the definition p D1 i - p D1 h D1 i on many examples.
+
+1. *A contraction.* Write the differential of `HochschildComplex` as $`D_0 + D_1`$, where
+   $`D_0(\widehat{v}) = (T v)^{\vee} - v^{\vee}`$ and $`D_0 = 0`$ on the checked words and the $`\tau_i`$. So $`D_1`$
+   sends hatted words to hatted words. Let $`N(v) = \sum_{0 \leq g < n(v)} \widehat{T^g v}`$. Define $`i`$ from the
+   small complex, $`p`$ to it, and $`h`$ by
+
+   ```math
+   \begin{array}{ll}
+   i([w]^{\vee}) = w^{\vee}, & i(\widehat{[w]}) = \tfrac{1}{2} N(w), \\
+   p(v^{\vee}) = s(v) \, [\mathrm{rep}(v)]^{\vee}, &
+     p(\widehat{v}) = 2 s(v) \, \widehat{[\mathrm{rep}(v)]} \text{ if } r(v) = 1, \text{ otherwise } 0, \\
+   h(v^{\vee}) = \displaystyle\sum_{r(v) \leq g < n(v)} \widehat{T^g v}, & h(\widehat{v}) = 0
+   \end{array}
+   ```
+
+   for good $`v`$. For bad $`v`$ let $`p = 0`$ and $`h(v^{\vee}) = -\tfrac{1}{2} N(v)`$, and on the $`\tau_i`$ let
+   $`i = p = 1`$ and $`h = 0`$. Then $`p i = 1`$, $`D_0 h + h D_0 = 1 - i p`$, and $`D_0 i`$, $`p D_0`$, $`h i`$,
+   $`p h`$ and $`h h`$ are 0. The second one, case by case:
+   - On a checked word the sum $`D_0 h`$ telescopes: to $`T^{n} v - T^{r} v = v - s(v) \, \mathrm{rep}(v)`$ for good
+     $`v`$, and to $`-\tfrac{1}{2}(T^{n} v - v) = v`$ for bad $`v`$.
+   - On a hatted good word with $`r(v) \geq 2`$, $`r(T v) = r(v) - 1`$, so
+     $`h((T v)^{\vee}) - h(v^{\vee}) = \widehat{T^{n} v} = \widehat{v}`$.
+   - If $`r(v) = 1`$, then $`r(T v) = n(v)`$, so $`h((T v)^{\vee}) = 0`$ and $`h(v^{\vee}) = N(v) - \widehat{v}`$. The
+     difference is $`\widehat{v} - N(v)`$, and $`N(v) = s(v) N(\mathrm{rep}(v)) = i p (\widehat{v})`$.
+   - On a hatted bad word, $`-\tfrac{1}{2}(N(T v) - N(v)) = -\tfrac{1}{2}(\widehat{T^{n} v} - \widehat{v}) = \widehat{v}`$.
+2. *Perturbation.* Now add $`D_1`$. Since $`h`$ ends in hatted words, $`D_1`$ keeps them and $`h`$ is 0 there,
+   $`h D_1 h = 0`$. So the series of the homological perturbation lemma (Crainic, 2.4 with Remarks 2.3, and 3.2; his
+   $`h`$ is $`-h`$ here) stops after one step. It says that the small complex with the differential
+
+   ```math
+   \partial = p D_1 i - p D_1 h D_1 i
+   ```
+
+   is homotopy equivalent to `HochschildComplex`, by the maps $`i - h D_1 i`$ and $`p - p D_1 h`$.
+3. *The filtration.* All rotations of a word have the same weight, so $`i`$, $`p`$ and $`h`$ keep the weight, and
+   $`D_1`$ lowers it. So the maps of step 2 and their homotopy send every $`F_W`$ to $`F_W`$, and the maps commute with
+   the inclusions $`F_W \to F_{W'}`$. Hence every homology and persistence rank agrees. (Huebschmann's Lemma 2.3 is the
+   perturbation lemma for filtered complexes; his $`h`$ is $`-h`$ here too.)
+4. *The formulas.* Sorted by the letter that $`\partial`$ acts on, $`D_1`$ is
+
+   ```math
+   (*) \qquad D_1(\widehat{T^g v}) = - \sum_{v = A e B} \; \sum_{\lambda b \in \partial e} (-1)^{\vert A \vert} \, \lambda
+     \sum_{g'} \widehat{T^{g'} y}, \qquad y = A b B, \quad 0 \leq g < \mathrm{length}(v),
+   ```
+
+   where $`g'`$ runs over the positions of $`y`$ whose letter comes from position $`g`$ of $`v`$, and an empty $`y`$
+   gives nothing. To see this, compare with the differential at the start of this section, on
+   $`T^g v = s \, (c u)`$ with $`c`$ the letter at position $`g`$:
+   - If $`e = c`$ is the marked letter, then $`u = B A`$ and $`s = (-1)^{\vert A \vert (\vert e \vert + \vert B \vert)}`$.
+     The differential has the terms $`-s \lambda \widehat{\mathrm{rot}(b u, i)}`$. In $`(*)`$, moving $`A`$ behind
+     $`b B`$ gives the sign $`(-1)^{\vert A \vert (\vert e \vert - 1 + \vert B \vert)} = s (-1)^{\vert A \vert}`$, so
+     the terms are the same.
+   - If $`e`$ comes after $`c`$, $`v = A_1 c B_1 e B_2`$, the differential has the sign
+     $`s (-1)^{\vert c \vert + 1 + \vert B_1 \vert}`$. In $`(*)`$ it is
+     $`-(-1)^{\vert A_1 \vert + \vert c \vert + \vert B_1 \vert}`$ times $`s (-1)^{\vert A_1 \vert}`$, the same.
+   - If $`e`$ comes before $`c`$, $`v = A_1 e A_2 c B_1`$, the differential has the sign
+     $`s (-1)^{\vert c \vert + 1 + \vert B_1 \vert + \vert A_1 \vert}`$. In $`(*)`$ it is $`-(-1)^{\vert A_1 \vert}`$
+     times $`s (-1)^{\vert c \vert + \vert B_1 \vert}`$, the same.
+
+   *Formula (b).* On $`[w]^{\vee}`$ the term $`p D_1 i`$ is $`p((\partial w)^{\vee})`$: the cyclic differential and the
+   constants. The other term is $`-p D_1 h((\partial w)^{\vee})`$. Put in $`h`$ and $`(*)`$. By the definition of
+   $`p`$, $`p(\widehat{T^{g'} y})`$ is $`2 s(y) \widehat{[\mathrm{rep}(y)]}`$ if $`y`$ is good and
+   $`g' + 1 \equiv r(y)`$ mod $`n(y)`$, and 0 otherwise. The two minus signs and the factor 2 give $`x = 2`$ for good
+   $`v`$, and the $`-\tfrac{1}{2}`$ in $`h`$ makes it $`x = -1`$ for bad $`v`$.
+
+   *Formula (a).* Let $`M(v)`$ be the sum of $`\widehat{T^g v}`$ over all $`0 \leq g < \mathrm{length}(v)`$. It is
+   $`m(v) N(v)`$ for good $`v`$ and 0 for bad $`v`$. Summing $`(*)`$ over $`g`$ gives $`D_1 M(v) = -M(\partial v)`$,
+   where $`M`$ is extended linearly and is 0 on constants. Since $`h`$ is 0 on hatted words,
+   $`\partial \widehat{[w]} = \tfrac{1}{2} p D_1 N(w)`$. So
+   $`m(w) \, \partial \widehat{[w]} = \tfrac{1}{2} p D_1 M(w) = -\tfrac{1}{2} p M(\partial w)`$, and
+   $`\tfrac{1}{2} p M(v) = m(v) s(v) \widehat{[\mathrm{rep}(v)]}`$ for good $`v`$. This is (a) times $`m(w)`$. The
+   division is exact because $`D_1 N(w)`$ has integer coefficients and $`p`$ has even ones on hatted words.
+
+**Coefficients.** The small complex is defined over $`\mathbb{Z}`$, but the equivalence uses $`\tfrac{1}{2}`$. So it
+gives the ranks over $`\mathbb{Q}`$ and modulo every odd prime, and not modulo 2. In the Laurent model of section 11.7 a
+rotation can shorten a word, so `handle_model='laurent'` refuses `basis='classes'`.
+
+**What the option changes.** `h`, `h_stable` and `h_ranks` are the same. `word_counts` counts the cells, and
+`conventions['complex']` names the complex. The matrices are smaller, so more of them are below `certify_below` and
+`certified` can be true in more degrees, with fewer degrees in the warning about it.
+
+**Times** (December 2026, with `simplify=True` and the default `certify_below`; the cells are those of weight at most
+`max_weight` + `window` in degrees -1 to one above the highest degree computed):
+
+| Link, `max_weight`, `window`, degrees | `basis` | Cells | Time | Memory |
+|---|---|---|---|---|
+| Hopf link, 28, 2, 0 to 6 | `'words'` | 336,358 | 58 s | 270 MB |
+| | `'classes'` | 19,622 | 7.5 s | 80 MB |
+| Trefoil, 10, 2, 0 to 3 | `'words'` | 1,941,341 | 36 s | 1.1 GB |
+| | `'classes'` | 181,491 | 7 s | 130 MB |
+| Hopf link, 32, 2, 0 to 8 | `'classes'` | 86,822 | 48 s | 100 MB |
+
+In the last row all nine ranks are 2 and stable.
 
 ### 11.7 The Laurent handle model
 
@@ -3736,7 +3917,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/l_infinity_h0.py` | $`H_0`$ of the commutative Chekanov–Eliashberg algebra over $`\mathbb{Q}`$ with Ng's Poisson bracket, for the diagrams to which the method applies (`DegreeZeroHomology`, `H0Refused`), and maps between two results (`check_map`) (section 5.6). It uses sympy for Groebner bases. |
 | `l_infinity_plat.py` | The pointed link data of a plat in $`\mathbb{R}^3`$, with the signed words of its disks (section 5.5). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
-| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
+| `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `rotation_complex.py` (the smaller complex of section 11.6), `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
 | `differential_sweep.py` | The sweep of a front that gives the words of the LCH differential of a plat in $`\mathbb{R}^3`$ without its disks (`differential_words`), on plain integers (section 5.7). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
@@ -3845,7 +4026,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | $`H_0`$ with its Poisson bracket (section 5.6) | the ring, lifts and brackets of plats of the unknot, the trefoil, the Hopf link and others; isomorphisms between plats of one link; refusals and bad data; the change of letters on algebraic data and on atlas links; on random plats: the Jacobi identity, the brackets with the relations, the classes of boundaries, of products and of $`\ell_2`$, and two orders of removing the pairs; which atlas links and links of `data/links.json` work | `test_l_infinity_h0.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
 | Invariance | different diagrams of the same link | `test_lch_invariants.py`, `test_handle_augmentations.py`, `test_homotopy.py`, `test_aug_category.py`, `test_rulings.py`, `test_surgery_homology.py` |
-| The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
+| The surgery subpackage, piece by piece | the necklace counts and the Connes complex; cancellation and certificates; the Hochschild complex against the normalized bar complex, the unknot, the stabilized unknot and 1-handles; the smaller complex of section 11.6 against its definition and against the Hochschild complex, on random plats with and without 1-handles, and on Etgü and Lekili's ranks of the $`A_2`$ Milnor fiber; the Laurent handle model; conjugacy classes; the one-relator prediction against the computed ranks | `test_surgery_*.py`, `test_surgery_cancel.py`, `test_surgery_hochschild.py`, `test_surgery_rotation_complex.py`, `test_surgery_laurent.py`, `test_groups.py`, `test_one_relator.py` |
 | Augmentations and linearized homology with 1-handles | | `test_handle_augmentations.py` |
 | LCH of a sample of Petkova and Schwartz's atlas | the run over all 2,696 of its diagrams | `test_petkova_lch.py` |
 | The command-line tools and the web app | expected behavior; `test_web_features.py` also checks that the disks drawn for each LCH generator add up to its differential over $`\mathbb{Z}`$, and that the Python code box runs | `test_cli.py`, `test_web.py`, `test_web_app.py`, `test_web_features.py` |
@@ -4091,6 +4272,12 @@ section, but readers jumping between sections should watch for these.
   `handle_model='etgu-lekili'`.
 - T. Etgü and Y. Lekili, *Koszul duality patterns in Floer theory*, [arXiv:1502.07922](https://arxiv.org/abs/1502.07922).
   Symplectic homology of the $`A_n`$ Milnor fibers (Corollary 42), the check in section 11.6.
+- M. Crainic, *On the perturbation lemma, and deformations*,
+  [arXiv:math/0403266](https://arxiv.org/abs/math/0403266); numbers as in v1. The homological perturbation lemma (2.4,
+  with Remarks 2.3, and 3.2 for special deformation retracts), used for the smaller complex of section 11.6.
+- J. Huebschmann, *Homological perturbations, equivariant cohomology, and Koszul duality*,
+  [arXiv:math/0401160](https://arxiv.org/abs/math/0401160); numbers as in v6. The same lemma for filtered complexes
+  (Lemma 2.3; section 11.6).
 - M. Bäcke, *Contact homology computations for singular Legendrian knots and the surgery formula in two dimensions*,
   [arXiv:2303.12178](https://arxiv.org/abs/2303.12178). The minimal model of the internal algebra of an $`n`$-strand
   handle, Etgü and Lekili's $`K_n`$ (Theorem 1.2 and Proposition 5.17; Remark 5.25 relates it to Etgü and Lekili;
