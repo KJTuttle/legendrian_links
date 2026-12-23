@@ -8,6 +8,16 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
+# A new push cancels the older runs of the same branch or pull request, separately for push and pull_request events.
+# Runs on master, scheduled runs and manual runs are never cancelled: each has a group of its own (run_id), since
+# GitHub also drops the waiting runs of a shared group.
+concurrency:
+  group: >-
+    tests-${{ github.event_name }}-${{
+    (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/master'))
+    && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -20,10 +30,11 @@ jobs:
       - run: ruff check .
       - run: mypy
       # The fast tests, including the doc examples (tests/test_docs.py).
-      - run: python -m pytest
+      # A few tests take much longer than the rest: with worksteal an idle worker takes over tests that wait behind them.
+      - run: python -m pytest -n auto --dist worksteal --durations=15
 
   slow:
-    # About 5 minutes; on pull requests, the schedule and manual runs, not on every push.
+    # About 8 minutes; on pull requests, the schedule and manual runs, not on every push.
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
@@ -32,4 +43,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest -m slow
+      - run: python -m pytest -m slow -n auto --dist worksteal --durations=15

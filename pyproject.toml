@@ -15,7 +15,7 @@ legendrian-surgery = "legendrian_links.cli:surgery"
 legendrian-atlas-scan = "legendrian_links.cli:atlas_scan"
 
 [project.optional-dependencies]
-dev = ["mypy", "pytest", "ruff"]
+dev = ["mypy", "pytest", "pytest-xdist", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
