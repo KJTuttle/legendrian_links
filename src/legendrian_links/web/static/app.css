@@ -222,8 +222,8 @@ td.missing { color: var(--soft); }
   button, input[type=text], input[type=search], input[type=number], select { min-height: 2.75rem; }
   button.disk-term, button.chord, button.aug { min-width: 2.5rem; min-height: 2.5rem; }
   .choice, .choices label, .drawing-options label { min-height: 2.75rem; }
-  summary, .jump a, .tools > a, .exports a, .choices a, .examples a, footer a { padding: 0.65rem 0; }
-  footer a { display: inline-block; }
+  summary, .jump a, .tools > a, .exports a, .choices a, .examples a, footer a, li a { padding: 0.65rem 0; }
+  footer a, li a { display: inline-block; }
 }
 @media print {
   header.top nav, .tools, #form, .jump, .drawing-options, #to-table { display: none; }
