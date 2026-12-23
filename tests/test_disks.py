@@ -1,11 +1,13 @@
 """Tests for disks.py: corners, segments and disks, including the helpers used by the web app and debug logs."""
 import random
 import unittest
+from collections import Counter
 from types import SimpleNamespace
 
 import legendrian_links as ll
 from legendrian_links import aug_sweep, disks, utils
 from legendrian_links.algebra import aug_category
+from legendrian_links.data import LINKS
 from legendrian_links.disks import Disk, DiskCorner
 
 
@@ -27,6 +29,42 @@ class TestDisks(unittest.TestCase):
                  for p in graph.compute_paths_from_vertex(i)]
         self.assertGreater(len(plain), 50)
         self.assertEqual(graph.compute_paths(), plain)
+
+    def check_paths(self, pd):
+        """compute_paths gives the paths of compute_paths_from_vertex from each initial vertex in turn."""
+        graph = pd.disk_graph
+        plain = [p for i in range(len(graph.vertices)) if graph.vertex_is_initial(i)
+                 for p in graph.compute_paths_from_vertex(i)]
+        self.assertEqual(graph.compute_paths(), plain, (pd.n_strands, pd.front_crossings, pd.num_strands_per_handle))
+        self.assertEqual(len(pd.disks), len(plain))
+
+    def test_paths_of_random_plats(self):
+        rng, seen = random.Random(43), Counter()
+        for i in range(400):
+            n = rng.randrange(2, 11)
+            # With an odd number of strands, or for every other plat, some strands go through 1-handles
+            handles = []
+            if n % 2 or i % 2:
+                n_through = rng.randrange(2 - n % 2, n + 1, 2)
+                while sum(handles) < n_through:
+                    handles.append(rng.randrange(1, min(4, n_through - sum(handles)) + 1))
+            pd = ll.PlatDiagram(n, [rng.randrange(n - 1) for _ in range(rng.randrange(13))],
+                                num_strands_per_handle=handles)
+            self.check_paths(pd)
+            seen['with 1-handles' if handles else 'without 1-handles'] += 1
+            seen[n] += 1
+            seen['a stuck vertex'] += len(pd.disk_graph._onward_vertices()) < len(pd.disk_graph.vertices)
+        self.assertEqual({k for k in seen if isinstance(k, int)}, set(range(2, 11)))
+        self.assertGreater(min(seen['with 1-handles'], seen['without 1-handles'], seen['a stuck vertex']), 80, seen)
+
+    def test_paths_of_named_links_and_a_two_copy(self):
+        for link in LINKS.values():
+            self.check_paths(ll.PlatDiagram(link['n_strands'], link['front_crossings'],
+                                            num_strands_per_handle=link.get('num_strands_per_handle')))
+        self.check_paths(ll.PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], n_copy=2))
+
+    def test_paths_of_a_graph_without_disks(self):
+        self.assertEqual(disks.DiskSegmentGraph(n_segments=3).compute_paths(), [])
 
     def test_bad_corner_type(self):
         chord = self.trefoil.disks[0].disk_corners[0].chord
