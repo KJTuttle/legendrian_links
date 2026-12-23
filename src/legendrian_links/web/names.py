@@ -7,6 +7,7 @@ mirror image each one is. A link is never found as its mirror: the mirror is onl
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
@@ -22,7 +23,13 @@ NAMING_NOTE = ('Names follow the Knot Atlas, which has the Rolfsen table for kno
 COMMON_NAMES = {
     'trefoil': ('m(3_1)',),
     'right handed trefoil': ('m(3_1)',),
+    'right trefoil': ('m(3_1)',),
+    'positive trefoil': ('m(3_1)',),
+    't(2,3)': ('m(3_1)',),
+    '(2,3) torus': ('m(3_1)',),
     'left handed trefoil': ('3_1',),
+    'left trefoil': ('3_1',),
+    'negative trefoil': ('3_1',),
     'figure eight': ('4_1',),
     'figure 8': ('4_1',),
     'stevedore': ('6_1', 'm(6_1)'),
@@ -57,13 +64,15 @@ class TableName(NamedTuple):
 
 
 def plain_form(text: str) -> str:
-    """A name without its capitals, spaces and parentheses: M(3_1) and m3_1 are the same."""
-    return re.sub(r'[\s()]', '', text).lower()
+    """A name without its capitals, spaces and parentheses, or the $ and braces of LaTeX, and with subscript digits
+    written after _: M(3_1), $m(3_{1})$ and m3 with a subscript 1 are all m3_1."""
+    lowered = re.sub(r'[\u2080-\u2089]+', lambda digits: '_' + unicodedata.normalize('NFKC', digits[0]), text)
+    return re.sub(r'[\s(){}$]', '', lowered).lower()
 
 
 def common_form(text: str) -> str:
-    """A common name without its capitals, hyphens, 's, and the words knot and link."""
-    words = re.sub(r"['\N{RIGHT SINGLE QUOTATION MARK}]s\b", '', text.lower()).replace('-', ' ').split()
+    """A common name without its capitals, hyphens, 's, the words knot and link, and spaces after commas."""
+    words = re.sub(r"['\N{RIGHT SINGLE QUOTATION MARK}]s\b|(?<=,)\s+", '', text.lower()).replace('-', ' ').split()
     return ' '.join(word for word in words if word not in ('knot', 'link'))
 
 
