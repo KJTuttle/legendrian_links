@@ -285,14 +285,14 @@ function setUpDrawing(drawing) {
     rows.replaceChildren();
     // The bar of links and the drawing together cover at most half the screen while the page scrolls. clientHeight,
     // unlike innerHeight, stays the same when a phone's browser hides its address bar
-    const most = document.documentElement.clientHeight / 2 - bar.offsetHeight;
+    const most = Math.floor(document.documentElement.clientHeight / 2) - bar.offsetHeight;
     if (inRows) {
       fillRows(room);
     } else {
       const fitted = Math.min(room, grow * viewWidth);
       let width = size === 'full' ? Math.max(viewWidth, fitted) : fitted;
       // A fitted drawing shrinks for that, as long as it stays readable
-      const frame = drawing.offsetHeight - svg.getBoundingClientRect().height;
+      const frame = Math.ceil(drawing.offsetHeight - svg.getBoundingClientRect().height);
       const lower = (most - frame) * viewWidth / viewHeight;
       if (keepBox.checked && size === 'fit' && lower >= shrink * viewWidth) width = Math.min(width, lower);
       svg.style.width = `${width}px`;
