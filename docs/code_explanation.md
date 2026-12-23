@@ -493,11 +493,12 @@ $`L_-(R)`$, so two grids have the same $`L_-`$ exactly when their column reversa
 **The moves.** Grids are taken up to translation, that is up to cyclic permutations of the columns and of the rows.
 
 - An *exchange move* (DS, Definition 4.2) moves an edge to a free place, across a rectangle of the torus that contains
-  no other corner of the grid. It keeps the size of the grid, $`L_+`$ and $`L_-`$. `exchange_moves` lists the simplest ones: two neighbouring columns with corners in rows
-  $`\{a, b\}`$ and $`\{c, d\}`$ are swapped when the four rows are different and $`c, d`$ lie in the same one of the
-  two arcs into which $`a, b`$ cut the circle of rows. The last column is a neighbour of the first, and the same holds
-  for rows. Every exchange move is a chain of such swaps, up to translation (Dynnikov,
-  [arXiv:1911.11806v1](https://arxiv.org/abs/1911.11806v1), start of the proof of Proposition 5.4).
+  no other corner of the grid. It keeps the size of the grid, $`L_+`$ and $`L_-`$. `exchange_moves` lists the simplest
+  ones: two neighbouring columns with corners in rows $`\{a, b\}`$ and $`\{c, d\}`$ are swapped when the four rows are
+  different and $`c, d`$ lie in the same one of the two arcs into which $`a, b`$ cut the circle of rows. The last column
+  is a neighbour of the first, and the same holds for rows. Every exchange move is a chain of such swaps, up to
+  translation (Dynnikov, [arXiv:1911.11806v1](https://arxiv.org/abs/1911.11806v1), start of the proof of Proposition
+  5.4).
 - The *exchange class* of a grid is everything that exchange moves reach from it. It is finite. `exchange_class`
   returns all of it, or raises `TooManyGrids` at its limit.
 - A *stabilization* (DS, Definition 4.3) replaces a corner by the three other corners of a small new square, so the
