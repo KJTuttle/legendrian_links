@@ -1,7 +1,9 @@
 {% macro drawing(ctx, disks=none, chord_marks=none, standalone=false) -%}
-{#- On a page, a small drawing grows to fill the width, up to grow times its size; a large one keeps its size and scrolls #}
+{#- On a page, a drawing fits the width between shrink and grow times its size, and scrolls when that is too wide.
+    setUpDrawing in app.js does better: it can wrap the drawing into rows #}
+{%- set shrink = 0.7 -%}
 {%- set grow = 1.6 -%}
-<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ ctx['width'] }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" {% endif %}{% if not standalone %}data-left="{{ ctx['left_x'] }}" data-increment="{{ ctx['increment'] }}" data-columns="{{ ctx['columns'] }}" {% endif %}class="plat" height="{{ ctx["height"] + ctx["view_top"] }}" width="{{ ctx["width"] }}" viewBox="0 {{ -ctx["view_top"] }} {{ ctx["width"] }} {{ ctx["height"] + ctx["view_top"] }}" font-family="Arial, sans-serif">
+<svg {% if standalone %}xmlns="http://www.w3.org/2000/svg" {% else %}style="width: max({{ (ctx['width'] * shrink) | round | int }}px, min(100%, {{ (ctx['width'] * grow) | round | int }}px)); height: auto" data-shrink="{{ shrink }}" data-grow="{{ grow }}" data-left="{{ ctx['left_x'] }}" data-increment="{{ ctx['increment'] }}" data-columns="{{ ctx['columns'] }}" {% endif %}class="plat" height="{{ ctx["height"] + ctx["view_top"] }}" width="{{ ctx["width"] }}" viewBox="0 {{ -ctx["view_top"] }} {{ ctx["width"] }} {{ ctx["height"] + ctx["view_top"] }}" font-family="Arial, sans-serif">
   {% if disks and disks["drawn"] %}
   <g class="disks">{% for path in disks["paths"] %}<path id="disk-{{ loop.index0 }}" data-mark="disk-{{ loop.index0 }}" d="{{ path }}" visibility="hidden"/>{% endfor %}</g>
   {% endif %}

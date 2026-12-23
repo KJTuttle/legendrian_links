@@ -481,9 +481,11 @@ class TestPages(unittest.TestCase):
     def test_wide_drawing_options(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
-        # The two boxes the page's script reads, the box it wraps into rows, and what it needs from the drawing
-        for part in ('id="wrap-rows"', 'id="fit-width"', '<div class="drawing-rows" hidden>', '<g class="y-labels">',
-                     'class="label-backdrop"', 'data-left="60" data-increment="50" data-columns="7"'):
+        # The menu the page's script reads, the box it wraps into rows, and what it needs from the drawing
+        for part in ('<select id="drawing-size">', '<option value="fit">', '<option value="rows">',
+                     '<option value="full">', '<div class="drawing-rows" hidden>', '<g class="y-labels">',
+                     'class="label-backdrop"',
+                     'data-shrink="0.7" data-grow="1.6" data-left="60" data-increment="50" data-columns="7"'):
             self.assertIn(part, html)
         # Each disk and chord mark says what it marks, so a copy of it in a row can be found too
         self.assertEqual(set(re.findall(r'<path id="disk-(\d+)" data-mark="disk-(\d+)"', html)),
@@ -556,11 +558,11 @@ class TestPages(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<td data-i="\d+" data-j="\d+"', pairs)), n * n)
         self.assertEqual(len(re.findall(r'<tr class="aug-row" data-aug="\d+">', augs)), n)
 
-    def test_small_drawings_grow(self):
+    def test_drawings_fit_the_page(self):
         with app_config():
             _, html = self.get('/?link=m3_1')
-            # A small drawing grows to fill the page, up to 1.6 times its size, and never shrinks below it
-            self.assertIn('style="width: max(436px, min(100%, 698px)); height: auto"', html)
+            # Without the page's script, a drawing fits the page between 0.7 and 1.6 times its size
+            self.assertIn('style="width: max(305px, min(100%, 698px)); height: auto"', html)
             # The drawing alone, as a file, keeps its size
             self.assertNotIn(b'max(', self.client.get('/draw.svg?link=m3_1').data)
 

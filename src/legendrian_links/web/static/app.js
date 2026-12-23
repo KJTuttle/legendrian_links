@@ -155,8 +155,16 @@ function showDrawing(from, marks) {
   // to where the tap was
   const shown = Array.from(marks).find((m) => m.closest('svg').getBoundingClientRect().width > 0);
   if (!shown) return;
-  const box = shown.getBoundingClientRect();
-  if (box.bottom > 0 && box.top < window.innerHeight) return;
+  const mark = shown.getBoundingClientRect();
+  const scroller = shown.closest('.drawing-box');
+  if (scroller) {
+    // A drawing at full size can be wider than its box
+    const view = scroller.getBoundingClientRect();
+    if (mark.left < view.left || mark.right > view.right) {
+      scroller.scrollBy({left: (mark.left + mark.right - view.left - view.right) / 2, behavior: 'smooth'});
+    }
+  }
+  if (mark.bottom > 0 && mark.top < window.innerHeight) return;
   shown.closest('svg').scrollIntoView({behavior: 'smooth', block: 'center'});
   if (!backButton) {
     backButton = document.createElement('button');
@@ -204,76 +212,92 @@ document.addEventListener('click', (event) => {
   }
 });
 
-// --- Wide drawings: wrapped into rows or fit to the page width, as the two boxes above the drawing say, with the
-// strand numbers kept in view while the drawing scrolls ---
+// --- The size of the drawing ---
 
-function setUpDrawing(box) {
+function getSetting(name) {
+  try { return localStorage.getItem(name); } catch { return null; }
+}
+
+function saveSetting(name, value) {
+  try { localStorage.setItem(name, value); } catch { /* it lasts for this page */ }
+}
+
+function savedDrawingSize() {
+  // drawing-wrap and drawing-fit are two boxes that the menu replaced
+  return getSetting('drawing-size') || (getSetting('drawing-wrap') === '1' && 'rows') ||
+    (getSetting('drawing-fit') === '1' && 'fit') || null;
+}
+
+function setUpDrawing(drawing) {
+  const box = drawing.querySelector('.drawing-box');
+  const rows = drawing.querySelector('.drawing-rows');
   const svg = box.querySelector('svg.plat');
-  const rows = box.parentElement.querySelector('.drawing-rows');
-  const wrapBox = document.getElementById('wrap-rows');
-  const fitBox = document.getElementById('fit-width');
-  if (!svg || !rows || !wrapBox || !fitBox) return;
-  const pageStyle = svg.getAttribute('style') || '';
+  const sizeMenu = document.getElementById('drawing-size');
   const [, viewY, viewWidth, viewHeight] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
-  const left = Number(svg.dataset.left);
-  const step = Number(svg.dataset.increment);
-  const columns = Number(svg.dataset.columns);
+  const [left, step, columns, shrink, grow] = ['left', 'increment', 'columns', 'shrink', 'grow']
+    .map((name) => Number(svg.dataset[name]));
   const labels = svg.querySelector('g.y-labels');
-  // The choices stay for the next page
-  wrapBox.checked = localStorage.getItem('drawing-wrap') === '1';
-  fitBox.checked = localStorage.getItem('drawing-fit') === '1';
+  let chosen = savedDrawingSize();
 
   function pinLabels() {
     // Move the strand numbers by as much as the drawing has scrolled, in the drawing's own units
-    if (!labels) return;
     const width = svg.getBoundingClientRect().width;
     labels.setAttribute('transform', width ? `translate(${box.scrollLeft * viewWidth / width},0)` : '');
   }
 
-  function layout() {
-    const room = box.parentElement.clientWidth;
-    rows.textContent = '';
-    // Columns that fit in a row at the drawing's own size, after the strand numbers and the 1-handle boxes. The rows
-    // share the columns evenly, so the last row is never a short stub
-    const fits = Math.max(4, Math.floor((room - left - 30) / step));
+  function fillRows(room) {
+    // The columns that fit in a row after the strand numbers, in smaller print on a phone. The rows share the columns
+    // evenly, so the last row is never a short stub
+    const scale = room < 600 ? shrink : 1;
+    const fits = Math.max(4, Math.floor((room / scale - left) / step));
     const perRow = Math.ceil(columns / Math.ceil(columns / fits));
-    if (wrapBox.checked && fits < columns) {
-      for (let start = 0; start < columns; start += perRow) {
-        const end = Math.min(columns, start + perRow);
-        // Each row starts one column-width before its first column, where its strand numbers go
-        const x0 = step * start;
-        const x1 = end === columns ? viewWidth : left + step * end;
-        const row = svg.cloneNode(true);
-        row.removeAttribute('style');
-        row.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
-        row.setAttribute('viewBox', `${x0} ${viewY} ${x1 - x0} ${viewHeight}`);
-        row.setAttribute('width', x1 - x0);
-        row.setAttribute('height', viewHeight);
-        const rowLabels = row.querySelector('g.y-labels');
-        if (rowLabels) {
-          rowLabels.setAttribute('transform', `translate(${x0},0)`);
-          const backdrop = rowLabels.querySelector('.label-backdrop');
-          if (backdrop && start > 0) { backdrop.setAttribute('width', left); }
-        }
-        rows.appendChild(row);
-      }
-      box.hidden = true;
-      rows.hidden = false;
-    } else {
-      box.hidden = false;
-      rows.hidden = true;
-      const tooWide = Number(svg.getAttribute('width')) > room;
-      svg.setAttribute('style', fitBox.checked && tooWide ? 'width: 100%; height: auto' : pageStyle);
+    const parts = [];
+    for (let start = 0; start < columns; start += perRow) {
+      const end = Math.min(columns, start + perRow);
+      // Each row starts one column-width before its first column, where its strand numbers go
+      parts.push([start, step * start, end === columns ? viewWidth : left + step * end]);
     }
-    pinLabels();
+    const widest = Math.max(...parts.map(([, x0, x1]) => x1 - x0));
+    rows.replaceChildren(...parts.map(([start, x0, x1]) => {
+      const row = svg.cloneNode(true);
+      row.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+      row.setAttribute('viewBox', `${x0} ${viewY} ${x1 - x0} ${viewHeight}`);
+      row.setAttribute('width', x1 - x0);
+      row.setAttribute('style', `width: ${(x1 - x0) * Math.min(1, room / widest)}px; height: auto`);
+      const rowLabels = row.querySelector('g.y-labels');
+      rowLabels.setAttribute('transform', `translate(${x0},0)`);
+      if (start > 0) rowLabels.querySelector('.label-backdrop').setAttribute('width', left);
+      return row;
+    }));
   }
 
-  wrapBox.addEventListener('change', () => { localStorage.setItem('drawing-wrap', wrapBox.checked ? '1' : '0'); layout(); });
-  fitBox.addEventListener('change', () => { localStorage.setItem('drawing-fit', fitBox.checked ? '1' : '0'); layout(); });
+  function layout() {
+    const room = drawing.clientWidth;
+    // Without a choice: fit to the page while that stays readable, else rows
+    const size = chosen || (room >= shrink * viewWidth ? 'fit' : 'rows');
+    sizeMenu.value = size;
+    const inRows = size === 'rows' && room < viewWidth;
+    box.hidden = inRows;
+    rows.hidden = !inRows;
+    rows.replaceChildren();
+    if (inRows) {
+      fillRows(room);
+    } else {
+      const fitted = Math.min(room, grow * viewWidth);
+      svg.style.width = `${size === 'full' ? Math.max(viewWidth, fitted) : fitted}px`;
+      pinLabels();
+    }
+  }
+
+  sizeMenu.addEventListener('change', () => {
+    chosen = sizeMenu.value;
+    saveSetting('drawing-size', chosen);
+    layout();
+  });
   box.addEventListener('scroll', pinLabels);
   let timer = null;
   window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(layout, 150); });
   layout();
 }
 
-document.querySelectorAll('.drawing-box').forEach(setUpDrawing);
+document.querySelectorAll('.drawing').forEach(setUpDrawing);

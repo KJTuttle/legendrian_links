@@ -98,10 +98,14 @@
 {% if disks and disks["n_disks"] and not disks["drawn"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
 {% endif %}
-<p class="hint drawing-options js-only">For a drawing wider than the page:
-  <label><input type="checkbox" id="wrap-rows"> Wrap into rows</label>
-  <label><input type="checkbox" id="fit-width"> Fit to page width</label>
-  <button type="button" class="clear-marks">Clear marks</button></p>
+<div class="drawing-options js-only">
+  <label>Size <select id="drawing-size">
+    <option value="fit">Fit to page width</option>
+    <option value="rows">Wrap into rows</option>
+    <option value="full">Full size</option>
+  </select></label>
+  <button type="button" class="clear-marks">Clear marks</button>
+</div>
 </section>
 <div class="drawing">
 <div class="scroll drawing-box">

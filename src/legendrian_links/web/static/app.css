@@ -97,9 +97,10 @@ pre.code { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; p
 .search-menu li[aria-selected=true], .search-menu li:hover:not(.heading) { background: #e8f0fe; }
 .search-menu .ready { color: #188038; margin-right: 0.3rem; }
 .search-menu .detail { color: #666; font-size: 0.85em; }
-/* Wide drawings: the options, and the rows of a drawing wrapped into rows */
-.drawing-options label { margin-left: 0.8rem; white-space: nowrap; }
-.drawing-rows svg.plat { display: block; max-width: 100%; height: auto; margin: 0 0 0.6rem; }
+/* The drawing, and its size */
+.drawing-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.2rem; margin: 0.5rem 0; }
+.drawing svg.plat { display: block; }
+.drawing-rows svg.plat { margin-bottom: 0.6rem; }
 /* Marks in the drawing */
 svg.plat .disks path { fill: rgba(255, 153, 0, 0.45); stroke: none; }
 svg.plat .disks path.on, svg.plat .chord-mark.on { visibility: visible; }
