@@ -5,12 +5,13 @@ DS is Dynnikov-Shastin, arXiv:1810.06460v4. Grids are written X / O as GridDiagr
 import doctest
 import random
 import unittest
+from itertools import pairwise
 
 import pytest
 
 from legendrian_links import PlatDiagram, grid_equivalence
 from legendrian_links.grid_diagrams import GridDiagram
-from legendrian_links.grid_equivalence import XO, exchange_class, exchange_moves, normal_form, stabilize
+from legendrian_links.grid_equivalence import XO, exchange_class, exchange_moves, find_link, normal_form, stabilize
 
 G = XO((3, 5, 2, 4, 1), (4, 1, 3, 5, 2))
 G_CLASS = [XO((3, 5, 2, 4, 1), (4, 1, 3, 5, 2)), XO((1, 2, 5, 4, 3), (2, 3, 1, 5, 4)),
@@ -263,6 +264,64 @@ class TestStabilizations(unittest.TestCase):
         for column, corner in [(0, 'NE'), (6, 'NE'), (1, 'N'), (1, 'ne')]:
             with self.assertRaises(ValueError, msg=(column, corner)):
                 stabilize(*G, column, corner)
+
+
+def minus(grid):
+    """-R: the X's and the O's swapped, for the same knots with the other orientation."""
+    return XO(grid.O, grid.X)
+
+
+def mu(grid):
+    """mu(R): the grid turned by 180 degrees, for the Legendrian mirrors (DS, p. 15)."""
+    n = len(grid.X)
+    return XO(*(tuple(n + 1 - r for r in reversed(rows)) for rows in grid))
+
+
+FIGURE_EIGHT = XO((6, 1, 4, 5, 3, 2), (3, 5, 6, 2, 1, 4))
+
+
+class TestFindLink(unittest.TestCase):
+
+    def corners(self, link):
+        return [[s.corner for s in side] for side in (link.stabilizations_1, link.stabilizations_2)]
+
+    def test_translates_need_no_stabilization(self):
+        link = find_link(G, normal_form(*G), 'I').link
+        self.assertEqual((link.path, self.corners(link)), ((normal_form(*G),), [[], []]))
+
+    def test_path_inside_an_exchange_class(self):
+        start, goal = XO((1, 2, 5, 4, 3), (2, 3, 1, 5, 4)), XO((1, 3, 5, 4, 2), (2, 4, 1, 5, 3))
+        path = find_link(start, goal, 'II').link.path
+        self.assertEqual((path[0], path[-1]), (normal_form(*start), normal_form(*goal)))
+        for grid, moved in pairwise(path):
+            self.assertIn(moved, {normal_form(*g) for g in exchange_moves(*grid)})
+
+    def test_figure_eight_and_its_reverse(self):
+        """Links of both types with one stabilization, and no exchange moves between the grids."""
+        reverse = minus(FIGURE_EIGHT)
+        for link_type in ('I', 'II'):
+            self.assertEqual(find_link(FIGURE_EIGHT, reverse, link_type).outcome, 'none')
+            self.assertEqual(find_link(FIGURE_EIGHT, reverse, link_type, 1).outcome, 'found')
+
+    def test_corners_can_differ_on_the_two_sides(self):
+        link = find_link(minus(DS_GRIDS['9_43 1R']), DS_GRIDS['9_43 2R'], 'I', 1).link
+        self.assertEqual(self.corners(link), [['NE'], ['SW']])
+
+    def test_reversed_link(self):
+        link = find_link(FIGURE_EIGHT, minus(FIGURE_EIGHT), 'I', 1).link
+        back = link.reversed()
+        self.assertEqual((back.grid_1, back.path[0], back.reversed()), (link.grid_2, link.path[-1], link))
+
+    def test_different_sizes(self):
+        grid = DS_GRIDS['9_42 R']
+        for corner, link_type in [('NE', 'I'), ('SW', 'I'), ('NW', 'II'), ('SE', 'II')]:
+            larger = stabilize(*grid, 3, corner)
+            link = find_link(grid, larger, link_type).link
+            self.assertEqual(self.corners(link), [[corner], []])
+            self.assertEqual(find_link(larger, grid, {'I': 'II', 'II': 'I'}[link_type]).outcome, 'none')
+
+    def test_the_limit_is_not_none(self):
+        self.assertEqual(find_link(FIGURE_EIGHT, minus(FIGURE_EIGHT), 'I', 1, max_grids=3).outcome, 'limit')
 
 
 if __name__ == '__main__':

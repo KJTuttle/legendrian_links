@@ -19,7 +19,10 @@ Moves. An exchange move (DS, Definition 4.2) keeps the size of the grid, L+ and 
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from typing import Literal, NamedTuple
+
+from .grid_diagrams import GridDiagram
 
 MAX_SIZE = 255    # the largest grid whose code (_code) is made: its entries are bytes
 
@@ -36,6 +39,17 @@ class XO(NamedTuple):
     """The rows of the X's and of the O's of a grid, column by column, as GridDiagram.from_xo reads them by default."""
     X: tuple[int, ...]
     O: tuple[int, ...]
+
+
+def _reverse_columns(grid: XO) -> XO:
+    """The grid with its columns in reverse order. Its L+ is the mirror image of L- of the grid."""
+    return XO(grid.X[::-1], grid.O[::-1])
+
+
+def _classical(X: Sequence[int], O: Sequence[int]) -> tuple[int, int]:
+    """(tb, rot) of L+ of a grid of a knot. For L- give the grid with its columns in reverse order."""
+    diagram = GridDiagram.from_xo(list(X), list(O))
+    return diagram.tb()[0], diagram.rot()[0]
 
 
 class TooManyGrids(Exception):
@@ -211,3 +225,137 @@ def exchange_class(X: Sequence[int], O: Sequence[int], max_grids: int = 100_000)
     if max_grids < 1:
         raise ValueError(f"max_grids must be at least 1, not {max_grids}")
     return frozenset(_xo_from_code(code) for code in _exchange_codes(_code(X, O), max_grids))
+
+
+# ---- links ----
+
+class Stabilization(NamedTuple):
+    """The stabilization at the X of a column, numbered from 1, that leaves a corner empty (see stabilize)."""
+    column: int
+    corner: Corner
+
+
+@dataclass(frozen=True)
+class Link:
+    """A link between two grids: stabilizations of one type of each (or none) that lie in one exchange class.
+
+    A link of type I proves that the grids have the same L+, and a link of type II that they have the same L- (DS,
+    Theorem 4.1). path goes from the stabilized grid_1 to the stabilized grid_2, both up to translation, by one
+    exchange move at a time. Its grids are normal forms."""
+    type: LinkType
+    grid_1: XO
+    grid_2: XO
+    stabilizations_1: tuple[Stabilization, ...]
+    stabilizations_2: tuple[Stabilization, ...]
+    path: tuple[XO, ...]
+
+    def reversed(self) -> Link:
+        """The same link from grid_2 to grid_1."""
+        return Link(self.type, self.grid_2, self.grid_1, self.stabilizations_2, self.stabilizations_1,
+                    self.path[::-1])
+
+
+class PathSearch(NamedTuple):
+    """The outcome of a search: 'found', 'none' when there is no path, or 'limit' when the limit stopped it."""
+    outcome: Literal['found', 'none', 'limit']
+    path: tuple[bytes, ...] = ()
+
+
+def _path_back(parents: dict[bytes, bytes | None], code: bytes | None) -> list[bytes]:
+    """The codes from code back to where its side of the search started."""
+    path = []
+    while code is not None:
+        path.append(code)
+        code = parents[code]
+    return path
+
+
+def _find_path(start: bytes, goal: bytes, max_grids: int) -> PathSearch:
+    """A path of swaps between two grids, given by their codes, searched from both ends at once. The side with the
+    smaller frontier grows. If one side is exhausted, its whole exchange class was seen and there is no path. The
+    limit is on the number of grids that both sides have seen together."""
+    if start == goal:
+        return PathSearch('found', (start,))
+    parents: list[dict[bytes, bytes | None]] = [{start: None}, {goal: None}]
+    frontiers = [[start], [goal]]
+    while frontiers[0] and frontiers[1]:
+        side = 0 if len(frontiers[0]) <= len(frontiers[1]) else 1
+        ours, theirs = parents[side], parents[1 - side]
+        frontier = []
+        for code in frontiers[side]:
+            for neighbour in _neighbours(code):
+                if neighbour in ours:
+                    continue
+                if neighbour in theirs:
+                    half, other_half = _path_back(ours, code)[::-1], _path_back(theirs, neighbour)
+                    path = half + other_half
+                    return PathSearch('found', tuple(path if side == 0 else path[::-1]))
+                if len(ours) + len(theirs) >= max_grids:
+                    return PathSearch('limit')
+                ours[neighbour] = code
+                frontier.append(neighbour)
+        frontiers[side] = frontier
+    return PathSearch('none')
+
+
+def _corner_choices(
+    link_type: LinkType, rot_1: int, number_1: int, rot_2: int, number_2: int
+) -> list[tuple[list[Corner], list[Corner]]]:
+    """The corners to try for number_1 stabilizations of one grid and number_2 of another, for a link of a type.
+
+    rot_1 and rot_2 are the rotation numbers of the knots that the type does not keep. Exchange moves keep them, so
+    they must agree after the stabilizations. Choices that use both corners evenly come first; the order is only a
+    matter of speed."""
+    up, down = CORNERS[link_type]
+    choices = []
+    for ups_1 in range(number_1 + 1):
+        rot = rot_1 + 2 * ups_1 - number_1
+        ups_2, odd = divmod(rot - rot_2 + number_2, 2)
+        if not odd and 0 <= ups_2 <= number_2:
+            unevenness = abs(2 * ups_1 - number_1) + abs(2 * ups_2 - number_2)
+            choices.append((unevenness, ups_1, ups_2))
+    return [([up] * ups_1 + [down] * (number_1 - ups_1), [up] * ups_2 + [down] * (number_2 - ups_2))
+            for _, ups_1, ups_2 in sorted(choices)]
+
+
+def _stabilize_first_column(grid: XO, corners: Sequence[Corner]) -> XO:
+    """The grid stabilized at the X of column 1, once for each corner in turn."""
+    for corner in corners:
+        grid = stabilize(*grid, 1, corner)
+    return grid
+
+
+class LinkSearch(NamedTuple):
+    """The outcome of find_link: 'found' with the link, 'none' when every search showed that there is no path, or
+    'limit' when no link was found and the limit stopped at least one search."""
+    outcome: Literal['found', 'none', 'limit']
+    link: Link | None = None
+
+
+def find_link(grid_1: XO, grid_2: XO, link_type: LinkType, stabilizations: int = 0, max_grids: int = 100_000
+              ) -> LinkSearch:
+    """Search for a link of the given type between two grids of knots.
+
+    stabilizations is the number of stabilizations on the larger grid. The smaller one gets as many more as the sizes
+    differ. They are all made at the X of the first column, and every choice of corners of the type that can give a
+    link is tried. 'none' is about these stabilizations only: others, or more of them, may still give a link.
+    max_grids limits each search for a path."""
+    _check_grid(*grid_1)
+    _check_grid(*grid_2)
+    # The knots that the type keeps, and those whose rot it changes
+    kept, changed = [[_classical(*grid) for grid in grids] for grids in (
+        (grid_1, grid_2), (_reverse_columns(grid_1), _reverse_columns(grid_2)))][::1 if link_type == 'I' else -1]
+    if kept[0] != kept[1]:
+        return LinkSearch('none')
+    larger = max(len(grid_1.X), len(grid_2.X)) + stabilizations
+    limited = False
+    for corners_1, corners_2 in _corner_choices(link_type, changed[0][1], larger - len(grid_1.X),
+                                                changed[1][1], larger - len(grid_2.X)):
+        search = _find_path(_code(*_stabilize_first_column(grid_1, corners_1)),
+                            _code(*_stabilize_first_column(grid_2, corners_2)), max_grids)
+        if search.outcome == 'found':
+            return LinkSearch('found', Link(
+                link_type, grid_1, grid_2, tuple(Stabilization(1, corner) for corner in corners_1),
+                tuple(Stabilization(1, corner) for corner in corners_2), tuple(map(_xo_from_code, search.path))))
+        limited |= search.outcome == 'limit'
+    return LinkSearch('limit' if limited else 'none')
