@@ -14,7 +14,9 @@ section says which). All runs below were made in December 2026.
 | [Separating Legendrians](#separating-legendrians-with-the-same-classical-invariants) | 7,700 pairs | 609 proven distinct | no |
 | [Symplectic homology](#symplectic-homology) | 5 manifolds | matches the known answers | `tests/test_surgery_hochschild.py`, `tests/test_surgery_laurent.py` |
 
-Run the fast tests with `python -m pytest` and the slow ones with `python -m pytest -m slow` (about 5 minutes).
+Run the fast tests with `python -m pytest -n auto` and the slow ones with
+`python -m pytest -m slow -n auto --dist worksteal` (2 to 3 minutes and about 8 minutes on GitHub). Without
+`-n auto` the tests run one after another, the slow ones in 12 to 20 minutes.
 
 ## Two-component link atlas
 

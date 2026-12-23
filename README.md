@@ -1321,6 +1321,9 @@ $ python -m pytest
 ```
 
 - Tests marked `slow` are left out by default. Run them with `python -m pytest -m slow`, or everything with `python -m pytest -m ""`.
+- To run the tests in parallel, add `-n auto` (one worker for each processor): `python -m pytest -n auto`, or `python -m pytest -m slow -n auto --dist worksteal` for the slow ones. This needs `pytest-xdist`, which the `dev` extra installs; with an older installation, run `python -m pip install -e ".[dev]"` again.
+- On GitHub the fast tests take 2 to 3 minutes and the slow ones about 8 minutes. One after another they take 4 to 7 minutes and 12 to 20 minutes.
+- A change to `src/legendrian_links/data/` needs the slow tests too, since some of them list every example.
 - `python -m unittest discover -s tests` also works.
 
 ### Linting and type checking
@@ -1338,6 +1341,8 @@ This checks for unused imports and variables, undefined names, unsorted imports,
 
 - The fast tests and the ruff check run on GitHub on every push and pull request.
 - The slow tests run on every pull request, every Monday, and from the repository's Actions tab (Run workflow).
+- Both run in parallel, and their logs list the 15 slowest tests.
+- A new push cancels the older runs of the same branch or pull request. Runs on `master`, scheduled runs and manual runs are never cancelled.
 
 ### Code conventions
 

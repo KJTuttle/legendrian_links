@@ -34,7 +34,7 @@ jobs:
       - run: python -m pytest -n auto --dist worksteal --durations=15
 
   slow:
-    # About 5 minutes; on pull requests, the schedule and manual runs, not on every push.
+    # About 8 minutes; on pull requests, the schedule and manual runs, not on every push.
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
