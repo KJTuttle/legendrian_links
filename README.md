@@ -729,7 +729,7 @@ Two plats work the same way. The next two are the knot of type $9_{42}$ above an
 ('different', True)
 ```
 
-- **The assumption.** If tb or the rotation numbers differ, `'different'` needs no assumption, and neither does `'same'`. Any other `'different'` needs `trivial_symmetry=True`. With it you state, from a published source, that the orientation-preserving symmetry group of the knot is trivial. The code cannot check this, and the answer can be wrong if it is not true. Dynnikov and Shastin prove it for $9_{42}$, $9_{43}$, $9_{44}$, $9_{45}$, $10_{128}$ and $10_{160}$ (Proposition 6.1).
+- **The assumption.** If tb or the rotation numbers differ, `'different'` needs no assumption, and neither does `'same'`. Any other `'different'` rests on Theorem 4.2 and needs `trivial_symmetry=True`. With it you state that the orientation-preserving symmetry group of the knot is trivial: only the identity keeps the orientations of both $S^3$ and the knot, up to isotopy. `compare_legendrian_knots` does not check this, and such a `'different'` can be wrong if it is not true. [Is the symmetry group trivial?](#is-the-symmetry-group-trivial) lists three ways to find out.
 - **`'undecided'`** does not mean that the knots are the same, or that they are hard to tell apart. It means only that this search did not decide. `comparison.reason` says whether a limit was reached, or whether only the assumption is missing.
 - **Options.** `max_stabilizations` (1) and `max_grids` (100,000) bound the search. `through=[...]` gives further grids or plats of the same knot as steps between the two.
 - **`find_steps`** (0) is the number of rounds in which the program looks for such steps itself. From plats, `'different'` often needs it: of the 48 pairs that the tests take from the paper as different, 24 needed 1 or 2 rounds when given as plats. It can take much longer: `find_steps=2` took up to about 40 seconds on them.
@@ -739,6 +739,70 @@ Two plats work the same way. The next two are the knot of type $9_{42}$ above an
 - **Reverse and Legendrian mirror.** For a grid, compare the knot with `GridDiagram.from_xo(O, X)` for its reverse, and with `GridDiagram.from_xo([n + 1 - x for x in reversed(X)], [n + 1 - o for o in reversed(O)])`, where `n = len(X)`, for its Legendrian mirror. Orientation counts everywhere.
 
 It is for knots, not links. `aug_invariants.distinguishing_value` compares two knots by their augmentations instead (see [Homotopy of augmentations](#homotopy-of-augmentations)). The [code explanation](docs/code_explanation.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
+
+#### Is the symmetry group trivial?
+
+There are three ways to find out whether you can pass `trivial_symmetry=True`.
+
+**1. The test in this package.** `symmetry_test.trivial_symmetry_test` answers `'trivial'` or `'undecided'`. It uses the Alexander polynomial to exclude every period and every free period of the knot, as Dynnikov and Shastin do in their Proposition 6.2, and you have to know that the knot is hyperbolic. For $9_{42}$:
+
+```python
+>>> from legendrian_links.knot_diagrams import alexander_polynomial, planar_diagram_code
+>>> from legendrian_links.symmetry_test import trivial_symmetry_test
+>>> alexander_polynomial(knot)    # {power: coefficient}
+{0: -1, 1: 2, 2: -1, 3: 2, 4: -1}
+>>> trivial_symmetry_test(knot).reason.name
+'NOT_KNOWN_HYPERBOLIC'
+>>> trivial_symmetry_test(knot, hyperbolic=True).answer
+'trivial'
+```
+
+- **`'undecided'`** says nothing about the group. It is common, mostly because the polynomial allows a period 2. That happens for $10_{128}$, whose group is trivial. `reason` says which step ended the test.
+- **`hyperbolic=True`** is your statement, and `'trivial'` can be wrong if it is not true. Run the test without it first: if the reason is not `NOT_KNOWN_HYPERBOLIC`, it would not help.
+- **How to know that the knot is hyperbolic.** `angle_structures.angle_structure` proves it from a triangulation of the complement of the knot (Casson's theorem, [arXiv:1004.0440v2](https://arxiv.org/abs/1004.0440v2), Theorem 1.1). This package makes no triangulations, but [SnapPy](https://snappy.computop.org) does. It is a separate program, which this package neither uses nor installs (`pip install snappy`; Sage is not needed). `planar_diagram_code` gives it exactly your knot:
+
+```python
+import snappy
+from legendrian_links.angle_structures import angle_structure
+from legendrian_links.knot_diagrams import planar_diagram_code
+from legendrian_links.symmetry_test import trivial_symmetry_test
+
+exterior = snappy.Link(planar_diagram_code(knot)).exterior()
+edges = exterior.gluing_equations()[:-2]     # the last two rows are for the cusp
+hyperbolic = angle_structure([[int(x) for x in row] for row in edges]) is not None
+print(trivial_symmetry_test(knot, hyperbolic=hyperbolic).answer)
+```
+
+For $9_{42}$, SnapPy 3.3.2 gives five tetrahedra, which have an angle structure. If `angle_structure` finds none, that proves nothing: `exterior.randomize()` gives another triangulation to try. A `'trivial'` found this way is a proof by the cited theorems, up to one thing: SnapPy has to triangulate the complement correctly. That step uses no rounding.
+
+**2. A published source.**
+
+- Dynnikov and Shastin prove that the group is trivial for $9_{42}$, $9_{43}$, $9_{44}$, $9_{45}$, $10_{128}$ and $10_{160}$ (Proposition 6.1).
+- [KnotInfo](https://knotinfo.org) lists full symmetry groups, which also count the symmetries that reverse an orientation. For a reversible chiral knot, the full group D1 (order 2) means that the group needed here is trivial. Its values [come from Knotscape](https://knotinfo.org/descriptions/full_symmetry_group.html), which uses SnapPea, so they are numerical.
+
+**3. SnapPy's symmetry group, for hyperbolic knots.** It also answers where the test stays `'undecided'`, but it is numerical and not a proof.
+
+```python
+import snappy
+
+def preserving_both(M):
+    """The number of symmetries that keep both orientations, or None. 1 means trivial."""
+    if M.solution_type() != "all tetrahedra positively oriented":
+        return None
+    S = M.symmetry_group()
+    if not S.is_full_group():
+        return None
+    maps = [f.cusp_maps()[0] for f in S.isometries()]
+    return sum([m[0, 0], m[0, 1], m[1, 0], m[1, 1]] == [1, 0, 0, 1] for m in maps)
+```
+
+- `M` is the `exterior` from above, or `snappy.Manifold('9_42')`. In SnapPy 3.3.2 the result is 1 for $9_{42}$, 2 for $4_1$ and `None` for the trefoil $3_1$. `None` means no answer, as for torus knots and satellites.
+- `S.order()` is not the answer. It is 2 for $9_{42}$, because the group also holds the reversal.
+- SnapPy documents `symmetry_group`, `is_full_group` and `isometries`, but not `cusp_maps`.
+- SnapPy can certify the canonical triangulation with `canonical_retriangulation(verified=True)`, and `isomorphisms_to` then lists all isometries. This needs Sage. Dunfield, Hoffman and Licata explain why it is a proof ([arXiv:1407.7827v3](https://arxiv.org/abs/1407.7827v3), Section 3).
+- Names of knots differ between tables, so `planar_diagram_code` is safer than a name. The mirror image does not matter, as it has the same group.
+
+The [code explanation](docs/code_explanation.md#28-testing-for-a-trivial-symmetry-group) has the steps of the test and their sources.
 
 ### Poincaré polynomials and spectral sequences
 
@@ -1229,6 +1293,9 @@ Raising it far can crash Python.
 | `src/legendrian_links/grid_diagrams.py` | Grid diagrams and their conversion to plats and back. |
 | `src/legendrian_links/grid_moves.py` | The moves between grids: exchange moves, stabilizations and exchange classes. |
 | `src/legendrian_links/grid_equivalence.py` | Comparing two Legendrian knots, given by grids or plats, by the moves between their grids (see [Comparing Legendrian knots by their grids](#comparing-legendrian-knots-by-their-grids)). |
+| `src/legendrian_links/knot_diagrams.py` | The Alexander polynomial and the planar diagram code of a knot given by a grid or a plat. |
+| `src/legendrian_links/angle_structures.py` | Angle structures on ideal triangulations, which prove that a knot is hyperbolic. |
+| `src/legendrian_links/symmetry_test.py` | A test that can prove that the symmetry group of a knot is trivial (see [Is the symmetry group trivial?](#is-the-symmetry-group-trivial)). |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |

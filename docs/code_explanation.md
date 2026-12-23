@@ -70,6 +70,7 @@ the log messages, which the code prints for every step:
     - [2.5 n-copies](#25-n-copies)
     - [2.6 Grid diagrams as input](#26-grid-diagrams-as-input)
     - [2.7 Comparing Legendrian knots by grid moves](#27-comparing-legendrian-knots-by-grid-moves)
+    - [2.8 Testing for a trivial symmetry group](#28-testing-for-a-trivial-symmetry-group)
 3. [Maslov potentials and gradings](#3-maslov-potentials-and-gradings)
     - [3.1 The Maslov potential](#31-the-maslov-potential)
     - [3.2 Gradings of chords](#32-gradings-of-chords)
@@ -560,12 +561,12 @@ be chained.
 
 1. If tb or rot differ, the answer is `'different'`.
 2. If a chain of type I links joins the two grids, it is `'same'`.
-3. Suppose that the caller says that the symmetry group is trivial, and that there are grids $`A`$ and $`B`$ such that
-   chains of type I links join the first grid to $`A`$ and the second to $`B`$, a chain of type II links joins $`A`$ to
-   $`B`$, and the complete exchange class of $`A`$ does not contain $`B`$. Then the answer is `'different'`: if the
-   knots were the same, $`A`$ and $`B`$ would agree in both $`L_+`$ and $`L_-`$, and Theorem 4.2 would put $`B`$ in the
-   exchange class of $`A`$. In the simplest case $`A`$ and $`B`$ are the two given grids. Others can come from the
-   argument `through`, or be found by the program (see below).
+3. Suppose that the caller says that the symmetry group is trivial (section 2.8 is about how to find out), and that
+   there are grids $`A`$ and $`B`$ such that chains of type I links join the first grid to $`A`$ and the second to
+   $`B`$, a chain of type II links joins $`A`$ to $`B`$, and the complete exchange class of $`A`$ does not contain
+   $`B`$. Then the answer is `'different'`: if the knots were the same, $`A`$ and $`B`$ would agree in both $`L_+`$ and
+   $`L_-`$, and Theorem 4.2 would put $`B`$ in the exchange class of $`A`$. In the simplest case $`A`$ and $`B`$ are the
+   two given grids. Others can come from the argument `through`, or be found by the program (see below).
 4. Otherwise it is `'undecided'`. This does not mean that the knots are the same or hard to tell apart.
 
 Two knots of type $`9_{45}`$ with the same tb and rot are different (DS, Proposition 7.4), and DS prove that the
@@ -592,8 +593,8 @@ True
 **Why the assumption is needed.** The figure eight knot below and its reverse are joined by a link of type I and by one
 of type II, each with one stabilization, and neither grid lies in the exchange class of the other. So they are the same
 Legendrian knot, and the symmetry group of $`4_1`$ cannot be trivial. If the search for links of type I were cut short
-here, rule 3 with a wrong claim about the symmetry group would give a wrong `'different'`. The code cannot check the
-claim. It always looks for `'same'` first:
+here, rule 3 with a wrong claim about the symmetry group would give a wrong `'different'`. `compare_legendrian_knots`
+does not check the claim. It always looks for `'same'` first:
 
 ```pycon
 >>> from legendrian_links.grid_equivalence import XO, exchange_class, find_link, normal_form
@@ -699,6 +700,151 @@ apart.
 their types, each exchange move, and that the chains join the right grids. For rule 3 it does not compute the exchange
 class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group. A plat is converted to its
 grid again.
+
+### 2.8 Testing for a trivial symmetry group
+
+Theorem 4.2 of section 2.7 needs a knot $`K`$ whose orientation-preserving symmetry group is trivial. This is the group
+of the diffeomorphisms of $`S^3`$ that keep the orientations of $`S^3`$ and of $`K`$, up to isotopy through such
+diffeomorphisms (DS, Definition 3.1, with DS as in section 2.7). `symmetry_test.trivial_symmetry_test` can prove that it
+is trivial. It answers `'trivial'` or `'undecided'`, and never that the group is not trivial. The method is that of the
+proof of DS, Proposition 6.2. It needs the Alexander polynomial of $`K`$ and the knowledge that $`K`$ is hyperbolic.
+
+**The polynomial.** `knot_diagrams.alexander_polynomial` takes a grid or a plat of a knot. A plat goes through `to_grid`
+(section 2.6). Let $`n`$ be the size of the grid, and take the $`n \times n`$ matrix with an entry $`t^{-w}`$ for each
+lattice point, where $`w`$ is the winding number of the knot around the point. Its determinant is the Alexander
+polynomial $`D`$ up to a sign, a power of $`t`$ and the factor $`(1 - t)^{n-1}`$ (Ozsváth, Stipsicz and Szabó,
+Definition 3.3.4 and Theorem 3.3.6).
+
+- The determinant is a sum of $`n!`$ terms $`\pm t^k`$, so its coefficients are at most $`n!`$ in absolute value. The
+  powers are shifted to be at least 0, and $`t`$ is set to one integer $`B > 2 \cdot n!`$. Then the coefficients are the
+  digits of one integer determinant in base $`B`$, with digits between $`-B/2`$ and $`B/2`$.
+- The result is written with powers $`0, \ldots, d`$, symmetric and with $`D(1) = 1`$. If this fails, or if the division
+  by $`(1 - t)^{n-1}`$ leaves a remainder, there is a bug and the function raises `RuntimeError`.
+
+```pycon
+>>> from legendrian_links.knot_diagrams import alexander_polynomial, planar_diagram_code
+>>> grid_9_42 = GridDiagram.from_xo([8, 4, 3, 2, 5, 7, 6, 1], [2, 1, 7, 6, 8, 4, 3, 5])
+>>> alexander_polynomial(grid_9_42)
+{0: -1, 1: 2, 2: -1, 3: 2, 4: -1}
+
+```
+
+**The crossings.** `planar_diagram_code` writes the same knot as a list of crossings, so that another program can read
+exactly this knot. With $`c`$ crossings, the arcs are numbered $`0, \ldots, 2c - 1`$ along the knot. A crossing is
+$`[i, j, k, l]`$, where $`i`$ is the incoming under arc and the others follow counterclockwise. This is the convention
+of the packages [KnotTheory](http://katlas.org/wiki/Planar_Diagrams) and
+[SnapPy](https://snappy.computop.org/spherogram.html). The left-handed trefoil:
+
+```pycon
+>>> planar_diagram_code(GridDiagram.from_xo([1, 2, 3, 4, 5], [4, 5, 1, 2, 3]))
+[[0, 3, 1, 4], [2, 5, 3, 0], [4, 1, 5, 2]]
+
+```
+
+**Hyperbolic by an angle structure.** Cut the complement of $`K`$ into $`n`$ ideal tetrahedra. Opposite edges of a
+tetrahedron have equal dihedral angles, so there are $`3n`$ angles, written here as fractions of $`\pi`$. An *angle
+structure* is a choice of positive angles such that the three angles of each tetrahedron add up to 1 and the angles
+around each of the $`n`$ edges of the triangulation add up to 2 (Futer and Guéritaud, Definition 3.1).
+
+- *Casson's theorem* (Futer and Guéritaud, Theorem 1.1): if an ideal triangulation of an orientable 3-manifold whose
+  boundary consists of tori has an angle structure, the manifold is hyperbolic. So $`K`$ is neither a torus knot nor a
+  satellite.
+- If a triangulation has no angle structure, the theorem says nothing. Every hyperbolic link complement in $`S^3`$ has
+  some ideal triangulation with an angle structure (Hodgson, Rubinstein and Segerman, Corollary 1.2).
+
+`angle_structures.angle_structure` takes one row for each edge: how often each of the $`3n`$ angles occurs around it. It
+writes each angle as $`s + y`$ with $`y \ge 0`$ and finds the largest $`s`$ by the simplex method in fractions, with
+Bland's rule. There is an angle structure exactly when this is positive. The solution is checked in the equations before
+it is returned. `None` proves nothing, as another triangulation may have an angle structure. The function cannot check
+that the rows come from the complement of a given knot. This package makes no triangulations; the README shows how to
+get one from another program. The figure eight knot and a trefoil, with two tetrahedra each:
+
+```pycon
+>>> from legendrian_links.angle_structures import angle_structure
+>>> [str(angle) for angle in angle_structure([[0, 2, 1, 0, 2, 1], [2, 0, 1, 2, 0, 1]])]
+['1/3', '1/3', '1/3', '1/3', '1/3', '1/3']
+>>> angle_structure([[2, 1, 2, 2, 2, 1], [0, 1, 0, 0, 0, 1]]) is None
+True
+
+```
+
+**The test.** Call an integer polynomial $`f`$ *knot-like* if it is symmetric and $`f(1) = \pm 1`$. Let $`d`$ be the
+degree of $`D`$. The steps are the following, and each can end the test with `'undecided'` and the reason named:
+
+0. `CYCLOTOMIC` if every irreducible factor of $`D`$ is cyclotomic or $`D = 1`$, and `DEGREE` if $`d > 54`$. Step 2 needs
+   a factor that is not cyclotomic and a degree of at most 54.
+1. `PERIOD`, *periods*. If $`K`$ has prime period $`p`$, there are a knot-like divisor $`f`$ of $`D`$ over the integers
+   and an integer $`m \ge 1`$ not divisible by $`p`$ with $`D = f^p (1 + t + \cdots + t^{m-1})^{p-1}`$ modulo $`p`$, up
+   to a factor $`c t^k`$ (Murasugi; restated by Hillman, Livingston and Naik, Theorems 1 and 2). Here $`f`$ is the
+   polynomial of the quotient knot. The primes to test are those up to $`d + 1`$ and the larger ones that divide the
+   leading coefficient of $`D`$ (Davis and Livingston, Corollary 4.2(a)). It matters that $`f`$ divides $`D`$ over the
+   integers: for $`9_{42}`$, $`D`$ is a square modulo 2, but no such $`f`$ exists.
+2. `FREE_PERIOD`, *free periods*. If $`K`$ has prime free period $`p`$, there is a knot-like $`G`$ of degree $`d`$ with
+   $`D(t^p) = \pm \prod_{i=0}^{p-1} G(\zeta^i t)`$, where $`\zeta`$ is a primitive $`p`$-th root of unity (Hartley,
+   Theorem 1.2; restated by Boyle, Rouse and Williams). The next two paragraphs say which primes are tested and how.
+3. `NOT_KNOWN_HYPERBOLIC` if the caller did not say that $`K`$ is hyperbolic. This comes last, so that one learns first
+   whether it is worth finding out.
+4. Otherwise the answer is `'trivial'`. $`K`$ is hyperbolic, so its symmetry group is finite and is realized by a finite
+   group acting on $`(S^3, K)`$ (Boyle, Rouse and Williams, *Types of symmetries of knots*, Theorem 3.4 and Proposition
+   3.5). If the part that keeps both orientations were not trivial, it would have an element of prime order $`p`$. By
+   Smith theory and the Smith conjecture this fixes a circle off $`K`$ or nothing at all, so $`p`$ would be a period or
+   a free period, and steps 1 and 2 exclude both (DS, proof of Proposition 6.2).
+
+*Which free periods.* This is Hartley's argument (Corollary to Lemma 4.1) with Mahler measures. The Mahler measure
+$`M(f)`$ is the absolute value of the leading coefficient times the product of the $`\max(1, |\alpha|)`$ over the roots
+$`\alpha`$. It is multiplicative, and rotating the roots does not change it, so $`M(D) = M(D(t^p)) = M(G)^p`$. As $`D`$
+has a factor that is not cyclotomic, so has $`G`$, and then $`M(G) \ge 1.17628`$, because its degree is at most 54
+(Mossinghoff, Rhin and Wu; restated by Sawin, Shusterman and Stoll, Section 2). On the other side $`M(f) \le |f|`$,
+where $`|f|^2`$ is the sum of the squared coefficients (Landau). Let $`D_0 = D`$ and
+$`D_{r+1}(t^2) = D_r(t) D_r(-t)`$. The roots of $`D_{r+1}`$ are the squares of those of $`D_r`$, so
+$`M(D)^{2^r} = M(D_r) \le |D_r|`$. Hence $`p`$ is excluded if $`(147/125)^{2^{r+1} p} > |D_r|^2`$ for some $`r`$, as
+$`147/125 = 1.176`$. The code compares integers, for $`r = 0, \ldots, 4`$.
+
+*One free period.* A fast test comes first. Let $`h`$ be a noncyclotomic irreducible factor of $`D`$ with multiplicity
+$`s`$ and a root $`\alpha`$. If $`p`$ is allowed, $`\alpha^s`$ is a $`p`$-th power in $`\mathbb{Q}(\alpha)`$ (Boyle,
+Rouse and Williams, *Obstructions to free periodicity*, Proposition 2.6 and Corollary 2.9). So for a prime $`q = 1`$
+modulo $`p`$ that does not divide the leading coefficient of $`h`$, and a simple root $`a \ne 0`$ of $`h`$ modulo $`q`$,
+$`a^s`$ is a $`p`$-th power modulo $`q`$. If $`a^{s(q-1)/p} \ne 1`$ modulo $`q`$, then $`p`$ is excluded. If 40 primes
+$`q`$ exclude nothing, the condition is decided exactly. The leading coefficient of $`D`$ must be a $`p`$-th power up to
+sign (Hartley, (1.5)). Then $`D(t^p)`$ is factored over the integers, and every product of factors that is knot-like of
+degree $`d`$ is tried as $`G`$. With $`s = t^p`$ the product over $`i`$ is the determinant of the multiplication by
+$`G(y)`$ modulo $`y^p - s`$, a polynomial of degree at most $`d`$ in $`s`$, and it is compared with $`\pm D(s)`$ at
+$`d + 1`$ integers.
+
+The group of $`9_{42}`$ is trivial (DS, Proposition 6.1), and the test finds it. The group of $`10_{128}`$ is trivial
+too, but its polynomial allows a period 2:
+
+```pycon
+>>> from legendrian_links.symmetry_test import trivial_symmetry_test
+>>> test = trivial_symmetry_test(grid_9_42)
+>>> test.answer, test.reason.name, test.period_primes, test.free_period_primes
+('undecided', 'NOT_KNOWN_HYPERBOLIC', (2, 3, 5), (2, 3))
+>>> trivial_symmetry_test(grid_9_42, hyperbolic=True).answer
+'trivial'
+>>> grid_10_128 = GridDiagram.from_xo([5, 1, 9, 4, 3, 2, 8, 7, 6], [9, 8, 2, 1, 7, 6, 5, 4, 3])
+>>> test = trivial_symmetry_test(grid_10_128, hyperbolic=True)
+>>> test.answer, test.reason.name, test.prime
+('undecided', 'PERIOD', 2)
+
+```
+
+If the test stops early, the lists of primes have only those tested so far.
+
+**What the answer means.** The test often stays `'undecided'`, mostly because the polynomial allows a period 2. This
+says nothing about the group. `'trivial'` rests on the caller's word that the knot is hyperbolic, which the test does
+not check. This cannot be left out: the satellite below, three strands along a trefoil, passes steps 0 to 2:
+
+```pycon
+>>> satellite = GridDiagram.from_xo([3, 1, 2, 6, 4, 5, 8, 9, 7, 11, 12, 10, 13, 15, 14],
+...                                 [11, 10, 12, 15, 13, 14, 1, 3, 2, 4, 6, 5, 8, 9, 7])
+>>> trivial_symmetry_test(satellite).reason.name
+'NOT_KNOWN_HYPERBOLIC'
+
+```
+
+**Using the answer.** `compare_legendrian_knots` does not run the test. If the answer is `'trivial'` for one diagram of
+the knot, pass `trivial_symmetry=True`. If it is `'undecided'`, a published source or another program may still tell. The
+[README](../README.md#comparing-legendrian-knots-by-their-grids) lists the ways and says which of them are proofs.
 
 ## 3. Maslov potentials and gradings
 
@@ -4123,6 +4269,9 @@ All paths are under `src/legendrian_links/`.
 | `grid_diagrams.py` | `GridDiagram`: grid diagrams, reading X and O lists, $`tb`$ and linking numbers of a grid, and `to_plat`, the conversion to a plat; `plat_to_grid`, the conversion back (section 2.6). |
 | `grid_moves.py` | Grids up to translation, exchange moves, stabilizations and how to undo them, and exchange classes (section 2.7). |
 | `grid_equivalence.py` | Links between grids, `reduce_grid`, `compare_legendrian_knots`, which compares two Legendrian knots given by grids or plats, and `check_certificate` (section 2.7). |
+| `knot_diagrams.py` | The grid of a knot given by a grid or a plat (`knot_grid`), and what is read off it: `alexander_polynomial` and `planar_diagram_code` (section 2.8). |
+| `angle_structures.py` | `angle_structure`, which decides by exact linear programming whether an ideal triangulation has an angle structure (section 2.8). |
+| `symmetry_test.py` | `trivial_symmetry_test`, which can prove that the orientation-preserving symmetry group of a knot is trivial, and the conditions on the Alexander polynomial that it uses (section 2.8). |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
@@ -4241,6 +4390,9 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Plats to grids (section 2.6) | grids converted by hand; the front of the grid against the front of the plat as graphs, on random plats and on the links of the menu; tb, rot and linking numbers; wrong conversions, which must raise | `test_plat_to_grid.py` |
 | Comparing knots by grid moves (section 2.7) | exchange moves written straight from Dynnikov and Shastin's Definition 4.2; tb and rot under every move; swaps, stabilizations and an exchange class by hand; sizes of exchange classes; the statements printed in their section 7; the figure eight knot and Chekanov's $`m(5_2)`$ pair; `distinguishing_value`; changed certificates | `test_grid_equivalence.py` |
 | Comparing knots given by plats (section 2.7) | undone stabilizations against a search of all smaller grids; sizes of reduced grids; plats changed by Legendrian Reidemeister moves, which are never `'different'`; all the printed statements again from plats, with `find_steps`; a pair for which the claim about the symmetry group is false; limits; changed certificates | `test_grid_moves.py`, `test_plat_comparison.py`, `test_find_steps.py` |
+| The Alexander polynomial and the planar diagram code (section 2.8) | a trefoil by hand; the polynomials of the Knot Atlas and Dynnikov and Shastin's formula (1); the Alexander matrix read off plat fronts and off the code; grid moves, the reverse and the mirror image; the writhe and the number of regions of the code | `test_knot_diagrams.py` |
+| Angle structures (section 2.8) | the figure eight knot, $`9_{42}`$ and a trefoil; every vertex of the solution set, on random equations | `test_angle_structures.py` |
+| The test for a trivial symmetry group (section 2.8) | the knots of Dynnikov and Shastin's Propositions 6.1 and 6.2, as grids and as plats; two-bridge knots and torus knots, which are never `'trivial'`; polynomials made to allow a period or a free period, and an example in print; the fast exclusion against the exact condition | `test_symmetry_test.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
@@ -4395,10 +4547,16 @@ section, but readers jumping between sections should watch for these.
   searches slower.
 - **Comparing knots by grid moves.** `compare_legendrian_knots` takes knots, not links, and no diagrams with
   1-handles. Apart from a difference of tb or rot, `'different'` rests on the caller's word that the symmetry group of
-  the knot is trivial. The search can miss links: it uses at most `max_stabilizations` stabilizations of the larger grid,
+  the knot is trivial (section 2.8 is about how to find out). The search can miss links: it uses at most
+  `max_stabilizations` stabilizations of the larger grid,
   all of one type and at the X of the first column, and stops at `max_grids`. With `find_steps` it can miss helper grids,
   and it keeps their size, so knots whose grids have different sizes do not meet in it. The grid made from a plat need
   not become the smallest one of its knot. So `'undecided'` shows nothing about the knots (section 2.7).
+- **The test for a trivial symmetry group.** `trivial_symmetry_test` takes knots, not links, and uses only the Alexander
+  polynomial. It often stays `'undecided'`, mostly because the polynomial allows a period 2, and always for a polynomial
+  that is a product of cyclotomic ones or has a degree above 54. It never shows that a group is not trivial. `'trivial'`
+  rests on the caller's word that the knot is hyperbolic. `angle_structure` can prove this from a triangulation, which
+  has to come from another program (section 2.8).
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
@@ -4547,6 +4705,36 @@ section, but readers jumping between sections should watch for these.
   Algebr. Geom. Topol. 23 (2023), 1849–1889, [arXiv:1810.06460](https://arxiv.org/abs/1810.06460); numbers as in v4.
   Comparing Legendrian knots by the moves between their grids (Theorems 4.1 and 4.2), the trivial symmetry groups
   (Proposition 6.1) and the examples of section 7, checked in `test_grid_equivalence.py` and `test_find_steps.py`
-  (section 2.7).
+  (section 2.7). The definition of the symmetry group (Definition 3.1) and the method of section 2.8 (Proposition 6.2).
 - I. Dynnikov, *Transverse-Legendrian links*, [arXiv:1911.11806](https://arxiv.org/abs/1911.11806); numbers as in v1.
   Exchange moves as chains of swaps (start of the proof of Proposition 5.4; section 2.7).
+
+**Symmetries of knots** (section 2.8)
+
+- P. Ozsváth, A. Stipsicz and Z. Szabó, *Grid Homology for Knots and Links*, AMS (2015). The Alexander polynomial from
+  the winding numbers of a grid (Definition 3.3.4 and Theorem 3.3.6).
+- D. Futer and F. Guéritaud, *From angled triangulations to hyperbolic structures*,
+  [arXiv:1004.0440](https://arxiv.org/abs/1004.0440); numbers as in v2. Angle structures (Definition 3.1) and Casson's
+  theorem (Theorem 1.1).
+- C. Hodgson, J. H. Rubinstein and H. Segerman, *Triangulations of hyperbolic 3-manifolds admitting strict angle
+  structures*, [arXiv:1111.3168](https://arxiv.org/abs/1111.3168); numbers as in v2. Every hyperbolic link complement in
+  $`S^3`$ has a triangulation with an angle structure (Corollary 1.2).
+- K. Boyle, N. Rouse and B. Williams, *Types of symmetries of knots*,
+  [arXiv:2306.04812](https://arxiv.org/abs/2306.04812); numbers as in v3. The symmetry group of a hyperbolic knot is
+  finite and realized by a finite group action (Theorem 3.4 and Proposition 3.5).
+- K. Murasugi, *On periodic knots*, Comment. Math. Helv. 46 (1971), 162–174. The condition for a period.
+- J. Hillman, C. Livingston and S. Naik, *Twisted Alexander polynomials of periodic knots*,
+  [arXiv:math/0412380](https://arxiv.org/abs/math/0412380); numbers as in v3. Murasugi's condition restated (Theorems 1
+  and 2).
+- J. Davis and C. Livingston, *Alexander polynomials of periodic knots*, Topology 30 (1991), 551–564. Which primes can be
+  periods (Corollary 4.2(a)).
+- R. Hartley, *Knots with free period*, Canad. J. Math. 33 (1981), 91–102. The condition for a free period (Theorem 1.2),
+  the leading coefficient (1.5) and the bound on the free periods (Corollary to Lemma 4.1).
+- K. Boyle, N. Rouse and B. Williams, *Obstructions to free periodicity and symmetric L-space knots*,
+  [arXiv:2310.01705](https://arxiv.org/abs/2310.01705); numbers as in v3. Hartley's condition restated (Theorem 1.2), and
+  what it says about powers in number fields (Proposition 2.6 and Corollary 2.9).
+- M. Mossinghoff, G. Rhin and Q. Wu, *Minimal Mahler measures*, Experiment. Math. 17 (2008), 451–458. The least Mahler
+  measure above 1 up to degree 54.
+- W. Sawin, M. Shusterman and M. Stoll, *Irreducibility of polynomials with a large gap*,
+  [arXiv:1803.10811](https://arxiv.org/abs/1803.10811); numbers as in v1. Section 2 restates the bound of Mossinghoff,
+  Rhin and Wu, and Landau's inequality.

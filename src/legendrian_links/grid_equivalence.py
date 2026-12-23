@@ -57,6 +57,7 @@ from .grid_moves import (
     normal_form,
     stabilize,
 )
+from .knot_diagrams import knot_grid
 from .plat_diagram import PlatDiagram
 
 
@@ -510,22 +511,6 @@ class _HelperSearch:
 
 # ---- the comparison ----
 
-def _knot_grid(diagram: GridDiagram | PlatDiagram) -> XO:
-    """The X and O of a grid of a knot, or of the grid that a plat of a knot is converted to. Raises TypeError or
-    ValueError for anything else."""
-    if not isinstance(diagram, (GridDiagram, PlatDiagram)):
-        raise TypeError(f"Expected a GridDiagram or a PlatDiagram, not {type(diagram).__name__}: make one with "
-                        "GridDiagram.from_xo(X, O) or PlatDiagram(n_strands, front_crossings)")
-    # Not diagram.grid_diagram: a plat made from a grid can have the other orientation
-    grid = diagram.to_grid() if isinstance(diagram, PlatDiagram) else diagram
-    if len(grid.components) != 1:
-        kind = 'plat' if isinstance(diagram, PlatDiagram) else 'grid'
-        raise ValueError(f"The theorems used here are about knots, and this {kind} has {len(grid.components)} "
-                         "components")
-    X, O = grid.to_xo()
-    return XO(tuple(X), tuple(O))
-
-
 def _reversed_chain(chain: Sequence[Link]) -> tuple[Link, ...]:
     """The links that lead back from the end of a chain to its start."""
     return tuple(link.reversed() for link in reversed(chain))
@@ -569,13 +554,15 @@ def compare_legendrian_knots(
 
     :param through: Further grids or plats of the same knot that may serve as steps of the chains. One of another knot
         does no harm, as no link joins it to the others.
-    :param trivial_symmetry: The caller vouches, from a published source, that the orientation-preserving symmetry group
-        of the knot is trivial: every diffeomorphism of S^3 that keeps the orientations of S^3 and of the knot is
-        isotopic to the identity through such diffeomorphisms (DS, Definition 3.1). This is the one assumption, it is
-        not checked, and without it 'different' can be wrong. The figure eight knot [6, 1, 4, 5, 3, 2] /
-        [3, 5, 6, 2, 1, 4] and its reverse show it: they have links of both types and different exchange classes, and
-        they are the same Legendrian knot. DS, Proposition 6.1, proves that the group is trivial for 9_42, 9_43, 9_44,
-        9_45, 10_128 and 10_160.
+    :param trivial_symmetry: The caller states that the orientation-preserving symmetry group of the knot is trivial:
+        only the identity keeps the orientations of both S^3 and the knot, up to isotopy through such diffeomorphisms
+        (DS, Definition 3.1). This is the one assumption, it is not checked, and a 'different' by Theorem 4.2 can be
+        wrong if it is not true. The figure eight knot [6, 1, 4, 5, 3, 2] / [3, 5, 6, 2, 1, 4] and its reverse show it:
+        they have links of both types and different exchange classes, and they are the same Legendrian knot. There are
+        three ways to find out, and the README has the details. symmetry_test.trivial_symmetry_test can prove it for a
+        knot that is known to be hyperbolic, for example by angle_structures.angle_structure. A published source can
+        have it: DS, Proposition 6.1, proves it for 9_42, 9_43, 9_44, 9_45, 10_128 and 10_160. Other programs compute
+        the group of a hyperbolic knot, as a rule numerically, which is not a proof.
     :param max_stabilizations: The number of stabilizations of the larger of two grids in a link; the smaller one gets
         as many more as the sizes differ. Links with fewer are tried first.
     :param max_grids: The most grids that one search for a path, or one exchange class, may see. If the reduction of a
@@ -598,7 +585,7 @@ def compare_legendrian_knots(
     'same'
     """
     diagrams = (grid_1, grid_2, *through)
-    grids = [_knot_grid(diagram) for diagram in diagrams]
+    grids = [knot_grid(diagram) for diagram in diagrams]
     if max_stabilizations < 0:
         raise ValueError(f"max_stabilizations must not be negative, not {max_stabilizations}")
     if max_grids < 1:
@@ -693,7 +680,7 @@ def check_certificate(grid_1: GridDiagram | PlatDiagram, grid_2: GridDiagram | P
     A link is right if its stabilizations have empty corners of its type and lead to the ends of its path, and each step
     of the path is an exchange move. Grids are compared up to translation. Raises as compare_legendrian_knots does for
     diagrams that are not of knots."""
-    first, second = _knot_grid(grid_1), _knot_grid(grid_2)
+    first, second = knot_grid(grid_1), knot_grid(grid_2)
     certificate = comparison.certificate
     match comparison.answer, comparison.reason:
         case 'undecided', _:
