@@ -21,9 +21,10 @@ Moves. An exchange move (DS, Definition 4.2) keeps the size of the grid, L+ and 
 - Theorem 4.2: if the orientation-preserving symmetry group of the knot is trivial, then L+(R1) = L+(R2) and
   L-(R1) = L-(R2) together hold if and only if exchange moves alone lead from R1 to R2.
 
-The moves themselves are in grid_moves.py. compare_legendrian_knots applies the theorems to two grids, and
-check_certificate replays the moves behind its answer. aug_invariants.distinguishing_value compares two knots by their
-augmentations instead.
+The moves themselves are in grid_moves.py. compare_legendrian_knots applies the theorems to two knots given by grids or
+by plats, and check_certificate replays the moves behind its answer. A plat is first turned into a grid with the same
+oriented front (PlatDiagram.to_grid) and made smaller (reduce_grid). aug_invariants.distinguishing_value compares two
+knots by their augmentations instead.
 """
 from __future__ import annotations
 
@@ -55,6 +56,7 @@ from .grid_moves import (
     normal_form,
     stabilize,
 )
+from .plat_diagram import PlatDiagram
 
 
 def _reverse_columns(grid: XO) -> XO:
@@ -348,28 +350,41 @@ def _separated_grids(links: _Links, first_chains: dict[int, tuple[Link, ...]],
     return None
 
 
-def _knot_grid(grid: GridDiagram) -> XO:
-    """The X and O of a GridDiagram of a knot. Raises TypeError or ValueError for anything else."""
-    if not isinstance(grid, GridDiagram):
-        raise TypeError(f"Expected a GridDiagram, not {type(grid).__name__}: make one with GridDiagram.from_xo(X, O)")
+def _knot_grid(diagram: GridDiagram | PlatDiagram) -> XO:
+    """The X and O of a grid of a knot, or of the grid that a plat of a knot is converted to. Raises TypeError or
+    ValueError for anything else."""
+    if not isinstance(diagram, (GridDiagram, PlatDiagram)):
+        raise TypeError(f"Expected a GridDiagram or a PlatDiagram, not {type(diagram).__name__}: make one with "
+                        "GridDiagram.from_xo(X, O) or PlatDiagram(n_strands, front_crossings)")
+    # Not diagram.grid_diagram: a plat made from a grid can have the other orientation
+    grid = diagram.to_grid() if isinstance(diagram, PlatDiagram) else diagram
     if len(grid.components) != 1:
-        raise ValueError(f"The theorems used here are about knots, and this grid has {len(grid.components)} components")
+        kind = 'plat' if isinstance(diagram, PlatDiagram) else 'grid'
+        raise ValueError(f"The theorems used here are about knots, and this {kind} has {len(grid.components)} "
+                         "components")
     X, O = grid.to_xo()
     return XO(tuple(X), tuple(O))
 
 
+def _reversed_chain(chain: Sequence[Link]) -> tuple[Link, ...]:
+    """The links that lead back from the end of a chain to its start."""
+    return tuple(link.reversed() for link in reversed(chain))
+
+
 def compare_legendrian_knots(
-    grid_1: GridDiagram,
-    grid_2: GridDiagram,
+    grid_1: GridDiagram | PlatDiagram,
+    grid_2: GridDiagram | PlatDiagram,
     *,
-    through: Sequence[GridDiagram] = (),
+    through: Sequence[GridDiagram | PlatDiagram] = (),
     trivial_symmetry: bool = False,
     max_stabilizations: int = 1,
     max_grids: int = 100_000,
 ) -> Comparison:
-    """Whether two grids give the same oriented Legendrian knot L+, the knot of the front that GridDiagram makes.
+    """Whether two diagrams give the same oriented Legendrian knot: for a grid its L+, the knot of the front that
+    GridDiagram makes, and for a plat its own knot.
 
-    The answer is
+    A grid is used as it is. A plat is converted to a grid (PlatDiagram.to_grid), which reduce_grid then makes smaller.
+    The certificate starts at the converted grid. Below, the grid of a plat is this smaller grid. The answer is
 
     - 'different' if tb or rot differ;
     - 'same' if a chain of type I links joins the two grids (DS, Theorem 4.1);
@@ -380,10 +395,11 @@ def compare_legendrian_knots(
     - 'undecided' otherwise. This says nothing about the knots: they can be the same or different, and more
       stabilizations, a higher limit or other grids in through may decide it.
 
-    To compare the knots L-, give all the grids with their columns in reverse order.
+    To compare the knots L-, give all the grids with their columns in reverse order. A plat keeps only L+, so the L- of
+    its grid means nothing.
 
-    :param through: Further grids of the same knot that may serve as steps of the chains. A grid of another knot does no
-        harm, as no link joins it to the others.
+    :param through: Further grids or plats of the same knot that may serve as steps of the chains. One of another knot
+        does no harm, as no link joins it to the others.
     :param trivial_symmetry: The caller vouches, from a published source, that the orientation-preserving symmetry group
         of the knot is trivial: every diffeomorphism of S^3 that keeps the orientations of S^3 and of the knot is
         isotopic to the identity through such diffeomorphisms (DS, Definition 3.1). This is the one assumption, it is
@@ -393,17 +409,23 @@ def compare_legendrian_knots(
         9_45, 10_128 and 10_160.
     :param max_stabilizations: The number of stabilizations of the larger of two grids in a link; the smaller one gets
         as many more as the sizes differ. Links with fewer are tried first.
-    :param max_grids: The most grids that one search for a path, or one exchange class, may see.
+    :param max_grids: The most grids that one search for a path, or one exchange class, may see. If the reduction of a
+        plat reaches it, the comparison goes on with the grid reached.
 
-    Raises TypeError for input that is not a GridDiagram, and ValueError for a link with more than one component, a
-    negative max_stabilizations, a max_grids below 1, or grids that would grow beyond size 255.
+    Raises TypeError for input that is neither a GridDiagram nor a PlatDiagram, and ValueError for a link with more than
+    one component, a plat with 1-handles, a negative max_stabilizations, a max_grids below 1, or grids that would grow
+    beyond size 255.
 
     >>> knot = GridDiagram.from_xo([8, 4, 3, 2, 5, 7, 6, 1], [2, 1, 7, 6, 8, 4, 3, 5])    # 9_42
     >>> reverse = GridDiagram.from_xo([2, 1, 7, 6, 8, 4, 3, 5], [8, 4, 3, 2, 5, 7, 6, 1])
     >>> compare_legendrian_knots(knot, reverse).answer
     'same'
+    >>> plat = PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1])    # a figure eight knot
+    >>> compare_legendrian_knots(plat, PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], orientation_flips=[True])).answer
+    'same'
     """
-    grids = [_knot_grid(grid) for grid in (grid_1, grid_2, *through)]
+    diagrams = (grid_1, grid_2, *through)
+    grids = [_knot_grid(diagram) for diagram in diagrams]
     if max_stabilizations < 0:
         raise ValueError(f"max_stabilizations must not be negative, not {max_stabilizations}")
     if max_grids < 1:
@@ -416,13 +438,23 @@ def compare_legendrian_knots(
     invariants = ClassicalInvariants(_classical(*grids[0]), _classical(*grids[1]))
     if invariants.first != invariants.second:
         return Comparison('different', Reason.CLASSICAL_INVARIANTS, invariants)
-    links = _Links(grids, max_grids)
+    reductions = [reduce_grid(grid, max_grids) if isinstance(diagram, PlatDiagram) else Reduction(grid, (), False)
+                  for diagram, grid in zip(diagrams, grids, strict=True)]
+    links = _Links([reduction.grid for reduction in reductions], max_grids)
+    links.limit_reached = any(reduction.limit_reached for reduction in reductions)
+
+    def chains_from(start: int, stabilizations: int, stop_at: Collection[int] = ()) -> dict[int, tuple[Link, ...]]:
+        """The chains of type I from a knot, begun at its grid before the reduction."""
+        chains = links.chains_from(start, 'I', stabilizations, stop_at)
+        return {i: (*reductions[start].links, *chain) for i, chain in chains.items()}
+
     first_chains: dict[int, tuple[Link, ...]] = {}
     for stabilizations in range(max_stabilizations + 1):
-        first_chains = links.chains_from(0, 'I', stabilizations, stop_at={1})
+        first_chains = chains_from(0, stabilizations, stop_at={1})
         if 1 in first_chains:
-            return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(first_chains[1]))
-    second_chains = links.chains_from(1, 'I', max_stabilizations)
+            chain = (*first_chains[1], *_reversed_chain(reductions[1].links))
+            return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(chain))
+    second_chains = chains_from(1, max_stabilizations)
     separated = _separated_grids(links, first_chains, second_chains, max_stabilizations)
     if separated is not None:
         if trivial_symmetry:
@@ -461,8 +493,10 @@ def _joins(links: Sequence[Link], link_type: LinkType, start: XO, end: XO) -> bo
     return here == normal_form(*end)
 
 
-def check_certificate(grid_1: GridDiagram, grid_2: GridDiagram, comparison: Comparison) -> bool:
-    """Check the certificate of compare_legendrian_knots(grid_1, grid_2, ...) step by step, without any search.
+def check_certificate(grid_1: GridDiagram | PlatDiagram, grid_2: GridDiagram | PlatDiagram, comparison: Comparison
+                      ) -> bool:
+    """Check the certificate of compare_legendrian_knots(grid_1, grid_2, ...) step by step, without any search. A plat
+    is converted again, and stands for its grid (PlatDiagram.to_grid) below.
 
     - 'same': the links are right, of type I, and lead from grid_1 to grid_2.
     - 'different' by tb or rot: they are computed again.
@@ -473,7 +507,7 @@ def check_certificate(grid_1: GridDiagram, grid_2: GridDiagram, comparison: Comp
 
     A link is right if its stabilizations have empty corners of its type and lead to the ends of its path, and each step
     of the path is an exchange move. Grids are compared up to translation. Raises as compare_legendrian_knots does for
-    grids that are not of knots."""
+    diagrams that are not of knots."""
     first, second = _knot_grid(grid_1), _knot_grid(grid_2)
     certificate = comparison.certificate
     match comparison.answer, comparison.reason:
