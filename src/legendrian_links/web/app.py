@@ -216,6 +216,22 @@ def request_from(args: Any) -> LinkRequest:
 
 # --- The main page ---
 
+# The ways to give the link in the form, and the groups of options that start folded, with their URL arguments. One
+# that holds a value is shown
+WAYS = {
+    'name': ('link',),
+    'plat': ('n_strands', 'crossings', 'num_one_handle', 'num_strands_per_handle'),
+    'grid': ('grid', 'grid_x', 'grid_o'),
+}
+OPTION_GROUPS = {
+    'change': ('n_copy', 'reverse_front', 'mirror', 'orientation_flips', 'lazy_disks'),
+    'options': ('coeff_mod', 'aug_fill_na', 'lin_only', 'spec_poly', 'lch_signs', 'rsft_algebra',
+                'rsft_h1_coefficients', 'rsft_partition', 'ruling_rho'),
+    'surgery': ('surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight', 'sh_degrees',
+                'sh_handle_model', 'sh_loop_class', 'sh_conjugacy_class', 'simplify'),
+}
+
+
 def form_state(args: Any, req: LinkRequest | None = None) -> dict[str, Any]:
     """What to fill the form with: the URL arguments as given, read leniently (it never raises), and the link and the
     RSFT DGA that req, the checked request, has by default."""
@@ -225,10 +241,18 @@ def form_state(args: Any, req: LinkRequest | None = None) -> dict[str, Any]:
         values['link'] = req.link_name or ''
         if req.rsft:
             dgas.add('rsft')
+
+    def in_use(groups: dict[str, tuple[str, ...]]) -> list[str]:
+        return [group for group, names in groups.items() if any(values[name].strip() for name in names)]
+
+    ways = in_use(WAYS)
     return {
         'values': values,
         'checked': {name for name in KNOWN_ARGS if args.get(name, '').strip().lower() in TRUE_WORDS},
         'dgas': dgas,
+        'ways_in_use': ways,
+        'way': ways[0] if ways else 'name',
+        'open_groups': in_use(OPTION_GROUPS),
     }
 
 

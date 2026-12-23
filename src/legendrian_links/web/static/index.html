@@ -16,94 +16,143 @@
 {% endif %}
 
 <details id="form" {% if form_open or (results is none and not computing) %}open{% endif %}>
-<summary>Choose a link and what to compute</summary>
+<summary>{% if results is none %}<h1>Choose a link and what to compute</h1>
+{%- elif form_open %}<span class="title">Choose a link and what to compute</span>
+{%- else %}Change the link or what to compute{% endif %}</summary>
 <form method="get" action="/">
-  <fieldset>
+  <div class="columns">
+  <fieldset class="ways">
     <legend>Link</legend>
-    <p class="hint">Give one of: a link from the menu, a plat (strands and front crossings), or a grid diagram.
-      With none, this is {{ defaults["link"] }}.</p>
-    <label>Link by name
+    {# The radio buttons only choose what shows. form="none" keeps them out of the URL #}
+    <div class="choices" role="radiogroup" aria-label="Give the link by">
+      {% for way, text in (('name', 'Name'), ('plat', 'Plat'), ('grid', 'Grid diagram')) %}
+      <label><input type="radio" name="way" form="none" id="by-{{ way }}" {% if form["way"] == way %}checked{% endif %}> {{ text }}</label>
+      {% endfor %}
+      <a href="/editor{% if v['n_strands'] %}?{{ query }}{% endif %}">Draw a plat</a>
+    </div>
+    <div class="way by-name {{ 'in-use' if 'name' in form['ways_in_use'] }}">
+      <label for="link">Name of the link</label>
       <span class="search" data-search="link">
-        <input type="search" name="link" autocomplete="off" list="link-names" placeholder="m3_1, trefoil, tb -1 …" value="{{ v['link'] }}" aria-autocomplete="list">
+        <input type="search" name="link" id="link" autocomplete="off" list="link-names" placeholder="m3_1, trefoil, tb -1" value="{{ v['link'] }}">
       </span>
-    </label>
-    <datalist id="link-names">
-      {% for item in link_names %}<option value="{{ item['name'] }}">{{ item['note'] | truncate(70) }}</option>{% endfor %}
-    </datalist>
-    <span class="hint">Type to search the examples, the atlas and results computed before.
-      <a href="/editor{% if v['n_strands'] %}?{{ query }}{% endif %}">Draw a plat</a> instead.</span>
-    <br>
-    <label>Strands <input type="number" name="n_strands" min="2" max="{{ limits['strands'] }}" step="2" value="{{ v['n_strands'] }}"></label>
-    <label>Front crossings <input type="text" name="crossings" placeholder="1,1,1" value="{{ v['crossings'] }}"></label>
-    <label>Strands per 1-handle <input type="text" name="num_strands_per_handle" placeholder="2,2" value="{{ v['num_strands_per_handle'] }}"></label>
-    <br>
-    <label>Grid diagram <input type="text" class="wide" name="grid" placeholder="[[[1,1],[1,3],...]] vertices, or X and O below" value="{{ v['grid'] }}"></label>
-    <br>
-    <label>Grid X <input type="text" name="grid_x" placeholder="5,4,3,2,1" value="{{ v['grid_x'] }}"></label>
-    <label>Grid O <input type="text" name="grid_o" placeholder="2,1,5,4,3" value="{{ v['grid_o'] }}"></label>
-    <p class="hint">Limits: {{ limits['strands'] }} strands, {{ limits['crossings'] }} crossings (after copies),
-      grids of size {{ limits['grid'] }}.</p>
+      <datalist id="link-names">
+        {% for item in link_names %}<option value="{{ item['name'] }}">{{ item['note'] | truncate(70) }}</option>{% endfor %}
+      </datalist>
+      <p class="hint">Search the examples, the link atlas and saved results by name, description or invariant. Left empty,
+        this is {{ defaults["link"] }}.</p>
+    </div>
+    <div class="way by-plat {{ 'in-use' if 'plat' in form['ways_in_use'] }}">
+      <div class="fields">
+        <label>Strands <input type="number" name="n_strands" min="1" max="{{ limits['strands'] }}" placeholder="4" value="{{ v['n_strands'] }}"></label>
+        <label class="grow">Front crossings, left to right <input type="text" name="crossings" placeholder="1,1,1" value="{{ v['crossings'] }}"></label>
+        <label>Strands per 1-handle <input type="text" name="num_strands_per_handle" placeholder="none, or 2,2" value="{{ v['num_strands_per_handle'] }}"></label>
+      </div>
+      <p class="hint">At most {{ limits['strands'] }} strands and {{ limits['crossings'] }} crossings, after copies.</p>
+    </div>
+    <div class="way by-grid {{ 'in-use' if 'grid' in form['ways_in_use'] }}">
+      <div class="fields">
+        <label class="grow">Row of the X in each column <input type="text" name="grid_x" placeholder="5,4,3,2,1" value="{{ v['grid_x'] }}"></label>
+        <label class="grow">Row of the O in each column <input type="text" name="grid_o" placeholder="2,1,5,4,3" value="{{ v['grid_o'] }}"></label>
+        <label class="whole">Or the corners of each component <input type="text" name="grid" placeholder="0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3" value="{{ v['grid'] }}"></label>
+      </div>
+      <p class="hint">Grids of size at most {{ limits['grid'] }}.</p>
+    </div>
   </fieldset>
 
   <fieldset>
-    <legend>Changes to the link</legend>
-    <label>Copies <input type="number" name="n_copy" min="1" max="{{ limits['copy'] }}" value="{{ v['n_copy'] }}" placeholder="1"></label>
-    <label><input type="checkbox" name="reverse_front" value="true" {% if 'reverse_front' in checked or 'mirror' in checked %}checked{% endif %}> Reverse the front</label>
-    <label>Orientation flips <input type="text" name="orientation_flips" placeholder="true,false" value="{{ v['orientation_flips'] }}"></label>
-    <label><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}> Only draw it (no disks)</label>
+    <legend>Compute</legend>
+    <label class="choice"><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}> LCH</label>
+    <label class="choice"><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}> RSFT</label>
+    <label class="choice"><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}> Ruling polynomials</label>
   </fieldset>
+  </div>
 
-  <fieldset>
-    <legend>DGAs and augmentations</legend>
-    <label><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}> LCH</label>
-    <label><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}> RSFT</label>
-    <label>LCH coefficients mod p <input type="number" name="coeff_mod" min="2" max="{{ limits['coeff_mod'] }}" placeholder="2" value="{{ v['coeff_mod'] }}"></label>
-    <label>Fill unset augmentation values with <input type="number" name="aug_fill_na" min="0" value="{{ v['aug_fill_na'] }}"></label>
-    <br>
-    <label><input type="checkbox" name="lin_only" value="true" {% if 'lin_only' in checked %}checked{% endif %}> Linearized only</label>
-    <label><input type="checkbox" name="spec_poly" value="true" {% if 'spec_poly' in checked %}checked{% endif %}> Spectral sequence polynomials</label>
-    <label><input type="checkbox" name="lch_signs" value="true" {% if 'lch_signs' in checked %}checked{% endif %}> LCH over Z with signs (no augmentations)</label>
-    <br>
-    <label>RSFT algebra
-      <select name="rsft_algebra">
-        <option value="">(default)</option>
-        {% for name in rsft_algebras %}<option value="{{ name }}" {% if v['rsft_algebra'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
-      </select>
-    </label>
-    <label><input type="checkbox" name="rsft_h1_coefficients" value="true" {% if 'rsft_h1_coefficients' in checked %}checked{% endif %}> RSFT with H<sub>1</sub> coefficients</label>
-    <label>RSFT partition <input type="text" name="rsft_partition" placeholder="0,1|2" value="{{ v['rsft_partition'] }}"></label>
-  </fieldset>
+  <div class="groups">
+  <details {% if 'change' in form['open_groups'] %}open{% endif %}>
+    <summary>Change the link</summary>
+    <div class="fields">
+      <label>Copies <input type="number" name="n_copy" min="1" max="{{ limits['copy'] }}" value="{{ v['n_copy'] }}" placeholder="1"></label>
+      <label>Orientation flips <input type="text" name="orientation_flips" placeholder="true,false" value="{{ v['orientation_flips'] }}"></label>
+    </div>
+    <label class="choice"><input type="checkbox" name="reverse_front" value="true" {% if 'reverse_front' in checked or 'mirror' in checked %}checked{% endif %}> Reverse the front</label>
+    <label class="choice"><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}> Only draw it (no disks)</label>
+  </details>
 
-  <fieldset>
-    <legend>Rulings</legend>
-    <label><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}> Ruling polynomials</label>
-    <label>for rho in <input type="text" name="ruling_rho" placeholder="{{ defaults['ruling_rho'] }}" value="{{ v['ruling_rho'] }}"></label>
-  </fieldset>
+  <details {% if 'options' in form['open_groups'] %}open{% endif %}>
+    <summary>LCH, RSFT and ruling options</summary>
+    <div class="columns">
+    <fieldset>
+      <legend>LCH</legend>
+      <div class="fields">
+        <label>Coefficients mod p <input type="number" name="coeff_mod" min="0" max="{{ limits['coeff_mod'] }}" placeholder="2" value="{{ v['coeff_mod'] }}"></label>
+      </div>
+      <label class="choice"><input type="checkbox" name="lch_signs" value="true" {% if 'lch_signs' in checked %}checked{% endif %}> LCH over Z with signs (no augmentations)</label>
+    </fieldset>
+    <fieldset>
+      <legend>Augmentations</legend>
+      <div class="fields">
+        <label>Fill unset values with <input type="number" name="aug_fill_na" min="0" placeholder="all" value="{{ v['aug_fill_na'] }}"></label>
+      </div>
+      <label class="choice"><input type="checkbox" name="lin_only" value="true" {% if 'lin_only' in checked %}checked{% endif %}> Linearized only</label>
+      <label class="choice"><input type="checkbox" name="spec_poly" value="true" {% if 'spec_poly' in checked %}checked{% endif %}> Spectral sequence polynomials</label>
+    </fieldset>
+    <fieldset>
+      <legend>RSFT</legend>
+      <div class="fields">
+        <label>Algebra
+          <select name="rsft_algebra">
+            <option value="">(default)</option>
+            {% for name in rsft_algebras %}<option value="{{ name }}" {% if v['rsft_algebra'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Partition <input type="text" name="rsft_partition" placeholder="0,1|2" value="{{ v['rsft_partition'] }}"></label>
+      </div>
+      <label class="choice"><input type="checkbox" name="rsft_h1_coefficients" value="true" {% if 'rsft_h1_coefficients' in checked %}checked{% endif %}> H<sub>1</sub> coefficients</label>
+    </fieldset>
+    <fieldset>
+      <legend>Rulings</legend>
+      <div class="fields">
+        <label>Values of rho <input type="text" name="ruling_rho" placeholder="{{ defaults['ruling_rho'] }}" value="{{ v['ruling_rho'] }}"></label>
+      </div>
+    </fieldset>
+    </div>
+  </details>
 
-  <fieldset>
-    <legend>After Legendrian surgery</legend>
-    <label><input type="checkbox" name="surgery_ch" value="true" {% if 'surgery_ch' in checked %}checked{% endif %}> Contact homology</label>
-    <label>weight at most <input type="number" name="surgery_max_weight" min="1" max="{{ limits['surgery_weight'] }}" placeholder="{{ defaults['surgery_weight'] }}" value="{{ v['surgery_max_weight'] }}"></label>
-    <label>degrees <input type="text" name="surgery_degrees" placeholder="{{ defaults['surgery_degrees'] }}" value="{{ v['surgery_degrees'] }}"></label>
-    <br>
-    <label><input type="checkbox" name="sh" value="true" {% if 'sh' in checked %}checked{% endif %}> Symplectic homology</label>
-    <label>weight at most <input type="number" name="sh_max_weight" min="1" max="{{ limits['sh_weight'] }}" placeholder="{{ defaults['sh_weight'] }}" value="{{ v['sh_max_weight'] }}"></label>
-    <label>degrees <input type="text" name="sh_degrees" placeholder="{{ defaults['sh_degrees'] }}" value="{{ v['sh_degrees'] }}"></label>
-    <label>1-handle model
-      <select name="sh_handle_model">
-        <option value="">(default)</option>
-        {% for name in sh_handle_models %}<option value="{{ name }}" {% if v['sh_handle_model'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>loop class (laurent) <input type="text" name="sh_loop_class" placeholder="1,0" value="{{ v['sh_loop_class'] }}"></label>
-    <label>conjugacy class (laurent) <input type="text" name="sh_conjugacy_class" placeholder="u0" value="{{ v['sh_conjugacy_class'] }}"></label>
-    <br>
-    <label><input type="checkbox" name="simplify" value="true" {% if 'simplify' in checked %}checked{% endif %}> Cancel pairs of generators first (faster)</label>
+  <details {% if 'surgery' in form['open_groups'] %}open{% endif %}>
+    <summary>After Legendrian surgery</summary>
+    <div class="columns">
+    <fieldset>
+      <legend>Contact homology</legend>
+      <label class="choice"><input type="checkbox" name="surgery_ch" value="true" {% if 'surgery_ch' in checked %}checked{% endif %}> Compute contact homology</label>
+      <div class="fields">
+        <label>Weight at most <input type="number" name="surgery_max_weight" min="1" max="{{ limits['surgery_weight'] }}" placeholder="{{ defaults['surgery_weight'] }}" value="{{ v['surgery_max_weight'] }}"></label>
+        <label>Degrees <input type="text" name="surgery_degrees" placeholder="{{ defaults['surgery_degrees'] }}" value="{{ v['surgery_degrees'] }}"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Symplectic homology</legend>
+      <label class="choice"><input type="checkbox" name="sh" value="true" {% if 'sh' in checked %}checked{% endif %}> Compute symplectic homology</label>
+      <div class="fields">
+        <label>Weight at most <input type="number" name="sh_max_weight" min="1" max="{{ limits['sh_weight'] }}" placeholder="{{ defaults['sh_weight'] }}" value="{{ v['sh_max_weight'] }}"></label>
+        <label>Degrees <input type="text" name="sh_degrees" placeholder="{{ defaults['sh_degrees'] }}" value="{{ v['sh_degrees'] }}"></label>
+        <label>1-handle model
+          <select name="sh_handle_model">
+            <option value="">(default)</option>
+            {% for name in sh_handle_models %}<option value="{{ name }}" {% if v['sh_handle_model'] == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Loop class (laurent) <input type="text" name="sh_loop_class" placeholder="1,0" value="{{ v['sh_loop_class'] }}"></label>
+        <label>Conjugacy class (laurent) <input type="text" name="sh_conjugacy_class" placeholder="u0" value="{{ v['sh_conjugacy_class'] }}"></label>
+      </div>
+    </fieldset>
+    </div>
+    <label class="choice"><input type="checkbox" name="simplify" value="true" {% if 'simplify' in checked %}checked{% endif %}> Cancel pairs of generators first (faster, same answer)</label>
     <p class="hint">Weights up to {{ limits['surgery_weight'] }} (contact homology) and {{ limits['sh_weight'] }}
       (symplectic homology); the legendrian-surgery command has no limit.</p>
-  </fieldset>
+  </details>
+  </div>
 
-  <button type="submit">Compute</button>
+  <button type="submit" class="primary">Compute</button>
 </form>
 </details>
 
@@ -128,14 +177,19 @@
 {% endblock %}
 {% block script %}
 <script>
-  // Leave empty fields out of the URL, so it only shows what was chosen
   const linkForm = document.querySelector('#form form');
+  // Only the chosen way to give the link is sent (see submit), so the others can hide with their values in them. Two
+  // ways that came with the page are an error to look at, so they both stay
+  const inUse = linkForm.querySelectorAll('.way.in-use');
+  if (inUse.length === 1) inUse[0].classList.remove('in-use');
   linkForm.addEventListener('submit', () => {
-    const empty = Array.from(linkForm.elements)
-      .filter((field) => field.name && field.value === '' && field.type !== 'checkbox');
-    for (const field of empty) field.disabled = true;
+    // Leave empty fields out of the URL too, so it only shows what was chosen
+    const way = document.querySelector('input[name=way]:checked').id;
+    const unused = Array.from(linkForm.elements).filter((field) => field.name && field.type !== 'checkbox' &&
+      (field.value === '' || field.closest(`.way:not(.${way})`)));
+    for (const field of unused) field.disabled = true;
     // The form is read by then, and this page can stay: Stop in the browser version, or the browser's Back button
-    setTimeout(() => { for (const field of empty) field.disabled = false; });
+    setTimeout(() => { for (const field of unused) field.disabled = false; });
   });
 </script>
 {% endblock %}

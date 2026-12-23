@@ -39,13 +39,6 @@ function setUpSearch(box) {
       return;
     }
     input.value = item.value;
-    if (mode === 'link') {
-      // A link by name replaces any plat or grid typed in the form
-      for (const name of ['n_strands', 'crossings', 'num_strands_per_handle', 'grid', 'grid_x', 'grid_o']) {
-        const field = input.form && input.form.elements[name];
-        if (field) field.value = '';
-      }
-    }
     input.dispatchEvent(new Event('change', {bubbles: true}));
   }
 

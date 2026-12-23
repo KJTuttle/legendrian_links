@@ -4,7 +4,7 @@ header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1.2rem;
              margin-bottom: 0.6rem; }
 header.top .home { font-size: 1.4rem; font-weight: 650; color: inherit; text-decoration: none; }
 header.top nav a { margin-right: 1rem; }
-h1 { font-size: 1.3rem; margin: 0.4rem 0 0.8rem; }
+h1, .title { font-size: 1.3rem; margin: 0.4rem 0 0.8rem; }
 h2 { font-size: 1.2rem; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #ddd; padding-bottom: 0.2rem; }
 table { border-collapse: collapse; margin: 0.4rem 0; }
 th, td { border: 1px solid #c8c8c8; padding: 0.2rem 0.5rem; text-align: left; vertical-align: top; }
@@ -26,13 +26,34 @@ summary { cursor: pointer; color: #0b57d0; }
 /* The summary at the top of the results */
 table.summary { margin: 0.8rem 0 0.4rem; }
 table.summary th { white-space: nowrap; }
-form fieldset { border: 1px solid #ddd; border-radius: 6px; margin: 0.6rem 0; padding: 0.4rem 0.8rem 0.6rem; }
-form legend { font-weight: 600; }
-form label { display: inline-block; margin: 0.25rem 1rem 0.25rem 0; }
-input[type=text], input[type=search], input[type=number], select { font: inherit; padding: 0.15rem 0.3rem; }
-input.wide { width: min(36rem, 90vw); }
+/* The form */
+form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+form legend { font-weight: 600; padding: 0; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.2rem 3rem; }
+.fields { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; margin: 0.4rem 0; }
+.fields label { display: flex; flex-direction: column; gap: 0.2rem; max-width: 100%; }
+.fields .grow { flex: 1 1 14rem; }
+.fields .whole { flex: 1 1 100%; }
+.fields input[type=number] { width: 7rem; }
+.choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.2rem; }
+.choice { display: block; margin: 0.4rem 0; }
+input, select { max-width: 100%; box-sizing: border-box; }
+input[type=text], input[type=search], input[type=number], select { font: inherit; padding: 0.3rem 0.5rem; }
+input.wide { width: 36rem; }
+.way .search, .way .search input { display: block; width: 100%; }
+/* Only the chosen way to give the link shows, and any that holds a value. Older browsers show all three */
+@supports selector(:has(*)) {
+  .ways:not(:has(#by-name:checked)) .by-name:not(.in-use), .ways:not(:has(#by-plat:checked)) .by-plat:not(.in-use),
+  .ways:not(:has(#by-grid:checked)) .by-grid:not(.in-use) { display: none; }
+}
+.groups { display: flex; flex-wrap: wrap; gap: 0 2rem; margin: 0.8rem 0; }
+.groups details[open] { flex-basis: 100%; }
+/* A folded group that holds a choice says so */
+.groups details:not([open]):has(:checked:not([value=""]), input:not([type=checkbox]):not(:placeholder-shown))
+  > summary::after { content: " (in use)"; }
 button { font: inherit; padding: 0.3rem 1rem; cursor: pointer; }
 #form > summary { font-weight: 600; font-size: 1.05rem; }
+#form > summary h1 { display: inline; }
 .tools { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; align-items: baseline; margin: 0.6rem 0; }
 .tools pre { margin: 0.4rem 0; }
 pre.code { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; padding: 0.6rem; overflow-x: auto;
@@ -97,7 +118,6 @@ table.pairs td.picked-both { background: #ffd08a; }
   .note { background: #3a3215; border-color: #7a6a2a; }
   .computing { background: #172a45; border-color: #33548a; }
   .aside, .hint { color: #a8a8a8; }
-  form fieldset { border-color: #3a3b3e; }
   pre.code { background: #222327; border-color: #3a3b3e; }
   .search-menu { background: #222327; border-color: #4a4b4f; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
   .search-menu li.heading, .search-menu .detail { color: #a8a8a8; }

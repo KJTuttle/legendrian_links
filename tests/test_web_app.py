@@ -10,6 +10,7 @@ from unittest import mock
 from legendrian_links.surgery.assemble import SurgeryResult
 from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
+from legendrian_links.web.arguments import KNOWN_ARGS
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
 
@@ -193,6 +194,28 @@ class TestWebForm(unittest.TestCase):
         self.assertRegex(html, r'name="reverse_front" value="true" checked')
         self.assertRegex(html, r'value="lch" checked')
         self.assertNotRegex(html, r'value="rsft" checked')
+
+    def test_options_in_use_are_shown(self):
+        """Each option is in the form, and a group of options, or a way to give the link, that holds one is open."""
+        html = self.client.get('/form').get_data(as_text=True)
+        fields = set(re.findall(r'<(?:input|select)[^>]* name="(\w+)"', html))
+        # mirror is the old name of reverse_front, and num_one_handle counts num_strands_per_handle
+        self.assertEqual(fields - {'way'}, set(KNOWN_ARGS) - {'mirror', 'num_one_handle'})
+        groups = re.compile(r'<details (open)?>\s*<summary>(Change|LCH|After)')
+        for names, summary in zip(web.OPTION_GROUPS.values(), ('Change', 'LCH', 'After'), strict=True):
+            for name in names:
+                with self.subTest(name=name):
+                    html = self.client.get(f'/form?link=m3_1&{name}=1').get_data(as_text=True)
+                    self.assertEqual([title for is_open, title in groups.findall(html) if is_open], [summary])
+        for way, names in web.WAYS.items():
+            for name in names:
+                with self.subTest(name=name):
+                    html = self.client.get(f'/form?{name}=1').get_data(as_text=True)
+                    self.assertEqual(re.findall(r'id="by-(\w+)" checked', html), [way])
+                    self.assertEqual(re.findall(r'class="way by-(\w+) in-use"', html), [way])
+        # Two ways are an error, and the form shows both
+        html = self.client.get('/?link=m3_1&n_strands=4').get_data(as_text=True)
+        self.assertEqual(re.findall(r'class="way by-(\w+) in-use"', html), ['name', 'plat'])
 
     def test_two_auto_dgas_boxes(self):
         """The form sends a ticked LCH box and a ticked RSFT box as two auto_dgas arguments."""
