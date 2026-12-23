@@ -70,12 +70,14 @@ RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
 # Where the page puts its tools (export, compare, ...) in the results: after the summary, before the drawing
 TOOLS_MARK = Markup('<!-- tools -->')
 
+# The colors of the components, in the drawings and the editor. Each has a contrast of at least 3 to 1 with white, which
+# a test checks
 KNOT_COLORS = [
     (255, 0, 0),
     (128, 0, 128),
     (0, 0, 255),
     (0, 128, 128),
-    (0, 255, 0),
+    (0, 160, 0),
     (128, 128, 0)
 ]
 

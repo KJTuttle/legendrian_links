@@ -29,6 +29,7 @@ from legendrian_links.web.arguments import (
     request_label,
 )
 from legendrian_links.web.compute import (
+    KNOT_COLORS,
     comparable_invariants,
     generator_order,
     get_disks_context,
@@ -507,6 +508,22 @@ class TestPages(unittest.TestCase):
         drawing_box = html[html.index('<div class="scroll drawing-box">\n<svg'):]
         self.assertLess(drawing_box.index('</svg>'), drawing_box.index('</div>'))
         self.assertNotIn('Base point', drawing_box[:drawing_box.index('</div>')])
+
+    def test_component_colors_show_on_white(self):
+        def contrast_with_white(rgb):
+            """The contrast ratio of WCAG 2, which asks for at least 3 for graphics."""
+            parts = [c / 255 for c in rgb]
+            red, green, blue = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+            return 1.05 / (0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05)
+        for rgb in KNOT_COLORS:
+            with self.subTest(rgb=rgb):
+                self.assertGreaterEqual(contrast_with_white(rgb), 3)
+        # The drawings and the editor use them all, in the same order
+        with app_config():
+            _, html = self.get('/?n_strands=12&lazy_disks=true')
+        used = [tuple(map(int, rgb)) for rgb in re.findall(r'<circle cx="7"[^>]*rgb\((\d+),(\d+),(\d+)\)', html)]
+        self.assertEqual(used, KNOT_COLORS)
+        self.assertIn(f'const COLORS = {json.dumps(KNOT_COLORS)}.map', self.get('/editor')[1])
 
     def test_wide_drawing_options(self):
         with app_config():

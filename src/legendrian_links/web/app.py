@@ -60,6 +60,7 @@ from legendrian_links.web.arguments import (
 from legendrian_links.web.compute import (
     HANDLE_TINTS,
     JINJA_ENV,
+    KNOT_COLORS,
     TOOLS_MARK,
     Outcome,
     classical_invariants,
@@ -562,7 +563,7 @@ def editor() -> Response:
         else:
             start = {'n_strands': req.n_strands, 'crossings': req.crossings, 'handles': req.strands_per_handle}
     page = EDITOR_TEMPLATE.render(start=start, note=note, max_strands=MAX_STRANDS, max_crossings=MAX_CROSSINGS,
-                                  handle_tints=HANDLE_TINTS)
+                                  handle_tints=HANDLE_TINTS, knot_colors=KNOT_COLORS)
     return make_response(page, 200)
 
 

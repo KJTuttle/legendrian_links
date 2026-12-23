@@ -39,7 +39,7 @@
   const MAX_CROSSINGS = {{ max_crossings }};
   const U = 36;  // pixels between strands and between crossings
   const PAD = 18;
-  const COLORS = ['rgb(255,0,0)', 'rgb(128,0,128)', 'rgb(0,0,255)', 'rgb(0,128,128)', 'rgb(0,160,0)', 'rgb(128,128,0)'];
+  const COLORS = {{ knot_colors | tojson }}.map((rgb) => `rgb(${rgb})`);
   const TINTS = {{ handle_tints | tojson }};
   const svg = document.getElementById('front');
   const box = document.getElementById('crossings');
