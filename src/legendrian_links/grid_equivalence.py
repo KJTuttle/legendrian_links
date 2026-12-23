@@ -57,6 +57,7 @@ from .grid_moves import (
     normal_form,
     stabilize,
 )
+from .knot_diagrams import knot_grid
 from .plat_diagram import PlatDiagram
 
 
@@ -510,22 +511,6 @@ class _HelperSearch:
 
 # ---- the comparison ----
 
-def _knot_grid(diagram: GridDiagram | PlatDiagram) -> XO:
-    """The X and O of a grid of a knot, or of the grid that a plat of a knot is converted to. Raises TypeError or
-    ValueError for anything else."""
-    if not isinstance(diagram, (GridDiagram, PlatDiagram)):
-        raise TypeError(f"Expected a GridDiagram or a PlatDiagram, not {type(diagram).__name__}: make one with "
-                        "GridDiagram.from_xo(X, O) or PlatDiagram(n_strands, front_crossings)")
-    # Not diagram.grid_diagram: a plat made from a grid can have the other orientation
-    grid = diagram.to_grid() if isinstance(diagram, PlatDiagram) else diagram
-    if len(grid.components) != 1:
-        kind = 'plat' if isinstance(diagram, PlatDiagram) else 'grid'
-        raise ValueError(f"The theorems used here are about knots, and this {kind} has {len(grid.components)} "
-                         "components")
-    X, O = grid.to_xo()
-    return XO(tuple(X), tuple(O))
-
-
 def _reversed_chain(chain: Sequence[Link]) -> tuple[Link, ...]:
     """The links that lead back from the end of a chain to its start."""
     return tuple(link.reversed() for link in reversed(chain))
@@ -598,7 +583,7 @@ def compare_legendrian_knots(
     'same'
     """
     diagrams = (grid_1, grid_2, *through)
-    grids = [_knot_grid(diagram) for diagram in diagrams]
+    grids = [knot_grid(diagram) for diagram in diagrams]
     if max_stabilizations < 0:
         raise ValueError(f"max_stabilizations must not be negative, not {max_stabilizations}")
     if max_grids < 1:
@@ -693,7 +678,7 @@ def check_certificate(grid_1: GridDiagram | PlatDiagram, grid_2: GridDiagram | P
     A link is right if its stabilizations have empty corners of its type and lead to the ends of its path, and each step
     of the path is an exchange move. Grids are compared up to translation. Raises as compare_legendrian_knots does for
     diagrams that are not of knots."""
-    first, second = _knot_grid(grid_1), _knot_grid(grid_2)
+    first, second = knot_grid(grid_1), knot_grid(grid_2)
     certificate = comparison.certificate
     match comparison.answer, comparison.reason:
         case 'undecided', _:
