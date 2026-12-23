@@ -279,6 +279,9 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
         # Pairs whose (bi)linearized differential has d^2 != 0 (set_all_bilin checks; older pickles have no record)
         output["d_squared_failures"] = len(getattr(dga, "bilin_d_squared_failures", None) or [])
         output["n_bilin_pairs"] = len(output["bilin_polys"])
+        # The value that the search for augmentations gives each t_j of LCH, or T_j of RSFT with H_1 coefficients: none,
+        # -1 or 1. Mod 2 they are the same
+        output["unit_values"] = [1 if dga.coeff_mod == 2 else value for value in dga.coefficient_subs.values()]
     return output
 
 

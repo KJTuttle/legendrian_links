@@ -70,7 +70,12 @@
 </details>
 </div>
 {% else %}
-<p>No non-trivial augmentations found for {{ ctx["name"] }}.</p>
+{% set units = ctx["unit_values"] %}
+<p>No augmentations of the {{ ctx["name"] }} DGA to Z/{{ ctx["coeff_mod"] }} were found. The search covered every
+  augmentation that is graded over Z{% if ctx["grading_mod"] %}/{{ ctx["grading_mod"] }}{% endif %} (zero on generators of nonzero degree)
+  {%- if units %} and sends each {{ "t" if ctx["name"] == "LCH" else "T" }}<sub>j</sub> to {{ "1" if units[0] == 1 else "&minus;1" | safe }}{% endif %}.
+  Other coefficients and gradings were not searched.
+  {%- if units | length > 1 and ctx["coeff_mod"] > 2 %} Nor were other values of t<sub>j</sub>.{% endif %}</p>
 {% endif %}
 {%- endmacro %}
 
