@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% from "guide_macro.html" import guide %}
 {% block head %}{% if computing %}<meta http-equiv="refresh" content="{{ computing['refresh'] }}">{% endif %}{% endblock %}
 {% block title %}Legendrian links{% if label %}: {{ label }}{% endif %}{% endblock %}
 {% block body %}
@@ -19,6 +20,8 @@
 <summary>{% if results is none %}<h1>Choose a link and what to compute</h1>
 {%- elif form_open %}<span class="title">Choose a link and what to compute</span>
 {%- else %}Change the link or what to compute{% endif %}</summary>
+<p class="examples">Or open an example:
+  {% for name, arguments in examples.items() %}<a href="/?{{ arguments }}">{{ name }}</a>{% if not loop.last %} {% endif %}{% endfor %}</p>
 <form method="get" action="/">
   <div class="columns">
   <fieldset class="ways">
@@ -47,7 +50,9 @@
         <label class="grow">Front crossings, left to right <input type="text" name="crossings" placeholder="1,1,1" value="{{ v['crossings'] }}"></label>
         <label>Strands per 1-handle <input type="text" name="num_strands_per_handle" placeholder="none, or 2,2" value="{{ v['num_strands_per_handle'] }}"></label>
       </div>
-      <p class="hint">At most {{ limits['strands'] }} strands and {{ limits['crossings'] }} crossings, after copies.</p>
+      <p class="hint">How {{ guide("describing-a-link-plat-diagrams", "plats") }} and
+        {{ guide("1-handles", "1-handles") }} are written. At most {{ limits['strands'] }} strands and
+        {{ limits['crossings'] }} crossings, after copies.</p>
     </div>
     <div class="way by-grid {{ 'in-use' if 'grid' in form['ways_in_use'] }}">
       <div class="fields">
@@ -55,15 +60,19 @@
         <label class="grow">Row of the O in each column <input type="text" name="grid_o" placeholder="2,1,5,4,3" value="{{ v['grid_o'] }}"></label>
         <label class="whole">Or the corners of each component <input type="text" name="grid" placeholder="0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3" value="{{ v['grid'] }}"></label>
       </div>
-      <p class="hint">Grids of size at most {{ limits['grid'] }}.</p>
+      <p class="hint">How {{ guide("the-link", "grids") }} are written. Grids of size at most {{ limits['grid'] }}.</p>
     </div>
   </fieldset>
 
   <fieldset>
     <legend>Compute</legend>
     <label class="choice"><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}> LCH</label>
+    <p class="hint">The Legendrian contact homology DGA and its augmentations, {{ guide("coefficients", "mod 2") }} unless
+      set below</p>
     <label class="choice"><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}> RSFT</label>
+    <p class="hint">Also called PDA, the {{ guide("planar-diagram-algebra-rsft", "planar diagram algebra") }}</p>
     <label class="choice"><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}> Ruling polynomials</label>
+    <p class="hint">Graded and ungraded: {{ guide("ruling-polynomials", "rho") }} = 0 and 1 unless set below</p>
   </fieldset>
   </div>
 
@@ -76,6 +85,8 @@
     </div>
     <label class="choice"><input type="checkbox" name="reverse_front" value="true" {% if 'reverse_front' in checked or 'mirror' in checked %}checked{% endif %}> Reverse the front</label>
     <label class="choice"><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}> Only draw it (no disks)</label>
+    <p class="hint">What {{ guide("changing-the-diagram", "each change") }} does. Reversing the front does not give the
+      mirror knot.</p>
   </details>
 
   <details {% if 'options' in form['open_groups'] %}open{% endif %}>
@@ -87,6 +98,7 @@
         <label>Coefficients mod p <input type="number" name="coeff_mod" min="0" max="{{ limits['coeff_mod'] }}" placeholder="2" value="{{ v['coeff_mod'] }}"></label>
       </div>
       <label class="choice"><input type="checkbox" name="lch_signs" value="true" {% if 'lch_signs' in checked %}checked{% endif %}> LCH over Z with signs (no augmentations)</label>
+      <p class="hint">p is a prime; 0 means over Z, with {{ guide("signs", "signs") }}.</p>
     </fieldset>
     <fieldset>
       <legend>Augmentations</legend>
@@ -95,6 +107,8 @@
       </div>
       <label class="choice"><input type="checkbox" name="lin_only" value="true" {% if 'lin_only' in checked %}checked{% endif %}> Linearized only</label>
       <label class="choice"><input type="checkbox" name="spec_poly" value="true" {% if 'spec_poly' in checked %}checked{% endif %}> Spectral sequence polynomials</label>
+      <p class="hint">Filling {{ guide("augmentation-options", "unset values") }} keeps only some of the augmentations.
+        {{ guide("poincaré-polynomials-and-spectral-sequences", "Spectral sequence") }} polynomials are for RSFT.</p>
     </fieldset>
     <fieldset>
       <legend>RSFT</legend>
@@ -108,12 +122,15 @@
         <label>Partition <input type="text" name="rsft_partition" placeholder="0,1|2" value="{{ v['rsft_partition'] }}"></label>
       </div>
       <label class="choice"><input type="checkbox" name="rsft_h1_coefficients" value="true" {% if 'rsft_h1_coefficients' in checked %}checked{% endif %}> H<sub>1</sub> coefficients</label>
+      <p class="hint">The {{ guide("planar-diagram-algebra-options", "algebras and partitions") }}</p>
     </fieldset>
     <fieldset>
       <legend>Rulings</legend>
       <div class="fields">
         <label>Values of rho <input type="text" name="ruling_rho" placeholder="{{ defaults['ruling_rho'] }}" value="{{ v['ruling_rho'] }}"></label>
       </div>
+      <p class="hint">{{ guide("ruling-polynomials", "rho") }} is the grading modulus: 0 for Z-graded rulings, 1 for
+        ungraded ones.</p>
     </fieldset>
     </div>
   </details>
@@ -128,6 +145,8 @@
         <label>Weight at most <input type="number" name="surgery_max_weight" min="1" max="{{ limits['surgery_weight'] }}" placeholder="{{ defaults['surgery_weight'] }}" value="{{ v['surgery_max_weight'] }}"></label>
         <label>Degrees <input type="text" name="surgery_degrees" placeholder="{{ defaults['surgery_degrees'] }}" value="{{ v['surgery_degrees'] }}"></label>
       </div>
+      <p class="hint">Bounds on the {{ guide("surgery-contact-homology", "contact homology") }}, from words up to a
+        {{ guide("what-is-computed", "weight") }}, which stands in for action</p>
     </fieldset>
     <fieldset>
       <legend>Symplectic homology</legend>
@@ -144,6 +163,9 @@
         <label>Loop class (laurent) <input type="text" name="sh_loop_class" placeholder="1,0" value="{{ v['sh_loop_class'] }}"></label>
         <label>Conjugacy class (laurent) <input type="text" name="sh_conjugacy_class" placeholder="u0" value="{{ v['sh_conjugacy_class'] }}"></label>
       </div>
+      <p class="hint">{{ guide("symplectic-homology", "Symplectic homology") }} in Hochschild degrees j, so SH<sup>2 &minus; j</sup>,
+        from words up to a {{ guide("what-is-computed", "weight") }}. The {{ guide("with-1-handles", "1-handle models") }}
+        and {{ guide("the-laurent-model", "laurent") }} classes</p>
     </fieldset>
     </div>
     <label class="choice"><input type="checkbox" name="simplify" value="true" {% if 'simplify' in checked %}checked{% endif %}> Cancel pairs of generators first (faster, same answer)</label>

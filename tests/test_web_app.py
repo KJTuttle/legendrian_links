@@ -5,6 +5,7 @@ import contextlib
 import re
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from legendrian_links.surgery.assemble import SurgeryResult
@@ -13,6 +14,9 @@ from legendrian_links.web.app import APP
 from legendrian_links.web.arguments import KNOWN_ARGS
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
+
+README = Path(__file__).resolve().parent.parent / 'README.md'
+STATIC = Path(web.__file__).parent / 'static'
 
 
 @contextlib.contextmanager
@@ -234,6 +238,38 @@ class TestWebForm(unittest.TestCase):
         response = self.client.get(f'/?link={atlas_name}&lazy_disks=true')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get('/?link=no_such_link').status_code, 400)
+
+
+def github_anchor(heading):
+    """The anchor GitHub gives a heading: lower case, without punctuation, with - for each space."""
+    return re.sub(r'[^\w\- ]', '', heading.strip().lower()).replace(' ', '-')
+
+
+class TestWebGuide(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+        self.readme = README.read_text()
+
+    def test_every_page_links_to_the_guide(self):
+        for url in ('/', '/?link=m3_1', '/?link=no_such_link', '/form', '/editor', '/compare', '/similar?link=m3_1'):
+            with self.subTest(url=url):
+                self.assertRegex(self.client.get(url).get_data(as_text=True),
+                                 r'legendrian_links#web-interface"[^>]*>How to use it</a>')
+
+    def test_guide_links_lead_to_headings(self):
+        headings = {github_anchor(line.lstrip('#')) for line in self.readme.splitlines() if re.match(r'#+ ', line)}
+        for template in STATIC.glob('*.html'):
+            for anchor in re.findall(r'guide\("([^"]+)"', template.read_text()):
+                with self.subTest(template=template.name, anchor=anchor):
+                    self.assertIn(anchor, headings)
+
+    def test_examples_work(self):
+        html = self.client.get('/').get_data(as_text=True)
+        for name, arguments in web.EXAMPLES.items():
+            with self.subTest(name=name):
+                self.assertIn(f'<a href="/?{arguments.replace("&", "&amp;")}">{name}</a>', html)
+                self.assertEqual(self.client.get('/?' + arguments).status_code, 200)
 
 
 class TestWebInvariants(unittest.TestCase):

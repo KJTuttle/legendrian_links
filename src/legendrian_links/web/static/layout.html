@@ -1,3 +1,4 @@
+{% from "guide_macro.html" import guide %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -15,6 +16,7 @@
   <nav>
     <a href="/editor">Plat editor</a>
     <a href="/compare">Compare</a>
+    {{ guide("web-interface", "How to use it") }}
   </nav>
 </header>
 {% block body %}{% endblock %}

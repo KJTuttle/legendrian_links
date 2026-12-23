@@ -216,6 +216,13 @@ def request_from(args: Any) -> LinkRequest:
 
 # --- The main page ---
 
+# The examples above the form, all from the README, as names and URL arguments
+EXAMPLES = {
+    'trefoil over Z, with signs': 'n_strands=4&crossings=1,1,1&lch_signs=true',
+    'trefoil from a grid': 'grid_x=5,4,3,2,1&grid_o=2,1,5,4,3&auto_dgas=lch',
+    'polyfillable link, RSFT': 'link=polyfillable&auto_dgas=rsft',
+    'plat with a 1-handle': 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&lch_signs=true',
+}
 # The ways to give the link in the form, and the groups of options that start folded, with their URL arguments. One
 # that holds a value is shown
 WAYS = {
@@ -271,6 +278,7 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
     page = INDEX_TEMPLATE.render(
         form=form_state(args, req),
         link_names=link_names_list(),
+        examples=EXAMPLES,
         rsft_algebras=RSFT_ALGEBRAS,
         sh_handle_models=SH_HANDLE_MODELS,
         limits={'strands': MAX_STRANDS, 'crossings': MAX_CROSSINGS, 'copy': MAX_COPY, 'grid': MAX_GRID_SIZE,

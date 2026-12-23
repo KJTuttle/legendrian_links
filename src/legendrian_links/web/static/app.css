@@ -37,6 +37,8 @@ form legend { font-weight: 600; padding: 0; }
 .fields input[type=number] { width: 7rem; }
 .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.2rem; }
 .choice { display: block; margin: 0.4rem 0; }
+.choice + .hint { margin: -0.3rem 0 0.8rem 1.8rem; }
+.examples a { margin-right: 1rem; white-space: nowrap; }
 input, select { max-width: 100%; box-sizing: border-box; }
 input[type=text], input[type=search], input[type=number], select { font: inherit; padding: 0.3rem 0.5rem; }
 input.wide { width: 36rem; }
