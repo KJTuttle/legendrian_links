@@ -597,7 +597,7 @@ class TestRefusals(unittest.TestCase):
     def test_grids_that_are_not_of_knots(self):
         knot, hopf_link = diagram(G), GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2])
         self.assertEqual(len(hopf_link.components), 2)
-        for error, bad in ((ValueError, hopf_link), (TypeError, G), (TypeError, PlatDiagram(4, [1, 1, 1]))):
+        for error, bad in ((ValueError, hopf_link), (TypeError, G), (ValueError, PlatDiagram(4, [1, 1]))):
             for grids, through in (((bad, knot), ()), ((knot, bad), ()), ((knot, knot), (bad,))):
                 with self.assertRaises(error):
                     compare_legendrian_knots(*grids, through=through)

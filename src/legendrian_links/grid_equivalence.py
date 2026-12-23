@@ -21,34 +21,43 @@ Moves. An exchange move (DS, Definition 4.2) keeps the size of the grid, L+ and 
 - Theorem 4.2: if the orientation-preserving symmetry group of the knot is trivial, then L+(R1) = L+(R2) and
   L-(R1) = L-(R2) together hold if and only if exchange moves alone lead from R1 to R2.
 
-compare_legendrian_knots applies them to two grids, and check_certificate replays the moves behind its answer.
-aug_invariants.distinguishing_value compares two knots by their augmentations instead.
+The moves themselves are in grid_moves.py. compare_legendrian_knots applies the theorems to two knots given by grids or
+by plats, and check_certificate replays the moves behind its answer. A plat is first turned into a grid with the same
+oriented front (PlatDiagram.to_grid) and made smaller (reduce_grid). aug_invariants.distinguishing_value compares two
+knots by their augmentations instead.
 """
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import pairwise
 from typing import Literal, NamedTuple
 
 from .grid_diagrams import GridDiagram
-
-MAX_SIZE = 255    # the largest grid whose code (_code) is made: its entries are bytes
-
-Corner = Literal['NE', 'NW', 'SE', 'SW']
-LinkType = Literal['I', 'II']
-
-# The empty corners of the stabilizations of each type (DS, Definition 4.3 and the table on p. 8), with rows from the
-# bottom. Of the knot that the type does not keep, a stabilization at an X lowers tb by 1, and it changes rot, in the
-# sign of GridDiagram.rot, by +1 for the first corner and by -1 for the second (DS, p. 9).
-CORNERS: dict[LinkType, tuple[Corner, Corner]] = {'I': ('NE', 'SW'), 'II': ('NW', 'SE')}
-
-
-class XO(NamedTuple):
-    """The rows of the X's and of the O's of a grid, column by column, as GridDiagram.from_xo reads them by default."""
-    X: tuple[int, ...]
-    O: tuple[int, ...]
+from .grid_moves import (
+    CORNERS,
+    MAX_SIZE,
+    XO,
+    Corner,
+    Destabilization,
+    LinkType,
+    TooManyGrids,
+    _check_grid,
+    _code,
+    _destabilizations,
+    _exchange_codes,
+    _is_grid,
+    _neighbours,
+    _path_back,
+    _walk_class,
+    _xo_from_code,
+    exchange_class as exchange_class,  # not used here, but part of this module's interface
+    exchange_moves,
+    normal_form,
+    stabilize,
+)
+from .plat_diagram import PlatDiagram
 
 
 def _reverse_columns(grid: XO) -> XO:
@@ -60,181 +69,6 @@ def _classical(X: Sequence[int], O: Sequence[int]) -> tuple[int, int]:
     """(tb, rot) of L+ of a grid of a knot. For L- give the grid with its columns in reverse order."""
     diagram = GridDiagram.from_xo(list(X), list(O))
     return diagram.tb()[0], diagram.rot()[0]
-
-
-class TooManyGrids(Exception):
-    """An exchange class has more grids than the limit."""
-
-
-# ---- grids up to translation ----
-
-def _is_grid(X: Sequence[int], O: Sequence[int]) -> bool:
-    """Whether X and O list each row 1, ..., n once, with the X and the O of each column in different rows."""
-    rows = list(range(1, len(X) + 1))
-    return bool(rows) and sorted(X) == rows and sorted(O) == rows and all(x != o for x, o in zip(X, O, strict=True))
-
-
-def _check_grid(X: Sequence[int], O: Sequence[int]) -> None:
-    if not _is_grid(X, O):
-        raise ValueError("X and O must each list the rows 1, ..., n once, and differ in every column")
-
-
-def _code(X: Sequence[int], O: Sequence[int]) -> bytes:
-    """The same bytes for two grids of one size exactly when they differ by a translation.
-
-    The differences o_1 - x_1, x_2 - x_1, o_2 - x_2, x_3 - x_2, ..., o_n - x_n, x_1 - x_n mod n fix the grid up to
-    a cyclic permutation of the rows. Permuting the columns rotates them two at a time, and the code is the least
-    rotation."""
-    n = len(X)
-    if n > MAX_SIZE:
-        raise ValueError(f"The grid has size {n}, and grids are compared up to size {MAX_SIZE}")
-    differences = bytearray(2 * n)
-    for c in range(n):
-        differences[2 * c] = (O[c] - X[c]) % n
-        differences[2 * c + 1] = (X[c + 1 - n] - X[c]) % n
-    twice = bytes(differences) * 2
-    return min([twice[k:k + 2 * n] for k in range(0, 2 * n, 2)])
-
-
-def _rows_from_code(code: bytes) -> tuple[list[int], list[int]]:
-    """X and O, with rows numbered from 0, of the grid with this code whose first X is in row 0."""
-    n = len(code) // 2
-    X, O = [], []
-    x = 0
-    for c in range(n):
-        X.append(x)
-        O.append((x + code[2 * c]) % n)
-        x = (x + code[2 * c + 1]) % n
-    return X, O
-
-
-def _xo_from_code(code: bytes) -> XO:
-    X, O = _rows_from_code(code)
-    return XO(tuple(x + 1 for x in X), tuple(o + 1 for o in O))
-
-
-def normal_form(X: Sequence[int], O: Sequence[int]) -> XO:
-    """One grid chosen among the translates of a grid, so two grids have the same normal form exactly when they differ
-    by cyclic permutations of the columns and of the rows.
-
-    >>> normal_form([3, 5, 2, 4, 1], [4, 1, 3, 5, 2]) == normal_form([1, 3, 5, 2, 4], [2, 4, 1, 3, 5])
-    True
-    """
-    _check_grid(X, O)
-    return _xo_from_code(_code(X, O))
-
-
-# ---- stabilizations ----
-
-def stabilize(X: Sequence[int], O: Sequence[int], column: int, corner: Corner) -> XO:
-    """The stabilization of a grid at the X of a column (numbered from 1) with the given corner empty.
-
-    The column and the row of the X become two each. In the 2 x 2 square where they meet, the corner opposite the empty
-    one gets an O and the other two an X. The old O of the column and the old O of the row go to the new column and the
-    new row that lack one. The type is I if the empty corner is NE or SW, which keeps L+, and II if it is NW or SE,
-    which keeps L- (DS, Definition 4.3 and the table on p. 8).
-
-    >>> stabilize([3, 5, 2, 4, 1], [4, 1, 3, 5, 2], 1, 'NE')
-    XO(X=(4, 3, 6, 2, 5, 1), O=(3, 5, 1, 4, 6, 2))
-    """
-    _check_grid(X, O)
-    if not 1 <= column <= len(X):
-        raise ValueError(f"There is no column {column} in a grid of size {len(X)}")
-    if corner not in ('NE', 'NW', 'SE', 'SW'):
-        raise ValueError(f"The empty corner must be 'NE', 'NW', 'SE' or 'SW', not {corner!r}")
-    c = column - 1
-    row = X[c]
-    empty_row, full_row = (row + 1, row) if corner[0] == 'N' else (row, row + 1)
-    new_X = [x + (x > row) for x in X]
-    # The row with the empty corner has no O in the square, so it keeps the old O of the row
-    new_O = [empty_row if o == row else o + (o > row) for o in O]
-    # (X, O) of the new column with the empty corner, and of the one with the O of the square
-    with_empty, with_o = (full_row, new_O[c]), (empty_row, full_row)
-    pair = (with_empty, with_o) if corner[1] == 'W' else (with_o, with_empty)
-    new_X[c:c + 1], new_O[c:c + 1] = [x for x, _ in pair], [o for _, o in pair]
-    return XO(tuple(new_X), tuple(new_O))
-
-
-# ---- exchange moves ----
-
-def _unlinked(a: int, b: int, c: int, d: int) -> bool:
-    """Whether a, b, c, d are four different points of a circle and c, d lie in the same arc between a and b."""
-    if a > b:
-        a, b = b, a
-    return a != c and a != d and b != c and b != d and (a < c < b) == (a < d < b)
-
-
-def _swaps(X: Sequence[int], O: Sequence[int]) -> Iterator[tuple[list[int], list[int]]]:
-    """The exchange moves of a grid that swap two neighbouring columns or rows, with rows numbered from 0. The last
-    column is a neighbour of the first, and the same for rows. See exchange_moves."""
-    n = len(X)
-    for c in range(n):
-        d = (c + 1) % n
-        if _unlinked(X[c], O[c], X[d], O[d]):
-            new_X, new_O = list(X), list(O)
-            new_X[c], new_X[d] = X[d], X[c]
-            new_O[c], new_O[d] = O[d], O[c]
-            yield new_X, new_O
-    column_of_x, column_of_o = [0] * n, [0] * n
-    for c in range(n):
-        column_of_x[X[c]] = column_of_o[O[c]] = c
-    for r in range(n):
-        s = (r + 1) % n
-        if _unlinked(column_of_x[r], column_of_o[r], column_of_x[s], column_of_o[s]):
-            new_X, new_O = list(X), list(O)
-            new_X[column_of_x[r]], new_X[column_of_x[s]] = s, r
-            new_O[column_of_o[r]], new_O[column_of_o[s]] = s, r
-            yield new_X, new_O
-
-
-def exchange_moves(X: Sequence[int], O: Sequence[int]) -> list[XO]:
-    """The grids that one swap of two neighbouring columns, or of two neighbouring rows, makes of a grid. The last
-    column is a neighbour of the first, and the last row of the first.
-
-    Two neighbouring columns with corners in rows {a, b} and {c, d} may be swapped if the four rows are different and
-    c, d lie in the same one of the two arcs into which a, b cut the circle of rows. Then the rectangle between the
-    columns over the other arc is empty, and the swap is an exchange move (DS, Definition 4.2). Conversely, every
-    exchange move is a chain of moves that take an edge past at most one other (I. Dynnikov, "Transverse-Legendrian
-    links", arXiv:1911.11806v1, start of the proof of Proposition 5.4), and these are swaps up to translation.
-
-    >>> len(exchange_moves([3, 5, 2, 4, 1], [4, 1, 3, 5, 2])), exchange_moves([5, 4, 3, 2, 1], [2, 1, 5, 4, 3])
-    (5, [])
-    """
-    _check_grid(X, O)
-    return [XO(tuple(x + 1 for x in new_X), tuple(o + 1 for o in new_O))
-            for new_X, new_O in _swaps([x - 1 for x in X], [o - 1 for o in O])]
-
-
-def _neighbours(code: bytes) -> list[bytes]:
-    """The codes of the grids one swap away from the grid with this code."""
-    return [_code(X, O) for X, O in _swaps(*_rows_from_code(code))]
-
-
-def _exchange_codes(start: bytes, max_grids: int) -> set[bytes]:
-    """The codes of the complete exchange class of the grid with code start, or TooManyGrids."""
-    seen = {start}
-    todo = [start]
-    while todo:
-        for code in _neighbours(todo.pop()):
-            if code not in seen:
-                if len(seen) >= max_grids:
-                    raise TooManyGrids(f"The exchange class has more than max_grids = {max_grids} grids")
-                seen.add(code)
-                todo.append(code)
-    return seen
-
-
-def exchange_class(X: Sequence[int], O: Sequence[int], max_grids: int = 100_000) -> frozenset[XO]:
-    """The exchange class of a grid: the normal forms of all grids that exchange moves reach from it, itself included.
-    Raises TooManyGrids if there are more than max_grids, so what is returned is always the whole class.
-
-    >>> sorted(exchange_class([5, 4, 3, 2, 1], [2, 1, 5, 4, 3])) == [normal_form([5, 4, 3, 2, 1], [2, 1, 5, 4, 3])]
-    True
-    """
-    _check_grid(X, O)
-    if max_grids < 1:
-        raise ValueError(f"max_grids must be at least 1, not {max_grids}")
-    return frozenset(_xo_from_code(code) for code in _exchange_codes(_code(X, O), max_grids))
 
 
 # ---- links ----
@@ -269,15 +103,6 @@ class PathSearch(NamedTuple):
     """The outcome of a search: 'found', 'none' when there is no path, or 'limit' when the limit stopped it."""
     outcome: Literal['found', 'none', 'limit']
     path: tuple[bytes, ...] = ()
-
-
-def _path_back(parents: dict[bytes, bytes | None], code: bytes | None) -> list[bytes]:
-    """The codes from code back to where its side of the search started."""
-    path = []
-    while code is not None:
-        path.append(code)
-        code = parents[code]
-    return path
 
 
 def _find_path(start: bytes, goal: bytes, max_grids: int) -> PathSearch:
@@ -369,6 +194,46 @@ def find_link(grid_1: XO, grid_2: XO, link_type: LinkType, stabilizations: int =
                 tuple(Stabilization(1, corner) for corner in corners_2), tuple(map(_xo_from_code, search.path))))
         limited |= search.outcome == 'limit'
     return LinkSearch('limit' if limited else 'none')
+
+
+# ---- making a grid smaller ----
+
+class Reduction(NamedTuple):
+    """The outcome of reduce_grid."""
+    grid: XO
+    links: tuple[Link, ...]    # of type I, from the given grid to this one
+    limit_reached: bool        # whether the search ended at max_grids and not with a complete exchange class
+
+
+def reduce_grid(grid: XO, max_grids: int = 100_000) -> Reduction:
+    """A grid with the same L+, made smaller by exchange moves and undone stabilizations of type I at an X.
+
+    The exchange class is searched breadth first for a grid that is such a stabilization (destabilizations). The search
+    goes on from the smaller grid, and ends when a complete exchange class has none, or has more than max_grids grids.
+    The result can depend on the order of the search, and a smaller grid with the same L+ can exist.
+
+    >>> grid = XO((6, 3, 5, 7, 2, 1, 4), (5, 7, 1, 4, 6, 3, 2))    # a figure eight knot
+    >>> smaller = reduce_grid(grid)
+    >>> len(smaller.grid.X), len(smaller.links), smaller.limit_reached
+    (6, 1, False)
+    """
+    _check_grid(*grid)
+    if max_grids < 1:
+        raise ValueError(f"max_grids must be at least 1, not {max_grids}")
+    links: list[Link] = []
+    while True:
+        parents: dict[bytes, bytes | None] = {}
+        try:
+            found = next(((code, smaller) for code in _walk_class(_code(*grid), max_grids, parents)
+                          for smaller in _destabilizations(code, 'I')), None)
+        except TooManyGrids:
+            return Reduction(grid, tuple(links), True)
+        if found is None:
+            return Reduction(grid, tuple(links), False)
+        code, (smaller_grid, column, corner) = found
+        path = tuple(map(_xo_from_code, reversed(_path_back(parents, code))))
+        links.append(Link('I', grid, smaller_grid, (), (Stabilization(column, corner),), path))
+        grid = smaller_grid
 
 
 # ---- comparing two knots ----
@@ -486,28 +351,201 @@ def _separated_grids(links: _Links, first_chains: dict[int, tuple[Link, ...]],
     return None
 
 
-def _knot_grid(grid: GridDiagram) -> XO:
-    """The X and O of a GridDiagram of a knot. Raises TypeError or ValueError for anything else."""
-    if not isinstance(grid, GridDiagram):
-        raise TypeError(f"Expected a GridDiagram, not {type(grid).__name__}: make one with GridDiagram.from_xo(X, O)")
+# ---- helper grids found by the program ----
+
+class _Classes:
+    """Exchange classes, numbered in the order they are found, each with one grid that is kept to stand for it. Only
+    complete classes get a number, so two grids whose classes have different numbers are not related by exchange moves.
+
+    A chain below is a tuple of links of one type between grids that are kept."""
+
+    def __init__(self, max_grids: int) -> None:
+        self.max_grids = max_grids
+        self.limit_reached = False
+        self.grids: list[XO] = []     # the grid kept for each class
+        self.sizes: list[int] = []
+        self._numbers: dict[bytes, int | None] = {}    # by the code of a grid; None if its class is above the limit
+        self._steps: dict[tuple[int, LinkType], dict[int, tuple[Link, ...]]] = {}
+
+    def locate(self, grid: XO, link_type: LinkType) -> tuple[int, tuple[Link, ...]] | None:
+        """The number of the class of a grid, and the links from the grid to the one that is kept: none if they are
+        translates, and otherwise one of the given type without stabilizations. None if the class is above the limit."""
+        code = _code(*grid)
+        if code not in self._numbers:
+            parents: dict[bytes, bytes | None] = {}
+            number: int | None = len(self.grids)
+            try:
+                for _ in _walk_class(code, self.max_grids, parents):
+                    pass
+                self.grids.append(grid)
+                self.sizes.append(len(parents))
+            except TooManyGrids:
+                self.limit_reached = True
+                number = None
+            self._numbers.update(dict.fromkeys(parents, number))
+        number = self._numbers[code]
+        if number is None:
+            return None
+        kept = self.grids[number]
+        if _code(*kept) == code:
+            return number, ()
+        search = _find_path(code, _code(*kept), self.max_grids)
+        if search.outcome != 'found':
+            raise RuntimeError("Two grids of one exchange class are not joined by a path")
+        return number, (Link(link_type, grid, kept, (), (), tuple(map(_xo_from_code, search.path))),)
+
+    def steps(self, number: int, link_type: LinkType) -> dict[int, tuple[Link, ...]]:
+        """The other classes that one step of a type reaches from a class, each with a chain between the grids kept.
+
+        For each corner of the type, the grid kept is stabilized at the X of column 1, and stabilizations of the same
+        type at an X are undone wherever a grid of the complete exchange class of the result allows it. A class above
+        the limit is left out with all its links."""
+        if (number, link_type) in self._steps:
+            return self._steps[number, link_type]
+        grid = self.grids[number]
+        reached: dict[int, tuple[Link, ...]] = {}
+        for corner in CORNERS[link_type]:
+            parents: dict[bytes, bytes | None] = {}
+            found: dict[bytes, tuple[bytes, Destabilization]] = {}    # by the code of the smaller grid
+            try:
+                for code in _walk_class(_code(*stabilize(*grid, 1, corner)), self.max_grids, parents):
+                    for smaller in _destabilizations(code, link_type):
+                        found.setdefault(_code(*smaller.grid), (code, smaller))
+            except TooManyGrids:
+                self.limit_reached = True
+                continue
+            for code, smaller in found.values():
+                located = self.locate(smaller.grid, link_type)
+                if located is None or located[0] == number or located[0] in reached:
+                    continue
+                path = tuple(map(_xo_from_code, reversed(_path_back(parents, code))))
+                link = Link(link_type, grid, smaller.grid, (Stabilization(1, corner),),
+                            (Stabilization(smaller.column, smaller.corner),), path)
+                reached[located[0]] = (link, *located[1])
+        self._steps[number, link_type] = reached
+        return reached
+
+    def chains_from(self, starts: dict[int, tuple[Link, ...]], link_type: LinkType, rounds: int,
+                    stop_at: Collection[int] = ()) -> dict[int, tuple[Link, ...]]:
+        """The chains of starts, continued by up to this many steps to each further class that they reach. It ends
+        early when it reaches a class of stop_at."""
+        chains = dict(starts)
+        frontier = list(starts)
+        for _ in range(rounds):
+            new = []
+            for number in frontier:
+                for other, step in self.steps(number, link_type).items():
+                    if other not in chains:
+                        chains[other] = (*chains[number], *step)
+                        if other in stop_at:
+                            return chains
+                        new.append(other)
+            frontier = new
+        return chains
+
+
+class _HelperSearch:
+    """The search for helper grids between two knots, from all the grids that links are known to reach.
+
+    first_chains and second_chains are the chains of type I from each knot, by the positions of their last grids in
+    links.grids."""
+
+    def __init__(self, links: _Links, first_chains: dict[int, tuple[Link, ...]],
+                 second_chains: dict[int, tuple[Link, ...]]) -> None:
+        self.links = links
+        self.classes = _Classes(links.max_grids)
+        self.given = first_chains
+        self.first = self._located(first_chains, 'I')
+        self.second = self._located(second_chains, 'I')
+
+    def _located(self, chains: dict[int, tuple[Link, ...]], link_type: LinkType) -> dict[int, tuple[Link, ...]]:
+        """Chains to given grids, continued to the grids kept, by the numbers of the classes."""
+        located: dict[int, tuple[Link, ...]] = {}
+        for i, chain in chains.items():
+            found = self.classes.locate(self.links.grids[i], link_type)
+            if found is not None:
+                located.setdefault(found[0], (*chain, *found[1]))
+        return located
+
+    def chain(self, find_steps: int) -> tuple[Link, ...] | None:
+        """A chain of type I from the first knot to the second, by at most find_steps rounds of steps from both, or
+        None. Without one, self.first and self.second then have the chains to all the classes reached."""
+        starts = self.first, self.second
+        for rounds in range(1, find_steps + 1):
+            self.first = self.classes.chains_from(starts[0], 'I', rounds)
+            self.second = self.classes.chains_from(starts[1], 'I', rounds, stop_at=self.first)
+            for number, chain in self.second.items():
+                if number in self.first:
+                    return (*self.first[number], *_reversed_chain(chain))
+        return None
+
+    def separated_grids(self, max_stabilizations: int, find_steps: int) -> SeparatedGrids | None:
+        """Grids A and B as in SeparatedGrids, or None. A stands for a class of self.first and B for one of
+        self.second, which have no class in common once chain has returned None. The chain of type II has at most
+        find_steps steps, from A or from a given grid that links of type II join to A."""
+        starts = {a: self._joined_to(a, max_stabilizations) for a in self.first}
+        for rounds in range(1, find_steps + 1):
+            for a, first_to_a in self.first.items():
+                a_chains = self.classes.chains_from(starts[a], 'II', rounds, stop_at=self.second)
+                for b, a_to_b in a_chains.items():
+                    # The class of A is complete, and that of B has another number, so A and B are not related by
+                    # exchange moves
+                    if b in self.second and b != a:
+                        return SeparatedGrids(self.classes.grids[a], self.classes.grids[b], first_to_a,
+                                              self.second[b], a_to_b, self.classes.sizes[a])
+        return None
+
+    def _joined_to(self, a: int, max_stabilizations: int) -> dict[int, tuple[Link, ...]]:
+        """Chains of type II from the grid kept for class a to itself and to the given grids that links join to it."""
+        joined: dict[int, tuple[Link, ...]] = {a: ()}
+        for i in self.given:
+            located = self.classes.locate(self.links.grids[i], 'II')
+            if located is not None and located[0] == a:
+                back = _reversed_chain(located[1])
+                chains = self._located(self.links.chains_from(i, 'II', max_stabilizations), 'II')
+                for number, chain in chains.items():
+                    joined.setdefault(number, (*back, *chain))
+        return joined
+
+
+# ---- the comparison ----
+
+def _knot_grid(diagram: GridDiagram | PlatDiagram) -> XO:
+    """The X and O of a grid of a knot, or of the grid that a plat of a knot is converted to. Raises TypeError or
+    ValueError for anything else."""
+    if not isinstance(diagram, (GridDiagram, PlatDiagram)):
+        raise TypeError(f"Expected a GridDiagram or a PlatDiagram, not {type(diagram).__name__}: make one with "
+                        "GridDiagram.from_xo(X, O) or PlatDiagram(n_strands, front_crossings)")
+    # Not diagram.grid_diagram: a plat made from a grid can have the other orientation
+    grid = diagram.to_grid() if isinstance(diagram, PlatDiagram) else diagram
     if len(grid.components) != 1:
-        raise ValueError(f"The theorems used here are about knots, and this grid has {len(grid.components)} components")
+        kind = 'plat' if isinstance(diagram, PlatDiagram) else 'grid'
+        raise ValueError(f"The theorems used here are about knots, and this {kind} has {len(grid.components)} "
+                         "components")
     X, O = grid.to_xo()
     return XO(tuple(X), tuple(O))
 
 
+def _reversed_chain(chain: Sequence[Link]) -> tuple[Link, ...]:
+    """The links that lead back from the end of a chain to its start."""
+    return tuple(link.reversed() for link in reversed(chain))
+
+
 def compare_legendrian_knots(
-    grid_1: GridDiagram,
-    grid_2: GridDiagram,
+    grid_1: GridDiagram | PlatDiagram,
+    grid_2: GridDiagram | PlatDiagram,
     *,
-    through: Sequence[GridDiagram] = (),
+    through: Sequence[GridDiagram | PlatDiagram] = (),
     trivial_symmetry: bool = False,
     max_stabilizations: int = 1,
     max_grids: int = 100_000,
+    find_steps: int = 0,
 ) -> Comparison:
-    """Whether two grids give the same oriented Legendrian knot L+, the knot of the front that GridDiagram makes.
+    """Whether two diagrams give the same oriented Legendrian knot: for a grid its L+, the knot of the front that
+    GridDiagram makes, and for a plat its own knot.
 
-    The answer is
+    A grid is used as it is. A plat is converted to a grid (PlatDiagram.to_grid), which reduce_grid then makes smaller.
+    The certificate starts at the converted grid. Below, the grid of a plat is this smaller grid. The answer is
 
     - 'different' if tb or rot differ;
     - 'same' if a chain of type I links joins the two grids (DS, Theorem 4.1);
@@ -516,12 +554,21 @@ def compare_legendrian_knots(
       does not contain B. If the knots were the same, A and B would have the same L+ and the same L-, and DS, Theorem
       4.2, would put B in the exchange class of A;
     - 'undecided' otherwise. This says nothing about the knots: they can be the same or different, and more
-      stabilizations, a higher limit or other grids in through may decide it.
+      stabilizations, a higher limit, more find_steps or other grids in through may decide it.
 
-    To compare the knots L-, give all the grids with their columns in reverse order.
+    The rules are tried in this order, and with find_steps = k > 0 the program looks for helper grids itself, by steps
+    of one type. A step from a grid stabilizes it at the X of column 1, goes through the complete exchange class of the
+    result, and undoes stabilizations of the same type at an X. First come up to k rounds of steps of type I from both
+    knots, and the answer is 'same' if they meet. Only then can it be 'different' by Theorem 4.2, by the links between
+    the given grids or by up to k steps of type II from a grid A to a grid B that the steps of type I reached. So with
+    find_steps = k that answer comes only after k rounds found no 'same'. This does not check what trivial_symmetry
+    says. The steps start from the two knots and from the grids of through that links join to them.
 
-    :param through: Further grids of the same knot that may serve as steps of the chains. A grid of another knot does no
-        harm, as no link joins it to the others.
+    To compare the knots L-, give all the grids with their columns in reverse order. A plat keeps only L+, so the L- of
+    its grid means nothing.
+
+    :param through: Further grids or plats of the same knot that may serve as steps of the chains. One of another knot
+        does no harm, as no link joins it to the others.
     :param trivial_symmetry: The caller vouches, from a published source, that the orientation-preserving symmetry group
         of the knot is trivial: every diffeomorphism of S^3 that keeps the orientations of S^3 and of the knot is
         isotopic to the identity through such diffeomorphisms (DS, Definition 3.1). This is the one assumption, it is
@@ -531,42 +578,74 @@ def compare_legendrian_knots(
         9_45, 10_128 and 10_160.
     :param max_stabilizations: The number of stabilizations of the larger of two grids in a link; the smaller one gets
         as many more as the sizes differ. Links with fewer are tried first.
-    :param max_grids: The most grids that one search for a path, or one exchange class, may see.
+    :param max_grids: The most grids that one search for a path, or one exchange class, may see. If the reduction of a
+        plat reaches it, the comparison goes on with the grid reached.
+    :param find_steps: The number of rounds of steps to helper grids; 0 looks for none. Two plats often need 1 or 2
+        for 'different', as a plat keeps only L+ and its grid can have another L- than expected. Steps keep the size of
+        a grid, so knots whose grids have different sizes meet only by a link between given grids. Helper grids can be
+        missed.
 
-    Raises TypeError for input that is not a GridDiagram, and ValueError for a link with more than one component, a
-    negative max_stabilizations, a max_grids below 1, or grids that would grow beyond size 255.
+    Raises TypeError for input that is neither a GridDiagram nor a PlatDiagram, and ValueError for a link with more than
+    one component, a plat with 1-handles, a negative max_stabilizations or find_steps, a max_grids below 1, or grids
+    that would grow beyond size 255.
 
     >>> knot = GridDiagram.from_xo([8, 4, 3, 2, 5, 7, 6, 1], [2, 1, 7, 6, 8, 4, 3, 5])    # 9_42
     >>> reverse = GridDiagram.from_xo([2, 1, 7, 6, 8, 4, 3, 5], [8, 4, 3, 2, 5, 7, 6, 1])
     >>> compare_legendrian_knots(knot, reverse).answer
     'same'
+    >>> plat = PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1])    # a figure eight knot
+    >>> compare_legendrian_knots(plat, PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], orientation_flips=[True])).answer
+    'same'
     """
-    grids = [_knot_grid(grid) for grid in (grid_1, grid_2, *through)]
+    diagrams = (grid_1, grid_2, *through)
+    grids = [_knot_grid(diagram) for diagram in diagrams]
     if max_stabilizations < 0:
         raise ValueError(f"max_stabilizations must not be negative, not {max_stabilizations}")
     if max_grids < 1:
         raise ValueError(f"max_grids must be at least 1, not {max_grids}")
-    largest = max(len(grid.X) for grid in grids) + max_stabilizations
+    if find_steps < 0:
+        raise ValueError(f"find_steps must not be negative, not {find_steps}")
+    growth = max(max_stabilizations, 1) if find_steps else max_stabilizations    # a step makes one stabilization
+    largest = max(len(grid.X) for grid in grids) + growth
     if largest > MAX_SIZE:
-        raise ValueError(f"The largest grid would have size {largest} after max_stabilizations = {max_stabilizations} "
-                         f"stabilizations, and grids are compared up to size {MAX_SIZE}")
+        raise ValueError(f"The largest grid would have size {largest} after the {growth} stabilizations that "
+                         f"max_stabilizations and find_steps allow, and grids are compared up to size {MAX_SIZE}")
 
     invariants = ClassicalInvariants(_classical(*grids[0]), _classical(*grids[1]))
     if invariants.first != invariants.second:
         return Comparison('different', Reason.CLASSICAL_INVARIANTS, invariants)
-    links = _Links(grids, max_grids)
+    reductions = [reduce_grid(grid, max_grids) if isinstance(diagram, PlatDiagram) else Reduction(grid, (), False)
+                  for diagram, grid in zip(diagrams, grids, strict=True)]
+    links = _Links([reduction.grid for reduction in reductions], max_grids)
+    links.limit_reached = any(reduction.limit_reached for reduction in reductions)
+
+    def chains_from(start: int, stabilizations: int, stop_at: Collection[int] = ()) -> dict[int, tuple[Link, ...]]:
+        """The chains of type I from a knot, begun at its grid before the reduction."""
+        chains = links.chains_from(start, 'I', stabilizations, stop_at)
+        return {i: (*reductions[start].links, *chain) for i, chain in chains.items()}
+
     first_chains: dict[int, tuple[Link, ...]] = {}
     for stabilizations in range(max_stabilizations + 1):
-        first_chains = links.chains_from(0, 'I', stabilizations, stop_at={1})
+        first_chains = chains_from(0, stabilizations, stop_at={1})
         if 1 in first_chains:
-            return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(first_chains[1]))
-    second_chains = links.chains_from(1, 'I', max_stabilizations)
+            chain = (*first_chains[1], *_reversed_chain(reductions[1].links))
+            return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(chain))
+    second_chains = chains_from(1, max_stabilizations)
+    helpers = _HelperSearch(links, first_chains, second_chains) if find_steps else None
+    if helpers is not None:
+        # Before any 'different' by Theorem 4.2, which would be wrong for these knots if trivial_symmetry is not true
+        found = helpers.chain(find_steps)
+        if found is not None:
+            return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(found))
     separated = _separated_grids(links, first_chains, second_chains, max_stabilizations)
+    if separated is None and helpers is not None:
+        separated = helpers.separated_grids(max_stabilizations, find_steps)
     if separated is not None:
         if trivial_symmetry:
             return Comparison('different', Reason.THEOREM_4_2, separated)
         return Comparison('undecided', Reason.SYMMETRY_NOT_STATED)
-    return Comparison('undecided', Reason.LIMIT_REACHED if links.limit_reached else Reason.NO_LINK)
+    limit_reached = links.limit_reached or (helpers is not None and helpers.classes.limit_reached)
+    return Comparison('undecided', Reason.LIMIT_REACHED if limit_reached else Reason.NO_LINK)
 
 
 # ---- checking a certificate ----
@@ -599,8 +678,10 @@ def _joins(links: Sequence[Link], link_type: LinkType, start: XO, end: XO) -> bo
     return here == normal_form(*end)
 
 
-def check_certificate(grid_1: GridDiagram, grid_2: GridDiagram, comparison: Comparison) -> bool:
-    """Check the certificate of compare_legendrian_knots(grid_1, grid_2, ...) step by step, without any search.
+def check_certificate(grid_1: GridDiagram | PlatDiagram, grid_2: GridDiagram | PlatDiagram, comparison: Comparison
+                      ) -> bool:
+    """Check the certificate of compare_legendrian_knots(grid_1, grid_2, ...) step by step, without any search. A plat
+    is converted again, and stands for its grid (PlatDiagram.to_grid) below.
 
     - 'same': the links are right, of type I, and lead from grid_1 to grid_2.
     - 'different' by tb or rot: they are computed again.
@@ -611,7 +692,7 @@ def check_certificate(grid_1: GridDiagram, grid_2: GridDiagram, comparison: Comp
 
     A link is right if its stabilizations have empty corners of its type and lead to the ends of its path, and each step
     of the path is an exchange move. Grids are compared up to translation. Raises as compare_legendrian_knots does for
-    grids that are not of knots."""
+    diagrams that are not of knots."""
     first, second = _knot_grid(grid_1), _knot_grid(grid_2)
     certificate = comparison.certificate
     match comparison.answer, comparison.reason:
