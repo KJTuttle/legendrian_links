@@ -1037,8 +1037,8 @@ have not been found, that is, after `lazy_disks=True`. If the disks are there, t
 
 The gain is on $`n`$-copies and other large plats. Most of their disks have two positive corners, which LCH does not
 use. For the 3-copy of `m10_132_nv` (18 strands, 225 chords), 6,198 of the 56,941 disks are LCH disks. On one machine
-the disks take 4.1 s and `set_lch` then takes 1.4 s, while `set_lch` with the sweep takes 1.2 s in all. The sweep itself
-is 0.01 s of that, and the rest is sympy.
+the disks take 4.0 s and `set_lch` then takes 0.8 s, while `set_lch` with the sweep takes 0.6 s in all. The sweep itself
+is 0.01 s of that, and the rest is mostly sympy.
 
 **The rule.** Number the $`n`$ strands $`0, \dots, n - 1`$ from the top. Between two crossings the sweep keeps a
 strictly upper triangular $`n \times n`$ matrix $`D`$. Its entries are sums of signed words in the chords and in one
