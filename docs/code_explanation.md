@@ -69,6 +69,7 @@ the log messages, which the code prints for every step:
     - [2.4 Orientations and base points](#24-orientations-and-base-points)
     - [2.5 n-copies](#25-n-copies)
     - [2.6 Grid diagrams as input](#26-grid-diagrams-as-input)
+    - [2.7 Comparing Legendrian knots by grid moves](#27-comparing-legendrian-knots-by-grid-moves)
 3. [Maslov potentials and gradings](#3-maslov-potentials-and-gradings)
     - [3.1 The Maslov potential](#31-the-maslov-potential)
     - [3.2 Gradings of chords](#32-gradings-of-chords)
@@ -476,6 +477,119 @@ come from the converter (section 12.5):
 - the Jones polynomials of the Knot Atlas;
 - the $`tb`$ and rotation numbers listed by Petkova and Schwartz, for a sample of their 2,696 grids, or for all of
   them when their data file is given.
+
+### 2.7 Comparing Legendrian knots by grid moves
+
+`grid_equivalence.compare_legendrian_knots` takes two grids of knots and answers `'same'`, `'different'` or
+`'undecided'` for their Legendrian knots. It follows Dynnikov and Shastin,
+[arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), called DS in this section. Grids are written as `X` and `O`,
+as in section 2.6.
+
+**Two knots from one grid.** Turning a grid $`R`$ counterclockwise gives the front of section 2.6. Its knot is
+$`L_+(R)`$. Turning $`R`$ clockwise gives a knot $`L_-(R)`$ that is Legendrian for the mirror image of the standard
+contact structure (DS, p. 8). The front of the grid with its columns in reverse order is the mirror image of
+$`L_-(R)`$, so two grids have the same $`L_-`$ exactly when their column reversals have the same $`L_+`$.
+
+**The moves.** Grids are taken up to translation, that is up to cyclic permutations of the columns and of the rows.
+
+- An *exchange move* (DS, Definition 4.2) moves an edge to a free place, across a rectangle of the torus that contains
+  no other corner of the grid. It keeps the size of the grid, $`L_+`$ and $`L_-`$. `exchange_moves` lists the simplest
+  ones: two neighbouring columns with corners in rows $`\{a, b\}`$ and $`\{c, d\}`$ are swapped when the four rows are
+  different and $`c, d`$ lie in the same one of the two arcs into which $`a, b`$ cut the circle of rows. The last column
+  is a neighbour of the first, and the same holds for rows. Every exchange move is a chain of such swaps, up to
+  translation (Dynnikov, [arXiv:1911.11806v1](https://arxiv.org/abs/1911.11806v1), start of the proof of Proposition
+  5.4).
+- The *exchange class* of a grid is everything that exchange moves reach from it. It is finite. `exchange_class`
+  returns all of it, or raises `TooManyGrids` at its limit.
+- A *stabilization* (DS, Definition 4.3) replaces a corner by the three other corners of a small new square, so the
+  size grows by one. It is of type I if the empty corner of the square is the northeast or the southwest one, and of
+  type II if it is the northwest or the southeast one. Type I keeps $`L_+`$, and type II keeps $`L_-`$. `stabilize`
+  makes one at the X of a column.
+
+**The two theorems**, for grids $`R_1`$ and $`R_2`$ of knots:
+
+- *Theorem 4.1* (Ozsváth, Szabó and Thurston, [arXiv:math/0611841](https://arxiv.org/abs/math/0611841)):
+  $`L_+(R_1) = L_+(R_2)`$ if and only if exchange moves and stabilizations and destabilizations of type I lead from
+  $`R_1`$ to $`R_2`$. The same holds for $`L_-`$ with type II.
+- *Theorem 4.2*: if the orientation-preserving symmetry group of the knot is trivial, then
+  $`L_+(R_1) = L_+(R_2)`$ and $`L_-(R_1) = L_-(R_2)`$ together hold if and only if exchange moves alone lead from
+  $`R_1`$ to $`R_2`$. The group is trivial if every diffeomorphism of $`S^3`$ that keeps the orientations of $`S^3`$ and
+  of the knot is isotopic to the identity through such diffeomorphisms (Definition 3.1).
+
+**The rules.** A *link* of type I between two grids is a number of type I stabilizations of each (or none) that lie in
+one exchange class. By Theorem 4.1 it proves that $`L_+`$ is the same. A link of type II does this for $`L_-`$. Links can
+be chained.
+
+1. If tb or rot differ, the answer is `'different'`.
+2. If a chain of type I links joins the two grids, it is `'same'`.
+3. Suppose that the caller says that the symmetry group is trivial, and that there are grids $`A`$ and $`B`$ such that
+   chains of type I links join the first grid to $`A`$ and the second to $`B`$, a chain of type II links joins $`A`$ to
+   $`B`$, and the complete exchange class of $`A`$ does not contain $`B`$. Then the answer is `'different'`: if the
+   knots were the same, $`A`$ and $`B`$ would agree in both $`L_+`$ and $`L_-`$, and Theorem 4.2 would put $`B`$ in the
+   exchange class of $`A`$. In the simplest case $`A`$ and $`B`$ are the two given grids. Others can come from the
+   argument `through`.
+4. Otherwise it is `'undecided'`. This does not mean that the knots are the same or hard to tell apart.
+
+Two knots of type $`9_{45}`$ with the same tb and rot are different (DS, Proposition 7.4), and DS prove that the
+symmetry group of $`9_{45}`$ is trivial (Proposition 6.1). The certificate holds the links and the size of the exchange
+class of $`A`$:
+
+```pycon
+>>> from legendrian_links.grid_diagrams import GridDiagram
+>>> from legendrian_links.grid_equivalence import check_certificate, compare_legendrian_knots
+>>> k9_45_1 = GridDiagram.from_xo([2, 8, 9, 3, 5, 4, 6, 7, 1], [9, 1, 4, 7, 2, 8, 3, 5, 6])
+>>> k9_45_2 = GridDiagram.from_xo([5, 8, 9, 4, 6, 1, 7, 2, 3], [9, 2, 7, 8, 3, 5, 4, 6, 1])
+>>> [(k.tb(), k.rot()) for k in (k9_45_1, k9_45_2)]
+[([-10], [1]), ([-10], [1])]
+>>> comparison = compare_legendrian_knots(k9_45_1, k9_45_2, trivial_symmetry=True)
+>>> comparison.answer, comparison.reason.name, comparison.certificate.exchange_class_size
+('different', 'THEOREM_4_2', 1)
+>>> [(l.type, len(l.stabilizations_1), len(l.stabilizations_2)) for l in comparison.certificate.a_to_b]
+[('II', 1, 1)]
+>>> check_certificate(k9_45_1, k9_45_2, comparison)
+True
+
+```
+
+**Why the assumption is needed.** The figure eight knot below and its reverse are joined by a link of type I and by one
+of type II, each with one stabilization, and neither grid lies in the exchange class of the other. So they are the same
+Legendrian knot, and the symmetry group of $`4_1`$ cannot be trivial. If the search for links of type I were cut short
+here, rule 3 with a wrong claim about the symmetry group would give a wrong `'different'`. The code cannot check the
+claim. It always looks for `'same'` first:
+
+```pycon
+>>> from legendrian_links.grid_equivalence import XO, exchange_class, find_link, normal_form
+>>> k4_1 = XO((6, 1, 4, 5, 3, 2), (3, 5, 6, 2, 1, 4))
+>>> k4_1_reverse = XO(k4_1.O, k4_1.X)
+>>> [find_link(k4_1, k4_1_reverse, link_type, stabilizations=1).outcome for link_type in ('I', 'II')]
+['found', 'found']
+>>> normal_form(*k4_1_reverse) in exchange_class(*k4_1)
+False
+>>> compare_legendrian_knots(GridDiagram.from_xo(*k4_1), GridDiagram.from_xo(*k4_1_reverse)).answer
+'same'
+
+```
+
+**The search.** `find_link` looks for one link.
+
+- Exchange moves keep the size, tb and rot of $`L_+`$ and of $`L_-`$. So both sides are stabilized to the same size, and
+  only choices of corners for which the rotation numbers agree are tried. All of these are tried, those that use both
+  corners evenly first.
+- The stabilizations are always made at the X of the first column. This affects only what the search finds, never
+  whether a link that it finds is right.
+- It then looks for a path of swaps from both ends at once, always growing the side with the smaller frontier. It ends
+  when the two sides meet, when one side has no new grids, which proves that there is no path, or when the two sides
+  have seen `max_grids` grids.
+- A grid is stored up to translation as the bytes $`o_1 - x_1, x_2 - x_1, o_2 - x_2, \ldots, x_1 - x_n`$ mod $`n`$, in
+  the least of the $`n`$ rotations by two bytes. So grids are limited to size 255.
+
+The comparison tries links with no stabilizations first, then with one, and so on up to `max_stabilizations` on the
+larger grid. If a limit was reached and rules 1 to 3 do not decide, the answer is `'undecided'` with the reason
+`LIMIT_REACHED`.
+
+**Checking an answer.** `check_certificate` replays the links behind an answer, without a search: the stabilizations and
+their types, each exchange move, and that the chains join the right grids. For rule 3 it does not compute the exchange
+class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group.
 
 ## 3. Maslov potentials and gradings
 
@@ -3898,6 +4012,7 @@ All paths are under `src/legendrian_links/`.
 | Module | What it holds |
 |---|---|
 | `grid_diagrams.py` | `GridDiagram`: grid diagrams, reading X and O lists, $`tb`$ and linking numbers of a grid, and `to_plat`, the conversion to a plat (section 2.6). |
+| `grid_equivalence.py` | Exchange moves, stabilizations and exchange classes of grids, `compare_legendrian_knots`, which compares two Legendrian knots by them, and `check_certificate` (section 2.7). |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
@@ -4013,6 +4128,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 |---|---|---|
 | Hand computations | computations by hand, including 1-handle cases | `test_hand_computations.py`, `test_one_handles.py` |
 | Grid input | tables that do not come from the converter: the $`tb`$ numbers of Chongchitmate and Ng's link atlas and the Jones polynomials of the Knot Atlas; the atlas knots and the web arguments; the $`tb`$ and rotation numbers of Petkova and Schwartz's atlas (on a sample, or on the whole file when `PETKOVA_LAYER1_CSV` points to it) | `test_atlas_links.py`, `test_grid_input.py`, `test_petkova_atlas.py` |
+| Comparing knots by grid moves (section 2.7) | exchange moves written straight from Dynnikov and Shastin's Definition 4.2; tb and rot under every move; swaps, stabilizations and an exchange class by hand; sizes of exchange classes; the statements printed in their section 7; the figure eight knot and Chekanov's $`m(5_2)`$ pair; `distinguishing_value`; changed certificates | `test_grid_equivalence.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
@@ -4165,6 +4281,11 @@ section, but readers jumping between sections should watch for these.
   $`t_j`$, not only $`t_j = -1`$ (section 6.4).
 - **Grids.** Plats made from grids are usually larger than plats drawn by hand, which makes the disk and augmentation
   searches slower.
+- **Comparing knots by grid moves.** `compare_legendrian_knots` takes knots, not links, given by grids, not plats. Apart
+  from a difference of tb or rot, `'different'` rests on the caller's word that the symmetry group of the knot is
+  trivial. The search can miss links: it uses at most `max_stabilizations` stabilizations of the larger grid, all of one
+  type and at the X of the first column, and stops at `max_grids`. So `'undecided'` shows nothing about the knots
+  (section 2.7).
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
@@ -4306,4 +4427,11 @@ section, but readers jumping between sections should watch for these.
   [arXiv:2307.11212](https://arxiv.org/abs/2307.11212). Grids read in section 2.6.
 - P. Ozsváth, Z. Szabó and D. Thurston, *Legendrian knots, transverse knots and combinatorial Floer homology*,
   Geom. Topol. 12 (2008), [arXiv:math/0611841](https://arxiv.org/abs/math/0611841). Grid diagrams as Legendrian
-  fronts; a cyclic permutation of a grid is a Legendrian isotopy (Lemma 4.3 and Proposition 4.4; section 6.6).
+  fronts; a cyclic permutation of a grid is a Legendrian isotopy (Lemma 4.3 and Proposition 4.4; section 6.6). The
+  moves between grids of one Legendrian knot (section 2.7).
+- I. Dynnikov and V. Shastin, *Distinguishing Legendrian knots with trivial orientation-preserving symmetry group*,
+  Algebr. Geom. Topol. 23 (2023), 1849–1889, [arXiv:1810.06460](https://arxiv.org/abs/1810.06460); numbers as in v4.
+  Comparing Legendrian knots by the moves between their grids (Theorems 4.1 and 4.2), the trivial symmetry groups
+  (Proposition 6.1) and the examples of section 7, checked in `test_grid_equivalence.py` (section 2.7).
+- I. Dynnikov, *Transverse-Legendrian links*, [arXiv:1911.11806](https://arxiv.org/abs/1911.11806); numbers as in v1.
+  Exchange moves as chains of swaps (start of the proof of Proposition 5.4; section 2.7).
