@@ -2,6 +2,7 @@
 escaped, big or slow requests are stopped, and the page offers the form, the link menu, mod p coefficients,
 rulings, symplectic homology and simplify."""
 import contextlib
+import re
 import time
 import unittest
 
@@ -156,10 +157,22 @@ class TestWebForm(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('<title>Legendrian links', html)
         self.assertIn('<form method="get"', html)
-        self.assertIn(f'<td>{web.DEFAULT_LINK_KEY}: ', html)
-        self.assertIn('RSFT generators', html)
-        # The RSFT box is ticked, since the default page shows it
-        self.assertRegex(html, r'value="rsft" checked')
+        # The form is filled in for the result below it, the trefoil's LCH
+        self.assertIn('<td>m3_1: ', html)
+        self.assertIn('LCH generators', html)
+        self.assertNotIn('RSFT generators', html)
+        self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m3_1"')
+        self.assertRegex(html, r'value="lch" checked')
+        self.assertNotRegex(html, r'value="rsft" checked')
+
+    def test_arguments_without_a_link(self):
+        """Any argument, even one the page ignores, gives the default link, with the RSFT DGA if no DGA is named."""
+        for query, dgas in (('auto_dgas=lch', ['lch']), ('rulings=true', ['rsft']), ('unknown=1', ['rsft'])):
+            with self.subTest(query=query):
+                html = self.client.get('/?' + query).get_data(as_text=True)
+                self.assertIn('<td>m10_132_nv: ', html)
+                self.assertRegex(html, r'<input type="search" name="link"[^>]* value="m10_132_nv"')
+                self.assertEqual(re.findall(r'value="(lch|rsft)" checked', html), dgas)
 
     def test_form_keeps_the_values_given(self):
         html = self.client.get('/?n_strands=4&crossings=1,1,1&auto_dgas=lch&reverse_front=true').get_data(as_text=True)

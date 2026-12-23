@@ -33,6 +33,7 @@ from legendrian_links.web import export
 from legendrian_links.web.arguments import (
     DEFAULT_LINK_KEY,
     DEFAULT_RULING_RHOS,
+    HOME_ARGS,
     KNOWN_ARGS,
     LINK_NAMES,
     MAX_COEFF_MOD,
@@ -215,14 +216,19 @@ def request_from(args: Any) -> LinkRequest:
 
 # --- The main page ---
 
-def form_state(args: Any) -> dict[str, Any]:
-    """What to fill the form with: the URL arguments as given, read leniently (it never raises)."""
+def form_state(args: Any, req: LinkRequest | None = None) -> dict[str, Any]:
+    """What to fill the form with: the URL arguments as given, read leniently (it never raises), and the link and the
+    RSFT DGA that req, the checked request, has by default."""
+    values = {name: args.get(name, '') for name in KNOWN_ARGS}
+    dgas = {name.strip().lower() for text in args.getlist('auto_dgas') for name in text.split(',')}
+    if req is not None:
+        values['link'] = req.link_name or ''
+        if req.rsft:
+            dgas.add('rsft')
     return {
-        'values': {name: args.get(name, '') for name in KNOWN_ARGS},
+        'values': values,
         'checked': {name for name in KNOWN_ARGS if args.get(name, '').strip().lower() in TRUE_WORDS},
-        # The default page (no arguments) shows the RSFT DGA, so its box starts ticked
-        'dgas': ({name.strip().lower() for text in args.getlist('auto_dgas') for name in text.split(',')}
-                 if args else {'rsft'}),
+        'dgas': dgas,
     }
 
 
@@ -239,7 +245,7 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
     for the result (export, compare, code) and the results."""
     result = result or PageResult(status, error=error or '')
     page = INDEX_TEMPLATE.render(
-        form=form_state(args),
+        form=form_state(args, req),
         link_names=link_names_list(),
         rsft_algebras=RSFT_ALGEBRAS,
         sh_handle_models=SH_HANDLE_MODELS,
@@ -258,7 +264,7 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
         python_code=export.python_code(req) if req is not None else '',
         editable=req is not None,
         # A first visit (no arguments) opens the form, so a new user sees where to start
-        form_open=not args,
+        form_open=not request.args,
         # The results were rendered by the results template, which escapes what it shows
         results=Markup(result.html) if result.html else None,
     )
@@ -267,10 +273,10 @@ def render_page(args: Any, status: int, result: PageResult | None = None, error:
 
 @APP.route('/')
 def home() -> Response:
-    """The main page. Without a diagram it shows the default link, otherwise the diagram the URL arguments give. A
-    bad argument gets the form back with the reason (400); a computation still running 202, and one past the time
-    or memory limit 503."""
-    args = request.args
+    """The main page: the diagram the URL arguments give, or the default link if they give none. A bare / shows
+    HOME_ARGS. A bad argument gets the form back with the reason (400); a computation still running 202, and one past
+    the time or memory limit 503."""
+    args = request.args or MultiDict(HOME_ARGS)
     notes = unknown_arg_notes(args)
     try:
         req = request_from(args)

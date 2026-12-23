@@ -115,7 +115,7 @@ The web application has minimal dependencies and is built for visual inspection 
 
 ### Using the form
 
-A bare URL (`http://127.0.0.1:5000/`) opens the form and, below it, the default link `m10_132_nv` with its PDA computed.
+A bare URL (`http://127.0.0.1:5000/`) opens the form, filled in for the trefoil `m3_1` and its LCH, with that result below.
 
 1. **Choose a link.** Type a link's *name*, such as `m3_1` (the right-handed trefoil), and pick it from the menu; descriptions are not searched. Or give a plat or grid diagram. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
 2. **Tick what to compute.**
@@ -172,7 +172,7 @@ The export pages and `/similar` take the results page's URL arguments.
 | — (the atlas's first m(3_1); give the grid) | `grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, which gives 4 strands with crossings `1,2,0,2,0,2,1` | The same Legendrian knot type as `m3_1`, as a larger plat. |
 | `polyfillable` | `n_strands=6&crossings=3,1,2,2,1,3,3` | A two-component [polyfillable link](https://arxiv.org/abs/1307.7998) (screenshot below). |
 | `poly_double_trefoil` | `n_strands=8&crossings=5,1,1,3,2,4,3,3,2,4,3,1,5,5` | A polyfillable link of a pair of trefoils. |
-| `m10_132_nv` | 6 strands, 22 crossings (below) | A Legendrian m(10_132) with non-vanishing contact homology, from [arXiv:1012.5038](https://arxiv.org/pdf/1012.5038.pdf). The page's default link. |
+| `m10_132_nv` | 6 strands, 22 crossings (below) | A Legendrian m(10_132) with non-vanishing contact homology, from [arXiv:1012.5038](https://arxiv.org/pdf/1012.5038.pdf). The link of a URL that has arguments but no diagram, such as `/?auto_dgas=lch`. |
 | `m10_132_v` | 8 strands, 19 crossings (below) | A Legendrian m(10_132) with vanishing contact homology, from the same paper. |
 
 <details>
@@ -222,7 +222,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `link` | A link name from the form's menu, such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With no link, plat or grid, the page shows `m10_132_nv` with its PDA. |
+| `link` | A link name from the form's menu, such as `m3_1` or an atlas name | Use this link instead of `n_strands` and `crossings`. With other arguments but no link, plat or grid, the page shows `m10_132_nv`, with its PDA if `auto_dgas` is left out too. With no arguments at all, it shows `link=m3_1&auto_dgas=lch`. |
 | `n_strands` | Positive integer | Number of strands of the plat. Must be even once the strands through 1-handles are left out. |
 | `crossings` | Positions from 0 to `n_strands` - 2, left to right | Crossings of the plat in the front projection, resolved by Lagrangian resolution. |
 | `grid_x`, `grid_o` | Comma separated lists | A grid diagram, converted to a plat (see [Grid diagrams](#grid-diagrams)); the page names the grid. Entry i of each list is the row of the X (or O) in column i; columns (from the left) and rows (from the bottom) count from 1, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. Example: `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, the atlas's first m(3_1). |

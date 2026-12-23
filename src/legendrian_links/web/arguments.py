@@ -16,7 +16,9 @@ from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.rsft import RSFT_ONE_HANDLES_MESSAGE
 from legendrian_links.surgery import parse_degrees
 
-# Link resources
+# What a bare / shows, as URL arguments
+HOME_ARGS = {'link': 'm3_1', 'auto_dgas': 'lch'}
+# The link of a request that has arguments but gives no diagram, such as /?auto_dgas=lch
 DEFAULT_LINK_KEY = 'm10_132_nv'
 
 # Values of the rsft_algebra argument, as PlatDiagram takes them
@@ -378,7 +380,7 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
         raise BadRequest(f"auto_dgas takes lch and rsft, not {unknown[0]!r}")
     req.lch = 'lch' in dgas
     req.rsft = 'rsft' in dgas
-    # The default page shows the RSFT DGA of the default link, unless it is asked for something else
+    # Without a diagram and a DGA, the RSFT DGA of the default link is computed
     default_rsft = no_diagram_given and not dgas
     # coeff_mod=0 asks for the integers, as in Python: the same as lch_signs=True
     coeff_text = text_arg(args, 'coeff_mod')
