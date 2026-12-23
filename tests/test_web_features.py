@@ -579,6 +579,12 @@ class TestPages(unittest.TestCase):
         status, html = self.get('/editor?link=m3_1')
         self.assertEqual(status, 200)
         self.assertIn('crossings: [1, 1, 1]', html)
+        # The form opens unfolded, with LCH ticked as on the first page, and computes nothing yet
+        self.assertIn("getElementById('open-form').href = `/form?${query()}&auto_dgas=lch`", html)
+        _, form = self.get('/form?n_strands=4&crossings=1,1,1&auto_dgas=lch')
+        self.assertIn('<details id="form" open>', form)
+        self.assertRegex(form, r'value="lch" checked')
+        self.assertNotIn('id="diagram"', form)
         status, html = self.get('/editor?n_strands=4&crossings=9')
         self.assertEqual(status, 200)
         self.assertIn('starting from an empty plat', html)
