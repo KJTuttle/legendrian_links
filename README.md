@@ -1028,6 +1028,10 @@ Details:
   - Each word closing into a loop, read from its first letter, gives a checked copy in degree |w| and a hatted copy (first letter marked) in degree |w| + 1.
   - The module docstring gives the differential and signs. They are Bourgeois, Ekholm and Eliashberg's (4-2) to (4-5) with two misprints corrected: (4-5) puts the second check on the last letter instead of the second, and the S term of (4-4) has the wrong sign. As printed they give $d^2 \neq 0$ ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)).
   - `check_d_squared` tests $d^2 = 0$, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
+- **A smaller complex.** `basis='classes'` computes with `RotationComplex` (`surgery/rotation_complex.py`), which has one plain and one marked cell for each rotation class of words, in place of one for each rotation. The default is `basis='words'`.
+  - `h`, `h_stable` and `h_ranks` are the same ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)). `word_counts` counts the cells, `conventions['complex']` names the complex, and `certified` can be true in more degrees.
+  - Its ranks are right over $\mathbb{Q}$ and modulo odd primes, not modulo 2.
+  - It works with `simplify=True` and with 1-handles for `handle_model='truncation'` and `'etgu-lekili'`. `handle_model='laurent'` refuses it.
 - **Degrees.** LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; $\mathbb{Q}$) when X = T\*Q. The unit of SH is in degree j = 2, and the `e_i` match H^2(X).
   - The degree arguments (`degrees`, `--degrees`, `sh_degrees`) take j. The result's `sh_degree` gives 2 - j.
   - `h`, `h_stable` and `window` mean the same as for `compute_surgery_ch`, unless SH = 0 is proven (see Proven zeros below): then `h` is 0 for every `window`. So `window=0` gives 0 there, and not dim H_j(F_W).
@@ -1035,7 +1039,7 @@ Details:
 - **Checks.**
   - The tb = -1 unknot gives rank 1 in every degree j >= 0, which is H_*(LS^2; $\mathbb{Q}$) for X = T\*S^2.
   - A stabilized unknot gives 0.
-  - The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree j >= 0).
+  - The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree j >= 0). With `basis='classes'`, degrees 0 to 8 are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB; December 2026).
   - Stability is not proof, and a stable rank can be too low: at cap 8 with window 2, the Hopf link reports degrees 3 and 4 as 0 and stable, though the true rank is 2.
   - A stable rank can also be too high. One component passing twice through a 1-handle (`PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])`) has SH = 0, but at cap 8 with window 2 the ranks in degrees 0 and 1 are 1 and stable. Windows 3 and 4 give 0.
 - **Removed components.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8, and only while there are few words). It removes the components that have one, which does not change SH, and computes the ranks from the others.
