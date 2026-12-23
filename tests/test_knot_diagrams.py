@@ -11,7 +11,7 @@ import pytest
 from legendrian_links import knot_diagrams
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.grid_moves import XO, exchange_moves, stabilize
-from legendrian_links.knot_diagrams import alexander_polynomial
+from legendrian_links.knot_diagrams import alexander_polynomial, planar_diagram_code
 from test_grid_equivalence import DS_GRIDS, FIGURE_EIGHT, diagram, random_grid
 from test_plat_to_grid import LINKS, plat, random_plat
 
@@ -171,6 +171,11 @@ class TestAlexanderPolynomial(unittest.TestCase):
             nontrivial += len(polynomial) > 1
         self.assertGreater(nontrivial, 30)
 
+    def test_determinants(self):
+        for matrix, determinant in (([[0, 1], [1, 0]], -1), ([[2, 3], [4, 6]], 0), ([[0, 1], [0, 2]], 0),
+                                    ([[0, 2, 1], [3, 0, 5], [1, 1, 4]], -11)):
+            self.assertEqual(knot_diagrams._determinant(matrix), determinant)
+
     def test_a_wrong_determinant_is_noticed(self):
         with self.assertRaisesRegex(RuntimeError, 'remainder'):
             knot_diagrams._divide_by_one_minus_t([1, 1])
@@ -179,7 +184,94 @@ class TestAlexanderPolynomial(unittest.TestCase):
                 knot_diagrams._normal_form(wrong)
 
 
-@pytest.mark.parametrize('function', [alexander_polynomial])
+# ---- the planar diagram code ----
+
+def crossings_of_code(code):
+    """The crossings of a planar diagram code for has_polynomial, whose arcs end only at undercrossings."""
+    names, arc = {}, 0
+    starts_under = {k for _, _, k, _ in code}
+    for number in range(2 * len(code)):
+        arc += number in starts_under
+        names[number] = arc % len(code)    # the numbers before the first undercrossing belong to the last arc
+    # If the over strand goes from l to j, then k is on its left
+    return [(names[j], names[k], names[i]) if j == (l + 1) % (2 * len(code)) else (names[j], names[i], names[k])
+            for i, j, k, l in code]
+
+
+def number_of_faces(code):
+    """The number of regions that a planar diagram code has if the arcs are glued along their two sides."""
+    ends = {}
+    for crossing in range(len(code)):
+        for side, arc in enumerate(code[crossing]):
+            ends.setdefault(arc, []).append((crossing, side))
+    corners, faces = {(crossing, side) for crossing in range(len(code)) for side in range(4)}, 0
+    while corners:
+        faces += 1
+        start = here = min(corners)
+        while True:
+            corners.remove(here)
+            crossing, side = here
+            first, second = ends[code[crossing][side]]
+            crossing, side = second if here == first else first
+            here = crossing, (side + 1) % 4
+            if here == start:
+                break
+    return faces
+
+
+class TestPlanarDiagramCode(unittest.TestCase):
+    def check(self, grid):
+        """The code of a grid of a knot against its crossings and its polynomial."""
+        knot = diagram(grid)
+        code = planar_diagram_code(knot)
+        n_crossings = len(knot.crossings())
+        self.assertEqual(len(code), n_crossings)
+        self.assertEqual(sorted(arc for crossing in code for arc in crossing), sorted([*range(2 * n_crossings)] * 2))
+        if not code:
+            self.assertEqual(alexander_polynomial(knot), {0: 1})
+            return code
+        self.assertEqual(number_of_faces(code), n_crossings + 2)    # Euler characteristic 2: the code is planar
+        if n_crossings > 1:    # with one crossing the numbers do not show the direction of the over strand
+            # Going through each crossing to the opposite side visits every arc once, in the order of the numbers
+            positive = [j == (l + 1) % (2 * n_crossings) for _, j, _, l in code]
+            after = {i: k for i, _, k, _ in code}
+            after.update((l, j) if sign else (j, l) for (_, j, _, l), sign in zip(code, positive, strict=True))
+            self.assertEqual(after, {arc: (arc + 1) % (2 * n_crossings) for arc in range(2 * n_crossings)})
+            self.assertEqual(2 * sum(positive) - n_crossings,
+                             sum(GridDiagram.crossing_sign(v, h) for v, h, _, _ in knot.crossings()))
+        self.assertTrue(has_polynomial(crossings_of_code(code), alexander_polynomial(knot)))
+        return code
+
+    def test_the_trefoil_by_hand(self):
+        """The code that the Knot Atlas prints for 3_1, with its arcs numbered from 0."""
+        atlas = [[1, 4, 2, 5], [3, 6, 4, 1], [5, 2, 6, 3]]
+        self.assertEqual(self.check(TREFOIL), [[arc - 1 for arc in crossing] for crossing in atlas])
+
+    def test_no_crossings_and_one(self):
+        self.assertEqual(planar_diagram_code(diagram(XO((1, 2), (2, 1)))), [])
+        self.assertEqual(planar_diagram_code(plat(2, [])), [])
+        self.assertEqual(len(self.check(XO((2, 1, 3), (1, 3, 2)))), 1)
+
+    def test_published_grids(self):
+        for grid in (FIGURE_EIGHT, *DS_GRIDS.values(), K1):
+            self.check(grid)
+
+    def test_random_grids(self):
+        rng = random.Random(3)
+        knots = [grid for k in range(200) if is_knot(grid := random_grid(rng, 3 + k % 9))]
+        for grid in knots:
+            self.check(grid)
+        self.assertGreater(len(knots), 40)
+
+    def test_plats(self):
+        """A plat has the code of its grid."""
+        for name in ('m3_1', '4_1', 'm8_21', 'm10_132_nv'):
+            pd = plat(LINKS[name]['n_strands'], LINKS[name]['front_crossings'])
+            X, O = pd.to_grid().to_xo()
+            self.assertEqual(planar_diagram_code(pd), self.check(XO(tuple(X), tuple(O))))
+
+
+@pytest.mark.parametrize('function', [alexander_polynomial, planar_diagram_code])
 def test_refusals(function):
     with pytest.raises(ValueError, match='this grid has 2 components'):
         function(GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2]))

@@ -1,4 +1,4 @@
-"""The Alexander polynomial of a knot given by a grid or by a plat.
+"""The Alexander polynomial and the planar diagram code of a knot given by a grid or by a plat.
 
 A grid is written as GridDiagram.from_xo reads it by default: X[c] and O[c] are the rows of the X and the O in a column,
 columns numbered from the left and rows from the bottom, both from 1. The knot goes from the X to the O along a column
@@ -130,3 +130,48 @@ def alexander_polynomial(diagram: GridDiagram | PlatDiagram) -> dict[int, int]:
     for _ in range(size - 1):
         coefficients = _divide_by_one_minus_t(coefficients)
     return _normal_form(coefficients)
+
+
+# ---- the planar diagram code ----
+
+def planar_diagram_code(diagram: GridDiagram | PlatDiagram) -> list[list[int]]:
+    """The planar diagram code of a knot: its c crossings as lists [i, j, k, l] of arcs.
+
+    The crossings cut the knot into 2c arcs, numbered 0, ..., 2c - 1 along it. At a crossing i is the incoming under
+    arc, and j, k, l follow counterclockwise, so k is the outgoing under arc. This is the convention of KnotTheory
+    (katlas.org, "Planar Diagrams"), which numbers the arcs from 1, and of SnapPy. It fixes the knot with its
+    orientation, not only up to its mirror image. The crossings are listed in the order in which the knot goes under.
+
+    A diagram without crossings, which is an unknot, gives an empty list. Raises TypeError or ValueError as knot_grid
+    does for anything but a knot given by a grid or by a plat without 1-handles.
+
+    >>> planar_diagram_code(GridDiagram.from_xo([1, 2, 3, 4, 5], [4, 5, 1, 2, 3]))    # a left-handed trefoil
+    [[0, 3, 1, 4], [2, 5, 3, 0], [4, 1, 5, 2]]
+    """
+    X, O = knot_grid(diagram)
+    column_of_x, column_of_o = ({row: column for column, row in enumerate(rows)} for rows in (X, O))
+    # The crossings as (column, row) in the order in which the knot passes them, and whether it goes up or right there
+    passes: list[tuple[tuple[int, int], bool, bool]] = []    # (crossing, over or not, up or right)
+    column = 0
+    for _ in X:
+        start, row = X[column], O[column]
+        step = 1 if row > start else -1
+        passes += [((column, r), True, step == 1) for r in range(start + step, row, step)
+                   if min(column_of_x[r], column_of_o[r]) < column < max(column_of_x[r], column_of_o[r])]
+        start, column = column, column_of_x[row]
+        step = 1 if column > start else -1
+        passes += [((c, row), False, step == 1) for c in range(start + step, column, step)
+                   if min(X[c], O[c]) < row < max(X[c], O[c])]
+    # Pass number k leads from arc k to the next arc
+    arcs = {(crossing, over): (k, (k + 1) % len(passes), forward) for k, (crossing, over, forward) in enumerate(passes)}
+    code = []
+    for crossing, over, _ in passes:
+        if over:
+            continue
+        incoming, outgoing, right = arcs[crossing, False]
+        below, above, up = arcs[crossing, True]
+        if not up:
+            below, above = above, below
+        # Counterclockwise from the left come below, right and above, and from the right above, left and below
+        code.append([incoming, below, outgoing, above] if right else [incoming, above, outgoing, below])
+    return code
