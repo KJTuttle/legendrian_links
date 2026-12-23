@@ -169,8 +169,8 @@ function showDrawing(from, marks) {
   if (!backButton) {
     backButton = document.createElement('button');
     backButton.type = 'button';
+    backButton.id = 'to-table';
     backButton.textContent = 'Back to the table';
-    backButton.style.cssText = 'position:fixed;right:1rem;bottom:1rem;z-index:10';
     document.body.appendChild(backButton);
   }
   backButton.hidden = false;
@@ -292,7 +292,8 @@ function setUpDrawing(drawing) {
       const fitted = Math.min(room, grow * viewWidth);
       let width = size === 'full' ? Math.max(viewWidth, fitted) : fitted;
       // A fitted drawing shrinks for that, as long as it stays readable
-      const lower = (most - drawing.offsetHeight + box.clientHeight) * viewWidth / viewHeight;
+      const frame = drawing.offsetHeight - svg.getBoundingClientRect().height;
+      const lower = (most - frame) * viewWidth / viewHeight;
       if (keepBox.checked && size === 'fit' && lower >= shrink * viewWidth) width = Math.min(width, lower);
       svg.style.width = `${width}px`;
       pinLabels();

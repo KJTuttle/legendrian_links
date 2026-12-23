@@ -14,7 +14,7 @@
 {% if error_fields and error_fields[0] in varargs %}<p class="problem" id="problem">{{ error }}</p>{% endif %}
 {%- endmacro %}
 
-{% if error %}<p class="error" role="alert">{{ error }}
+{% if error %}<p class="error" role="alert">{{ error.rstrip('.') }}.
   {%- if error_fields %} <a href="#{{ 'link' if error_fields[0] == 'link' else 'invalid' }}">Go to the field</a>{% endif %}</p>{% endif %}
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
 {% if computing %}

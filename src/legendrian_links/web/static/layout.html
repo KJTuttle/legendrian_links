@@ -12,14 +12,16 @@
 </head>
 <body>
 <header class="top">
-  <a class="home" href="/">Legendrian links</a>
-  <nav>
-    <a href="/editor">Plat editor</a>
+  <nav class="page" aria-label="Pages">
+    <a class="home" href="/">Legendrian links</a>
+    <a href="/editor">Editor</a>
     <a href="/compare">Compare</a>
-    {{ guide("web-interface", "How to use it") }}
+    <span class="guide">{{ guide("web-interface", "How to use it") }}</span>
   </nav>
 </header>
+<main class="page">
 {% block body %}{% endblock %}
+</main>
 <script src="/static/app.js"></script>
 {% block script %}{% endblock %}
 </body>

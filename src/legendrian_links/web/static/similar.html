@@ -22,9 +22,11 @@
 {% endif %}
 <details>
   <summary>The invariants compared</summary>
+  <div class="scroll">
   <table>
     {% for name, value in mine.items() %}<tr><td>{{ name }}</td><td class="formula">{{ value | powers }}</td></tr>{% endfor %}
   </table>
+  </div>
 </details>
 {% endif %}
 {% endblock %}
