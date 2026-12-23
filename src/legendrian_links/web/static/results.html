@@ -149,7 +149,7 @@
 {% for ctx in dgas %}
 <section id="{{ ctx['name'] | lower }}">
 <h2>{{ ctx["name"] }} differentials</h2>
-{{ dga_macro.differentials(ctx, disks if ctx["name"] == "LCH" else none) }}
+{{ dga_macro.differentials(ctx, disks if ctx["name"] == "LCH" else none, svg_context["handle_boxes"]) }}
 </section>
 {% endfor %}
 </div>

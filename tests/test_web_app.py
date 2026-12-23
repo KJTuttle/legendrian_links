@@ -324,6 +324,15 @@ class TestWebGuide(unittest.TestCase):
                 with self.subTest(template=template.name, anchor=anchor):
                     self.assertIn(anchor, headings)
 
+    def test_results_link_to_their_conventions(self):
+        for query, handles in (('link=m3_1&auto_dgas=lch', False),
+                               ('n_strands=4&crossings=1,1,1&num_strands_per_handle=2&lch_signs=true', True)):
+            html = self.client.get('/?' + query).get_data(as_text=True)
+            self.assertIn('#conventions"', html)
+            self.assertEqual('#handle-generators-c0_i_j_l"' in html, handles)
+        html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
+        self.assertIn('>How to read the polynomials</a>', html)
+
     def test_examples_work(self):
         html = self.client.get('/').get_data(as_text=True)
         for name, arguments in web.EXAMPLES.items():
