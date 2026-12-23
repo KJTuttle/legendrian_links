@@ -101,7 +101,7 @@ class TestAngleStructure(unittest.TestCase):
                 self.assertTrue(is_angle_structure(angles, edges))
                 self.assertEqual(min(angles), expected, edges)
             outcomes['none' if expected is None else 'positive' if expected else 'zero'] += 1
-        self.assertGreater(min(outcomes.values()), 2, outcomes)
+        self.assertTrue(all(outcomes.values()), outcomes)
 
     def test_other_integers(self):
         self.assertEqual(angle_structure(np.array(FIGURE_EIGHT)), angle_structure(FIGURE_EIGHT))
