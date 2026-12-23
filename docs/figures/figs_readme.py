@@ -651,118 +651,52 @@ def _marked_results_html(html):
 
 
 def fig_results_annotated():
-    """results_annotated.png (README, What the results page shows): parts of the trefoil's results page with numbered
-    callouts. Rendered like make_screenshots.py (Flask test client, WeasyPrint, PyMuPDF), then cut and annotated with
-    PIL. Skipped when weasyprint or pymupdf is missing."""
+    """results_annotated.png (README, What the results page shows): the trefoil's results page with numbered callouts.
+    Rendered like make_screenshots.py (Flask test client, WeasyPrint, PyMuPDF), then annotated with PIL. Skipped when
+    weasyprint or pymupdf is missing."""
     import io
     import os
     os.environ['LEGENDRIAN_WEB_TIMEOUT'] = '0'
     os.environ['LEGENDRIAN_WEB_STORE'] = 'off'
     try:
-        import pymupdf
-        import weasyprint
+        import make_screenshots as ms
         from PIL import Image, ImageDraw, ImageFont
-        from weasyprint.urls import URLFetcherResponse
     except ImportError as e:
         print('skipped results_annotated.png:', e)
         return
     import logging
     logging.getLogger('weasyprint').setLevel(logging.ERROR)
     logging.getLogger('fontTools').setLevel(logging.ERROR)
-    import make_screenshots as ms
     client = ms.APP.test_client()
     html = _marked_results_html(client.get(RESULTS_URL).get_data(as_text=True))
-
-    def fetch(address, *args, **kwargs):
-        response = client.get(address.replace('http://localhost', ''))
-        return URLFetcherResponse(address, body=response.data, headers={'Content-Type': response.mimetype})
-
-    # Show what the print style hides (the export line, Clear marks and the drawing options), and the picks.
-    extra = ('.tools { display: flex !important; } '
-             'button.clear-marks { display: inline-block !important; width: auto !important; } '
-             '.drawing-options { display: block !important; } td[data-picked] { background: #fff1dc; }')
-    document = weasyprint.HTML(string=html, base_url='http://localhost/', url_fetcher=fetch)
-    pdf = pymupdf.open(stream=document.write_pdf(stylesheets=[weasyprint.CSS(string=ms.PRINT_CSS),
-                                                              weasyprint.CSS(string=extra)]), filetype='pdf')
-    page = pdf[0]
+    # Show what the print style hides (the tools, the links to the sections and the drawing options), and the picks.
+    extra = (' .tools, .jump, .drawing-options { display: flex !important; } td[data-picked] { background: #fff1dc; } '
+             '.drawing-options select { width: 170px; } .drawing-options label { white-space: nowrap; } '
+             '.drawing-options button { width: 110px; }')
+    page, bottom = ms.render(client, html, extra)
     zoom = 1.5
-
-    def hit(text_, below=0.0):
-        return ms.first_hit(page, text_, below)
-
-    def grab(x0, y0, x1, y1):
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=pymupdf.Rect(x0, y0, x1, y1))
-        return Image.open(io.BytesIO(pix.tobytes('png'))).convert('RGB')
-
-    # The pieces, found from the text on the page, in PDF points (the page is 825 points wide). Each is
-    # (left, top, right, bottom).
-    first = hit('Legendrian links').y1 + 6
-    pieces = {
-        'top': (0, first, hit('Edit the').x0 - 10, hit('Knots with classical invariants').y0 - 4),
-        'pairs': (14, hit('Table of polynomials by pair').y0 - 4, 345, hit('LCH has 5 augmentations').y0 - 2),
-    }
-    augs_title = hit('Tap an augmentation')
-    pieces['augs'] = (14, hit('{1}', below=augs_title.y1).y0 - 7, 170, hit('5 generators and their').y0 - 2)
-    chord_title = hit('Chords are labeled')
-    pieces['chords'] = (14, chord_title.y0 - 4, 270, hit('To knot').y1 + 8)
-    gen_y0 = hit('LCH generators').y0 - 4
-    pieces['gens'] = (14, gen_y0, 760, hit('{5}', below=gen_y0).y1 + 8)
-    images = {k: grab(*v) for k, v in pieces.items()}
-    margin, gap = 54, 18   # room on the left of each piece for the callouts
-    # Layout: the top of the page on the left; the tables of pairs and of augmentations and the chords on the right;
-    # the table of generators across the bottom.
-    pos = {'top': (margin, gap)}
-    rx = margin + images['top'].width + margin
-    pos['pairs'] = (rx, gap)
-    pos['augs'] = (rx, gap + images['pairs'].height + gap)
-    pos['chords'] = (rx, pos['augs'][1] + images['augs'].height + gap)
-    right_bottom = pos['chords'][1] + images['chords'].height
-    gy = max(gap + images['top'].height, right_bottom) + gap
-    pos['gens'] = (margin, gy)
-    width = max(rx + max(images[k].width for k in ('pairs', 'augs', 'chords')), margin + images['gens'].width) + gap
-    height = gy + images['gens'].height + gap
-    out = Image.new('RGB', (width, height), 'white')
+    top = ms.first_hit(page, 'How to use it').y1 + 12   # below the header
+    pix = page.get_pixmap(matrix=ms.pymupdf.Matrix(zoom, zoom), clip=ms.pymupdf.Rect(0, top, page.rect.x1, bottom))
+    image = Image.open(io.BytesIO(pix.tobytes('png'))).convert('RGB')
+    margin = 54   # room on the left for the callouts
+    out = Image.new('RGB', (margin + image.width, image.height), 'white')
+    out.paste(image, (margin, 0))
     draw = ImageDraw.Draw(out)
-    for k, img in images.items():
-        x, y = pos[k]
-        out.paste(img, (x, y))
-        # A thin frame, so that each piece reads as cut from the one page.
-        draw.rectangle((x - 3, y - 3, x + img.width + 2, y + img.height + 2), outline='#d0d0d0', width=2)
     try:
         font = ImageFont.truetype('DejaVuSans-Bold.ttf', 25)
     except OSError:
         font = ImageFont.load_default()
 
-    def at(piece, x_pt, y_pt):
-        """The pixel position in the picture of a point of the page, given in PDF points, inside a piece."""
-        x0, y0 = pieces[piece][:2]
-        return pos[piece][0] + (x_pt - x0) * zoom, pos[piece][1] + (y_pt - y0) * zoom
-
-    def callout(n, x, y):
-        r = 18
-        draw.ellipse((x - r - 3, y - r - 3, x + r + 3, y + r + 3), fill='white')
-        draw.ellipse((x - r, y - r, x + r, y + r), fill='#c0392b')
+    def callout(n, text_):
+        """A numbered callout in the margin, level with the first place where text_ appears."""
+        rect = ms.first_hit(page, text_, below=top)
+        x, y, r = margin - 20, ((rect.y0 + rect.y1) / 2 - top) * zoom, 18
+        draw.ellipse((x - r, y - r, x + r, y + r), fill='#124e66')
         draw.text((x, y), str(n), fill='white', font=font, anchor='mm')
 
-    def left_of(piece, rect, n):
-        """A callout in the margin to the left of a piece, level with rect."""
-        callout(n, pos[piece][0] - 28, at(piece, 0, (rect.y0 + rect.y1) / 2)[1])
-
-    # 1 summary, 2 clickable disks and chords, 3 augmentations by number, 4 export, 5 wide drawings
-    left_of('top', hit('5 chords.'), 1)
-    left_of('top', hit('Export:'), 4)
-    left_of('top', hit('Tap a chord below'), 2)
-    left_of('top', hit('For a drawing wider'), 5)
-    pairs_rows = [r for r in page.search_for('2') if pieces['pairs'][1] < r.y0 < pieces['pairs'][3] and r.x0 < 40]
-    left_of('pairs', max(pairs_rows, key=lambda r: r.y0), 3)
-    augs_rows = [r for r in page.search_for('2') if pieces['augs'][1] < r.y0 < pieces['augs'][3] and r.x0 < 40]
-    left_of('augs', min(augs_rows, key=lambda r: r.y0), 3)
-    left_of('chords', hit('From knot', below=chord_title.y1), 2)
-    row4 = hit('{4}', below=gen_y0)
-    disks_x = hit('Disks, with their terms').x0
-    term = min((r for r in page.search_for('{3}/t') if abs(r.y0 - row4.y0) < 6 and r.x0 > disks_x),
-               key=lambda r: r.x0)
-    callout(2, *at('gens', term.x0 + 6, term.y0 - 12))
+    for n, text_ in ((1, 'Linearized LCH'), (2, 'Export'), (3, 'Differentials'), (4, 'Clear marks'),
+                     (5, 'Labeled by their'), (5, 'Tap a term'), (6, 'Tap an augmentation')):
+        callout(n, text_)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results_annotated.png')
     out.convert('P', palette=Image.Palette.ADAPTIVE, colors=128).save(path, optimize=True)
     print('wrote', os.path.relpath(path))

@@ -28,8 +28,10 @@ from legendrian_links.web.app import APP
 STATIC = os.path.join(ROOT, 'src', 'legendrian_links', 'web', 'static')
 WIDTH_PX = 1100
 ZOOM = 1.5
-# Page size and margins, and what a browser would do that WeasyPrint does not: hide the content of closed <details>
-PRINT_CSS = (f'@page {{ size: {WIDTH_PX}px 6000px; margin: 16px; }} body {{ max-width: none; }} '
+# Page size and margins; no background or footer, so that a picture can end where the results do; and what a browser
+# would do that WeasyPrint does not: hide the content of closed <details>
+PRINT_CSS = (f'@page {{ size: {WIDTH_PX}px 6000px; margin: 16px; }} '
+             'body { background: none !important; } footer { display: none; } '
              'details:not([open]) > *:not(summary) { display: none !important; } '
              'table button { width: auto !important; }')
 
@@ -38,10 +40,9 @@ PRINT_CSS = (f'@page {{ size: {WIDTH_PX}px 6000px; margin: 16px; }} body {{ max-
 # where text appears. bottom is None for the end of the page, or a text: the picture stops just above it.
 SHOTS = [
     ('screenshot_trefoil_signs.png', '/?n_strands=4&crossings=1,1,1&lch_signs=True', None, None),
-    ('screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', None,
-     'given by their values on the degree 0 generators'),
+    ('screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', None, None),
     ('spec_poly_screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True',
-     ('RSFT', 'Poincare polynomials for RSFT'), 'given by their values on the degree 0 generators'),
+     ('RSFT augmentations', 'Poincare polynomials for RSFT'), None),
     ('screenshot_one_handle.png',
      '/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True',
      ('Diagram', 'Lagrangian resolution of the plat'), 'Linking matrix'),
@@ -71,16 +72,14 @@ def crop(page, height, top, bottom):
     return pymupdf.Rect(0, y0, page.rect.x1, y1)
 
 
-def render(client, url):
-    """A PNG (as a pymupdf Pixmap) of the page at url, cropped below at the last thing drawn."""
-    html = client.get(url).get_data(as_text=True)
-
+def render(client, html, css=''):
+    """The first page of an HTML page of the app as PDF, with css added, and the height of the last thing drawn."""
     def fetch(address, *args, **kwargs):
         response = client.get(address.replace('http://localhost', ''))
         return URLFetcherResponse(address, body=response.data, headers={'Content-Type': response.mimetype})
 
     document = weasyprint.HTML(string=html, base_url='http://localhost/', url_fetcher=fetch)
-    pdf = pymupdf.open(stream=document.write_pdf(stylesheets=[weasyprint.CSS(string=PRINT_CSS)]), filetype='pdf')
+    pdf = pymupdf.open(stream=document.write_pdf(stylesheets=[weasyprint.CSS(string=PRINT_CSS + css)]), filetype='pdf')
     page = pdf[0]
     bottoms = [b[3] for b in page.get_text('blocks')] + [d['rect'].y1 for d in page.get_drawings()]
     height = min(max(bottoms) + 20, page.rect.y1)
@@ -91,7 +90,7 @@ def main():
     """Render every picture in SHOTS into the web app's static folder."""
     client = APP.test_client()
     for name, url, top, bottom in SHOTS:
-        page, height = render(client, url)
+        page, height = render(client, client.get(url).get_data(as_text=True))
         clip = crop(page, height, top, bottom)
         path = os.path.join(STATIC, name)
         page.get_pixmap(matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=clip).save(path)
