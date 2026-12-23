@@ -1,6 +1,8 @@
 """Tests of cyclic words: the rotation sign, canonical representatives and the enumeration."""
 import itertools
+import random
 import unittest
+from collections import Counter
 
 import pytest
 
@@ -8,6 +10,7 @@ from legendrian_links.surgery.cyclic_words import (
     canonical,
     cyclic_words,
     is_cyclically_composable,
+    rotation_data,
     rotation_sign,
     word_counts_by_degree,
 )
@@ -91,6 +94,56 @@ class TestCanonical(unittest.TestCase):
                 s2, rep2 = canonical(self.dga, rotated)
                 self.assertEqual(rep, rep2)
                 self.assertEqual(s, rotation_sign(self.dga, word) * s2, word)
+
+
+class TestRotationData(unittest.TestCase):
+    """rotation_data against its definition, on words with letters of both parities."""
+
+    def setUp(self):
+        self.dga = free_dga([(1, 0, 0), (0, 0, 0), (-1, 0, 0), (2, 0, 0)])
+
+    def by_definition(self, word):
+        """(sign, rep, r, period) from the list of all P^g word, g = 0, ..., len(word), one letter at a time."""
+        rotations = [(1, word)]
+        for _ in word:
+            sign, w = rotations[-1]
+            rotations.append((sign * rotation_sign(self.dga, w), w[1:] + w[:1]))
+        period = next(g for g, (_, w) in enumerate(rotations) if g and w == word)
+        rep = min(w for _, w in rotations)
+        r, sign = next((g, s) for g, (s, w) in enumerate(rotations) if g and w == rep)
+        return (sign if rotations[period][0] == 1 else 0), rep, r, period
+
+    def test_random_words(self):
+        rng, seen = random.Random(1), Counter()
+        for _ in range(3000):
+            root = tuple(rng.randrange(4) for _ in range(rng.randint(1, 5)))
+            word = root * rng.choice([1, 1, 2, 3, 4])
+            data = rotation_data(self.dga, word)
+            self.assertEqual(tuple(data), self.by_definition(word), word)
+            self.assertEqual(canonical(self.dga, word), (data.sign, data.rep), word)
+            seen.update({f'sign {data.sign}': 1, 'canonical': word == data.rep, 'powers': data.period < len(word)})
+        for case in ('sign -1', 'sign 0', 'sign 1', 'canonical', 'powers'):
+            self.assertGreater(seen[case], 100, case)
+
+    def test_by_hand(self):
+        """With a and b of degrees 1 and 0: b a goes to a b past an even letter, and a b is its own rep, reached after
+        a full period. a a is bad (P swaps two odd letters), and its rep, r and period are still given."""
+        self.assertEqual(rotation_data(self.dga, (1, 0)), (1, (0, 1), 1, 2))
+        self.assertEqual(rotation_data(self.dga, (0, 1)), (1, (0, 1), 2, 2))
+        self.assertEqual(rotation_data(self.dga, (0, 0)), (0, (0, 0), 1, 1))
+        self.assertEqual(rotation_data(self.dga, (2, 0)), (-1, (0, 2), 1, 2))
+        self.assertEqual(rotation_data(self.dga, (1, 0, 1, 0)), (0, (0, 1, 0, 1), 1, 2))
+        with self.assertRaises(ValueError):
+            rotation_data(self.dga, ())
+
+    def test_sign_of_several_letters(self):
+        """The sign of P^g is the product of the signs of g single steps."""
+        for word in itertools.product(range(4), repeat=4):
+            sign, current = 1, word
+            for g in range(5):
+                self.assertEqual(rotation_sign(self.dga, word, letters=g), sign, (word, g))
+                sign *= rotation_sign(self.dga, current)
+                current = current[1:] + current[:1]
 
 
 class TestEnumeration(unittest.TestCase):
