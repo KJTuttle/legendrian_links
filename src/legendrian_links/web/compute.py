@@ -187,6 +187,16 @@ def get_diagram_context(pd: ll.PlatDiagram, increment: int = 50, pad: int = 10) 
     }
 
 
+def generator_order(name: str) -> tuple[int, list[int], str]:
+    """Where a generator goes in the page's tables and the exports, comparing numbers as numbers: the chords and words
+    of chords such as {2,4} first, by their entries, then the 1-handle generators Cp_i_j_l by handle l, level p and
+    strands i, j."""
+    if match := re.fullmatch(r'C(\d+)_(\d+)_(\d+)_(\d+)', name):
+        p, i, j, handle = map(int, match.groups())
+        return 1, [handle, p, i, j], name
+    return 0, [int(digits) for digits in re.findall(r'\d+', name)], name
+
+
 def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> dict[str, Any]:
     """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
     output: dict[str, Any] = {}
@@ -208,7 +218,7 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
         }
         for g in dga.symbols
     ]
-    generators = sorted(generators, key=lambda g: g["name"])
+    generators.sort(key=lambda g: generator_order(g["name"]))
     output["generators"] = generators
     # This variable tells us if we should include information about augmentations/bilinearization
     output["skip_augs"] = skip_augs

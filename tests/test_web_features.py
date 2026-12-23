@@ -30,6 +30,7 @@ from legendrian_links.web.arguments import (
 )
 from legendrian_links.web.compute import (
     comparable_invariants,
+    generator_order,
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
@@ -207,6 +208,26 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
         self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
         self.assertEqual(str(show_powers('part_0')), 'part_0')
+
+
+class TestGeneratorOrder(unittest.TestCase):
+
+    def test_numbers_compare_as_numbers(self):
+        ordered = ['{1}', '{2}', '{2,4}', '{2,10}', '{10}', '{10,2}', 'C0_0_1_0', 'C0_0_10_0', 'C1_0_0_0', 'C1_2_10_0',
+                   'C1_10_2_0', 'C2_0_0_0', 'C10_0_0_0', 'C0_2_3_1', 'C1_2_2_1', 'C2_2_2_1', 'C0_30_31_10']
+        self.assertEqual(sorted(sorted(ordered), key=generator_order), ordered)
+
+    def test_tables_and_exports_use_it(self):
+        with app_config():
+            data = json.loads(APP.test_client().get('/export.json?link=m10_132_nv&auto_dgas=lch').data)
+            self.assertEqual([g['name'] for g in data['dgas'][0]['generators']],
+                             [f'{{{n}}}' for n in range(1, 26)])
+            html = APP.test_client().get('/?link=K9_46&auto_dgas=lch&lin_only=true').get_data(
+                as_text=True)
+        augs = html[html.index('<table class="augs">'):]
+        columns = [int(n) for n in re.findall(r'<th>\{(\d+)\}</th>', augs[:augs.index('</tr>')])]
+        self.assertEqual(columns, sorted(columns))
+        self.assertGreater(columns[-1], 9)
 
 
 class TestDisks(unittest.TestCase):
