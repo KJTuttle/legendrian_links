@@ -324,6 +324,8 @@ class TestFindLink(unittest.TestCase):
         link = find_link(FIGURE_EIGHT, minus(FIGURE_EIGHT), 'I', 1).link
         back = link.reversed()
         self.assertEqual((back.grid_1, back.path[0], back.reversed()), (link.grid_2, link.path[-1], link))
+        link = find_link(minus(DS_GRIDS['9_43 1R']), DS_GRIDS['9_43 2R'], 'I', 1).link
+        self.assertEqual(self.corners(link.reversed()), [['SW'], ['NE']])
 
     def test_different_sizes(self):
         grid = DS_GRIDS['9_42 R']
@@ -554,6 +556,10 @@ class TestCertificates(unittest.TestCase):
 
     def test_chains_must_join_the_right_grids(self):
         self.assert_rejected(self.same, self.same_result, links=())
+        # A right link that ends at the second grid but does not start at the first
+        reverse = minus(DS_GRIDS['9_42 R'])
+        self.assert_rejected(self.same, self.same_result,
+                             links=(find_link(stabilize(*reverse, 1, 'NE'), reverse, 'I').link,))
         certificate = self.different_result.certificate
         self.assertEqual(certificate.exchange_class_size, 1)
         for change in [
