@@ -532,14 +532,22 @@ def diagram_name(req: LinkRequest, longest: int = 40, export: bool = False) -> s
     return text if len(text) <= longest else text[:longest - 1] + '…'
 
 
+def reversed_note(req: LinkRequest) -> str:
+    """The components that orientation_flips reverses, such as 'knot 1 reversed' or 'knots 0, 1 reversed', else ''."""
+    knots = [str(knot) for knot, flip in enumerate(req.orientation_flips or []) if flip]
+    return f"knot{'s' if len(knots) > 1 else ''} {', '.join(knots)} reversed" if knots else ''
+
+
 def request_label(req: LinkRequest, export: bool = False) -> str:
-    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. export: see
-    diagram_name."""
+    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. The exports keep their own
+    form, without the reversed components; see also diagram_name."""
     parts = [diagram_name(req, export=export)]
     if req.n_copy > 1:
         parts.append(f"{req.n_copy}-copy")
     if req.reverse_front:
         parts.append('front reversed')
+    if not export and (note := reversed_note(req)):
+        parts.append(note)
     if req.lazy_disks:
         parts.append('drawing only')
     if req.lch_signs:

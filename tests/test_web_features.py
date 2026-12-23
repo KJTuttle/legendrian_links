@@ -230,6 +230,20 @@ class TestArguments(unittest.TestCase):
         self.assertNotEqual(request_key(req, 'code'), request_key(req, 'other code'))
         self.assertNotEqual(request_key(req, 'code'), request_key(request_of('link=m3_1&auto_dgas=lch'), 'code'))
 
+    def test_reversed_components_are_named(self):
+        for flips, note in (('false,true', 'knot 1 reversed'), ('true,true', 'knots 0, 1 reversed'),
+                            ('false,false', '')):
+            query = f'link=L2a1_1&auto_dgas=lch&orientation_flips={flips}'
+            req = request_of(query)
+            self.assertEqual(request_label(req), ' · '.join(filter(None, ('L2a1_1', note, 'LCH'))))
+            # The exports keep the label they had
+            self.assertEqual(request_label(req, export=True), 'L2a1_1 · LCH')
+            with app_config():
+                html = APP.test_client().get('/?' + query).get_data(as_text=True)
+            summary = html[html.index('<section class="summary"'):html.index('<dl class="facts">')]
+            self.assertEqual(f'2 components. {note.capitalize()}.' in summary, bool(note))
+            self.assertEqual('reversed' in summary, bool(note))
+
     def test_plat_without_crossings_has_a_whole_title(self):
         for query, title, exported in (
             ('n_strands=12', 'plat 12, no crossings', 'plat 12: '),

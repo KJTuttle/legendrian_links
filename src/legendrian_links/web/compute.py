@@ -27,6 +27,7 @@ from legendrian_links.web.arguments import (
     LinkRequest,
     diagram_name,
     request_label,
+    reversed_note,
 )
 from legendrian_links.web.export import differentials_tex
 
@@ -655,6 +656,7 @@ def compute_results(req: LinkRequest) -> Outcome:
             link_note=(req.link_note or '').removeprefix(req.link_name or '').removeprefix(': '),
             n_copy=req.n_copy,
             reverse_front=req.reverse_front,
+            reversed_note=reversed_note(req),
             tools_mark=TOOLS_MARK,
             grid_note=req.grid_note,
             lazy_disks=req.lazy_disks,

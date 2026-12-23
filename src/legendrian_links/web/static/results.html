@@ -25,6 +25,7 @@
 <p class="aside">{% if link_note %}{{ link_note.rstrip('.') | links }}. {% endif %}
   {%- if n_copy > 1 %}The {{ n_copy }}-copy: {% endif %}{% if reverse_front %}Front reversed: {% endif %}
   {{- n_strands }} strands, {{ front_crossings_list | length }} crossings, {{ knots | length }} component{% if knots | length != 1 %}s{% endif %}.
+  {%- if reversed_note %} {{ reversed_note | capitalize }}.{% endif %}
   {%- if svg_context["handle_boxes"] %} tb and rot are left undefined with 1-handles.{% endif %}</p>
 <dl class="facts">
   {% if not svg_context["handle_boxes"] %}
