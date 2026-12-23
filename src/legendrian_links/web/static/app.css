@@ -238,7 +238,8 @@ td.missing { color: var(--soft); }
   button.disk-term, button.chord, button.aug { min-width: 2.5rem; min-height: 2.5rem; }
   .choice, .choices label, .drawing-options label { min-height: 2.75rem; }
   summary, .jump a, .tools > a, .exports a, .choices a, .examples a, footer a, li a { padding: 0.65rem 0; }
-  footer a, li a, .error li span { display: inline-block; }
+  footer a, li a, .error li span, h1 a, h2 a { display: inline-block; }
+  h1 a, h2 a { padding: 0.4rem 0; }
 }
 @media print {
   header.top nav, .tools, .copy, #form, .jump, .drawing-options, #to-table { display: none; }
