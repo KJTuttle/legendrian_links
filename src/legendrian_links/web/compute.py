@@ -36,12 +36,22 @@ def show_powers(text: Any) -> Markup:
     return Markup(re.sub(r'\bt_(\d+)', r't<sub>\1</sub>', raised))
 
 
+def show_links(text: str) -> Markup:
+    """Text with its web addresses as links, an arXiv one shown as arXiv:1012.5038. The text is escaped first."""
+    def link(match: re.Match[str]) -> str:
+        address = match[0]
+        paper = re.fullmatch(r'https://arxiv\.org/(?:abs|pdf)/(.+?)(?:\.pdf)?', address)
+        return f'<a href="{address}">{f"arXiv:{paper[1]}" if paper else address}</a>'
+    return Markup(re.sub(r'https?://\S*[^\s.,]', link, str(escape(text))))
+
+
 def show_time(seconds: float) -> str:
     """A time (seconds since 1970) as local date and time, such as 2026-12-18 17:34."""
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(seconds))
 
 
 JINJA_ENV.filters['powers'] = show_powers
+JINJA_ENV.filters['links'] = show_links
 JINJA_ENV.filters['datetime'] = show_time
 RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
 

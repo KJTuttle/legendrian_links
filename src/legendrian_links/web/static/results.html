@@ -14,7 +14,7 @@
 <table class="summary">
   <tr>
     <th><a href="#diagram">Diagram</a></th>
-    <td>{% if link_note %}{{ link_note.rstrip('.') }}. {% endif %}{{ n_strands }} strands, {{ front_crossings_list | length }}
+    <td>{% if link_note %}{{ link_note.rstrip('.') | links }}. {% endif %}{{ n_strands }} strands, {{ front_crossings_list | length }}
       crossings, {{ svg_context["knots"] | length }} component{% if svg_context["knots"] | length != 1 %}s{% endif %}.
       {% if svg_context["handle_boxes"] %}tb and rot are left undefined with 1-handles.{% else %}
       {% for knot in svg_context["knots"][:show_at_most] -%}

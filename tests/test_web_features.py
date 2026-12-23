@@ -34,6 +34,7 @@ from legendrian_links.web.compute import (
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
+    show_links,
     show_powers,
     tex_symbol_name,
 )
@@ -208,6 +209,13 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
         self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
         self.assertEqual(str(show_powers('part_0')), 'part_0')
+
+    def test_links_in_notes(self):
+        self.assertEqual(str(show_links('CH from https://arxiv.org/pdf/1012.5038.pdf')),
+                         'CH from <a href="https://arxiv.org/pdf/1012.5038.pdf">arXiv:1012.5038</a>')
+        self.assertEqual(str(show_links('See https://arxiv.org/abs/1307.7998. <b>')),
+                         'See <a href="https://arxiv.org/abs/1307.7998">arXiv:1307.7998</a>. &lt;b&gt;')
+        self.assertEqual(str(show_links('https://a.org/x')), '<a href="https://a.org/x">https://a.org/x</a>')
 
 
 class TestGeneratorOrder(unittest.TestCase):
