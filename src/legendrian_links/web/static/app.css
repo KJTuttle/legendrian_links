@@ -176,6 +176,8 @@ section > .aside { margin: 0.2rem 0 0.5rem; }
 .side-by-side { display: flex; flex-wrap: wrap; gap: 0 3.5rem; }
 .side-by-side > * { max-width: 100%; }
 table.numbers td, table.numbers th { text-align: center; vertical-align: middle; padding: 0.3rem 0.45rem; white-space: nowrap; }
+/* The labels of the rows stay in view when a wide table scrolls sideways */
+table.numbers tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); }
 table.differentials .formula { overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   /* The disks of a generator go below its row, where they need no scrolling sideways */
