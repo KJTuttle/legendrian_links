@@ -5,13 +5,26 @@ DS is Dynnikov-Shastin, arXiv:1810.06460v4. Grids are written X / O as GridDiagr
 import doctest
 import random
 import unittest
-from itertools import pairwise
+from dataclasses import replace
+from itertools import combinations, pairwise
+from unittest import mock
 
 import pytest
 
 from legendrian_links import PlatDiagram, grid_equivalence
+from legendrian_links.aug_invariants import distinguishing_value
 from legendrian_links.grid_diagrams import GridDiagram
-from legendrian_links.grid_equivalence import XO, exchange_class, exchange_moves, find_link, normal_form, stabilize
+from legendrian_links.grid_equivalence import (
+    XO,
+    Reason,
+    check_certificate,
+    compare_legendrian_knots,
+    exchange_class,
+    exchange_moves,
+    find_link,
+    normal_form,
+    stabilize,
+)
 
 G = XO((3, 5, 2, 4, 1), (4, 1, 3, 5, 2))
 G_CLASS = [XO((3, 5, 2, 4, 1), (4, 1, 3, 5, 2)), XO((1, 2, 5, 4, 3), (2, 3, 1, 5, 4)),
@@ -322,6 +335,278 @@ class TestFindLink(unittest.TestCase):
 
     def test_the_limit_is_not_none(self):
         self.assertEqual(find_link(FIGURE_EIGHT, minus(FIGURE_EIGHT), 'I', 1, max_grids=3).outcome, 'limit')
+
+
+def ds_grid(knot, name):
+    """The grid of DS with a name such as '1R', '-R', 'mu(2R)' or '-mu(2R)'."""
+    if name.startswith('-'):
+        return minus(ds_grid(knot, name[1:]))
+    if name.startswith('mu('):
+        return mu(ds_grid(knot, name[3:-1]))
+    return DS_GRIDS[f'{knot} {name}']
+
+
+# The printed statements of DS: (proposition, knot, 'L+' or 'L-', first grid, second grid, answer, through)
+NINE_44 = ('2R', '3R', '-mu(2R)', '-mu(3R)')
+FAST_PAIRS = [
+    ('7.1', '9_42', 'L+', 'R', '-R', 'same', ''),
+    ('7.1', '9_42', 'L+', 'R', 'mu(R)', 'different', '-R'),
+    ('7.1', '9_42', 'L-', 'R', '-R', 'different', ''),
+    ('7.1', '9_42', 'L-', '-R', 'mu(R)', 'same', ''),
+    ('7.2', '9_43', 'L-', '1R', '-mu(1R)', 'different', ''),
+    ('7.2', '9_43', 'L+', '1R', '-mu(1R)', 'same', ''),
+    ('7.3 (i)', '9_44', 'L+', '1R', '-mu(1R)', 'different', ''),
+    *(('7.4', '9_45', 'L+', a, b, 'different', '') for a, b in combinations(('1R', '2R', '3R', '4R'), 2)),
+    ('7.4', '9_45', 'L-', '1R', '-1R', 'same', ''),
+    ('7.5 (i)', '10_128', 'L+', '1R', '2R', 'different', ''),
+    ('7.5 (i)', '10_128', 'L+', '1R', '-mu(1R)', 'different', '2R'),
+    ('7.5 (i)', '10_128', 'L+', '2R', '-mu(1R)', 'different', ''),
+    ('7.5 (i)', '10_128', 'L+', '1R', '-mu(2R)', 'different', ''),
+    ('7.6 (i)', '10_160', 'L+', '1R', '-1R', 'same', ''),
+    ('7.6 (i)', '10_160', 'L+', '1R', '2R', 'different', ''),
+    ('7.6 (i)', '10_160', 'L+', 'mu(1R)', 'mu(2R)', 'different', ''),
+    ('7.6 (i)', '10_160', 'L+', '1R', '-2R', 'different', '-1R'),
+    ('7.6 (i)', '10_160', 'L+', 'mu(1R)', '2R', 'different', '-mu(1R)'),
+    ('7.6 (i)', '10_160', 'L+', '1R', 'mu(1R)', 'different', '-1R -2R'),
+]
+SLOW_PAIRS = [
+    ('7.2', '9_43', 'L+', '1R', '-1R', 'different', '2R'),
+    *(('7.3 (i)', '9_44', 'L+', a, b, 'different', '') for a, b in combinations(NINE_44, 2)),
+    *(('7.3 (i)', '9_44', 'L+', a, b, 'different', through) for a in ('1R', '-mu(1R)')
+      for b, through in zip(NINE_44, ('5R', '4R', '-mu(5R)', '-mu(4R)'), strict=True)),
+    ('7.3 (iii)', '9_44', 'L-', '4R', '-4R', 'different', '3R'),
+    ('7.4', '9_45', 'L-', '6R', 'mu(6R)', 'different', '5R'),
+    ('7.5 (i)', '10_128', 'L+', '2R', '-mu(2R)', 'different', '1R'),
+    ('7.5 (i)', '10_128', 'L+', '-mu(1R)', '-mu(2R)', 'different', ''),
+    ('7.6 (i)', '10_160', 'L+', '1R', '-mu(2R)', 'different', ''),
+    ('7.6 (i)', '10_160', 'L+', 'mu(1R)', '-2R', 'different', ''),
+    ('7.6 (i)', '10_160', 'L+', '1R', 'mu(2R)', 'different', '-1R'),
+    ('7.6 (i)', '10_160', 'L+', '-2R', 'mu(2R)', 'different', '-1R'),
+    ('7.6 (i)', '10_160', 'L+', 'mu(1R)', '-mu(2R)', 'different', '-mu(1R)'),
+    ('7.6 (i)', '10_160', 'L+', '2R', '-mu(2R)', 'different', '1R'),
+    ('7.6 (i)', '10_160', 'L+', '2R', 'mu(2R)', 'different', '3R'),
+    ('7.6 (i)', '10_160', 'L+', '-2R', '-mu(2R)', 'different', '-3R'),
+    ('7.6 (i)', '10_160', 'L+', '2R', '-2R', 'different', '1R -3R'),
+    ('7.6 (i)', '10_160', 'L+', 'mu(2R)', '-mu(2R)', 'different', '1R mu(3R)'),
+]
+PAIR_NAMES = 'proposition, knot, side, first, second, answer, through'
+
+
+def diagrams(knot, side, *names):
+    """GridDiagrams whose L+ are the knots L+ of the grids with these names, or the mirror images of their L-."""
+    return [diagram(flip(grid) if side == 'L-' else grid) for grid in (ds_grid(knot, name) for name in names)]
+
+
+def check_pair(knot, side, first, second, answer, through, **options):
+    """The answer for a printed pair with and without trivial_symmetry, and its certificate."""
+    grid_1, grid_2, *steps = diagrams(knot, side, first, second, *through.split())
+    comparison = compare_legendrian_knots(grid_1, grid_2, through=steps, trivial_symmetry=True, **options)
+    assert comparison.answer == answer
+    assert comparison.reason == (Reason.CHAIN_OF_LINKS if answer == 'same' else Reason.THEOREM_4_2)
+    assert check_certificate(grid_1, grid_2, comparison)
+    without = compare_legendrian_knots(grid_1, grid_2, through=steps, **options)
+    if answer == 'same':
+        assert without == comparison
+    else:
+        assert (without.answer, without.reason) == ('undecided', Reason.SYMMETRY_NOT_STATED)
+        assert without.certificate is None
+    return comparison
+
+
+@pytest.mark.parametrize(PAIR_NAMES, FAST_PAIRS)
+def test_printed_pairs(proposition, knot, side, first, second, answer, through):
+    check_pair(knot, side, first, second, answer, through)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(PAIR_NAMES, SLOW_PAIRS)
+def test_more_printed_pairs(proposition, knot, side, first, second, answer, through):
+    check_pair(knot, side, first, second, answer, through)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('first, second', [('4R', '-mu(1R)'), ('3R', '-mu(2R)'), ('5R', '-6R')])
+def test_two_stabilizations(first, second):
+    """DS, Proposition 7.4: each pair is the same knot L+ of type 9_45, by links with two stabilizations."""
+    comparison = check_pair('9_45', 'L+', first, second, 'same', '', max_stabilizations=2, max_grids=400_000)
+    assert [len(link.stabilizations_1) for link in comparison.certificate.links] == [2]
+
+
+class TestComparison(unittest.TestCase):
+
+    def test_through_is_needed(self):
+        """DS, Proposition 7.1, without the step."""
+        comparison = compare_legendrian_knots(*diagrams('9_42', 'L+', 'R', 'mu(R)'), trivial_symmetry=True)
+        self.assertEqual((comparison.answer, comparison.reason), ('undecided', Reason.NO_LINK))
+
+    def test_figure_eight_is_the_same_as_its_reverse(self):
+        """Its symmetry group is not trivial, and 'same' is found first whatever the caller says."""
+        for trivial_symmetry in (False, True):
+            comparison = compare_legendrian_knots(diagram(FIGURE_EIGHT), diagram(minus(FIGURE_EIGHT)),
+                                                  trivial_symmetry=trivial_symmetry)
+            self.assertEqual(comparison.answer, 'same')
+
+    def test_chekanovs_pair_is_undecided(self):
+        """The knots are different (Chekanov), and without the assumption the grids do not show it."""
+        self.assertEqual(compare_legendrian_knots(*map(diagram, CHEKANOV)).answer, 'undecided')
+
+    def test_different_tb_or_rot(self):
+        for first, second in [(G, minus(G)), (DS_GRIDS['9_42 R'], stabilize(*DS_GRIDS['9_42 R'], 1, 'NW'))]:
+            comparison = compare_legendrian_knots(diagram(first), diagram(second), max_stabilizations=0)
+            self.assertEqual((comparison.answer, comparison.reason), ('different', Reason.CLASSICAL_INVARIANTS))
+            self.assertTrue(check_certificate(diagram(first), diagram(second), comparison))
+
+    def test_different_sizes(self):
+        grid = DS_GRIDS['9_42 R']
+        grids = diagram(grid), diagram(stabilize(*grid, 1, 'NE'))
+        for pair in (grids, grids[::-1]):
+            comparison = compare_legendrian_knots(*pair, max_stabilizations=0)
+            self.assertEqual(comparison.answer, 'same')
+            self.assertTrue(check_certificate(*pair, comparison))
+
+    def test_same_grid(self):
+        comparison = compare_legendrian_knots(diagram(G), diagram(normal_form(*G)), max_stabilizations=0, max_grids=1)
+        self.assertEqual(comparison.answer, 'same')
+
+    def test_agrees_with_the_augmentations(self):
+        for knot, side, first, second in [('9_45', 'L-', '1R', '-1R'), ('9_43', 'L+', '1R', '-mu(1R)'),
+                                          ('10_160', 'L+', '1R', '-1R')]:
+            pds = []
+            for grid in diagrams(knot, side, first, second):
+                X, O = grid.to_xo()
+                pds.append(PlatDiagram.from_grid(X=X, O=O))
+                pds[-1].set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True)
+            self.assertIsNone(distinguishing_value(*pds), knot)
+
+
+class TestLimits(unittest.TestCase):
+    PAIR = diagrams('9_42', 'L-', 'R', '-R')    # 'different' by Theorem 4.2
+
+    def test_a_limit_gives_undecided(self):
+        for max_grids in (1, 50):
+            comparison = compare_legendrian_knots(*self.PAIR, trivial_symmetry=True, max_grids=max_grids)
+            self.assertEqual((comparison.answer, comparison.reason), ('undecided', Reason.LIMIT_REACHED), max_grids)
+
+    def test_the_exchange_class_has_the_limit_too(self):
+        """The link of type II between these grids is found below the limit, and the exchange class of A is above."""
+        grids = [flip(DS_GRIDS['9_43 1R']), flip(ds_grid('9_43', '-mu(1R)'))]
+        type_ii = find_link(*grids, 'II', 1)
+
+        def found_before(first, second, link_type, *args):
+            return type_ii if link_type == 'II' else grid_equivalence.LinkSearch('none')
+        with mock.patch.object(grid_equivalence, 'find_link', found_before):
+            for max_grids, reason in ((51, Reason.LIMIT_REACHED), (52, Reason.THEOREM_4_2)):
+                comparison = compare_legendrian_knots(*map(diagram, grids), trivial_symmetry=True,
+                                                      max_grids=max_grids)
+                self.assertIs(comparison.reason, reason)
+
+    def test_an_answer_stands_although_a_search_reached_the_limit(self):
+        """DS, Proposition 7.4: a search for links of type I is cut off, and Theorem 4.2 decides all the same."""
+        first, second = DS_GRIDS['9_45 1R'], DS_GRIDS['9_45 2R']
+        self.assertEqual(find_link(first, second, 'I', 1, max_grids=300).outcome, 'limit')
+        comparison = compare_legendrian_knots(diagram(first), diagram(second), trivial_symmetry=True, max_grids=300)
+        self.assertEqual((comparison.answer, comparison.reason), ('different', Reason.THEOREM_4_2))
+
+    def test_the_class_of_9_43_with_a_limit(self):
+        self.assertEqual(len(exchange_class(*DS_GRIDS['9_43 1R'], max_grids=52)), 52)
+        with self.assertRaises(grid_equivalence.TooManyGrids):
+            exchange_class(*DS_GRIDS['9_43 1R'], max_grids=51)
+
+
+class TestCertificates(unittest.TestCase):
+
+    def setUp(self):
+        self.same = diagrams('9_42', 'L+', 'R', '-R')
+        self.same_result = compare_legendrian_knots(*self.same)
+        self.different = diagrams('9_42', 'L+', 'R', 'mu(R)')
+        self.different_result = compare_legendrian_knots(
+            *self.different, through=diagrams('9_42', 'L+', '-R'), trivial_symmetry=True)
+
+    def assert_rejected(self, grids, comparison, **changes):
+        self.assertTrue(check_certificate(*grids, comparison))
+        changed = replace(comparison, certificate=replace(comparison.certificate, **changes))
+        self.assertFalse(check_certificate(*grids, changed), changes)
+
+    def test_changed_links_are_rejected(self):
+        link, = self.same_result.certificate.links
+        path = link.path
+        self.assertGreater(len(path), 3)
+        other = normal_form(*stabilize(*FIGURE_EIGHT, 1, 'NE'))
+        for change in [
+                {'path': (*path[:1], other, *path[2:])},             # one grid of the path
+                {'path': (*path[:1], *path[2:])},                    # one step left out
+                {'path': path[1:]}, {'path': path[:-1]}, {'path': ()},
+                {'path': (XO((1, 1), (2, 2)), *path[1:])},           # not a grid
+                {'stabilizations_1': ()},
+                {'stabilizations_1': tuple(s._replace(corner={'NE': 'SW', 'SW': 'NE'}[s.corner])
+                                           for s in link.stabilizations_1)},
+                {'stabilizations_2': ((99, 'NE'),)},
+                {'grid_1': FIGURE_EIGHT}, {'grid_2': FIGURE_EIGHT}, {'type': 'II'}]:
+            self.assert_rejected(self.same, self.same_result, links=(replace(link, **change),))
+
+    def test_corners_of_the_other_type_are_rejected(self):
+        """A right link of type II that claims to be of type I."""
+        grids = FIGURE_EIGHT, minus(FIGURE_EIGHT)
+        comparison = compare_legendrian_knots(*map(diagram, grids))
+        type_ii = find_link(*grids, 'II', 1).link
+        self.assertIn(type_ii.stabilizations_1[0].corner, ('NW', 'SE'))
+        self.assert_rejected(list(map(diagram, grids)), comparison, links=(replace(type_ii, type='I'),))
+
+    def test_chains_must_join_the_right_grids(self):
+        self.assert_rejected(self.same, self.same_result, links=())
+        certificate = self.different_result.certificate
+        self.assertEqual(certificate.exchange_class_size, 1)
+        for change in [
+                {'first_to_a': ()}, {'a_to_b': ()}, {'grid_a': certificate.grid_b}, {'grid_b': certificate.grid_a},
+                {'first_to_a': certificate.a_to_b}, {'a_to_b': certificate.first_to_a},
+                {'second_to_b': certificate.first_to_a}, {'grid_a': XO((1, 1), (2, 2))}]:
+            self.assert_rejected(self.different, self.different_result, **change)
+        self.assertFalse(check_certificate(*self.different, self.same_result))
+        self.assertFalse(check_certificate(*self.same[::-1], self.same_result))
+
+    def test_a_and_b_must_differ(self):
+        """Links from A to its reverse and back: right, and of type II, but B is A."""
+        grids = FIGURE_EIGHT, minus(FIGURE_EIGHT)
+        link = find_link(*grids, 'II', 1).link
+        comparison = replace(self.different_result, certificate=grid_equivalence.SeparatedGrids(
+            grids[0], grids[1], (), (), (link,), 1))
+        self.assertTrue(check_certificate(diagram(grids[0]), diagram(grids[1]), comparison))
+        back = replace(comparison, certificate=replace(comparison.certificate, grid_b=normal_form(*grids[0]),
+                                                       a_to_b=(link, link.reversed())))
+        self.assertFalse(check_certificate(diagram(grids[0]), diagram(grids[0]), back))
+
+    def test_tb_and_rot_are_computed_again(self):
+        grids = diagram(G), diagram(minus(G))
+        comparison = compare_legendrian_knots(*grids)
+        self.assert_rejected(grids, comparison, first=(-2, 0))
+        self.assertFalse(check_certificate(grids[0], grids[0], comparison))
+
+    def test_undecided_has_nothing_to_check(self):
+        grids = list(map(diagram, CHEKANOV))
+        self.assertTrue(check_certificate(*grids, compare_legendrian_knots(*grids)))
+
+
+class TestRefusals(unittest.TestCase):
+
+    def test_grids_that_are_not_of_knots(self):
+        knot, hopf_link = diagram(G), GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2])
+        self.assertEqual(len(hopf_link.components), 2)
+        for error, bad in ((ValueError, hopf_link), (TypeError, G), (TypeError, PlatDiagram(4, [1, 1, 1]))):
+            for grids, through in (((bad, knot), ()), ((knot, bad), ()), ((knot, knot), (bad,))):
+                with self.assertRaises(error):
+                    compare_legendrian_knots(*grids, through=through)
+            with self.assertRaises(error):
+                check_certificate(knot, bad, compare_legendrian_knots(knot, knot))
+
+    def test_bad_limits(self):
+        for options in ({'max_stabilizations': -1}, {'max_grids': 0}):
+            with self.assertRaisesRegex(ValueError, next(iter(options))):
+                compare_legendrian_knots(diagram(G), diagram(G), **options)
+
+    def test_too_large(self):
+        with self.assertRaisesRegex(ValueError, 'size 255'):
+            compare_legendrian_knots(diagram(G), diagram(G), max_stabilizations=251)
+        self.assertEqual(compare_legendrian_knots(diagram(G), diagram(G), max_stabilizations=250).answer, 'same')
 
 
 if __name__ == '__main__':

@@ -14,12 +14,22 @@ rows (DS, Section 4). A grid gives two Legendrian knots (DS, p. 8):
   and only if their column reversals have the same L+.
 
 Moves. An exchange move (DS, Definition 4.2) keeps the size of the grid, L+ and L-. A stabilization (DS, Definition
-4.3) of type I keeps L+ and one of type II keeps L-.
+4.3) of type I keeps L+ and one of type II keeps L-. The two theorems used, for grids R1 and R2 of knots, are:
+
+- Theorem 4.1 (Ozsvath, Szabo and Thurston, arXiv:math/0611841): L+(R1) = L+(R2) if and only if exchange moves and
+  stabilizations and destabilizations of type I lead from R1 to R2. The same holds for L- with type II.
+- Theorem 4.2: if the orientation-preserving symmetry group of the knot is trivial, then L+(R1) = L+(R2) and
+  L-(R1) = L-(R2) together hold if and only if exchange moves alone lead from R1 to R2.
+
+compare_legendrian_knots applies them to two grids, and check_certificate replays the moves behind its answer.
+aug_invariants.distinguishing_value compares two knots by their augmentations instead.
 """
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
+from enum import Enum
+from itertools import pairwise
 from typing import Literal, NamedTuple
 
 from .grid_diagrams import GridDiagram
@@ -359,3 +369,265 @@ def find_link(grid_1: XO, grid_2: XO, link_type: LinkType, stabilizations: int =
                 tuple(Stabilization(1, corner) for corner in corners_2), tuple(map(_xo_from_code, search.path))))
         limited |= search.outcome == 'limit'
     return LinkSearch('limit' if limited else 'none')
+
+
+# ---- comparing two knots ----
+
+class Reason(Enum):
+    """Why compare_legendrian_knots gives its answer."""
+    CLASSICAL_INVARIANTS = 'tb or rot differ'
+    CHAIN_OF_LINKS = 'a chain of type I links joins the grids'
+    THEOREM_4_2 = 'Theorem 4.2 of Dynnikov-Shastin tells them apart, given that the symmetry group is trivial'
+    SYMMETRY_NOT_STATED = ('Theorem 4.2 of Dynnikov-Shastin would tell them apart if the symmetry group is trivial, '
+                           'which was not said')
+    NO_LINK = 'the searches found no links that decide it'
+    LIMIT_REACHED = 'a search reached the limit max_grids'
+
+
+@dataclass(frozen=True)
+class ClassicalInvariants:
+    """(tb, rot) of the two knots, which differ."""
+    first: tuple[int, int]
+    second: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Chain:
+    """Links of type I that lead from the first grid to the second."""
+    links: tuple[Link, ...]
+
+
+@dataclass(frozen=True)
+class SeparatedGrids:
+    """Two grids A and B with the same L- that are not related by exchange moves, where L+ of A is the first knot and
+    L+ of B the second. With a trivial symmetry group the two knots are then different (DS, Theorem 4.2)."""
+    grid_a: XO
+    grid_b: XO
+    first_to_a: tuple[Link, ...]     # of type I, from the first grid to A
+    second_to_b: tuple[Link, ...]    # of type I, from the second grid to B
+    a_to_b: tuple[Link, ...]         # of type II
+    exchange_class_size: int         # of the complete exchange class of A, which does not contain B
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """The answer of compare_legendrian_knots, its reason, and what proves it (None for 'undecided')."""
+    answer: Literal['same', 'different', 'undecided']
+    reason: Reason
+    certificate: ClassicalInvariants | Chain | SeparatedGrids | None = None
+
+
+class _Links:
+    """The links between some grids, given by their positions in a list. Each search is done once."""
+
+    def __init__(self, grids: Sequence[XO], max_grids: int) -> None:
+        self.grids = grids
+        self.max_grids = max_grids
+        self.limit_reached = False
+        self._searches: dict[tuple[int, int, LinkType, int], LinkSearch] = {}
+
+    def _link(self, i: int, j: int, link_type: LinkType, stabilizations: int) -> Link | None:
+        """A link from grid i to grid j with this number of stabilizations on the larger one, or None."""
+        first, second = sorted((i, j))
+        key = first, second, link_type, stabilizations
+        if key not in self._searches:
+            search = find_link(self.grids[first], self.grids[second], link_type, stabilizations, self.max_grids)
+            self._searches[key] = search
+            self.limit_reached |= search.outcome == 'limit'
+        link = self._searches[key].link
+        return link.reversed() if link is not None and i > j else link
+
+    def chains_from(self, start: int, link_type: LinkType, max_stabilizations: int, stop_at: Collection[int] = ()
+                    ) -> dict[int, tuple[Link, ...]]:
+        """For each grid that chains of links reach from the grid start, one such chain. It ends early when it reaches
+        a grid of stop_at, which is then the last one listed."""
+        chains: dict[int, tuple[Link, ...]] = {start: ()}
+        todo = [start]
+        for i in todo:    # grows below
+            for j in sorted(range(len(self.grids)), key=lambda j: j not in stop_at):
+                if j in chains:
+                    continue
+                for stabilizations in range(max_stabilizations + 1):
+                    link = self._link(i, j, link_type, stabilizations)
+                    if link is not None:
+                        chains[j] = (*chains[i], link)
+                        if j in stop_at:
+                            return chains
+                        todo.append(j)
+                        break
+        return chains
+
+
+def _separated_grids(links: _Links, first_chains: dict[int, tuple[Link, ...]],
+                     second_chains: dict[int, tuple[Link, ...]], max_stabilizations: int) -> SeparatedGrids | None:
+    """Grids A and B as in SeparatedGrids, with A among the grids of first_chains and B among those of second_chains,
+    or None if the searches find none. No grid is in both."""
+    too_large = set()
+    for stabilizations in range(max_stabilizations + 1):
+        for a, first_to_a in first_chains.items():
+            if a in too_large:
+                continue
+            chains = links.chains_from(a, 'II', stabilizations, stop_at=second_chains)
+            b, a_to_b = list(chains.items())[-1]
+            if b not in second_chains:
+                continue
+            grid_a, grid_b = links.grids[a], links.grids[b]
+            try:
+                exchange_codes = _exchange_codes(_code(*grid_a), links.max_grids)
+            except TooManyGrids:
+                links.limit_reached = True
+                too_large.add(a)
+                continue
+            # If B were in this class, a link of type I without stabilizations would join A to B. The search for it
+            # sees only grids of the class, so it stays below the limit that the whole class respects, and it would
+            # have found the link. Then a chain would join the two knots and the answer would have been 'same'.
+            if _code(*grid_b) not in exchange_codes:
+                return SeparatedGrids(grid_a, grid_b, first_to_a, second_chains[b], a_to_b, len(exchange_codes))
+    return None
+
+
+def _knot_grid(grid: GridDiagram) -> XO:
+    """The X and O of a GridDiagram of a knot. Raises TypeError or ValueError for anything else."""
+    if not isinstance(grid, GridDiagram):
+        raise TypeError(f"Expected a GridDiagram, not {type(grid).__name__}: make one with GridDiagram.from_xo(X, O)")
+    if len(grid.components) != 1:
+        raise ValueError(f"The theorems used here are about knots, and this grid has {len(grid.components)} components")
+    X, O = grid.to_xo()
+    return XO(tuple(X), tuple(O))
+
+
+def compare_legendrian_knots(
+    grid_1: GridDiagram,
+    grid_2: GridDiagram,
+    *,
+    through: Sequence[GridDiagram] = (),
+    trivial_symmetry: bool = False,
+    max_stabilizations: int = 1,
+    max_grids: int = 100_000,
+) -> Comparison:
+    """Whether two grids give the same oriented Legendrian knot L+, the knot of the front that GridDiagram makes.
+
+    The answer is
+
+    - 'different' if tb or rot differ;
+    - 'same' if a chain of type I links joins the two grids (DS, Theorem 4.1);
+    - 'different' if trivial_symmetry is set and there are grids A and B such that chains of type I links join the
+      first grid to A and the second to B, a chain of type II links joins A to B, and the complete exchange class of A
+      does not contain B. If the knots were the same, A and B would have the same L+ and the same L-, and DS, Theorem
+      4.2, would put B in the exchange class of A;
+    - 'undecided' otherwise. This says nothing about the knots: they can be the same or different, and more
+      stabilizations, a higher limit or other grids in through may decide it.
+
+    To compare the knots L-, give all the grids with their columns in reverse order.
+
+    :param through: Further grids of the same knot that may serve as steps of the chains. A grid of another knot does no
+        harm, as no link joins it to the others.
+    :param trivial_symmetry: The caller vouches, from a published source, that the orientation-preserving symmetry group
+        of the knot is trivial: every diffeomorphism of S^3 that keeps the orientations of S^3 and of the knot is
+        isotopic to the identity through such diffeomorphisms (DS, Definition 3.1). This is the one assumption, it is
+        not checked, and without it 'different' can be wrong. The figure eight knot [6, 1, 4, 5, 3, 2] /
+        [3, 5, 6, 2, 1, 4] and its reverse show it: they have links of both types and different exchange classes, and
+        they are the same Legendrian knot. DS, Proposition 6.1, proves that the group is trivial for 9_42, 9_43, 9_44,
+        9_45, 10_128 and 10_160.
+    :param max_stabilizations: The number of stabilizations of the larger of two grids in a link; the smaller one gets
+        as many more as the sizes differ. Links with fewer are tried first.
+    :param max_grids: The most grids that one search for a path, or one exchange class, may see.
+
+    Raises TypeError for input that is not a GridDiagram, and ValueError for a link with more than one component, a
+    negative max_stabilizations, a max_grids below 1, or grids that would grow beyond size 255.
+
+    >>> knot = GridDiagram.from_xo([8, 4, 3, 2, 5, 7, 6, 1], [2, 1, 7, 6, 8, 4, 3, 5])    # 9_42
+    >>> reverse = GridDiagram.from_xo([2, 1, 7, 6, 8, 4, 3, 5], [8, 4, 3, 2, 5, 7, 6, 1])
+    >>> compare_legendrian_knots(knot, reverse).answer
+    'same'
+    """
+    grids = [_knot_grid(grid) for grid in (grid_1, grid_2, *through)]
+    if max_stabilizations < 0:
+        raise ValueError(f"max_stabilizations must not be negative, not {max_stabilizations}")
+    if max_grids < 1:
+        raise ValueError(f"max_grids must be at least 1, not {max_grids}")
+    largest = max(len(grid.X) for grid in grids) + max_stabilizations
+    if largest > MAX_SIZE:
+        raise ValueError(f"The largest grid would have size {largest} after max_stabilizations = {max_stabilizations} "
+                         f"stabilizations, and grids are compared up to size {MAX_SIZE}")
+
+    invariants = ClassicalInvariants(_classical(*grids[0]), _classical(*grids[1]))
+    if invariants.first != invariants.second:
+        return Comparison('different', Reason.CLASSICAL_INVARIANTS, invariants)
+    links = _Links(grids, max_grids)
+    first_chains: dict[int, tuple[Link, ...]] = {}
+    for stabilizations in range(max_stabilizations + 1):
+        first_chains = links.chains_from(0, 'I', stabilizations, stop_at={1})
+        if 1 in first_chains:
+            return Comparison('same', Reason.CHAIN_OF_LINKS, Chain(first_chains[1]))
+    second_chains = links.chains_from(1, 'I', max_stabilizations)
+    separated = _separated_grids(links, first_chains, second_chains, max_stabilizations)
+    if separated is not None:
+        if trivial_symmetry:
+            return Comparison('different', Reason.THEOREM_4_2, separated)
+        return Comparison('undecided', Reason.SYMMETRY_NOT_STATED)
+    return Comparison('undecided', Reason.LIMIT_REACHED if links.limit_reached else Reason.NO_LINK)
+
+
+# ---- checking a certificate ----
+
+def _is_link(link: Link, link_type: LinkType) -> bool:
+    """Whether a link is right and of the given type: only corners of the type, stabilizations that lead to the two
+    ends of the path, and one exchange move at each step of it."""
+    if link.type != link_type or not link.path or not all(_is_grid(*g) for g in (link.grid_1, link.grid_2, *link.path)):
+        return False
+    for grid, stabilizations, end in ((link.grid_1, link.stabilizations_1, link.path[0]),
+                                      (link.grid_2, link.stabilizations_2, link.path[-1])):
+        stabilized = grid
+        for column, corner in stabilizations:
+            if corner not in CORNERS[link_type] or not 1 <= column <= len(stabilized.X):
+                return False
+            stabilized = stabilize(*stabilized, column, corner)
+        if normal_form(*stabilized) != normal_form(*end):
+            return False
+    return all(normal_form(*after) in {normal_form(*moved) for moved in exchange_moves(*before)}
+               for before, after in pairwise(link.path))
+
+
+def _joins(links: Sequence[Link], link_type: LinkType, start: XO, end: XO) -> bool:
+    """Whether the links are right, of the given type, and lead from start to end up to translation."""
+    here = normal_form(*start)
+    for link in links:
+        if not _is_link(link, link_type) or normal_form(*link.grid_1) != here:
+            return False
+        here = normal_form(*link.grid_2)
+    return here == normal_form(*end)
+
+
+def check_certificate(grid_1: GridDiagram, grid_2: GridDiagram, comparison: Comparison) -> bool:
+    """Check the certificate of compare_legendrian_knots(grid_1, grid_2, ...) step by step, without any search.
+
+    - 'same': the links are right, of type I, and lead from grid_1 to grid_2.
+    - 'different' by tb or rot: they are computed again.
+    - 'different' by Theorem 4.2: the links from grid_1 to A and from grid_2 to B are right and of type I, those from A
+      to B are right and of type II, and A and B are not translates of each other. Two things are not checked: that
+      the exchange class of A does not contain B (exchange_class computes it), and that the symmetry group is trivial.
+    - 'undecided': True, as nothing is claimed and there is nothing to check.
+
+    A link is right if its stabilizations have empty corners of its type and lead to the ends of its path, and each step
+    of the path is an exchange move. Grids are compared up to translation. Raises as compare_legendrian_knots does for
+    grids that are not of knots."""
+    first, second = _knot_grid(grid_1), _knot_grid(grid_2)
+    certificate = comparison.certificate
+    match comparison.answer, comparison.reason:
+        case 'undecided', _:
+            return True
+        case 'different', Reason.CLASSICAL_INVARIANTS:
+            return (certificate == ClassicalInvariants(_classical(*first), _classical(*second))
+                    and _classical(*first) != _classical(*second))
+        case 'same', Reason.CHAIN_OF_LINKS:
+            return isinstance(certificate, Chain) and _joins(certificate.links, 'I', first, second)
+        case 'different', Reason.THEOREM_4_2:
+            if not isinstance(certificate, SeparatedGrids):
+                return False
+            grid_a, grid_b = certificate.grid_a, certificate.grid_b
+            return (_is_grid(*grid_a) and _is_grid(*grid_b) and normal_form(*grid_a) != normal_form(*grid_b)
+                    and _joins(certificate.first_to_a, 'I', first, grid_a)
+                    and _joins(certificate.second_to_b, 'I', second, grid_b)
+                    and _joins(certificate.a_to_b, 'II', grid_a, grid_b))
+    return False
