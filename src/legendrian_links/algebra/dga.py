@@ -109,8 +109,11 @@ class DGA(DGBase):
         self.homology_max_degree = homology_max_degree
         self.coefficient_subs = coefficient_subs or {}
         self.coefficient_gradings = coefficient_gradings or {}
-        self.specialized_differentials = self.differentials if not self.coefficient_subs else {
-            g: Differential(sympy.sympify(d.expression).subs(self.coefficient_subs), coeff_mod=coeff_mod)
+        # xreplace, which is much faster than subs, is enough here: the keys are symbols and the values are numbers, so
+        # nothing has to be matched or put in order. It needs sympy objects.
+        values = {symbol: sympy.sympify(value) for symbol, value in self.coefficient_subs.items()}
+        self.specialized_differentials = self.differentials if not values else {
+            g: Differential(sympy.sympify(d.expression).xreplace(values), coeff_mod=coeff_mod)
             for g, d in self.differentials.items()}
         self._differential_words: dict[Symbol, list[tuple[int, tuple[Symbol, ...]]]] | None = None
         # filled in by differential_words()

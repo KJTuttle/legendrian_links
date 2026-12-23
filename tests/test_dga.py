@@ -1,6 +1,8 @@
 import os
+import random
 import tempfile
 import unittest
+from collections import Counter
 
 import sympy
 
@@ -73,6 +75,42 @@ class TestDGA(unittest.TestCase):
                                        loaded.bilin_poly_list), strict=True):
                 self.assertIs(old, new)
             self.assertEqual(loaded.has_all_augmentations(), fill_na is None)
+
+    def check_specialized(self, dga):
+        """specialized_differentials is what subs gives, reduced the same way."""
+        for g, d in dga.differentials.items():
+            expected = algebra.Differential(sympy.sympify(d.expression).subs(dga.coefficient_subs),
+                                            coeff_mod=dga.coeff_mod)
+            self.assertEqual(dga.specialized_differentials[g].expression, expected.expression, (g, d))
+        self.assertEqual(list(dga.specialized_differentials), list(dga.differentials))
+
+    def test_specialized_differentials(self):
+        rng, seen = random.Random(113), Counter()
+        for i in range(80):
+            handles = rng.choice([[2], [3], [2, 2], [1, 2]]) if i % 2 else []
+            n = sum(handles) + rng.randrange(0 if handles else 2, 5, 2)
+            pd = ll.PlatDiagram(n, [rng.randrange(n - 1) for _ in range(rng.randrange(9))],
+                                num_strands_per_handle=handles,
+                                orientation_flips=[rng.random() < 0.5 for _ in range(n)])
+            for coeff_mod, units in [(0, (1, -1)), (2, (1, -1)), (3, (1, -1)), (5, (1, 2, -2, -1))]:
+                t_values = tuple(rng.choice(units) for _ in range(pd.n_components))
+                pd.set_lch(coeff_mod=coeff_mod, t_values=t_values, lazy_augs=True, lazy_bilin=True)
+                dga = pd.lch_dga
+                self.assertEqual(dga.coefficient_subs, dict(zip(pd.t_symbols, t_values, strict=True)))
+                self.assertTrue(all(type(value) is int for value in dga.coefficient_subs.values()))
+                self.check_specialized(dga)
+                t_used = any(sympy.sympify(d.expression).has(*pd.t_symbols) for d in dga.differentials.values())
+                if t_used and set(t_values) != {-1}:
+                    seen['with 1-handles' if handles else 'without 1-handles', coeff_mod] += 1
+        self.assertEqual(len(seen), 8)
+        self.assertGreater(min(seen.values()), 5, seen)
+
+    def test_specialized_differentials_of_a_pda(self):
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])
+        pd.set_rsft(h1_coefficients=True, lazy_augs=True, lazy_bilin=True)
+        self.assertTrue(any(sympy.sympify(d.expression).has(*pd.rsft_t_symbols)
+                            for d in pd.rsft_dga.differentials.values()))
+        self.check_specialized(pd.rsft_dga)
 
     def test_pickle_from_old_modules(self):
         """A trefoil LCH DGA over Z/2 pickled before the package existed, when Differential lived in the top-level
