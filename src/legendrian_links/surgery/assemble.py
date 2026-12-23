@@ -29,6 +29,7 @@ from .laurent import LaurentDGA, LaurentHochschildComplex, cancel_units
 from .necklace import necklace_series, necklace_series_weighted
 from .one_relator import one_relator_prediction, one_relator_shape
 from .quiver_dga import QuiverDGA
+from .rotation_complex import RotationComplex
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, FilteredRanks
 from .weights import action_weights
 
@@ -41,6 +42,12 @@ WORD_RULE = 'c1 c2 is composable when bottom(c1) == top(c2)'
 # about a second; acyclicity_certificate has no such limit.
 DEFAULT_CERTIFICATE_WEIGHT = 8
 CERTIFICATE_MAX_WORDS = 1000
+# The values of the argument basis of compute_symplectic_homology, with the complex that each one uses
+_COMPLEX_CONVENTIONS = {
+    'words': 'small Hochschild complex from the bimodule resolution (hochschild.py), with the empty loops t_i',
+    'classes': 'one plain and one marked cell for each rotation class of words (rotation_complex.py), with the empty '
+               'loops t_i',
+}
 
 
 def ch_b4_rank(k: int) -> int:
@@ -154,7 +161,7 @@ def _checked_degrees(degrees: Iterable[int], max_weight: int, window: int) -> tu
 
 
 def _persistence_ranks(
-    cx: HochschildComplex | CyclicComplex | LaurentHochschildComplex,
+    cx: HochschildComplex | RotationComplex | CyclicComplex | LaurentHochschildComplex,
     ranks: FilteredRanks,
     needed: Sequence[int],
     reported: tuple[int, ...],
@@ -515,6 +522,7 @@ def compute_symplectic_homology(
     loop_class: tuple[int, ...] | None = None,
     conjugacy_class: str | None = None,
     certificate_weight: int = DEFAULT_CERTIFICATE_WEIGHT,
+    basis: str = 'words',
 ) -> SymplecticResult:
     """The symplectic homology of the 4-manifold X obtained by Legendrian surgery on a link, as LH^Ho = HH(A)
     (Bourgeois, Ekholm and Eliashberg, arXiv:0911.0026, Corollary 5.7), in the given degrees j. LH^Ho_j is
@@ -557,10 +565,20 @@ def compute_symplectic_homology(
         is left, every rank is 0 and nothing else is computed. 0 skips all this. With loop_class or conjugacy_class
         nothing is removed unless everything is, and a warning names the certified components. A LaurentDGA given as
         source is not looked at
+    :param basis: the complex to compute with. 'words' is HochschildComplex, with a plain and a marked element for every
+        closed word. 'classes' is RotationComplex, with one of each for every rotation class: the same ranks over Q and
+        modulo odd primes, and so the same h, h_stable and h_ranks, from a much smaller complex. word_counts then counts
+        its cells, more ranks can be certified, and conventions['complex'] names it. It cannot be used with
+        handle_model='laurent'
     :return: SymplecticResult; with handle_model='laurent', its predicted field holds the ranks one_relator.py
         predicts from group homology when the DGA has one chord with d x = +-(A - B) and the class's centraliser is
         known, and a warning lists the degrees where the computed rank differs
     """
+    if basis not in _COMPLEX_CONVENTIONS:
+        raise ValueError(f"unknown basis {basis!r}; use 'words' or 'classes'")
+    if basis == 'classes' and handle_model == 'laurent':
+        raise ValueError("basis='classes' cannot be used with handle_model='laurent': its complex needs rotations to "
+                         "keep the weight of a word, and a rotation can shorten a word with invertible letters")
     degrees = _checked_degrees(degrees, max_weight, window)
     if handle_model == 'laurent':
         return _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value,
@@ -591,10 +609,14 @@ def compute_symplectic_homology(
         _check_handle_weights(dga, handle_levels, max_weight + window)
     dga, weights, cancelled = _simplified(dga, simplify)
     degrees = _checked_degrees(degrees, max_weight, window)
-    cx = HochschildComplex(dga, weights)
-    # One search for the words of every degree the ranks need: the basis elements in degrees k and k + 1, and the rows
-    # of d_k in degree k - 1.
-    cx.closed_words(max_weight + window, min(degrees) - 2, max(degrees) + 1)
+    cx: HochschildComplex | RotationComplex
+    if basis == 'classes':
+        cx = RotationComplex(dga, weights)
+    else:
+        cx = HochschildComplex(dga, weights)
+        # One search for the words of every degree the ranks need: the basis elements in degrees k and k + 1, and the
+        # rows of d_k in degree k - 1.
+        cx.closed_words(max_weight + window, min(degrees) - 2, max(degrees) + 1)
     h, h_stable, h_ranks, certified, word_counts = _persistence_ranks(
         cx, FilteredRanks(cx, primes, certify_below), degrees, degrees, max_weight, window)
 
@@ -613,7 +635,7 @@ def compute_symplectic_homology(
     conventions = {
         't': t_value if not isinstance(source, QuiverDGA) else 'as given',
         'grading': 'LH^Ho_j = SH^{2-j}(X) (cohomological, Seidel and Etgu-Lekili); = H_j(LQ) for X = T*Q',
-        'complex': 'small Hochschild complex from the bimodule resolution (hochschild.py), with the empty loops t_i',
+        'complex': _COMPLEX_CONVENTIONS[basis],
         'word rule': WORD_RULE,
         'weights': _weights_convention(simplify),
         'coefficients': _coefficients_convention(primes, certify_below),

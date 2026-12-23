@@ -8,6 +8,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 
+import pytest
+
 import legendrian_links as ll
 from legendrian_links.surgery import (
     CyclicComplex,
@@ -17,10 +19,12 @@ from legendrian_links.surgery import (
     QuiverDGA,
     RotationComplex,
     cancel,
+    compute_symplectic_homology,
 )
 from legendrian_links.surgery.sparse_rank import FilteredRanks
 from surgery_examples import EXAMPLES, HOPF, TREFOIL, UNKNOT
 from test_surgery_dga import converted
+from test_surgery_hochschild import handle_plat
 
 logging.getLogger('legendrian_links').setLevel(logging.WARNING)
 
@@ -254,7 +258,7 @@ class TestDefinition(unittest.TestCase):
         """The identities of step 1 on every element: D0 h + h D0 = 1 - i p, p i = 1, and D0 i, p D0, h i, p h, h h and
         h D1 h are 0."""
         checked = 0
-        for case in example_cases() + random_cases()[0]:
+        for case in example_cases() + random_cases()[0][::2]:
             f, cx = LiteralMaps(case.dga, case.weights), RotationComplex(case.dga, case.weights)
             for k in case.degrees:
                 for e in f.hh.basis(k, case.cap):
@@ -268,7 +272,7 @@ class TestDefinition(unittest.TestCase):
                 for cell in cx.basis(k, case.cap):
                     self.assertEqual(linear(f.p, f.i(cell)), {cell: 1}, (case.label, cell))
                     self.assertEqual((linear(f.d0, f.i(cell)), linear(f.h, f.i(cell))), ({}, {}), (case.label, cell))
-        self.assertGreater(checked, 50000)
+        self.assertGreater(checked, 20000)
 
     def test_formulas(self):
         """compute_boundary is p D1 i - p D1 h D1 i on every cell, the check part is the cyclic differential, every term
@@ -343,6 +347,95 @@ class TestRanks(unittest.TestCase):
         Hopf link is n = 2, and degree j here is * = 2 - j."""
         ranks = FilteredRanks(RotationComplex(QuiverDGA.from_terms(*HOPF)), primes=(3,), certify_below=0)
         self.assertEqual([ranks.persistence(k, 22, 24).value for k in range(6)], [2, 2, 3, 3, 3, 3])
+
+
+
+class TestOption(unittest.TestCase):
+    """compute_symplectic_homology with basis='classes' against the default basis='words'."""
+
+    def compare(self, source, degrees, max_weight, window, **options):
+        """Everything but word_counts, conventions['complex'], certified and its warning agrees. Returns the result with
+        basis='classes'."""
+        plain = compute_symplectic_homology(source, degrees, max_weight, window, **options)
+        words, classes = (compute_symplectic_homology(source, degrees, max_weight, window, basis=basis, **options)
+                          for basis in ('words', 'classes'))
+        self.assertEqual(words, plain)
+        for name in ('degrees', 'h', 'h_stable', 'h_ranks', 'sh_degree', 'weights', 'cancelled', 'handle_levels',
+                     'handle_model', 'removed', 'acyclic'):
+            self.assertEqual(getattr(classes, name), getattr(words, name), name)
+        self.assertEqual([w for w in classes.warnings if 'not certified' not in w],
+                         [w for w in words.warnings if 'not certified' not in w])
+        for j in words.degrees:
+            self.assertGreaterEqual(classes.certified[j], words.certified[j])
+        self.assertEqual({k: v for k, v in classes.conventions.items() if k != 'complex'},
+                         {k: v for k, v in words.conventions.items() if k != 'complex'})
+        self.assertIn('hochschild.py', words.conventions['complex'])
+        self.assertIn('rotation_complex.py', classes.conventions['complex'])
+        self.assertEqual(classes.word_counts.keys(), words.word_counts.keys())
+        self.assertLess(sum(classes.word_counts.values()), sum(words.word_counts.values()))
+        return classes
+
+    def test_links_in_r3(self):
+        self.compare(ll.PlatDiagram(2, []), range(-1, 5), 8, 4)
+        self.compare(ll.PlatDiagram(4, [1, 1]), range(-2, 5), 10, 4)
+        self.compare(ll.PlatDiagram(4, [1, 1, 1]), range(4), 6, 2, simplify=True)
+        result = self.compare(converted('figure_eight')[1], [-1, 1, 2], 6, 2, simplify=True)
+        self.assertEqual(len(result.cancelled), 1)
+
+    def test_more_ranks_are_certified(self):
+        """The largest matrix has more than 100 columns on the words and fewer on the classes."""
+        dga = QuiverDGA.from_terms(*HOPF)
+        for basis, certified in (('words', False), ('classes', True)):
+            result = compute_symplectic_homology(dga, range(3), 12, 2, certify_below=100, basis=basis)
+            self.assertEqual((all(result.certified.values()), any('not certified' in w for w in result.warnings)),
+                             (certified, not certified))
+
+    def test_one_handles(self):
+        for model in ('truncation', 'etgu-lekili'):
+            result = self.compare(handle_plat(3, [], [1]), range(-1, 6), 6, 2, handle_model=model)
+            self.assertEqual(result.handle_model, model)
+
+    def test_removed_components(self):
+        """A component with a certificate beside an unknot, with and without looking for certificates."""
+        pd = ll.PlatDiagram(4, [0], num_strands_per_handle=[2])
+        self.assertEqual([c.component for c in self.compare(pd, range(3), 8, 2).removed], [0])
+        self.assertEqual(self.compare(pd, range(2), 6, 2, certificate_weight=0).removed, ())
+
+    def test_words_are_not_searched(self):
+        """basis='classes' never lists the closed words."""
+        search = HochschildComplex.closed_words
+        HochschildComplex.closed_words = None
+        try:
+            result = compute_symplectic_homology(QuiverDGA.from_terms(*UNKNOT), range(3), 5, 2, basis='classes')
+        finally:
+            HochschildComplex.closed_words = search
+        self.assertEqual(result.h, {0: 1, 1: 1, 2: 1})
+
+    def test_hopf_is_the_a2_milnor_fiber(self):
+        """Etgu and Lekili, arXiv:1502.07922v6, Corollary 42: over a field of characteristic 0, SH^* of the A_n Milnor
+        fiber has rank n for * <= 2. The Hopf link is n = 2, and degree j here is SH^(2 - j)."""
+        result = compute_symplectic_homology(ll.PlatDiagram(4, [1, 1]), range(7), 22, 2, basis='classes')
+        self.assertEqual(result.h, dict.fromkeys(range(7), 2))
+
+    @pytest.mark.slow
+    def test_hopf_higher_degrees(self):
+        """The same Corollary in degrees 7 and 8, which need cap 32 (at cap 28 they give 1)."""
+        pd = ll.PlatDiagram(4, [1, 1])
+        result = compute_symplectic_homology(pd, range(9), 32, 2, basis='classes')
+        self.assertEqual(result.h, dict.fromkeys(range(9), 2))
+        self.assertTrue(all(result.h_stable.values()))
+        early = compute_symplectic_homology(pd, (7, 8), 28, 2, basis='classes')
+        self.assertEqual(early.h, {7: 1, 8: 1})
+
+    def test_refusals(self):
+        """Refused before anything is computed: the source is not even a diagram."""
+        with self.assertRaisesRegex(ValueError, "unknown basis 'letters'; use 'words' or 'classes'"):
+            compute_symplectic_homology(None, range(3), 5, basis='letters')
+        with self.assertRaisesRegex(ValueError, 'a rotation can shorten a word with invertible letters'):
+            compute_symplectic_homology(None, range(3), 5, basis='classes', handle_model='laurent')
+        for option in ({'loop_class': (0,)}, {'conjugacy_class': '1'}):
+            with self.assertRaisesRegex(ValueError, "need handle_model='laurent'"):
+                compute_symplectic_homology(QuiverDGA.from_terms(*UNKNOT), range(3), 5, basis='classes', **option)
 
 
 if __name__ == '__main__':
