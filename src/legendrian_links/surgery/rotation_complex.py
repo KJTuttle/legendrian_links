@@ -35,7 +35,7 @@ section 11.6).
    on the good words, p = p^ = 0 and h(check v) = -1/2 N(v) on the bad ones, and i = p = 1 and h = 0 on the t_i, satisfy
    p i = 1, D0 h + h D0 = 1 - i p, h i = 0, p h = 0 and h h = 0.
 2. By the perturbation lemma the small complex with the differential p D1 i - p D1 h D1 i is homotopy equivalent to
-   HochschildComplex: Crainic, arXiv:math/0403266v1, 2.4 with Remarks 2.3 and 3.2 (his h is -h here). The series stops
+   HochschildComplex: Crainic, arXiv:math/0403266v1, 2.4 with Remarks 2.3, and 3.2 (his h is -h here). The series stops
    there because h D1 h = 0.
 3. i, p and h keep the weight and D1 lowers it, so the equivalence restricts to every F_W and commutes with the
    inclusions F_W -> F_W': every homology and persistence rank agrees. For filtered complexes the lemma is Lemma 2.3 of
