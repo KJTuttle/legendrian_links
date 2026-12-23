@@ -203,7 +203,7 @@ class TestNotesOfTheExamples(unittest.TestCase):
     def test_tb(self):
         notes = {name: re.search(r'tb ?= ?(-?\d+)', link['comment']) for name, link in LINKS.items()}
         given = {name: int(match[1]) for name, match in notes.items() if match}
-        self.assertLessEqual({'4_1', '6_1'}, set(given))
+        self.assertLessEqual({'unknot', '4_1', '6_1'}, set(given))
         for name, tb in given.items():
             pd = ll.PlatDiagram(LINKS[name]['n_strands'], LINKS[name]['front_crossings'], lazy_disks=True,
                                 lazy_lch=True, lazy_rsft=True)

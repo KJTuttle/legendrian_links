@@ -175,6 +175,7 @@ The export pages and `/similar` take the results page's URL arguments.
 
 | Name | Diagram | What it is |
 |---|---|---|
+| `unknot` | `n_strands=2` | The standard Legendrian unknot, tb = -1. |
 | `m3_1` | `n_strands=4&crossings=1,1,1` | The right-handed trefoil, tb = 1. |
 | — (the atlas's first m(3_1); give the grid) | `grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, which gives 4 strands with crossings `1,2,0,2,0,2,1` | The same Legendrian knot type as `m3_1`, as a larger plat. |
 | `polyfillable` | `n_strands=6&crossings=3,1,2,2,1,3,3` | A two-component [polyfillable link](https://arxiv.org/abs/1307.7998) (screenshot below). |
