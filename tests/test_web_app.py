@@ -328,7 +328,7 @@ class TestWebInvariants(unittest.TestCase):
         self.assertIn('LCH has 5 augmentations', html)
         html = self.client.get('/?link=m3_1&auto_dgas=lch&coeff_mod=3').get_data(as_text=True)
         self.assertIn('LCH has 10 augmentations', html)
-        self.assertIn('del (over Z/3Z)', html)
+        self.assertIn('aria-label="differential">&part;</span> (over Z/3Z)', html)
         self.assertEqual(self.client.get('/?link=m3_1&auto_dgas=lch&coeff_mod=4').status_code, 400)
         self.assertEqual(self.client.get(f'/?link=m3_1&auto_dgas=lch&coeff_mod={web.MAX_COEFF_MOD + 4}').status_code,
                          400)

@@ -134,6 +134,7 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 - **Clickable chords and disks** (5): tap a chord to circle it, or a term over $\mathbb{Z}$ in the LCH differentials to shade its disk.
 - **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
 - **Generators** are sorted by number: the chords and words of chords first, then the 1-handle generators `Cp_i_j_l` by handle `l`, level `p` and strands `i`, `j`. The exports use the same order.
+- **Formulas** are written without `*`, as in 2q + 2 and {1}{2}, with the factors of every word in order. The JSON and CSV exports and Python write `2*q + 2` and `{1}*{2}`.
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
   - The search box also finds saved results by name or invariant.
   - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
@@ -165,7 +166,7 @@ The export pages and `/similar` take the results page's URL arguments.
 - In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
 - Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot the polynomials and rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
 - For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`) and for a given `rsft_partition`.
-- With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: `2*p*q*r + 2*p*q` and `2*p*q` count as equal. The page still shows both polynomials in full.
+- With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: 2pqr + 2pq and 2pq count as equal. The page still shows both polynomials in full.
 - An entry's name says which options it was computed with, so results with different options are not compared.
 - Surgery and symplectic homology ranks are for reference only, since they are truncated.
 
@@ -206,11 +207,11 @@ The + and − marks are corner types. A disk has a positive corner where it fill
 
 `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft` gives the polyfillable link:
 
-![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, the linearized polynomial 2*q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative), the 3 by 3 table of polynomials by pair of augmentations and the values of the augmentations](./src/legendrian_links/web/static/screenshot.png)
+![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, the linearized polynomial 2q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative), the 3 by 3 table of polynomials by pair of augmentations and the values of the augmentations](./src/legendrian_links/web/static/screenshot.png)
 
 Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, to replace the Poincaré polynomials by spectral sequence polynomials (see [Poincaré polynomials and spectral sequences](#poincaré-polynomials-and-spectral-sequences)):
 
-![The RSFT augmentations on the same page with spec_poly=True: the spectral sequence polynomial 2*p*q*r + 2*p*q + 2*p*r + 2*p of each augmentation](./src/legendrian_links/web/static/spec_poly_screenshot.png)
+![The RSFT augmentations on the same page with spec_poly=True: the spectral sequence polynomial 2pqr + 2pq + 2pr + 2p of each augmentation](./src/legendrian_links/web/static/spec_poly_screenshot.png)
 
 #### Drawing without computing
 

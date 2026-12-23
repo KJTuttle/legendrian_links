@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from html import unescape
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -35,8 +36,8 @@ from legendrian_links.web.compute import (
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
+    show_formula,
     show_links,
-    show_powers,
     show_subscripts,
     tex_symbol_name,
 )
@@ -218,15 +219,27 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(side_args('http://host/?link=4_1&auto_dgas=lch').to_dict(),
                          {'link': '4_1', 'auto_dgas': 'lch'})
 
-    def test_tex_names_and_powers(self):
+    def test_tex_names(self):
         self.assertEqual(tex_symbol_name('{5}'), 'a_{5}')
         self.assertEqual(tex_symbol_name('{2,4}'), 'a_{2,4}')
         self.assertEqual(tex_symbol_name('C1_3_2_1'), 'c^{1}_{3,2;1}')
         self.assertEqual(tex_symbol_name('t_0'), 't_{0}')
-        self.assertEqual(str(show_powers('2 + z^2 + q**-1')), '2 + z<sup>2</sup> + q<sup>-1</sup>')
-        self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
-        self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
-        self.assertEqual(str(show_powers('part_0')), 'part_0')
+
+    def test_formulas(self):
+        for text, shown in (
+                ('2 + z^2 + q**-1', '2 + z<sup>2</sup> + q<sup>-1</sup>'),
+                ('<b>x</b>^2', '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>'),
+                ('1 + {1}/t_0 + t_12', '1 + {1}/t<sub>0</sub> + t<sub>12</sub>'),
+                ('part_0', 'part_0'),
+                # Products without *, with the factors in the order they came
+                ('2*q + 2', '2q + 2'),
+                ('2*p*q*r + 2*p*q', '2pqr + 2pq'),
+                ('{3}*{2}*{1} + 2*{1,4}*{3}', '{3}{2}{1} + 2{1,4}{3}'),
+                ('-t_0*T_1*{2}**2*{1}/t_1',
+                 '-t<sub>0</sub>T<sub>1</sub>{2}<sup>2</sup>{1}/t<sub>1</sub>'),
+                ('C0_0_1_10*C1_1_0_0*{1}', 'C0_0_1_10\N{THIN SPACE}C1_1_0_0\N{THIN SPACE}{1}'),
+                ('q*2*3', 'q*2*3')):
+            self.assertEqual(str(show_formula(text)), shown)
 
     def test_subscripts(self):
         self.assertEqual(str(show_subscripts('h_k and dim CH_k(X), <b>')),
@@ -368,6 +381,7 @@ class TestPages(unittest.TestCase):
         self.assertNotEqual(polynomial_key('q + 2'), polynomial_key('2*q + 1/q'))
         self.assertEqual(polynomial_key('1 - q'), polynomial_key('-q + 1'))
         self.assertEqual(polynomial_key('q**(-1) + t'), polynomial_key('t + q^-1'))
+        self.assertEqual(polynomial_key('2q + 2'), polynomial_key('2*q + 2'))     # as the page writes it
         for text in ('q + 2', 'z^2', 'q**-1 + 1', '1 - q'):
             self.assertTrue(looks_like_polynomial(text), text)
         for text in ('q', '2', 'm3_1', 'tb -1', 'trefoil', '5 augmentations', ''):
@@ -581,7 +595,7 @@ class TestPages(unittest.TestCase):
         self.assertEqual(facts('link=m10_132_nv&auto_dgas=lch')['LCH augmentations, mod 2'], 'none found')
         # RSFT stays mod 2, and its commutative algebra has no bilinearized polynomials
         rsft = facts('link=polyfillable&auto_dgas=rsft,lch&coeff_mod=3')
-        self.assertEqual(rsft['Linearized RSFT, mod 2'], '2*q + 2')
+        self.assertEqual(rsft['Linearized RSFT, mod 2'], '2q + 2')
         self.assertIn('Bilinearized LCH, mod 3', rsft)
         self.assertNotIn('Bilinearized RSFT, mod 2', rsft)
         self.assertEqual((rsft['tb, rot of knot 0'], rsft['tb, rot of knot 1']), ('-1, 0', '1, 0'))
@@ -688,6 +702,23 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('not implemented for diagrams with 1-handles', html)
 
+    def test_formulas_only_change_on_the_page(self):
+        """The page writes the differentials of the exports, with every factor in the same place, without *."""
+        for query in ('link=polyfillable&auto_dgas=lch,rsft&rsft_algebra=tensor',
+                      'n_strands=4&crossings=1,1,1&num_strands_per_handle=2,2&lch_signs=true'):
+            with app_config():
+                _, html = self.get('/?' + query)
+                data = json.loads(self.client.get('/export.json?' + query).data)
+            for dga in data['dgas']:
+                section = html[html.index(f'<section id="{dga["name"].lower()}">'):]
+                cells = re.findall(r'<td role="cell" class="formula">(.*?)</td>', section[:section.index('</section>')])
+                shown = [unescape(re.sub(r'<.*?>', '', cell)) for cell in cells]
+                exported = [text for g in dga['generators'] for text in (g['name'], g['differential'])]
+                self.assertTrue(any('*' in text for text in exported))
+                self.assertFalse(any('*' in text for text in shown))
+                self.assertEqual([re.sub(r'[_\s]', '', text) for text in shown],
+                                 [re.sub(r'[*_\s]', '', text) for text in exported])
+
     def test_repeated_pages_are_not_a_difference(self):
         """spec_poly gives 2pq and 2pqr + 2pq for these two plats of one link: the second repeats its last page."""
         first = 'n_strands=6&crossings=3&auto_dgas=rsft&spec_poly=true'
@@ -697,8 +728,8 @@ class TestPages(unittest.TestCase):
             _, html = self.get('/compare?' + urlencode({'a': first, 'b': second}))
             self.assertIn('They agree on every invariant', html)
             self.assertNotIn('not Legendrian isotopic', html)
-            self.assertIn('2*p*q*r + 2*p*q', html)     # both polynomials are still shown in full
-            self.assertIn('<td class="formula">2*p*q</td>', html)
+            self.assertIn('2pqr + 2pq', html)     # both polynomials are still shown in full
+            self.assertIn('<td class="formula">2pq</td>', html)
             self.assertIn('the last page repeats', html)
             _, html = self.get('/similar?' + second)
             self.assertIn('crossings=3&amp;', html)
