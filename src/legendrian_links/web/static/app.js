@@ -11,16 +11,27 @@ function setUpSearch(box) {
   input.removeAttribute('list');
   const menu = document.createElement('ul');
   menu.className = 'search-menu';
+  menu.id = `search-menu-${input.name}`;
   menu.setAttribute('role', 'listbox');
-  menu.hidden = true;
+  menu.setAttribute('aria-label', 'Matching links');
   box.appendChild(menu);
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', menu.id);
+  open(false);
   let items = [];
   let active = -1;
   let timer = null;
   let asked = 0;
 
+  function open(show) {
+    menu.hidden = !show;
+    input.setAttribute('aria-expanded', show);
+    if (!show) input.removeAttribute('aria-activedescendant');
+  }
+
   function choose(item) {
-    menu.hidden = true;
+    open(false);
     if (item.url && mode === 'link') {
       // In the browser version (browser/) the page around this one opens links
       if (window.openInApp) window.openInApp(item.url);
@@ -42,16 +53,20 @@ function setUpSearch(box) {
     menu.textContent = '';
     items = [];
     active = -1;
+    input.removeAttribute('aria-activedescendant');
     const add = (heading, entries, build) => {
       if (!entries.length) return;
       const li = document.createElement('li');
       li.className = 'heading';
+      li.setAttribute('role', 'presentation');
       li.textContent = heading;
       menu.appendChild(li);
       for (const entry of entries) {
         const item = build(entry);
         const row = document.createElement('li');
+        row.id = `${menu.id}-${items.length}`;
         row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', 'false');
         row.innerHTML = item.html;
         row.addEventListener('mousedown', (event) => { event.preventDefault(); choose(item); });
         item.row = row;
@@ -68,7 +83,7 @@ function setUpSearch(box) {
       value: l.name,
       html: `${escape(l.name)}${l.note ? ` <span class="detail">${escape(l.note.slice(0, 80))}</span>` : ''}`,
     }));
-    menu.hidden = items.length === 0;
+    open(items.length > 0);
   }
 
   function search() {
@@ -76,26 +91,27 @@ function setUpSearch(box) {
     fetch('/api/search?q=' + encodeURIComponent(input.value))
       .then((response) => response.json())
       .then((data) => { if (ask === asked && document.activeElement === input) show(data); })
-      .catch(() => { menu.hidden = true; });
+      .catch(() => open(false));
   }
 
   function highlight(n) {
     if (!items.length) return;
-    if (active >= 0) items[active].row.classList.remove('active');
+    if (active >= 0) items[active].row.setAttribute('aria-selected', 'false');
     active = (n + items.length) % items.length;
-    items[active].row.classList.add('active');
+    items[active].row.setAttribute('aria-selected', 'true');
+    input.setAttribute('aria-activedescendant', items[active].row.id);
     items[active].row.scrollIntoView({block: 'nearest'});
   }
 
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 150); });
   input.addEventListener('focus', search);
-  input.addEventListener('blur', () => { menu.hidden = true; });
+  input.addEventListener('blur', () => open(false));
   input.addEventListener('keydown', (event) => {
     if (menu.hidden) return;
     if (event.key === 'ArrowDown') { highlight(active + 1); event.preventDefault(); }
-    else if (event.key === 'ArrowUp') { highlight(active - 1); event.preventDefault(); }
+    else if (event.key === 'ArrowUp') { highlight(Math.max(active, 0) - 1); event.preventDefault(); }
     else if (event.key === 'Enter' && active >= 0) { choose(items[active]); event.preventDefault(); }
-    else if (event.key === 'Escape') { menu.hidden = true; }
+    else if (event.key === 'Escape') { open(false); event.preventDefault(); }
   });
 }
 

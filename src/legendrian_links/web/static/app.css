@@ -44,7 +44,7 @@ pre.code { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; p
                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); margin: 2px 0 0; padding: 0.2rem 0; list-style: none; }
 .search-menu li { padding: 0.3rem 0.6rem; cursor: pointer; }
 .search-menu li.heading { color: #666; font-size: 0.8em; cursor: default; padding-top: 0.5rem; }
-.search-menu li.active, .search-menu li:hover:not(.heading) { background: #e8f0fe; }
+.search-menu li[aria-selected=true], .search-menu li:hover:not(.heading) { background: #e8f0fe; }
 .search-menu .ready { color: #188038; margin-right: 0.3rem; }
 .search-menu .detail { color: #666; font-size: 0.85em; }
 /* Wide drawings: the options, and the rows of a drawing wrapped into rows */
@@ -101,7 +101,7 @@ table.pairs td.picked-both { background: #ffd08a; }
   pre.code { background: #222327; border-color: #3a3b3e; }
   .search-menu { background: #222327; border-color: #4a4b4f; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
   .search-menu li.heading, .search-menu .detail { color: #a8a8a8; }
-  .search-menu li.active, .search-menu li:hover:not(.heading) { background: #26344d; }
+  .search-menu li[aria-selected=true], .search-menu li:hover:not(.heading) { background: #26344d; }
   .search-menu .ready { color: #81c995; }
   button.disk-term, button.chord, button.aug { background: #26272a; border-color: #4a4b4f; color: inherit; }
   button.disk-term.on, button.chord.on, button.aug.on { background: #6b4210; border-color: #f0a24a; }
