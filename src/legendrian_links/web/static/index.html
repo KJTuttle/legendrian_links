@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% from "guide_macro.html" import guide %}
+{% from "choices_macro.html" import choices_list %}
 {% block head %}{% if computing %}<meta http-equiv="refresh" content="{{ computing['refresh'] }}">{% endif %}{% endblock %}
 {% block title %}Legendrian links{% if label %}: {{ label }}{% endif %}{% endblock %}
 {% block body %}
@@ -16,13 +17,7 @@
 
 {% if error %}<div class="error" role="alert"><p>{{ error.rstrip('.') }}{{ ':' if choices else '.' }}
   {%- if error_fields and not choices %} <a href="#{{ 'link' if error_fields[0] == 'link' else 'invalid' }}">Go to the field</a>{% endif %}</p>
-  {% if choices %}
-  <ul>
-    {% for item in choices %}<li><a href="/?{{ item['query'] }}">{{ item["name"] }}</a> <span>{{ item["note"] }}</span></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if naming_note %}<p>{{ naming_note }}</p>{% endif %}
+  {{ choices_list(choices, naming_note) }}
 </div>{% endif %}
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
 {% if computing %}

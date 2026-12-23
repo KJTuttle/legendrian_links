@@ -211,11 +211,17 @@ def query_of(args: Any) -> str:
     return urlencode(canonical_args(pairs))
 
 
-def query_with_link(args: Any, name: str) -> str:
-    """query_of(args) with another link."""
+def query_with(args: Any, **changes: str) -> str:
+    """query_of(args) with these arguments changed."""
     others = MultiDict(args)
-    others['link'] = name
+    for name, value in changes.items():
+        others[name] = value
     return query_of(others)
+
+
+def naming_note(choices: Sequence[Found]) -> str:
+    """Which tables the names of the links to choose from follow, when one of them is a mirror."""
+    return NAMING_NOTE if any(item.mirror for item in choices) else ''
 
 
 def unknown_arg_notes(args: Mapping[str, str]) -> list[str]:
@@ -307,9 +313,9 @@ def render_page(args: Any, result: PageResult, notes: list[str], req: LinkReques
         error=result.error,
         error_fields=[FORM_FIELDS.get(name, name) for name in result.fields],
         # The same request with each of the links to choose from
-        choices=[{'name': item.name, 'note': item.note, 'query': query_with_link(args, item.name)}
+        choices=[{'name': item.name, 'note': item.note, 'url': f'/?{query_with(args, link=item.name)}'}
                  for item in result.choices],
-        naming_note=NAMING_NOTE if any(item.mirror for item in result.choices) else '',
+        naming_note=naming_note(result.choices),
         notes=notes,
         computing=computing_state(result.job) if result.job is not None else None,
         saved=result.saved,
@@ -381,7 +387,7 @@ def api_search() -> Response:
               'note': other_hand.get(dict(parse_qsl(item.query)).get('link', ''), '')}
              for item in store.search(words, SEARCH_LIMIT, code=APP.config['CODE_FINGERPRINT'])]
     return jsonify(saved=saved, links=[] if polynomial else search_links(text, found),
-                   about=NAMING_NOTE if any(item.mirror for item in found) else '')
+                   about=naming_note(found))
 
 
 # --- The drawing alone ---
@@ -473,7 +479,7 @@ def side_of(text: str) -> dict[str, Any]:
     """One side of the compare page: its request, label and result, or why it has none."""
     args = side_args(text)
     side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
-                            'added': False}
+                            'added': False, 'choices': [], 'naming_note': ''}
     try:
         req = request_from(args)
         if not (req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh or req.lazy_disks):
@@ -483,7 +489,9 @@ def side_of(text: str) -> dict[str, Any]:
             req = request_from(args)
             side.update(query=query_of(args), added=True)
     except BadRequest as e:
-        side.update(status=400, error=str(e), label='')
+        side.update(status=400, error=e.message, label='', naming_note=naming_note(e.choices),
+                    choices=[{'name': item.name, 'note': item.note, 'side': query_with(args, link=item.name)}
+                             for item in e.choices])
         return side
     result = get_result(req, side['query'])
     side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
@@ -517,6 +525,9 @@ def compare() -> Response:
     Each side (a and b) is the URL arguments of a page, a page's URL, or a link name."""
     a_text, b_text = request.args.get('a', ''), request.args.get('b', '')
     sides = [side_of(text) if text.strip() else None for text in (a_text, b_text)]
+    for name, side in zip('ab', sides, strict=True):
+        for choice in side['choices'] if side is not None else []:
+            choice['url'] = '/compare?' + urlencode({'a': a_text, 'b': b_text, name: choice['side']})
     given = [side for side in sides if side is not None]
     computing = any(side['status'] == 202 for side in given)
     a, b = sides

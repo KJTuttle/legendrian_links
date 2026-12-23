@@ -1,0 +1,10 @@
+{# The links that an error offers to choose from: each with its name, note and address #}
+{% macro choices_list(choices, naming_note) -%}
+{% if choices %}
+<ul>
+  {% for item in choices %}<li><a href="{{ item['url'] }}">{{ item["name"] }}</a> <span>{{ item["note"] }}</span></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if naming_note %}<p>{{ naming_note }}</p>{% endif %}
+{%- endmacro %}

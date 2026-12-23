@@ -439,6 +439,21 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('Unknown link', html)
 
+    def test_compare_offers_the_links_of_a_name(self):
+        with app_config():
+            status, html = self.get('/compare?' + urlencode({'a': 'm3_1', 'b': 'whitehead&auto_dgas=lch'}))
+            self.assertEqual(status, 400)
+            error = html[html.index('<div class="error"'):html.index('</main>')]
+            self.assertIn("3 links here are called 'whitehead'. Choose one:", unescape(error))
+            self.assertIn('3_1 is the left-handed trefoil', error)
+            links = {name: unescape(url) for url, name in re.findall(r'<a href="(.*?)">(.*?)</a>', error)}
+            self.assertEqual(links, {name: '/compare?' + urlencode({
+                'a': 'm3_1', 'b': urlencode({'link': name, 'auto_dgas': 'lch'})})
+                for name in ('L5a1_1', 'L5a1_2', 'm(L5a1)_1')})
+            status, html = self.get(links['L5a1_2'])
+        self.assertEqual(status, 200)
+        self.assertIn('L5a1_2 · LCH</a>', html)
+
     def test_compare_degrees_after_surgery(self):
         self.assertEqual(str(show_subscripts('dim CH_0, rank SH^2 and rank SH^-1')),
                          'dim CH<sub>0</sub>, rank SH<sup>2</sup> and rank SH<sup>-1</sup>')
