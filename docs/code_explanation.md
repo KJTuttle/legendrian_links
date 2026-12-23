@@ -468,6 +468,44 @@ oriented Legendrian knot, since the two fronts differ by a rotation about the $`
 the identity. The grid (`pd.grid_diagram`) has the $`tb`$ and signed rotation number listed in their atlas; the plat has
 the same $`tb`$ and $`|\mathrm{rot}|`$, because the plat orients each component its own way.
 
+**From a plat to a grid.** `pd.to_grid()` is the converse of `from_grid`. It gives a `GridDiagram` whose front is the
+front of the plat, up to an isotopy of the plane that keeps it a front, so it uses no Reidemeister move. That every
+Legendrian front can be turned into a grid is in Ozsváth, Szabó and Thurston
+([arXiv:math/0611841v2](https://arxiv.org/abs/math/0611841v2), proof of Proposition 4.4): stretch the front until
+nothing is steeper than $`45^\circ`$, approximate it by segments of slope $`+1`$ and $`-1`$, turn it by $`45^\circ`$ and
+move the segments to consecutive integers. (Their cusps are the southwest and northeast corners, so they turn it the
+other way.) `PlatSweep` in `grid_diagrams.py` is one explicit choice of the segments and their places. It reads the plat
+from left to right. In the grid every strand then goes right along rows and down along columns, and the program keeps
+the list of the strands from top to bottom, each on a column (V) or on a row (H).
+
+- A new column is put directly to the left of the column of the nearest V strand above its place in the list, or at the
+  far right if there is none. A new row is put directly above the row of the nearest H strand below its place, or at the
+  very bottom if there is none.
+- At a left cusp a new column and a new row meet in a northwest corner. The upper strand starts on the row, the lower
+  one on the column.
+- Before a crossing or a right cusp of strands $`i`$ and $`i + 1`$, strand $`i`$ turns onto a new column if it is not on
+  one, and then strand $`i + 1`$ onto a new row if it is not on one. At a crossing this column crosses this row, and at
+  a right cusp they end in a southeast corner.
+
+Why this works: from bottom to top of the list, the columns of the V strands go from left to right and the rows of the H
+strands go upwards. If a V strand is above an H strand in the list, nothing has yet been drawn at or beyond the point
+where its column and that row meet, that is both to the right of or on the column and below or on the row. A new line is
+put directly beside such lines, so it meets nothing that is drawn, and each step keeps both statements. So the grid has
+the crossings and cusps of the plat and no others, in the same order along each strand, with the same strand over.
+
+Every conversion is also checked, and raises `RuntimeError` if the check fails. The crossings and cusps of the grid must
+be the expected points and no others. Along each component they must come in the same cyclic order and direction as in
+the plat, over or under as there. And $`tb`$, $`\mathrm{rot}`$ and the linking numbers must agree. The grid has the
+orientation of the plat, which `pd.grid_diagram` need not have. It need not be the smallest grid of the link. The figure
+eight knot of the menu gives a grid of size 7:
+
+```pycon
+>>> k4_1_plat = ll.PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1])
+>>> k4_1_plat.to_grid().to_xo()
+([6, 3, 5, 7, 2, 1, 4], [5, 7, 1, 4, 6, 3, 2])
+
+```
+
 **Whole tables.** Grid input is what made it possible to run the code over whole tables. `atlas.py` holds the 215
 two-component links of Chongchitmate and Ng's link atlas, converted to plats, and the LCH of every one of them. The
 [atlas write-up](atlas_links.md) says what was found. The tests check the converted plats against data that does not
@@ -480,10 +518,10 @@ come from the converter (section 12.5):
 
 ### 2.7 Comparing Legendrian knots by grid moves
 
-`grid_equivalence.compare_legendrian_knots` takes two grids of knots and answers `'same'`, `'different'` or
-`'undecided'` for their Legendrian knots. It follows Dynnikov and Shastin,
+`grid_equivalence.compare_legendrian_knots` takes two knots, given by grids or by plats, and answers `'same'`,
+`'different'` or `'undecided'` for their Legendrian knots. It follows Dynnikov and Shastin,
 [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), called DS in this section. Grids are written as `X` and `O`,
-as in section 2.6.
+as in section 2.6. The moves are in `grid_moves.py`.
 
 **Two knots from one grid.** Turning a grid $`R`$ counterclockwise gives the front of section 2.6. Its knot is
 $`L_+(R)`$. Turning $`R`$ clockwise gives a knot $`L_-(R)`$ that is Legendrian for the mirror image of the standard
@@ -527,7 +565,7 @@ be chained.
    $`B`$, and the complete exchange class of $`A`$ does not contain $`B`$. Then the answer is `'different'`: if the
    knots were the same, $`A`$ and $`B`$ would agree in both $`L_+`$ and $`L_-`$, and Theorem 4.2 would put $`B`$ in the
    exchange class of $`A`$. In the simplest case $`A`$ and $`B`$ are the two given grids. Others can come from the
-   argument `through`.
+   argument `through`, or be found by the program (see below).
 4. Otherwise it is `'undecided'`. This does not mean that the knots are the same or hard to tell apart.
 
 Two knots of type $`9_{45}`$ with the same tb and rot are different (DS, Proposition 7.4), and DS prove that the
@@ -587,9 +625,80 @@ The comparison tries links with no stabilizations first, then with one, and so o
 larger grid. If a limit was reached and rules 1 to 3 do not decide, the answer is `'undecided'` with the reason
 `LIMIT_REACHED`.
 
+**Plats, and making a grid smaller.** A plat is converted to a grid with `to_grid` (section 2.6), and tb and rot are
+compared. The grid is often larger than needed, and large grids have large exchange classes. So `reduce_grid` makes it
+smaller:
+
+- It goes through the exchange class breadth first and looks for a grid that is the stabilization of type I of a smaller
+  one at an X. Such a grid has an O with an X directly above or below it in its column and an X directly to its right or
+  left in its row, where the last row is next to the first and the same for columns. The empty corner is on the side of
+  the two X's, and the type is I if this is the northeast or the southwest corner (`destabilizations`).
+- To undo the stabilization, the column and the row of that O are removed, and the X of the neighbouring column is put
+  in the row of the other X. Then the search goes on from the smaller grid.
+- It ends when a complete exchange class has no such grid, or at `max_grids` in one class. The comparison then goes on
+  with the grid it reached, and the limit counts for the reason of an `'undecided'`.
+
+The size reached can depend on the order of the search, and a smaller grid of the same knot can exist. Each step is a
+link of type I with no stabilization of the larger grid and one of the smaller. These links come first in the chains, so
+a certificate starts at the converted grid:
+
+```pycon
+>>> from legendrian_links.grid_equivalence import reduce_grid
+>>> X, O = k4_1_plat.to_grid().to_xo()
+>>> smaller = reduce_grid(XO(tuple(X), tuple(O)))
+>>> len(X), len(smaller.grid.X), [(l.type, len(l.stabilizations_1), len(l.stabilizations_2)) for l in smaller.links]
+(7, 6, [('I', 0, 1)])
+
+```
+
+A grid given as a `GridDiagram` is not made smaller.
+
+**Helper grids found by the program.** A plat keeps only $`L_+`$. Its grid has the right $`L_+`$, but $`L_-`$ depends on
+how the grid was made. So rule 3 often needs other grids with the same $`L_+`$, and the argument `find_steps` lets the
+program look for them.
+
+- A *step* of type I from a grid stabilizes the X of column 1 with an empty corner of the type, goes through the whole
+  exchange class of the result, and undoes stabilizations of type I at an X wherever one of its grids allows it. This is
+  done for both corners. Each new grid is joined to the old one by a link with one stabilization on each side. Steps of
+  type II are the same with the other two corners.
+- Grids of one exchange class are identified, and one of each class is kept. The next round takes a step from every class
+  found so far. An exchange class above `max_grids` is left out with all its links, and then an `'undecided'` has the
+  reason `LIMIT_REACHED`.
+
+With `find_steps` $`= k > 0`$ the rules come in this order:
+
+1. tb and rot;
+2. `'same'` by the links between the given grids;
+3. `'same'` by up to $`k`$ rounds of steps of type I from both knots, if they reach a common class;
+4. only then `'different'` by rule 3 above: first by the links between the given grids, then by up to $`k`$ steps of type
+   II from a grid $`A`$ to a grid $`B`$ that the steps of type I reached from the first and from the second knot.
+
+So with `find_steps` $`= k`$ a `'different'` by Theorem 4.2 comes only after $`k`$ rounds found no `'same'`. This does
+not check the claim about the symmetry group. The steps start from the two knots and from the grids of `through` that links
+join to them.
+
+The two plats below are of type $`9_{42}`$, whose symmetry group is trivial (DS, Proposition 6.1). They are a knot and
+its Legendrian mirror, which are different (DS, Proposition 7.1):
+
+```pycon
+>>> k9_42 = ll.PlatDiagram(8, [1, 2, 3, 4, 2, 3, 5, 6, 0, 4, 1, 3, 0, 6, 4, 1, 0, 6, 5, 3, 2, 4, 3, 2, 1],
+...                        lazy_disks=True)
+>>> k9_42_mirror = ll.PlatDiagram(8, [1, 2, 3, 4, 5, 6, 4, 5, 6, 2, 5, 3, 6, 0, 5, 2, 6, 5, 4, 6, 5, 4, 3, 2, 1],
+...                               lazy_disks=True)
+>>> [compare_legendrian_knots(k9_42, k9_42_mirror, trivial_symmetry=True, find_steps=k).answer for k in (0, 1)]
+['undecided', 'different']
+
+```
+
+The search can miss helper grids: it stabilizes at one X, once for each step, and stops after $`k`$ rounds. Steps keep
+the size of a grid. So two knots whose grids were reduced to different sizes can meet only through a link between the given
+grids or through a grid in `through`. An `'undecided'` still does not mean that the knots are the same or hard to tell
+apart.
+
 **Checking an answer.** `check_certificate` replays the links behind an answer, without a search: the stabilizations and
 their types, each exchange move, and that the chains join the right grids. For rule 3 it does not compute the exchange
-class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group.
+class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group. A plat is converted to its
+grid again.
 
 ## 3. Maslov potentials and gradings
 
@@ -4011,8 +4120,9 @@ All paths are under `src/legendrian_links/`.
 
 | Module | What it holds |
 |---|---|
-| `grid_diagrams.py` | `GridDiagram`: grid diagrams, reading X and O lists, $`tb`$ and linking numbers of a grid, and `to_plat`, the conversion to a plat (section 2.6). |
-| `grid_equivalence.py` | Exchange moves, stabilizations and exchange classes of grids, `compare_legendrian_knots`, which compares two Legendrian knots by them, and `check_certificate` (section 2.7). |
+| `grid_diagrams.py` | `GridDiagram`: grid diagrams, reading X and O lists, $`tb`$ and linking numbers of a grid, and `to_plat`, the conversion to a plat; `plat_to_grid`, the conversion back (section 2.6). |
+| `grid_moves.py` | Grids up to translation, exchange moves, stabilizations and how to undo them, and exchange classes (section 2.7). |
+| `grid_equivalence.py` | Links between grids, `reduce_grid`, `compare_legendrian_knots`, which compares two Legendrian knots given by grids or plats, and `check_certificate` (section 2.7). |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
@@ -4128,7 +4238,9 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 |---|---|---|
 | Hand computations | computations by hand, including 1-handle cases | `test_hand_computations.py`, `test_one_handles.py` |
 | Grid input | tables that do not come from the converter: the $`tb`$ numbers of Chongchitmate and Ng's link atlas and the Jones polynomials of the Knot Atlas; the atlas knots and the web arguments; the $`tb`$ and rotation numbers of Petkova and Schwartz's atlas (on a sample, or on the whole file when `PETKOVA_LAYER1_CSV` points to it) | `test_atlas_links.py`, `test_grid_input.py`, `test_petkova_atlas.py` |
+| Plats to grids (section 2.6) | grids converted by hand; the front of the grid against the front of the plat as graphs, on random plats and on the links of the menu; tb, rot and linking numbers; wrong conversions, which must raise | `test_plat_to_grid.py` |
 | Comparing knots by grid moves (section 2.7) | exchange moves written straight from Dynnikov and Shastin's Definition 4.2; tb and rot under every move; swaps, stabilizations and an exchange class by hand; sizes of exchange classes; the statements printed in their section 7; the figure eight knot and Chekanov's $`m(5_2)`$ pair; `distinguishing_value`; changed certificates | `test_grid_equivalence.py` |
+| Comparing knots given by plats (section 2.7) | undone stabilizations against a search of all smaller grids; sizes of reduced grids; plats changed by Legendrian Reidemeister moves, which are never `'different'`; all the printed statements again from plats, with `find_steps`; a pair for which the claim about the symmetry group is false; limits; changed certificates | `test_grid_moves.py`, `test_plat_comparison.py`, `test_find_steps.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
@@ -4281,11 +4393,12 @@ section, but readers jumping between sections should watch for these.
   $`t_j`$, not only $`t_j = -1`$ (section 6.4).
 - **Grids.** Plats made from grids are usually larger than plats drawn by hand, which makes the disk and augmentation
   searches slower.
-- **Comparing knots by grid moves.** `compare_legendrian_knots` takes knots, not links, given by grids, not plats. Apart
-  from a difference of tb or rot, `'different'` rests on the caller's word that the symmetry group of the knot is
-  trivial. The search can miss links: it uses at most `max_stabilizations` stabilizations of the larger grid, all of one
-  type and at the X of the first column, and stops at `max_grids`. So `'undecided'` shows nothing about the knots
-  (section 2.7).
+- **Comparing knots by grid moves.** `compare_legendrian_knots` takes knots, not links, and no diagrams with
+  1-handles. Apart from a difference of tb or rot, `'different'` rests on the caller's word that the symmetry group of
+  the knot is trivial. The search can miss links: it uses at most `max_stabilizations` stabilizations of the larger grid,
+  all of one type and at the X of the first column, and stops at `max_grids`. With `find_steps` it can miss helper grids,
+  and it keeps their size, so knots whose grids have different sizes do not meet in it. The grid made from a plat need
+  not become the smallest one of its knot. So `'undecided'` shows nothing about the knots (section 2.7).
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
@@ -4428,10 +4541,12 @@ section, but readers jumping between sections should watch for these.
 - P. Ozsváth, Z. Szabó and D. Thurston, *Legendrian knots, transverse knots and combinatorial Floer homology*,
   Geom. Topol. 12 (2008), [arXiv:math/0611841](https://arxiv.org/abs/math/0611841). Grid diagrams as Legendrian
   fronts; a cyclic permutation of a grid is a Legendrian isotopy (Lemma 4.3 and Proposition 4.4; section 6.6). The
-  moves between grids of one Legendrian knot (section 2.7).
+  moves between grids of one Legendrian knot (section 2.7). Every Legendrian front can be turned into a grid (proof of
+  Proposition 4.4 in v2; section 2.6).
 - I. Dynnikov and V. Shastin, *Distinguishing Legendrian knots with trivial orientation-preserving symmetry group*,
   Algebr. Geom. Topol. 23 (2023), 1849–1889, [arXiv:1810.06460](https://arxiv.org/abs/1810.06460); numbers as in v4.
   Comparing Legendrian knots by the moves between their grids (Theorems 4.1 and 4.2), the trivial symmetry groups
-  (Proposition 6.1) and the examples of section 7, checked in `test_grid_equivalence.py` (section 2.7).
+  (Proposition 6.1) and the examples of section 7, checked in `test_grid_equivalence.py` and `test_find_steps.py`
+  (section 2.7).
 - I. Dynnikov, *Transverse-Legendrian links*, [arXiv:1911.11806](https://arxiv.org/abs/1911.11806); numbers as in v1.
   Exchange moves as chains of swaps (start of the proof of Proposition 5.4; section 2.7).
