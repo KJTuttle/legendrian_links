@@ -61,9 +61,9 @@ class TestWebLinkPage(unittest.TestCase):
     def test_rsft_h1_coefficients(self):
         """With F[H1] coefficients the RSFT differentials carry the T_j of each component."""
         url = '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft'
-        self.assertNotIn('T_0', self.client.get(url).get_data(as_text=True))
+        self.assertNotIn('T<sub>0</sub>', self.client.get(url).get_data(as_text=True))
         html = self.client.get(url + '&rsft_h1_coefficients=true').get_data(as_text=True)
-        self.assertIn('T_0', html)
+        self.assertIn('T<sub>0</sub>', html)
 
     def test_rsft_partition(self):
         """One block for the whole polyfillable link gives words of one chord only; a partition that leaves out a

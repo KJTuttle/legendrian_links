@@ -79,7 +79,8 @@ class TestMasterEquation(unittest.TestCase):
     def test_links(self):
         for name in in_r3(larger=False):
             with self.subTest(link=name):
-                self.assertGreater(self.check(plat_of(name)), 0)
+                # Only for the unknot, with its one chord, are both sides 0
+                self.assertEqual(self.check(plat_of(name)) > 0, name != 'unknot')
 
     @pytest.mark.slow
     def test_larger_links(self):

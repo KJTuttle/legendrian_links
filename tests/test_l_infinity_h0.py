@@ -658,7 +658,7 @@ class TestCoverage(unittest.TestCase):
             except H0Refused:
                 continue
             works.append(name)
-        self.assertEqual(works, ['m3_1'])
+        self.assertEqual(works, ['unknot', 'm3_1'])
 
 
 if __name__ == "__main__":

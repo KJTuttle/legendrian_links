@@ -14,8 +14,16 @@
 {% if error_fields and error_fields[0] == name %}<p class="problem" id="problem">{{ error }}</p>{% endif %}
 {%- endmacro %}
 
-{% if error %}<p class="error" role="alert">{{ error.rstrip('.') }}.
-  {%- if error_fields %} <a href="#{{ 'link' if error_fields[0] == 'link' else 'invalid' }}">Go to the field</a>{% endif %}</p>{% endif %}
+{% if error %}<div class="error" role="alert"><p>{{ error.rstrip('.') }}{{ ':' if choices else '.' }}
+  {%- if error_fields and not choices %} <a href="#{{ 'link' if error_fields[0] == 'link' else 'invalid' }}">Go to the field</a>{% endif %}</p>
+  {% if choices %}
+  <ul>
+    {% for item in choices %}<li><a href="/?{{ item['query'] }}">{{ item["name"] }}</a> <span>{{ item["note"] }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if naming_note %}<p>{{ naming_note }}</p>{% endif %}
+</div>{% endif %}
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
 {% if computing %}
 <p class="computing" role="status">
@@ -51,8 +59,8 @@
       <datalist id="link-names">
         {% for item in link_names %}<option value="{{ item['name'] }}">{{ item['note'] | truncate(70) }}</option>{% endfor %}
       </datalist>
-      <p class="hint">Search the examples, the link atlas and saved results by name, description or invariant. Left empty,
-        this is {{ defaults["link"] }}.</p>
+      <p class="hint">Search the examples, the link atlas and saved results by {{ guide("names-of-links", "name") }},
+        description or invariant. Left empty, this is {{ defaults["link"] }}.</p>
     </div>
     <div class="way by-plat {{ 'in-use' if 'plat' in form['ways_in_use'] }}">
       <div class="fields">
@@ -267,11 +275,12 @@
   <a href="/similar?{{ query }}">Same invariants</a>
   <span class="exports">Export <a href="/export.json?{{ query }}">JSON</a> <a href="/export.csv?{{ query }}">CSV</a>
     <a href="/export.tex?{{ query }}">LaTeX</a></span>
+  <button type="button" class="copy js-only" data-copy-address="/?{{ query }}">Copy address</button>
   {% endif %}
   <details class="python">
     <summary>Python code</summary>
     <pre class="code"><code id="python-code">{{ python_code }}</code></pre>
-    <button type="button" class="copy js-only" data-copy="python-code">Copy</button>
+    <button type="button" class="copy js-only" data-copy-from="python-code">Copy</button>
   </details>
   {% if saved %}<span class="aside saved">Saved result: computed {{ saved.created | datetime }} in {{ '%.1f' % saved.seconds }} s</span>{% endif %}
 </div>

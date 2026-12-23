@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from html import unescape
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -35,8 +36,8 @@ from legendrian_links.web.compute import (
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
+    show_formula,
     show_links,
-    show_powers,
     show_subscripts,
     tex_symbol_name,
 )
@@ -44,6 +45,13 @@ from legendrian_links.web.export import python_code
 from legendrian_links.web.store import ResultStore
 
 MB = 1024 * 1024
+
+
+def summary_facts(html: str) -> dict[str, str]:
+    """The names and values at the top of a results page, without the copy buttons."""
+    facts = ' '.join(html[html.index('<dl class="facts">'):html.index('</dl>')].split())
+    facts = re.sub(r'<span class="polynomial">(.*?)<button.*?</button>(,?)</span>', r'\1\2', facts)
+    return {name: value.strip() for name, value in re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', facts)}
 
 
 def fail_like_a_refused_allocation(_):
@@ -218,15 +226,27 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(side_args('http://host/?link=4_1&auto_dgas=lch').to_dict(),
                          {'link': '4_1', 'auto_dgas': 'lch'})
 
-    def test_tex_names_and_powers(self):
+    def test_tex_names(self):
         self.assertEqual(tex_symbol_name('{5}'), 'a_{5}')
         self.assertEqual(tex_symbol_name('{2,4}'), 'a_{2,4}')
         self.assertEqual(tex_symbol_name('C1_3_2_1'), 'c^{1}_{3,2;1}')
         self.assertEqual(tex_symbol_name('t_0'), 't_{0}')
-        self.assertEqual(str(show_powers('2 + z^2 + q**-1')), '2 + z<sup>2</sup> + q<sup>-1</sup>')
-        self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
-        self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
-        self.assertEqual(str(show_powers('part_0')), 'part_0')
+
+    def test_formulas(self):
+        for text, shown in (
+                ('2 + z^2 + q**-1', '2 + z<sup>2</sup> + q<sup>-1</sup>'),
+                ('<b>x</b>^2', '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>'),
+                ('1 + {1}/t_0 + t_12', '1 + {1}/t<sub>0</sub> + t<sub>12</sub>'),
+                ('part_0', 'part_0'),
+                # Products without *, with the factors in the order they came
+                ('2*q + 2', '2q + 2'),
+                ('2*p*q*r + 2*p*q', '2pqr + 2pq'),
+                ('{3}*{2}*{1} + 2*{1,4}*{3}', '{3}{2}{1} + 2{1,4}{3}'),
+                ('-t_0*T_1*{2}**2*{1}/t_1',
+                 '-t<sub>0</sub>T<sub>1</sub>{2}<sup>2</sup>{1}/t<sub>1</sub>'),
+                ('C0_0_1_10*C1_1_0_0*{1}', 'C0_0_1_10\N{THIN SPACE}C1_1_0_0\N{THIN SPACE}{1}'),
+                ('q*2*3', 'q*2*3')):
+            self.assertEqual(str(show_formula(text)), shown)
 
     def test_subscripts(self):
         self.assertEqual(str(show_subscripts('h_k and dim CH_k(X), <b>')),
@@ -342,7 +362,7 @@ class TestPages(unittest.TestCase):
             found = json.loads(self.client.get('/api/search?q=trefoil').data)
             self.assertIn('m3_1', [item['name'] for item in found['links']])
             self.assertEqual(json.loads(self.client.get('/api/search?q=no_such_link_at_all').data),
-                             {'saved': [], 'links': []})
+                             {'saved': [], 'links': [], 'about': ''})
 
     def test_search_by_polynomial(self):
         with app_config():
@@ -368,6 +388,7 @@ class TestPages(unittest.TestCase):
         self.assertNotEqual(polynomial_key('q + 2'), polynomial_key('2*q + 1/q'))
         self.assertEqual(polynomial_key('1 - q'), polynomial_key('-q + 1'))
         self.assertEqual(polynomial_key('q**(-1) + t'), polynomial_key('t + q^-1'))
+        self.assertEqual(polynomial_key('2q + 2'), polynomial_key('2*q + 2'))     # as the page writes it
         for text in ('q + 2', 'z^2', 'q**-1 + 1', '1 - q'):
             self.assertTrue(looks_like_polynomial(text), text)
         for text in ('q', '2', 'm3_1', 'tb -1', 'trefoil', '5 augmentations', ''):
@@ -427,11 +448,74 @@ class TestPages(unittest.TestCase):
         self.assertIn('it ignored auto_dgas', html)
         self.assertIn('tb 1, |rot| 0', html)
 
-    def test_unknown_link_suggests_names(self):
-        status, html = self.get('/?link=trefoil')
+    def error_of(self, query):
+        """The error of a page, as text, and the links it offers: name -> address."""
+        with app_config():
+            status, html = self.get('/?' + query)
         self.assertEqual(status, 400)
-        self.assertIn('Links that match it: m3_1', html)
-        status, html = self.get('/?link=m3_1&crossings=1')
+        error = re.search(r'<div class="error" role="alert">(.*?)</div>', html, re.DOTALL)[1]
+        links = {name: unescape(address) for address, name in re.findall(r'<a href="(/\?.*?)">(.*?)</a>', error)}
+        return ' '.join(unescape(re.sub(r'<.*?>', '', error)).split()), links
+
+    def test_unknown_link_suggests_names(self):
+        # Words of a note, which is not a name
+        error, links = self.error_of('link=pair+of+trefoils')
+        self.assertIn("Unknown link 'pair of trefoils', but 1 link matches it: poly_double_trefoil", error)
+        self.assertEqual(links, {'poly_double_trefoil': '/?link=poly_double_trefoil'})
+        error, links = self.error_of('link=slice')
+        self.assertIn('but 24 links match it, such as these 5:', error)
+        self.assertEqual(len(links), 5)
+        self.assertEqual(self.error_of('link=not-a-link')[1], {})
+
+    def test_link_by_common_name(self):
+        with app_config():
+            for typed, name in (('trefoil', 'm3_1'), ('m(3_1)', 'm3_1'), ('Hopf link', 'L2a1_1')):
+                status, html = self.get('/?' + urlencode({'link': typed, 'auto_dgas': 'lch'}))
+                self.assertEqual(status, 200, typed)
+                self.assertIn(f'<h1 class="wrap">{name}</h1>', html)
+                # The addresses on the page have the entry's own name
+                self.assertIn(unescape(re.search(r'data-copy-address="(.*?)"', html)[1]),
+                              f'/?{urlencode({"link": name, "auto_dgas": "lch"})}')
+                # A common name says what it found. Another spelling of the same name needs no note
+                self.assertEqual(f'{typed} is {name}: ' in html, typed != 'm(3_1)')
+
+    def test_name_of_several_links(self):
+        error, links = self.error_of('link=whitehead+link&auto_dgas=lch&rulings=true')
+        self.assertIn("3 links here are called 'whitehead link'. Choose one:", error)
+        self.assertEqual(links, {name: '/?' + urlencode({'link': name, 'auto_dgas': 'lch', 'rulings': 'true'})
+                                 for name in ('L5a1_1', 'L5a1_2', 'm(L5a1)_1')})
+        self.assertIn('m(L5a1)_1 the mirror of L5a1;', error)
+        self.assertIn('3_1 is the left-handed trefoil', error)
+        # Both have the name that was typed, so nothing is called a mirror
+        error, links = self.error_of('link=m(10_132)')
+        self.assertEqual(list(links), ['m10_132_v', 'm10_132_nv'])
+        self.assertNotIn('mirror', error)
+
+    def test_mirror_is_only_suggested(self):
+        for typed in ('3_1', 'left-handed trefoil'):
+            error, links = self.error_of(urlencode({'link': typed}))
+            self.assertIn(f"No link here is called '{typed}', only its mirror: m3_1 right-handed trefoil, "
+                          "the mirror of Rolfsen's 3_1", error)
+            self.assertIn('3_1 is the left-handed trefoil. Other tables can differ.', error)
+            self.assertEqual(links, {'m3_1': '/?link=m3_1'})
+            # In the menu of the form, and in words where an error is only text
+            found = json.loads(self.client.get('/api/search', query_string={'q': typed}).data)
+            self.assertEqual(found['links'][0], {'name': 'm3_1',
+                                                 'note': "right-handed trefoil, the mirror of Rolfsen's 3_1"})
+            self.assertIn('Other tables can differ', found['about'])
+            text = self.client.get('/export.json', query_string={'link': typed}).get_data(as_text=True)
+            self.assertIn("m3_1 (right-handed trefoil, the mirror of Rolfsen's 3_1). Names follow", text)
+        self.assertIn('only links that may be its mirror: K9_46 from lch.sage', self.error_of('link=9_46')[0])
+        self.assertEqual(json.loads(self.client.get('/api/search?q=trefoil').data)['about'], '')
+        # A saved result says it too
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            for typed, note in (('3_1', "right-handed trefoil, the mirror of Rolfsen's 3_1"), ('m3_1', '')):
+                found = json.loads(self.client.get('/api/search', query_string={'q': typed}).data)
+                self.assertEqual([(item['label'], item['note']) for item in found['saved']], [('m3_1 · LCH', note)])
+
+    def test_link_with_crossings(self):
+        _, html = self.get('/?link=m3_1&crossings=1')
         self.assertIn('Give a link by name or a plat', html)
 
     def test_cpu_backstop(self):
@@ -525,6 +609,33 @@ class TestPages(unittest.TestCase):
         self.assertEqual(used, KNOT_COLORS)
         self.assertIn(f'const COLORS = {json.dumps(KNOT_COLORS)}.map', self.get('/editor')[1])
 
+    def test_copy_buttons(self):
+        """They copy the polynomials and the differentials as the exports write them, and the address of the result."""
+        query = 'link=polyfillable&auto_dgas=lch,rsft&coeff_mod=3&rulings=true'
+        with app_config():
+            _, html = self.get('/?' + query)
+            data = json.loads(self.client.get('/export.json?' + query).data)
+            tex = self.client.get('/export.tex?' + query).get_data(as_text=True)
+            _, home = self.get('/')
+            _, bad = self.get('/?link=not-a-link')
+            facts = html[html.index('<dl class="facts">'):html.index('</dl>')]
+            lch, rsft = data['dgas']
+            self.assertEqual(re.findall(r'data-copy="(.*?)"', facts),
+                             lch['lin_polys'][:4] + lch['bilin_polys'][:4] + rsft['lin_polys'][:4] +
+                             [row['polynomial'] for row in data['rulings']])
+            sections = [html[html.index(f'<section id="{name}">'):] for name in ('lch', 'rsft')]
+            for section, coefficients in zip(sections, ('Z/3', 'Z/2'), strict=True):
+                differentials = unescape(re.search(r'data-copy="(.*?)">Copy as LaTeX', section, re.DOTALL)[1])
+                self.assertIn(f'DGA over {coefficients};', differentials)
+                self.assertTrue(differentials.endswith(r'\end{align*}'))
+                self.assertIn(differentials + '\n', tex)
+            address = unescape(re.search(r'data-copy-address="(.*?)"', html)[1])
+            self.assertEqual(self.get(address)[1].partition('<dl class="facts">')[2].partition('</dl>')[0],
+                             facts.partition('<dl class="facts">')[2])
+        # The address of a bare / names the link, so it still opens this result if the first page changes
+        self.assertIn('data-copy-address="/?link=m3_1&amp;auto_dgas=lch"', home)
+        self.assertNotIn('data-copy-address', bad)
+
     def test_wide_drawing_options(self):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
@@ -557,8 +668,7 @@ class TestPages(unittest.TestCase):
         summary = re.sub(r'\s+', ' ', summary[:summary.index('</section>')])
         self.assertIn('<h1 class="wrap">m3_1</h1> <p class="aside">Right handed trefoil. 4 strands, 3 crossings, '
                       '1 component.</p>', summary)
-        facts = dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
-        self.assertEqual(facts, {
+        self.assertEqual(summary_facts(html), {
             'tb': '1', 'rot': '0', 'Chords': '5', 'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
             'Bilinearized LCH, mod 2': '1, q + 2', 'Rulings, rho = 0': '2 + z<sup>2</sup>',
             'Rulings, rho = 1': '2 + z<sup>2</sup>'})
@@ -574,14 +684,13 @@ class TestPages(unittest.TestCase):
         def facts(query):
             with app_config():
                 _, html = self.get('/?' + query)
-            summary = ' '.join(html[html.index('<dl class="facts">'):html.index('</dl>')].split())
-            return dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', summary))
+            return summary_facts(html)
         self.assertEqual(facts('link=m3_1&auto_dgas=lch&coeff_mod=3')['LCH augmentations, mod 3'], '10')
         self.assertEqual(facts('link=m3_1&lch_signs=true')['LCH augmentations, over Z'], 'not computed')
         self.assertEqual(facts('link=m10_132_nv&auto_dgas=lch')['LCH augmentations, mod 2'], 'none found')
         # RSFT stays mod 2, and its commutative algebra has no bilinearized polynomials
         rsft = facts('link=polyfillable&auto_dgas=rsft,lch&coeff_mod=3')
-        self.assertEqual(rsft['Linearized RSFT, mod 2'], '2*q + 2')
+        self.assertEqual(rsft['Linearized RSFT, mod 2'], '2q + 2')
         self.assertIn('Bilinearized LCH, mod 3', rsft)
         self.assertNotIn('Bilinearized RSFT, mod 2', rsft)
         self.assertEqual((rsft['tb, rot of knot 0'], rsft['tb, rot of knot 1']), ('-1, 0', '1, 0'))
@@ -688,6 +797,23 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('not implemented for diagrams with 1-handles', html)
 
+    def test_formulas_only_change_on_the_page(self):
+        """The page writes the differentials of the exports, with every factor in the same place, without *."""
+        for query in ('link=polyfillable&auto_dgas=lch,rsft&rsft_algebra=tensor',
+                      'n_strands=4&crossings=1,1,1&num_strands_per_handle=2,2&lch_signs=true'):
+            with app_config():
+                _, html = self.get('/?' + query)
+                data = json.loads(self.client.get('/export.json?' + query).data)
+            for dga in data['dgas']:
+                section = html[html.index(f'<section id="{dga["name"].lower()}">'):]
+                cells = re.findall(r'<td role="cell" class="formula">(.*?)</td>', section[:section.index('</section>')])
+                shown = [unescape(re.sub(r'<.*?>', '', cell)) for cell in cells]
+                exported = [text for g in dga['generators'] for text in (g['name'], g['differential'])]
+                self.assertTrue(any('*' in text for text in exported))
+                self.assertFalse(any('*' in text for text in shown))
+                self.assertEqual([re.sub(r'[_\s]', '', text) for text in shown],
+                                 [re.sub(r'[*_\s]', '', text) for text in exported])
+
     def test_repeated_pages_are_not_a_difference(self):
         """spec_poly gives 2pq and 2pqr + 2pq for these two plats of one link: the second repeats its last page."""
         first = 'n_strands=6&crossings=3&auto_dgas=rsft&spec_poly=true'
@@ -697,8 +823,8 @@ class TestPages(unittest.TestCase):
             _, html = self.get('/compare?' + urlencode({'a': first, 'b': second}))
             self.assertIn('They agree on every invariant', html)
             self.assertNotIn('not Legendrian isotopic', html)
-            self.assertIn('2*p*q*r + 2*p*q', html)     # both polynomials are still shown in full
-            self.assertIn('<td class="formula">2*p*q</td>', html)
+            self.assertIn('2pqr + 2pq', html)     # both polynomials are still shown in full
+            self.assertIn('<td class="formula">2pq</td>', html)
             self.assertIn('the last page repeats', html)
             _, html = self.get('/similar?' + second)
             self.assertIn('crossings=3&amp;', html)

@@ -1314,7 +1314,7 @@ ring with generators and relations, and the bracket as a table, for the diagrams
 pair can be removed. A refusal is about the method and the diagram, and does not show anything about the link: the plats
 with crossings 1, 3, 2, 3, 2, 1 and 1, 3, 3, 2, 3, 1 on 6 strands differ by a braid relation, and only the first one works.
 Refusals are common. Of the 96 two-component atlas links with rotation numbers 0, the method works on the plats of 13. Of
-the links without 1-handles in `links.json`, it only works on `m3_1`.
+the links without 1-handles in `links.json`, it only works on `unknot` and `m3_1`.
 
 **Example: two plats of the trefoil.** In the plat of section 5.5 there is nothing to remove. In the second plat the pair
 $`(q_2, q_1)`$ is removed:

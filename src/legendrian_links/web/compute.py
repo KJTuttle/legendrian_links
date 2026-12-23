@@ -28,6 +28,7 @@ from legendrian_links.web.arguments import (
     diagram_name,
     request_label,
 )
+from legendrian_links.web.export import differentials_tex
 
 LOG = utils.get_logger(__name__)
 
@@ -36,11 +37,15 @@ STATIC_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 JINJA_ENV = Environment(loader=FileSystemLoader(STATIC_PATH), autoescape=select_autoescape(['html', 'svg']))
 
 
-def show_powers(text: Any) -> Markup:
-    """Text with its powers raised and base point variables lowered, for the page: z^2 and q**-1 show as z<sup>2</sup>
-    and q<sup>-1</sup>, and t_0 as t<sub>0</sub>, as in the drawing. The text is escaped first."""
+def show_formula(text: Any) -> Markup:
+    """A formula as the page writes it: z^2 and q**-1 as z<sup>2</sup> and q<sup>-1</sup>, t_0 as t<sub>0</sub>, as in
+    the drawing, and products without *, as in 2q and {1}{2}. The factors keep their order, since the algebra is not
+    commutative. The text is escaped first."""
     raised = re.sub(r'(?:\*\*|\^)\(?(-?\d+)\)?', r'<sup>\1</sup>', str(escape(text)))
-    return Markup(re.sub(r'\bt_(\d+)', r't<sub>\1</sub>', raised))
+    lowered = re.sub(r'\b([tT])_(\d+)', r'\1<sub>\2</sub>', raised)
+    # A thin space ends the name of a 1-handle generator, and a number keeps the * before it: 2*3 is not 23
+    spaced = re.sub(r'\b(C\d+_\d+_\d+_\d+)\*', '\\1\N{THIN SPACE}', lowered)
+    return Markup(re.sub(r'\*(?!\d)', '', spaced))
 
 
 def show_subscripts(text: str) -> Markup:
@@ -62,7 +67,7 @@ def show_time(seconds: float) -> str:
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(seconds))
 
 
-JINJA_ENV.filters['powers'] = show_powers
+JINJA_ENV.filters['formula'] = show_formula
 JINJA_ENV.filters['subscripts'] = show_subscripts
 JINJA_ENV.filters['links'] = show_links
 JINJA_ENV.filters['datetime'] = show_time
@@ -247,6 +252,7 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
     ]
     generators.sort(key=lambda g: generator_order(g["name"]))
     output["generators"] = generators
+    output["tex"] = differentials_tex(output)
     # This variable tells us if we should include information about augmentations/bilinearization
     output["skip_augs"] = skip_augs
     if not skip_augs:
@@ -273,6 +279,9 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
         # Pairs whose (bi)linearized differential has d^2 != 0 (set_all_bilin checks; older pickles have no record)
         output["d_squared_failures"] = len(getattr(dga, "bilin_d_squared_failures", None) or [])
         output["n_bilin_pairs"] = len(output["bilin_polys"])
+        # The value that the search for augmentations gives each t_j of LCH, or T_j of RSFT with H_1 coefficients: none,
+        # -1 or 1. Mod 2 they are the same
+        output["unit_values"] = [1 if dga.coeff_mod == 2 else value for value in dga.coefficient_subs.values()]
     return output
 
 

@@ -198,6 +198,7 @@
       if (url.startsWith('/export.') || `#${url}` === location.hash) load(url);
       else location.hash = url;
     },
+    address: (url) => `${location.origin}${location.pathname}#${url}`,
     setAddress(url) {
       shown = url;
       history.replaceState(null, '', `#${url}`);
