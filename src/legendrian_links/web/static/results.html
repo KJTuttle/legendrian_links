@@ -57,7 +57,7 @@
   {% call fact("Rulings, rho = " ~ row["rho"]) %}{% if row["polynomial"] is not none %}{{ row["polynomial"] | powers }}{% else %}<small>not computed</small>{% endif %}{% endcall %}
   {% endfor %}
   {% if surgery %}
-  {% call fact("Contact homology after surgery, dim CH_k(X), from words of weight at most " ~ surgery["max_weight"], wide=true) %}
+  {% call fact(("Contact homology after surgery, dim CH_k(X), from words of weight at most " ~ surgery["max_weight"]) | subscripts, wide=true) %}
   {%- if surgery["error"] %}not computed{% else %}
   {%- for row in surgery["rows"][:6] %}<span class="by-degree">k = {{ row["k"] }}: {{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}</span> {% endfor %}
   {%- if surgery["rows"] | length > 6 %}<small>and more</small>{% endif %}<p class="aside">{{ unmarked }}</p>{% endif %}
@@ -197,16 +197,16 @@ pairs of generators{% endif %}.</p>
 {% else %}
 <div class="scroll">
 <table>
-  <tr><th>k</th><th>h_k</th><th>stable</th><th>c_k</th><th>dim CH_k(X)</th></tr>
+  <tr><th>k</th><th>h<sub>k</sub></th><th>stable</th><th>c<sub>k</sub></th><th>dim CH<sub>k</sub>(X)</th></tr>
   {% for row in surgery["rows"] %}
   <tr><td>{{ row["k"] }}</td><td>{{ truncated(row["h"], row["stable"] != "no") }}</td><td>{{ row["stable"] }}</td><td>{{ row["c"] }}</td><td>{{ truncated(row["ch"], row["k"] not in surgery["unstable_ch"]) }}</td></tr>
   {% endfor %}
 </table>
 </div>
 <p>The connecting map from CH(B<sup>4</sup>) is bounded, not computed, so a range means its rank is not known.</p>
-<p class="aside">Stable means that h_k did not change from one window of weights to the next. That is evidence, not
-  proof. dim CH_k(X) is marked not stable when an h it is computed from is not.</p>
-{% for warning in surgery["warnings"] %}<p class="aside">{{ warning }}</p>{% endfor %}
+<p class="aside">Stable means that h<sub>k</sub> did not change from one window of weights to the next. That is evidence, not
+  proof. dim CH<sub>k</sub>(X) is marked not stable when an h it is computed from is not.</p>
+{% for warning in surgery["warnings"] %}<p class="aside">{{ warning | subscripts }}</p>{% endfor %}
 {% endif %}
 </section>
 {% endif %}

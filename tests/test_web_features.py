@@ -36,6 +36,7 @@ from legendrian_links.web.compute import (
     polynomial_key,
     show_links,
     show_powers,
+    show_subscripts,
     tex_symbol_name,
 )
 from legendrian_links.web.export import python_code
@@ -209,6 +210,19 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(str(show_powers('<b>x</b>^2')), '&lt;b&gt;x&lt;/b&gt;<sup>2</sup>')
         self.assertEqual(str(show_powers('1 + {1}/t_0 + t_12')), '1 + {1}/t<sub>0</sub> + t<sub>12</sub>')
         self.assertEqual(str(show_powers('part_0')), 'part_0')
+
+    def test_subscripts(self):
+        self.assertEqual(str(show_subscripts('h_k and dim CH_k(X), <b>')),
+                         'h<sub>k</sub> and dim CH<sub>k</sub>(X), &lt;b&gt;')
+        with app_config():
+            html = APP.test_client().get('/?link=m3_1&surgery_ch=true').get_data(as_text=True)
+        shown = html[html.index('<main'):html.index('</main>')]
+        # The Python code keeps the name it prints
+        shown = re.sub(r'<pre.*?</pre>', '', shown, flags=re.DOTALL)
+        self.assertNotRegex(shown, r'(CH|h|c)_k')
+        for text in ('dim CH<sub>k</sub>(X)', '<th>h<sub>k</sub></th>', '<th>c<sub>k</sub></th>',
+                     '<p class="aside">h<sub>k</sub> differs from its value'):
+            self.assertIn(text, shown)
 
     def test_links_in_notes(self):
         self.assertEqual(str(show_links('CH from https://arxiv.org/pdf/1012.5038.pdf')),
