@@ -493,6 +493,42 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('Unknown link', html)
 
+    def test_compare_with_the_options_of_the_other_side(self):
+        a = 'm3_1&auto_dgas=lch&coeff_mod=3&surgery_ch=true&surgery_max_weight=4'
+        with app_config():
+            for sides in ({'a': a, 'b': 'm5_2_1'}, {'a': 'm5_2_1', 'b': a}):
+                _, html = self.get('/compare?' + urlencode(sides))
+                self.assertIn('m5_2_1 · LCH mod 3 · surgery CH</a>', html)
+                self.assertEqual(html.count('Computed with the options of the other side'), 1)
+                self.assertNotIn('not computed', html)
+            # What the side says itself stays, and what belongs to one link is not taken over
+            _, html = self.get('/compare?' + urlencode({'a': a, 'b': 'm5_2_1&coeff_mod=2'}))
+            self.assertIn('m5_2_1 · LCH · surgery CH</a>', html)
+            _, html = self.get('/compare?' + urlencode({
+                'a': 'polyfillable&auto_dgas=rsft&rsft_partition=0,1&orientation_flips=true,false', 'b': 'm3_1'}))
+            self.assertIn('m3_1 · RSFT</a>', html)
+            # A drawing, or a link that is not there, has no options to take
+            for other in ('4_1&lazy_disks=true', 'no_such_link&auto_dgas=rsft'):
+                _, html = self.get('/compare?' + urlencode({'a': 'm3_1', 'b': other}))
+                self.assertIn('m3_1 · LCH · rulings</a>', html)
+                self.assertIn('compares LCH and rulings', html)
+
+    def test_compare_offers_more_invariants(self):
+        def offered(url):
+            _, html = self.get(url)
+            verdict = html[html.index('They agree on every invariant'):html.index('<table class="compare">')]
+            return {name: unescape(url) for url, name in re.findall(r'<a href="(.*?)">(.*?)</a>', verdict)}
+        with app_config():
+            more = offered('/compare?' + urlencode({'a': 'm3_1&auto_dgas=lch', 'b': 'm3_1&reverse_front=true'}))
+            self.assertEqual(list(more), ['ruling polynomials', 'RSFT', 'LCH mod 3'])
+            _, html = self.get(more['RSFT'])
+            self.assertIn('m3_1 · LCH · RSFT</a>', html)
+            self.assertIn('m3_1 · front reversed · LCH · RSFT</a>', html)
+            self.assertEqual(list(offered(offered(more['RSFT'])['LCH mod 3'])), ['ruling polynomials'])
+            # RSFT is not defined with 1-handles
+            handles = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&auto_dgas=lch&rulings=true'
+            self.assertEqual(list(offered('/compare?' + urlencode({'a': handles, 'b': handles}))), ['LCH mod 3'])
+
     def test_compare_offers_the_links_of_a_name(self):
         with app_config():
             status, html = self.get('/compare?' + urlencode({'a': 'm3_1', 'b': 'whitehead&auto_dgas=lch'}))

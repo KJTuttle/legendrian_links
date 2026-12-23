@@ -56,6 +56,7 @@ from legendrian_links.web.arguments import (
     parse_request,
     request_key,
     request_label,
+    text_arg,
 )
 from legendrian_links.web.compute import (
     HANDLE_TINTS,
@@ -515,19 +516,44 @@ def side_args(text: str) -> MultiDict[str, str]:
     return MultiDict(pairs)
 
 
-def side_of(text: str) -> dict[str, Any]:
-    """One side of the compare page: its request, label and result, or why it has none."""
+# What to compute, among the URL arguments, for a side of the compare page to take from the other side. The rest
+# describe the link, or its components and 1-handles
+SHARED_ARGS = ('auto_dgas', 'coeff_mod', 'lin_only', 'spec_poly', 'lch_signs', 'rsft_algebra', 'rsft_h1_coefficients',
+               'rulings', 'ruling_rho', 'surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight',
+               'sh_degrees', 'sh_handle_model', 'simplify')
+
+
+def computes_invariants(req: LinkRequest) -> bool:
+    """Whether a request asks for more than the drawing, with tb and rot."""
+    return bool(req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh)
+
+
+def shared_args(text: str) -> MultiDict[str, str]:
+    """What the side of the compare page with this text computes, as URL arguments for a side that gives only a link.
+    Empty when it computes nothing."""
+    args = side_args(text)
+    try:
+        computes = computes_invariants(request_from(args))
+    except BadRequest:
+        computes = False
+    return MultiDict([(name, value) for name, value in args.items(multi=True) if computes and name in SHARED_ARGS])
+
+
+def side_of(text: str, other_text: str) -> dict[str, Any]:
+    """One side of the compare page: its request, label and result, or why it has none. A side that asks for nothing
+    computes what the other one does, or else LCH and rulings, since tb and rot alone say little."""
     args = side_args(text)
     side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
-                            'added': False, 'choices': [], 'naming_note': ''}
+                            'added': '', 'choices': [], 'naming_note': ''}
     try:
         req = request_from(args)
-        if not (req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh or req.lazy_disks):
-            # A side that asks for nothing would compare tb and rot alone: compare LCH and rulings as well
-            args.setlist('auto_dgas', ['lch'])
-            args.setlist('rulings', ['true'])
+        if not computes_invariants(req) and not req.lazy_disks:
+            shared = shared_args(other_text)
+            for name, values in (shared or MultiDict({'auto_dgas': 'lch', 'rulings': 'true'})).lists():
+                if text_arg(args, name) is None:
+                    args.setlist(name, values)
             req = request_from(args)
-            side.update(query=query_of(args), added=True)
+            side.update(query=query_of(args), added='shared' if shared else 'default')
     except BadRequest as e:
         side.update(status=400, error=e.message, label='', naming_note=naming_note(e.choices),
                     choices=[{'name': item.name, 'note': item.note, 'side': query_with(args, link=item.name)}
@@ -559,21 +585,40 @@ def table_rows(first: dict[str, Any], second: dict[str, Any]) -> list[dict[str, 
     return rows
 
 
+def more_to_compare(sides: Sequence[dict[str, Any]]) -> list[dict[str, str]]:
+    """Invariants that neither side of the compare page has computed yet and both can, each with the address of the
+    page that compares them too."""
+    requests = [side['data']['request'] for side in sides]
+    options = []
+    if not any(req['ruling_rhos'] for req in requests):
+        options.append(('ruling polynomials', 'rulings=true'))
+    if not any(req['rsft'] or req['lch_signs'] or req['strands_per_handle'] for req in requests):
+        options.append(('RSFT', 'auto_dgas=rsft'))
+    if all(req['lch'] and req['coeff_mod'] == 2 for req in requests):
+        options.append(('LCH mod 3', 'coeff_mod=3'))
+    # In standard form (query_of), a second auto_dgas joins the first, and a second coeff_mod replaces it
+    return [{'name': name, 'url': '/compare?' + urlencode({
+        key: query_of(MultiDict(parse_qsl(f"{side['query']}&{option}"))) for key, side in zip('ab', sides, strict=True)
+    })} for name, option in options]
+
+
 @APP.route('/compare')
 def compare() -> Response:
     """Two links side by side: their drawings and a table of their invariants, with the ones that differ marked.
     Each side (a and b) is the URL arguments of a page, a page's URL, or a link name."""
     a_text, b_text = request.args.get('a', ''), request.args.get('b', '')
-    sides = [side_of(text) if text.strip() else None for text in (a_text, b_text)]
+    sides = [side_of(text, other_text) if text.strip() else None
+             for text, other_text in ((a_text, b_text), (b_text, a_text))]
     for name, side in zip('ab', sides, strict=True):
         for choice in side['choices'] if side is not None else []:
             choice['url'] = '/compare?' + urlencode({'a': a_text, 'b': b_text, name: choice['side']})
     given = [side for side in sides if side is not None]
     computing = any(side['status'] == 202 for side in given)
     a, b = sides
-    rows = reference = dependent = None
+    rows = reference = dependent = more = None
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
+        more = more_to_compare([a, b])
         dependent = table_rows(diagram_dependent_values(a['data']), diagram_dependent_values(b['data']))
         reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
     failed = [side['status'] for side in given if side['status'] >= 400]
@@ -582,7 +627,8 @@ def compare() -> Response:
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
-                                   reference=reference, computing=computing, refresh=REFRESH_SECONDS, notes=notes)
+                                   reference=reference, more=more, computing=computing, refresh=REFRESH_SECONDS,
+                                   notes=notes)
     return make_response(page, status)
 
 

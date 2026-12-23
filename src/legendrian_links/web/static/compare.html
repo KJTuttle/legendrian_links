@@ -20,7 +20,8 @@
   <section>
     {% if side %}
     <h2>{{ 'First' if loop.first else 'Second' }}: {% if side['label'] %}<a href="/?{{ side['query'] }}">{{ side['label'] }}</a>{% else %}{{ side['text'] }}{% endif %}</h2>
-    {% if side['added'] %}<p class="hint">Nothing to compute was given, so this compares LCH and rulings.</p>{% endif %}
+    {% if side['added'] == 'shared' %}<p class="hint">Computed with the options of the other side, since only a link was given.</p>
+    {% elif side['added'] %}<p class="hint">Nothing to compute was given, so this compares LCH and rulings.</p>{% endif %}
     {% if side['status'] == 202 %}
     <p class="computing" role="status">Still computing: {{ side['computing']['seconds'] }} s so far. This page reloads itself.</p>
     {% elif side['error'] %}
@@ -43,8 +44,8 @@
 {% if differ %}
 <p><b>These links are not Legendrian isotopic:</b> they differ in {{ differ | map(attribute='name') | join('; ') }}.</p>
 {% else %}
-<p>They agree on every invariant both sides computed, so these invariants cannot tell them apart. Compute more
-  (another coefficient field, rulings, RSFT) to look further.</p>
+<p>They agree on every invariant both sides computed, so these invariants cannot tell them apart.
+  {%- if more %} Compare them again with {% for item in more %}<a href="{{ item['url'] }}">{{ item["name"] }}</a>{{ '.' if loop.last else ' or ' if loop.revindex == 2 else ', ' }}{% endfor %}{% endif %}</p>
 {% endif %}
 <div class="scroll">
 <table class="compare">
