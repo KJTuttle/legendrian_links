@@ -35,7 +35,13 @@ summary { cursor: pointer; color: #0b57d0; }
 .facts small, .facts dd p { font-size: 1rem; }
 .by-degree { display: inline-block; margin-right: 1.5rem; }
 /* The sections, and what they lead to */
-.jump { display: flex; gap: 0 1.5rem; overflow-x: auto; white-space: nowrap; }
+.jump { display: flex; gap: 0 1.5rem; overflow-x: auto; white-space: nowrap; position: sticky; top: 0; z-index: 3;
+        background: Canvas; }
+/* setUpDrawing in app.js sets --bar, the height of the bar of links, --covered, that of all that stays in view, and
+   the class kept */
+.drawing.kept { position: sticky; top: var(--bar, 0px); z-index: 2; background: Canvas; }
+section[id] { scroll-margin-top: calc(var(--bar, 0px) + 0.5rem); }
+.reading section:not(#diagram), .reading :is(button, summary) { scroll-margin-top: calc(var(--covered, 0px) + 0.5rem); }
 .side-by-side { display: flex; flex-wrap: wrap; gap: 0 3rem; }
 .side-by-side > * { max-width: 100%; }
 table.numbers td, table.numbers th { text-align: center; }

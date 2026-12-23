@@ -212,7 +212,7 @@ document.addEventListener('click', (event) => {
   }
 });
 
-// --- The size of the drawing ---
+// --- The size of the drawing, and keeping it in view ---
 
 function getSetting(name) {
   try { return localStorage.getItem(name); } catch { return null; }
@@ -233,11 +233,14 @@ function setUpDrawing(drawing) {
   const rows = drawing.querySelector('.drawing-rows');
   const svg = box.querySelector('svg.plat');
   const sizeMenu = document.getElementById('drawing-size');
+  const keepBox = document.getElementById('keep-in-view');
+  const bar = document.querySelector('.jump');
   const [, viewY, viewWidth, viewHeight] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
   const [left, step, columns, shrink, grow] = ['left', 'increment', 'columns', 'shrink', 'grow']
     .map((name) => Number(svg.dataset[name]));
   const labels = svg.querySelector('g.y-labels');
   let chosen = savedDrawingSize();
+  keepBox.checked = getSetting('drawing-keep') !== '0';
 
   function pinLabels() {
     // Move the strand numbers by as much as the drawing has scrolled, in the drawing's own units
@@ -280,18 +283,33 @@ function setUpDrawing(drawing) {
     box.hidden = inRows;
     rows.hidden = !inRows;
     rows.replaceChildren();
+    // The bar of links and the drawing together cover at most half the screen while the page scrolls. clientHeight,
+    // unlike innerHeight, stays the same when a phone's browser hides its address bar
+    const most = document.documentElement.clientHeight / 2 - bar.offsetHeight;
     if (inRows) {
       fillRows(room);
     } else {
       const fitted = Math.min(room, grow * viewWidth);
-      svg.style.width = `${size === 'full' ? Math.max(viewWidth, fitted) : fitted}px`;
+      let width = size === 'full' ? Math.max(viewWidth, fitted) : fitted;
+      // A fitted drawing shrinks for that, as long as it stays readable
+      const lower = (most - drawing.offsetHeight + box.clientHeight) * viewWidth / viewHeight;
+      if (keepBox.checked && size === 'fit' && lower >= shrink * viewWidth) width = Math.min(width, lower);
+      svg.style.width = `${width}px`;
       pinLabels();
     }
+    drawing.classList.toggle('kept', keepBox.checked && drawing.offsetHeight <= most);
+    const covered = bar.offsetHeight + (drawing.classList.contains('kept') ? drawing.offsetHeight : 0);
+    document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`);
+    document.documentElement.style.setProperty('--covered', `${covered}px`);
   }
 
   sizeMenu.addEventListener('change', () => {
     chosen = sizeMenu.value;
     saveSetting('drawing-size', chosen);
+    layout();
+  });
+  keepBox.addEventListener('change', () => {
+    saveSetting('drawing-keep', keepBox.checked ? '1' : '0');
     layout();
   });
   box.addEventListener('scroll', pinLabels);

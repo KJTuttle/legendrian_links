@@ -482,9 +482,9 @@ class TestPages(unittest.TestCase):
         with app_config():
             _, html = self.get('/?link=m3_1&auto_dgas=lch')
         # The menu the page's script reads, the box it wraps into rows, and what it needs from the drawing
-        for part in ('<select id="drawing-size">', '<option value="fit">', '<option value="rows">',
-                     '<option value="full">', '<div class="drawing-rows" hidden>', '<g class="y-labels">',
-                     'class="label-backdrop"',
+        for part in ('id="keep-in-view" checked', '<select id="drawing-size">', '<option value="fit">',
+                     '<option value="rows">', '<option value="full">', '<div class="drawing-rows" hidden>',
+                     '<g class="y-labels">', 'class="label-backdrop"',
                      'data-shrink="0.7" data-grow="1.6" data-left="60" data-increment="50" data-columns="7"'):
             self.assertIn(part, html)
         # Each disk and chord mark says what it marks, so a copy of it in a row can be found too
