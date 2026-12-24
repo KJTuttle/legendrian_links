@@ -223,7 +223,7 @@ pairs of generators{% endif %}.</p>
 (stability checked up to {{ sh["max_weight"] + sh["window"] }}){% if sh["handle_model"] %}, with the
 {{ sh["handle_model"] }} model of the 1-handles{% endif %}{% if sh["loop_class"] %}, in the class of the loop
 {{ sh["loop_class"] }}{% endif %}{% if sh["conjugacy_class"] %}, in the conjugacy class of
-{{ sh["conjugacy_class"] }}{% endif %}{% if sh["simplify"] %}, after cancelling pairs of generators{% endif %}.</p>
+{{ sh["conjugacy_class"] }}{% endif %}{% if sh["simplify"] and sh["handle_model"] != "laurent" %}, after cancelling pairs of generators{% endif %}.</p>
 {% if sh["error"] %}
 <p>Not computed: {{ sh["error"] }}</p>
 {% else %}

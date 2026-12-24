@@ -479,7 +479,8 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
         if (req.sh_loop_class is not None or req.sh_conjugacy_class is not None) and model != 'laurent':
             raise BadRequest("Loop class and Conjugacy class need the laurent 1-handle model", 'sh_handle_model')
         if req.simplify and model == 'laurent' and req.strands_per_handle:
-            req.notes.append("simplify does not apply to the laurent handle model, which cancels chords itself.")
+            req.notes.append('"Cancel pairs of generators first" makes no difference to symplectic homology with the '
+                             'laurent model, which always cancels chords itself.')
 
     # Combinations where one choice rules out another
     if req.lazy_disks:
@@ -495,6 +496,9 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
         # PlatDiagram.set_rsft refuses 1-handles; say why here and still compute the rest
         req.notes.append(RSFT_ONE_HANDLES_MESSAGE)
         req.rsft = False
+    if req.rsft and not req.lch_signs and req.aug_fill_na is not None and req.aug_fill_na > 1:
+        raise BadRequest(f"RSFT is computed over Z/2, so with RSFT unset values can be filled with 0 or 1, not "
+                         f"{req.aug_fill_na}", 'aug_fill_na')
     if req.lch_signs:
         left_out = [name for name, on in (('augmentations', 'lch' in dgas), ('RSFT', 'rsft' in dgas),
                                           (f'LCH mod {req.coeff_mod}', req.coeff_mod != 2)) if on]

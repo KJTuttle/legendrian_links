@@ -189,6 +189,7 @@ class TestWebInvalidFields(unittest.TestCase):
             ('link=m3_1&mirror=maybe', ['reverse_front']),
             ('link=m3_1&orientation_flips=true,false', ['orientation_flips']),
             ('link=m3_1&rsft_partition=x', ['rsft_partition']),
+            ('link=m3_1&auto_dgas=lch,rsft&coeff_mod=3&aug_fill_na=2', ['aug_fill_na']),
             ('link=m3_1&rulings=true&ruling_rho=99', ['ruling_rho']),
             ('link=m3_1&sh=true&sh_loop_class=1', ['sh_handle_model']),
             ('link=m3_1&surgery_ch=true&surgery_degrees=x', ['surgery_degrees']),
@@ -535,6 +536,15 @@ class TestWebInvariants(unittest.TestCase):
         self.assertEqual(html.count('<td>proven</td>'), 5)
         self.assertIn('All proven.', html[html.index('class="summary"'):html.index('</section>')])
         self.assertNotIn('evidence', html)
+
+    def test_simplify_with_the_laurent_model(self):
+        """The laurent model cancels chords in any case, so the page does not say that simplify did it."""
+        url = '/?n_strands=4&crossings=1,1&num_strands_per_handle=2&sh=true&simplify=true'
+        for model in ('laurent', 'truncation'):
+            with self.subTest(model=model):
+                html = self.client.get(f'{url}&sh_handle_model={model}').get_data(as_text=True)
+                self.assertEqual('makes no difference to symplectic homology' in html, model == 'laurent')
+                self.assertEqual('after cancelling pairs' in html, model != 'laurent')
 
     def test_simplify(self):
         url = '/?link=m3_1&surgery_ch=true&surgery_max_weight=4'
