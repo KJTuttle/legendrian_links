@@ -6,10 +6,14 @@ import doctest
 import functools
 import itertools
 import math
+import os
 import random
+import subprocess
+import sys
 import unittest
 
 import numpy as np
+import pytest
 import sympy
 from sympy.polys.matrices import DomainMatrix
 from sympy.polys.matrices.normalforms import invariant_factors as sympy_invariant_factors
@@ -17,7 +21,14 @@ from sympy.polys.matrices.normalforms import invariant_factors as sympy_invarian
 import legendrian_links as ll
 from helpers import generators_by_index
 from legendrian_links.algebra import DGA, Differential, integral
-from legendrian_links.algebra.integral import AbelianGroup, divisibility_chain, homology_groups, invariant_factors
+from legendrian_links.algebra.homotopy import homology_dimensions
+from legendrian_links.algebra.integral import (
+    AbelianGroup,
+    divisibility_chain,
+    homology_groups,
+    integral_augmentations,
+    invariant_factors,
+)
 from legendrian_links.surgery.sparse_rank import SparseMatrix, rank_exact, rank_mod_p
 from test_plat_to_grid import LINKS
 
@@ -477,6 +488,201 @@ class TestUnsupportedDGAs(unittest.TestCase):
         for message, dga in refused_dgas():
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 dga.integral_homology({})
+
+    def test_search(self):
+        for message, dga in refused_dgas():
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                integral_augmentations(dga, 1)
+
+
+# ---- the search ----
+
+def search(name, bound, **limits):
+    return integral_augmentations(diagram(name).lch_dga, bound, **limits)
+
+
+def values_by_loop(name, bound):
+    """The values of all augmentations with this bound, from a plain loop over all values of the chords of degree 0 and
+    the polynomials that the solver uses."""
+    dga = diagram(name).lch_dga
+    dga.set_aug_data()
+    polynomials = sympy.lambdify(list(dga.aug_symbols_to_comm_symbols.values()), dga.aug_polys)
+    n_chords = len(dga.aug_symbols_to_comm_symbols)
+    return [values for values in itertools.product(range(-bound, bound + 1), repeat=n_chords)
+            if not any(polynomials(*values))]
+
+
+class TestSearch(unittest.TestCase):
+
+    def check_counts(self, name, counts):
+        dga = diagram(name).lch_dga
+        chords = [g for g, degree in dga.gradings.items() if degree == 0]
+        for bound, count in counts.items():
+            with self.subTest(name=name, bound=bound):
+                found = search(name, bound)
+                self.assertTrue(found.complete)
+                self.assertEqual((len(found.augmentations), found.bound, found.stopped_by), (count, bound, None))
+                rows = [tuple(aug.values()) for aug in found.augmentations]
+                self.assertTrue(rows == sorted(set(rows)))    # assertEqual would compare long lists line by line
+                for aug in found.augmentations:
+                    self.assertEqual(list(aug), chords)
+                    self.assertTrue(all(type(v) is int and abs(v) <= bound for v in aug.values()))
+                    self.assertTrue(dga.is_augmentation(aug))
+
+    def test_counts(self):
+        for name, counts in (('trefoil', (9, 21, 34)), ('m(8_21)', (45, 185, 427)), ('m8_21', (45, 185, 427)),
+                             ('4_1', (3, 5, 7)), ('K9_46', (12, 40, 84)), ('m10_132_nv', (0, 0, 0)),
+                             ('unknot', (1, 1, 1))):
+            self.check_counts(name, dict(zip((1, 2, 3), counts, strict=True)))
+        self.check_counts('trefoil', {0: 0})
+        self.assertEqual(search('unknot', 1).augmentations, ({},))
+
+    def test_count_of_a_large_search(self):
+        self.check_counts('K13n3158', {1: 4050})
+
+    def test_plain_loop(self):
+        for name, bound in (('trefoil', 1), ('trefoil', 4), ('4_1', 1), ('m(8_21)', 1), ('m8_21', 1)):
+            with self.subTest(name=name, bound=bound):
+                self.assertEqual([tuple(aug.values()) for aug in search(name, bound).augmentations],
+                                 values_by_loop(name, bound))
+
+    def test_max_augmentations(self):
+        everything = search('trefoil', 1)
+        self.assertEqual(search('trefoil', 1, max_augmentations=9), everything)
+        for limit in (0, 1, 8):
+            found = search('trefoil', 1, max_augmentations=limit)
+            self.assertEqual((len(found.augmentations), found.complete, found.stopped_by),
+                             (limit, False, 'max_augmentations'))
+            self.assertTrue(all(aug in everything.augmentations for aug in found.augmentations))
+
+    def test_max_steps(self):
+        """The three chords get values one after the other, and the last one completes the equation, so there are
+        3 + 9 + 27 steps."""
+        everything = search('trefoil', 1)
+        self.assertEqual(search('trefoil', 1, max_steps=39), everything)
+        for limit in (0, 20, 38):
+            found = search('trefoil', 1, max_steps=limit)
+            self.assertEqual((found.complete, found.stopped_by), (False, 'max_steps'))
+            self.assertLessEqual(len(found.augmentations), 9)
+            self.assertTrue(all(aug in everything.augmentations for aug in found.augmentations))
+        self.assertTrue(search('unknot', 1, max_steps=0).complete)
+
+    def test_wrong_bounds_and_limits(self):
+        for name in ('bound', 'max_augmentations', 'max_steps'):
+            for limit, error in ((-1, ValueError), (1.0, TypeError), (True, TypeError), (None, TypeError)):
+                with self.assertRaisesRegex(error, name):
+                    integral_augmentations(diagram('trefoil').lch_dga, **{'bound': 1, name: limit})
+
+    def test_hash_seed(self):
+        """What is found before a limit is the same in processes with different hash seeds."""
+        code = """if True:
+            from legendrian_links.algebra.integral import integral_augmentations
+            from test_integral import diagram
+            for name in ('m(8_21)', 'K9_46', '11n118'):
+                for limits in ({'max_augmentations': 7}, {'max_steps': 150}):
+                    found = integral_augmentations(diagram(name).lch_dga, 2, **limits)
+                    print(name, found.stopped_by, [list(aug.items()) for aug in found.augmentations])"""
+        paths = os.pathsep.join([os.path.dirname(os.path.abspath(__file__)), *sys.path])
+        processes = [subprocess.Popen(
+            [sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            env={**os.environ, 'PYTHONHASHSEED': seed, 'PYTHONPATH': paths}) for seed in ('1', '2', '3')]
+        outputs = [process.communicate()[0] for process in processes]
+        self.assertEqual(outputs[0].count('max_augmentations'), 3)
+        self.assertEqual(outputs[0].count('max_steps'), 3)
+        self.assertEqual(outputs, outputs[:1] * 3)
+
+
+class TestTwoDiagrams(unittest.TestCase):
+
+    def test_m8_21(self):
+        """Two diagrams of one knot. Their lists for one bound differ, but some homologies are in both."""
+        homologies = []
+        for name in ('m(8_21)', 'm8_21'):
+            dga = diagram(name).lch_dga
+            homologies.append([dga.integral_homology(aug) for aug in search(name, 3).augmentations])
+        for n in (2, 3):
+            for found in homologies:
+                self.assertIn({1: group(1), 0: group(2, n), -1: group(0, n)}, found)
+        self.assertNotEqual(*({str(h) for h in found} for found in homologies))
+
+
+# ---- the published theorems, on samples of augmentations ----
+
+def dimensions_over_field(homology, p):
+    """{degree: dimension} over F_p by universal coefficients: if p divides n, Z/n in degree k counts in degrees k and
+    k + 1."""
+    dimensions = {}
+    for k, summand in homology.items():
+        divisible = sum(n % p == 0 for n in summand.torsion)
+        for degree, dimension in ((k, summand.rank + divisible), (k + 1, divisible)):
+            dimensions[degree] = dimensions.get(degree, 0) + dimension
+    return {k: dimension for k, dimension in dimensions.items() if dimension}
+
+
+class TestTheorems(unittest.TestCase):
+
+    def check_linearized(self, homology):
+        """BC, Theorem 1.1, Corollary 2.2 and Section 3.1."""
+        rank = {k: homology.get(k, group(0)).rank for k in range(-15, 16)}
+        torsion = {k: homology.get(k, group(0)).torsion for k in range(-15, 16)}
+        self.assertLess(max(map(abs, homology)), 15)
+        self.assertEqual(rank[1], rank[-1] + 1)
+        self.assertTrue(all(rank[k] == rank[-k] for k in range(2, 16)))
+        self.assertEqual(rank[0] % 2, 0)
+        self.assertTrue(all(torsion[k] == torsion[-k - 1] for k in range(15)))
+
+    def check_pair(self, homology, exchanged):
+        """BC, the proof of Corollary 2.2."""
+        for k in {*homology, *(-k - 1 for k in exchanged)} - {0, -1}:
+            self.assertEqual(homology.get(k, group(0)).torsion, exchanged.get(-k - 1, group(0)).torsion)
+
+    def check(self, name, bound, n_samples):
+        """The theorems for ordered pairs of augmentations and for the first of each pair, and universal coefficients
+        against the ranks over F_p. Returns how many homologies have torsion."""
+        augmentations = search(name, bound).augmentations
+        dga, tb = diagram(name).lch_dga, diagram(name).knots[0]['tb']
+        rng = random.Random(f'{name} {bound}')
+        with_torsion = 0
+        for _ in range(n_samples if augmentations else 0):
+            aug_1, aug_2 = rng.choice(augmentations), rng.choice(augmentations)
+            linearized, pair = dga.integral_homology(aug_1), dga.integral_homology(aug_1, aug_2)
+            with self.subTest(name=name, aug_1=aug_1, aug_2=aug_2):
+                self.check_linearized(linearized)
+                self.check_pair(pair, dga.integral_homology(aug_2, aug_1))
+                for homology, right in ((linearized, aug_1), (pair, aug_2)):
+                    with_torsion += any(summand.torsion for summand in homology.values())
+                    self.assertEqual(sum((-1) ** (k % 2) * summand.rank for k, summand in homology.items()), tb)
+                    for p in (2, 3, 5):
+                        self.assertEqual(dimensions_over_field(homology, p), homology_dimensions(
+                            diagram(name, p).lch_dga.bilin_poincare_poly(aug_1, right)))
+        return with_torsion
+
+    def test_samples(self):
+        """Knots with torsion whose searches are short, and a few of links.json. The slow test has all the knots."""
+        with_torsion = [self.check(name, 2, 8) for name in ('trefoil', 'm(8_21)', 'm8_21', 'L_1', 'L_2', 'L_4')]
+        self.assertGreater(sum(with_torsion), 20, with_torsion)
+        for name in ('unknot', '4_1', 'm6_1_2', 'K9_46', 'K10_140_1', 'K14n18212'):
+            self.check(name, 1, 4)
+
+    @pytest.mark.slow
+    def test_more_samples(self):
+        links = [name for name in PLATS if diagram(name).n_components > 1]
+        self.assertEqual(links, ['polyfillable', 'poly_double_trefoil'])
+        with_torsion = {name: sum(self.check(name, bound, 15) for bound in (1, 2))
+                        for name in PLATS if name not in links}
+        for name in ('m(8_21)', 'm8_21', 'L_1', 'L_2', 'L_3', 'L_4', 'L_2 # L_2', 'm(9_45)', '11n118'):
+            self.assertGreater(with_torsion[name], 0, with_torsion)
+
+    def test_no_chords_of_negative_degree(self):
+        """LN, Proposition 2.9."""
+        for name in ('unknot', 'trefoil', 'm3_1', 'T(2,5)'):
+            dga, tb = diagram(name).lch_dga, diagram(name).knots[0]['tb']
+            self.assertGreaterEqual(min(dga.gradings.values()), 0)
+            expected = {1: group(1), 0: group(tb + 1)} if tb > -1 else {1: group(1)}
+            augmentations = search(name, 2).augmentations
+            self.assertTrue(augmentations)
+            for aug in augmentations:
+                self.assertEqual(dga.integral_homology(aug), expected)
 
 
 class TestDocstrings(unittest.TestCase):

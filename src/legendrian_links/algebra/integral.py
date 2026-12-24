@@ -29,11 +29,11 @@ Sources:
 from __future__ import annotations
 
 import operator
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
-from math import gcd
-from typing import TYPE_CHECKING, Any
+from math import gcd, prod
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from ..surgery.sparse_rank import SparseMatrix
 from .complexes import SparseGradedLayout
@@ -269,3 +269,149 @@ def integral_homology(
     _, right_2 = dga.bilinearized_factors(values_2)
     gradings, _ = dga.indexed_differential_words()
     return homology_groups(gradings, dga._bilin_columns(left_1, right_2))
+
+
+# ---- the search for augmentations ----
+
+class _Equation(NamedTuple):
+    """The equation e(d x) = 0 for a chord x of degree 1: the sum of coefficient * product of the values of the letters
+    is 0. Generators are numbered by their position."""
+    terms: tuple[tuple[tuple[int, ...], int], ...]    # (letters, coefficient), with no letters for the constant term
+    chords: tuple[int, ...]    # the chords in it, in order
+
+    def holds(self, values: Mapping[int, int]) -> bool:
+        """Whether the equation is true for these values, one for each of its chords."""
+        return sum(coefficient * prod(values[x] for x in letters) for letters, coefficient in self.terms) == 0
+
+
+@dataclass(frozen=True)
+class IntegralAugmentations:
+    """The answer of integral_augmentations: augmentations with all values between -bound and bound. These are all of
+    them if stopped_by is None. Otherwise it names the limit that stopped the search, 'max_augmentations' or
+    'max_steps', and there can be more."""
+    augmentations: tuple[dict[Symbol, int], ...]
+    bound: int
+    stopped_by: str | None = None
+
+    @property
+    def complete(self) -> bool:
+        """Whether all the values between -bound and bound were searched."""
+        return self.stopped_by is None
+
+
+def _check_limit(name: str, limit: int) -> None:
+    """Raise TypeError or ValueError unless limit is an integer that is at least 0."""
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        raise TypeError(f"{name} must be an integer, not {limit!r}")
+    if limit < 0:
+        raise ValueError(f"{name} must be at least 0, not {limit}")
+
+
+def _augmentation_equations(dga: DGA) -> list[_Equation]:
+    """The different equations e(d x) = 0 for the chords x of degree 1, in the order of dga.gradings, without 0 = 0. The
+    terms with a letter of nonzero degree are left out, since e is 0 there. For x of another degree every term of d x
+    has such a letter. The values commute, so the letters are sorted and equal terms are added up."""
+    gradings, words = dga.indexed_differential_words()
+    constants = dga.differential_constants()
+    equations: dict[_Equation, None] = {}    # a dict keeps the order
+    for x, terms in words.items():
+        if gradings[x] != 1:
+            continue
+        coefficients: dict[tuple[int, ...], int] = {(): constants[x]}
+        for coefficient, word in terms:
+            if all(gradings[y] == 0 for y in word):
+                letters = tuple(sorted(word))
+                coefficients[letters] = coefficients.get(letters, 0) + coefficient
+        kept = tuple(sorted((letters, c) for letters, c in coefficients.items() if c))
+        if kept:
+            equations[_Equation(kept, tuple(sorted({y for letters, _ in kept for y in letters})))] = None
+    return list(equations)
+
+
+def _search(equations: Sequence[_Equation], chords: Sequence[int], bound: int) -> Iterator[tuple[int, ...] | None]:
+    """A depth-first search for the values between -bound and bound of the chords that solve the equations. It yields
+    None before each step, which gives one value to one chord, and the values of all the chords for each solution."""
+    if any(not equation.chords for equation in equations):
+        return    # a nonzero constant would have to be 0
+    values: dict[int, int] = {}
+
+    def next_chord() -> int | None:
+        """The first open chord of the first equation with the fewest open chords. If no equation has one, the first
+        open chord, and None if every chord has a value."""
+        unsolved = [chords_left for equation in equations
+                    if (chords_left := [x for x in equation.chords if x not in values])]
+        return next((x for x in (min(unsolved, key=len) if unsolved else chords) if x not in values), None)
+
+    def level(chord: int) -> tuple[int, Iterator[int], list[_Equation]]:
+        """The chord, the values to try, and the equations in which it is the last open chord."""
+        return chord, iter(range(-bound, bound + 1)), [
+            equation for equation in equations
+            if chord in equation.chords and all(x == chord or x in values for x in equation.chords)]
+
+    chord = next_chord()
+    if chord is None:
+        yield ()
+        return
+    levels = [level(chord)]
+    while levels:
+        chord, to_try, equations_to_test = levels[-1]
+        value = next(to_try, None)
+        if value is None:
+            levels.pop()
+            del values[chord]
+            continue
+        yield None
+        values[chord] = value
+        if all(equation.holds(values) for equation in equations_to_test):
+            following = next_chord()
+            if following is None:
+                yield tuple(values[x] for x in chords)
+            else:
+                levels.append(level(following))
+
+
+def integral_augmentations(
+    dga: DGA, bound: int, max_augmentations: int = 10_000, max_steps: int = 1_000_000
+) -> IntegralAugmentations:
+    """The integer augmentations of a knot with all values between -bound and bound.
+
+    A knot can have infinitely many integer augmentations. The list is complete only for this bound, and only if the
+    result says so (complete). So an empty list does not show that the knot has no integer augmentation. The list for
+    one bound depends on the diagram: it is not an invariant of the knot.
+
+    Each augmentation is {chord: int} with one entry for each chord of degree 0, in the order of dga.gradings. The list
+    is sorted by these values, compared chord by chord in this order. If a limit stops the search, the list has the ones
+    that were found first, sorted in the same way.
+
+    The search goes depth first through the chords of degree 0, on the equations e(d x) = 0 for the chords x of
+    degree 1. It takes the first equation with the fewest open chords and gives its first open chord the values from
+    -bound up. After each value it tests the equations in which all chords now have values. Chords in no equation take
+    every value.
+
+    :param max_augmentations: the most augmentations to list. If there are exactly this many, the list is complete
+    :param max_steps: the most steps, each of which gives one value to one chord
+
+    ValueError for a DGA that check_supported refuses, and TypeError or ValueError for a wrong bound or limit.
+    """
+    check_supported(dga)
+    for name, limit in (('bound', bound), ('max_augmentations', max_augmentations), ('max_steps', max_steps)):
+        _check_limit(name, limit)
+    generators = list(dga.gradings)
+    chords = [i for i, g in enumerate(generators) if dga.gradings[g] == 0]
+    found: list[tuple[int, ...]] = []
+    steps = 0
+    stopped_by = None
+    for solution in _search(_augmentation_equations(dga), chords, bound):
+        if solution is None:
+            if steps == max_steps:
+                stopped_by = 'max_steps'
+                break
+            steps += 1
+        else:
+            if len(found) == max_augmentations:
+                stopped_by = 'max_augmentations'
+                break
+            found.append(solution)
+    keys = [generators[i] for i in chords]
+    return IntegralAugmentations(tuple(dict(zip(keys, solution, strict=True)) for solution in sorted(found)), bound,
+                                 stopped_by)
