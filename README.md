@@ -131,7 +131,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 
 - **Spelling:** capitals, spaces and parentheses do not matter, so `m3_1`, `m(3_1)` and `M3_1` are the same. Subscripts and LaTeX work too, as in `m3₁`, `$m(3_1)$` and `m(3_{1})`.
 - **Common names:** unknot, trefoil (the right-handed one, unless you type left-handed, left or negative), T(2,3) for the right-handed trefoil, figure eight, stevedore, Hopf link, Whitehead link and Solomon's link.
-- **Searching:** the menu lists links whose names or descriptions start with what you type, and numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
+- **Searching:** the menu lists links with a name, or a word in their name or description, that starts with what you type. So `double trefoil` finds `poly_double_trefoil`, but `3_1` does not find `L6a3_1`. Numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
 - **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
 - **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
 - **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.

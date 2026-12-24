@@ -136,14 +136,18 @@ def find_names(text: str) -> list[Found]:
 
 
 def has_words(words: Sequence[str], name: str, note: str) -> bool:
-    """Whether a link has every word of a search: its name, with or without its m or K, starts with the word, or its
-    note has a word that does. A number must be all of a number of the note, so 1 does not find tb -1 or tb 10."""
+    """Whether a link has every word of a search: its name, with or without its m or K, starts with the word, or a word
+    inside its name does, as in poly_double_trefoil, or one in its note. What starts with a digit is not looked for
+    inside names, so 3_1 does not find L6a3_1. A number must be all of a number of the note, so 1 does not find tb -1 or
+    tb 10."""
     plain = plain_form(name)
     names = (plain, plain.removeprefix('m'), plain.removeprefix('k'))
     for word in words:
         start = plain_form(word)
         in_note = (r'(?<![\w-])' if word[0].isdigit() else r'(?<!\w)') + re.escape(word) + r'(?!\d)'
-        if not (start and any(text.startswith(start) for text in names)) and not re.search(in_note, note.lower()):
+        in_name = start and (any(text.startswith(start) for text in names) or
+                             (start[0].isalpha() and f'_{start}' in plain))
+        if not in_name and not re.search(in_note, note.lower()):
             return False
     return True
 
