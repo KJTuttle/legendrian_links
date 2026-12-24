@@ -17,24 +17,34 @@ TB. tb(L+) - tb(L-) = -chi(S) (Chantraine, Theorem 1.3). S is connected and orie
 with g >= 0 its genus. So there is no cobordism if tb(L+) < tb(L-), and otherwise g = (tb(L+) - tb(L-)) / 2. This is an
 integer, because tb of a knot with rotation number 0 is odd.
 
+ALEXANDER, only for g = 0. Then S is a smooth concordance, so L+ # -L- is a slice knot (Fox and Milnor, Section 3), and
+the product D of the two Alexander polynomials is f(t) f(1/t) up to a sign and a power of t, for an integer polynomial f
+(Fox and Milnor, Theorem 2). So there is no cobordism if D is not of this form (satisfies_fox_milnor).
+
 Sources:
 
 - Pan: Y. Pan, "The augmentation category map induced by exact Lagrangian cobordisms", arXiv:1606.05884v2. The theorem
   numbers are those of this version.
 - Chantraine: B. Chantraine, "Lagrangian concordance of Legendrian knots", arXiv:math/0611848v3.
+- Fox and Milnor: R. Fox and J. Milnor, "Singularities of 2-spheres in 4-space and cobordism of knots", Osaka J. Math. 3
+  (1966), 257-267.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from typing import NamedTuple
 
+from .knot_diagrams import alexander_polynomial
 from .plat_diagram import PlatDiagram
+from .symmetry_test import _product, irreducible_factors
 
 
 class CobordismReason(Enum):
     """The tests of cobordism_test, in their order, each with what it means when it fails."""
     TB = 'tb of the top knot is smaller than tb of the bottom knot'
+    ALEXANDER = 'the genus would be 0, and the Alexander polynomials do not allow a concordance'
 
 
 class CobordismStep(NamedTuple):
@@ -59,6 +69,7 @@ class CobordismResult:
     genus: int | None = None    # the genus that a cobordism would have, None for TB
     tested: tuple[CobordismStep, ...] = ()
     skipped: tuple[SkippedStep, ...] = ()
+    polynomials: tuple[dict[int, int], dict[int, int]] | None = None    # for ALEXANDER, both Alexander polynomials
 
 
 def _check_knot(pd: PlatDiagram) -> None:
@@ -74,6 +85,26 @@ def _check_knot(pd: PlatDiagram) -> None:
         raise ValueError(f"cobordism_test needs knots with rotation number 0, not rotation number {pd.knots[0]['rot']}")
 
 
+# ---- the Alexander polynomials ----
+
+def satisfies_fox_milnor(bottom: Sequence[int], top: Sequence[int]) -> bool:
+    """Whether the product D of two Alexander polynomials of knots is f(t) f(1/t) up to a sign and a power of t, for an
+    integer polynomial f. The polynomials are given by their coefficients from power 0 up.
+
+    D has this form exactly when every irreducible factor h over the integers that is symmetric up to sign,
+    t^(deg h) h(1/t) = +- h(t), has an even multiplicity. The other factors come in pairs h(t), t^(deg h) h(1/t) of
+    equal multiplicity, because D is symmetric. D(1) = 1 leaves no constant factor but 1 and -1."""
+    return all(multiplicity % 2 == 0 for h, multiplicity in irreducible_factors(_product(bottom, top))
+               if h[::-1] in (h, [-c for c in h]))
+
+
+def _coefficients(polynomial: dict[int, int]) -> list[int]:
+    """The coefficients of an alexander_polynomial from power 0 up."""
+    return [polynomial.get(power, 0) for power in range(max(polynomial) + 1)]
+
+
+# ---- the test ----
+
 def cobordism_test(bottom: PlatDiagram, top: PlatDiagram) -> CobordismResult:
     """Look for a printed reason why there is no exact Lagrangian cobordism of Maslov number 0, connected and
     orientable, from the Legendrian knot bottom up to the Legendrian knot top (module docstring).
@@ -82,7 +113,9 @@ def cobordism_test(bottom: PlatDiagram, top: PlatDiagram) -> CobordismResult:
     is None, no reason was found, which does not mean that a cobordism exists. The first test that finds a reason ends
     the function. The tests are:
 
-    1. TB: tb of the top knot is at least tb of the bottom knot.
+    1. TB: tb of the top knot is at least tb of the bottom knot. This also gives the genus g.
+    2. ALEXANDER, only for g = 0: the condition of Fox and Milnor on the Alexander polynomials of concordant knots. For
+       g > 0 it does not apply, and the result lists it neither in tested nor in skipped.
 
     Raises TypeError for anything but two PlatDiagrams, and ValueError for a link, with 1-handles and for a rotation
     number other than 0.
@@ -99,4 +132,9 @@ def cobordism_test(bottom: PlatDiagram, top: PlatDiagram) -> CobordismResult:
     genus, remainder = divmod(tb[1] - tb[0], 2)
     if remainder:
         raise RuntimeError(f"tb of a knot with rotation number 0 is odd, but the two knots have tb {tb}")
+    if genus == 0:
+        tested.append(CobordismStep(CobordismReason.ALEXANDER))
+        polynomials = alexander_polynomial(bottom), alexander_polynomial(top)
+        if not satisfies_fox_milnor(*map(_coefficients, polynomials)):
+            return CobordismResult(CobordismReason.ALEXANDER, tb, genus, tuple(tested), polynomials=polynomials)
     return CobordismResult(None, tb, genus, tuple(tested))
