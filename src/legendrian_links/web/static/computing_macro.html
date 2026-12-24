@@ -1,0 +1,11 @@
+{# What a page says while a result is computing. app.js asks data-progress how far it is. computing: from computing_state #}
+{% macro computing_status(computing, query, label) -%}
+<p role="status" data-progress="/api/progress?{{ query }}" data-refresh="{{ computing['refresh'] }}" data-label="{{ label }}">
+  <span class="message" aria-live="off">{{ computing["message"] }}</span>
+  This page shows the result when it is ready. You can leave and come back to the same address later.</p>
+{%- endmacro %}
+
+{# Without JavaScript the page reloads itself instead #}
+{% macro computing_refresh(computing) -%}
+{% if computing %}<noscript><meta http-equiv="refresh" content="{{ computing['refresh'] }}"></noscript>{% endif %}
+{%- endmacro %}

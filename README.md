@@ -131,7 +131,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 
 - **Spelling:** capitals, spaces and parentheses do not matter, so `m3_1`, `m(3_1)` and `M3_1` are the same. Subscripts and LaTeX work too, as in `m3₁`, `$m(3_1)$` and `m(3_{1})`.
 - **Common names:** unknot, trefoil (the right-handed one, unless you type left-handed, left or negative), T(2,3) for the right-handed trefoil, figure eight, stevedore, Hopf link, Whitehead link and Solomon's link.
-- **Searching:** the menu lists links whose names or descriptions start with what you type, and numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
+- **Searching:** the menu lists links with a name, or a word in their name or description, that starts with what you type. So `double trefoil` finds `poly_double_trefoil`, but `3_1` does not find `L6a3_1`. Numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
 - **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
 - **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
 - **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
@@ -151,7 +151,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
   - The search box also finds saved results by name or invariant.
   - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
-- **Slow computations:** one that takes more than a few seconds shows a "still computing" page, which opens the result when it is ready. You can use the form meanwhile. Stop ends the computation, also for anyone else who waits for the same result.
+- **Slow computations:** one that takes more than a few seconds shows a "still computing" page, which opens the result when it is ready. You can use the form meanwhile. Stop ends the computation, also for anyone else who waits for the same result. Compare and the page of saved links with the same invariants wait in the same way, and keep what you are typing.
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
 
@@ -347,7 +347,7 @@ Each computation runs in a separate process, so the [Groebner timeout](#threadin
 
 <img src="docs/figures/request_lifecycle.svg" width="80%" alt="A flow chart of a request to the web app. Invalid arguments give status 400 with the form and the reason. Otherwise, a result saved for this URL and this version of the code is shown at once with status 200. If none is saved, the request joins the running job for its URL or starts one, which waits its turn (at most LEGENDRIAN_WEB_JOBS run at once) and computes in a child process limited by LEGENDRIAN_WEB_TIMEOUT and LEGENDRIAN_WEB_MEMORY_MB. If the job is not done within LEGENDRIAN_WEB_WAIT seconds, the page shows still computing with status 202 and waits, or stops the job. When the job is done it loads again, which goes back to the saved-result check. A finished job gives status 200, and its result is saved; a job stopped by time or memory gives 503, and bad input or a failure gives 400 or 500; these are not saved">
 
-*The life of a request, from `app.py` and `jobs.py`. The "still computing" page asks `/api/progress` whether the job still runs, and then loads again. Without JavaScript it reloads every 2 seconds, which finds the result saved or joins the running job. Its Stop button posts to `/stop`.*
+*The life of a request, from `app.py` and `jobs.py`. The "still computing" page asks `/api/progress` whether the job still runs, and then loads again, unless the job was stopped. Without JavaScript it reloads every 2 seconds, which finds the result saved or joins the running job. Its Stop button posts to `/stop`.*
 
 #### Deployment notes
 

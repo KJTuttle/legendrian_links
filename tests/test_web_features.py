@@ -9,11 +9,12 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from html import unescape
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import sympy
 from werkzeug.datastructures import MultiDict
@@ -140,6 +141,21 @@ class TestJobs(unittest.TestCase):
         runner.stop('running')
         runner.stop('no such job')
         self.assertIsNone(again.error)
+
+    def test_stopped_jobs_are_kept_longer(self):
+        """So that a page in a tab that was asleep learns of the stop, and does not start the computation again."""
+        runner = jobs.JobRunner(1)
+        runner.submit('running', time.sleep, 60, 60, 0)
+        for key in ('stopped', 'done'):
+            runner.submit(key, abs, -3, 60, 0)
+        runner.stop('stopped')
+        runner.stop('running')
+        self.assertTrue(runner.get('done').wait(30))
+        for seconds, kept in ((jobs.FINISHED_JOB_SECONDS + 1, True), (jobs.STOPPED_JOB_SECONDS + 1, False)):
+            for job in filter(None, map(runner.get, ('stopped', 'done'))):
+                job.finished = time.time() - seconds
+            self.assertIsNone(runner.get('done'))
+            self.assertEqual(runner.get('stopped') is not None, kept)
 
     def test_errors_and_on_done(self):
         runner = jobs.JobRunner(1)
@@ -413,6 +429,30 @@ class TestPages(unittest.TestCase):
         with app_config(COMPUTE_TIMEOUT=0):
             self.assertFalse(computing_state(jobs.Job('a'), 'm3_1')['can_stop'])
 
+    def test_compare_and_similar_wait_as_the_main_page_does(self):
+        slow = 'link=polyfillable&n_copy=2&auto_dgas=lch%2Crsft'     # takes minutes
+        progress = f'data-progress="/api/progress?{slow.replace("&", "&amp;")}"'
+        compare = '/compare?' + urlencode({'a': unquote(slow), 'b': 'm3_1&auto_dgas=lch'})
+        with app_config(COMPUTE_WAIT=1):
+            for url in ('/similar?' + slow, compare):
+                with self.subTest(url=url):
+                    status, html = self.get(url)
+                    self.assertEqual(status, 202)
+                    self.assertEqual(html.count(progress), 1)     # the page asks only about the side that still runs
+                    self.assertIn('Still computing polyfillable · 2-copy · LCH · RSFT:', html)
+                    # Only without JavaScript does the page reload itself, over what someone types
+                    self.assertEqual(html.count('http-equiv="refresh"'), 1)
+                    self.assertIn('<noscript><meta http-equiv="refresh"', html)
+            # Stopped in another tab while the page loads: it says so, and the script does not load it again
+            APP.config['COMPUTE_WAIT'] = 60
+            timer = threading.Timer(0.5, self.client.post, args=['/stop?' + slow])
+            timer.start()
+            status, html = self.get(compare)
+            timer.join()
+        self.assertEqual(status, 503)
+        self.assertIn('data-stopped><p>Stopped. Choose another link or fewer invariants.', html)
+        self.assertNotIn('data-progress', html)
+
     def test_out_of_memory_page(self):
         # A small computation fits in the memory the process already has. This one needs about 35 MB more
         with app_config(COMPUTE_MEMORY_MB=1):
@@ -542,6 +582,25 @@ class TestPages(unittest.TestCase):
             # RSFT is not defined with 1-handles
             handles = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&auto_dgas=lch&rulings=true'
             self.assertEqual(list(offered('/compare?' + urlencode({'a': handles, 'b': handles}))), ['LCH mod 3'])
+
+    def test_compare_leaves_space_under_the_column_numbers(self):
+        # They end at the bottom edge of the drawing itself
+        svg = self.client.get('/draw.svg?link=m3_1').get_data(as_text=True)
+        self.assertRegex(svg, r'<text x="85" y="210"')
+        self.assertIn('height="210"', svg)
+        with self.client.get('/static/app.css') as response:
+            rule = re.search(r'^\.sides img \{(.*?)\}', response.get_data(as_text=True), re.MULTILINE)[1]
+        self.assertRegex(rule, r'padding-bottom: 0\.[1-9]')
+
+    def test_compare_wraps_tb_and_rot(self):
+        """That row is the only one of plain numbers, one pair for each component. The polynomials stay on one line."""
+        html = self.compared('link=L9n4_1&auto_dgas=lch', 'reverse_front=true')
+        table = html[html.index('<table class="compare">'):]
+        self.assertEqual(re.findall(r'<td class="formula wraps">(.*?)</td>', table),
+                         2 * ['tb -10, |rot| 1; tb -1, |rot| 0'])
+        with self.client.get('/static/app.css') as response:
+            css = response.get_data(as_text=True)
+        self.assertIn('table.compare td.formula:not(.wraps) { white-space: nowrap; }', css)
 
     def test_compare_offers_the_links_of_a_name(self):
         with app_config():
@@ -817,6 +876,27 @@ class TestPages(unittest.TestCase):
         self.assertEqual(links, ['diagram', 'chords', 'lch', 'lch-augmentations', 'rulings'])
         sections = re.findall(r'<section id="([\w-]+)">', html)
         self.assertEqual([section for section in sections if section != 'components'], links)
+
+    def test_counts_of_one(self):
+        with app_config():
+            self.get('/?n_strands=4&crossings=1&auto_dgas=lch')
+            pages = [self.get(url)[1] for url in (
+                '/?n_strands=4&crossings=1&auto_dgas=lch', '/?link=unknot&auto_dgas=lch',
+                '/?n_strands=1&num_strands_per_handle=1&auto_dgas=lch', '/similar?link=unknot&auto_dgas=lch',
+                '/?n_strands=2&num_strands_per_handle=2&num_one_handle=2', '/?n_strands=2&num_strands_per_handle=1',
+                '/?link=L2a1_1&orientation_flips=true', '/?grid_x=1&grid_o=1,2')]
+        for page, text in zip(pages, (
+                '4 strands, 1 crossing, 1 component.', '1 LCH generator<', '1 strand, 0 crossings, 1 component.',
+                '1 of the 3 saved results has the same tb and |rot| and agrees on every invariant',
+                'num_strands_per_handle lists 1 handle (', 'The 1 strand outside the 1-handles',
+                'orientation_flips gives 1 value, but the link has 2 components', 'X has 1 entry and O has 2'),
+                strict=True):
+            self.assertIn(text, ' '.join(page.split()))
+        self.assertIn('LCH has 1 augmentation, given by its values', ' '.join(pages[0].split()))
+        for page in pages:
+            self.assertNotRegex(re.sub(r'<.*?>', '', page), r'(?<![\w.,-])1 (LCH |RSFT |other |saved )?[a-z]+[^s]s\b')
+        with app_config():
+            self.assertIn('No other result is saved yet.', self.get('/similar?link=unknot&auto_dgas=lch')[1])
 
     def test_summary_names_the_coefficients_and_what_is_missing(self):
         def facts(query):

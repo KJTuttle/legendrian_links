@@ -1,24 +1,25 @@
 {% extends "layout.html" %}
-{% block head %}{% if computing %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% from "computing_macro.html" import computing_refresh, computing_status %}
+{% block head %}{{ computing_refresh(computing) }}{% endblock %}
 {% block title %}Same invariants{% if label %}: {{ label }}{% endif %}{% endblock %}
 {% block body %}
 <h1>Saved links with the same invariants{% if label %} as <a href="/?{{ query }}">{{ label }}</a>{% endif %}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% if computing %}<p class="computing" role="status">Still computing: {{ computing['seconds'] }} s so far. This page reloads itself.</p>{% endif %}
+{% if computing %}<div class="computing">{{ computing_status(computing, query, label) }}</div>{% endif %}
 {% if matches is defined %}
 {% if not store_enabled %}
 <p class="note">Results are not saved on this server (LEGENDRIAN_WEB_STORE is off), so there is nothing to search.</p>
 {% elif matches %}
-<p>{{ matches | length }} of the {{ n_saved }} saved results have the same tb and |rot| and agree on every invariant
+<p>{{ matches | length }} of the {{ n_saved }} saved results {{ "has" if matches | length == 1 else "have" }} the same tb and |rot| and {{ "agrees" if matches | length == 1 else "agree" }} on every invariant
   both computed:</p>
 <ul>
   {% for m in matches %}
-  <li><a href="/?{{ m['query'] }}">{{ m['label'] }}</a>, agreeing on {{ m['shared'] | length }} invariant{{ '' if m['shared'] | length == 1 else 's' }}
+  <li><a href="/?{{ m['query'] }}">{{ m['label'] }}</a>, agreeing on {{ m['shared'] | length | counted("invariant") }}
     (<a href="/compare?a={{ query | urlencode }}&amp;b={{ m['query'] | urlencode }}">compare</a>)</li>
   {% endfor %}
 </ul>
 {% else %}
-<p>None of the {{ n_saved }} saved results agrees with it on every invariant both computed.</p>
+<p>{% if n_saved == 1 %}No other result is saved yet.{% else %}None of the {{ n_saved }} saved results agrees with it on every invariant both computed.{% endif %}</p>
 {% endif %}
 <details>
   <summary>The invariants compared</summary>

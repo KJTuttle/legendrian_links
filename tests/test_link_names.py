@@ -101,7 +101,13 @@ class TestLinkNames(unittest.TestCase):
         self.assertEqual(found('10_1'), ['m10_132_v', 'm10_132_nv', 'K10_140_1', 'K10_140_2'])
         self.assertEqual(found('l10n5'), found('L10n5'))
         self.assertIn('m(L10n54)_1', found('L10n5'))
-        for text in ('5_1', '7_2', '139', '(', '0_1'):
+        # The start of a word inside a name
+        for text in ('double trefoil', 'double_trefoil', 'trefoil doub', 'Double'):
+            self.assertEqual(found(text), ['poly_double_trefoil'], text)
+        self.assertEqual(found('nv'), ['m10_132_nv'])
+        for text in ('3_1', '4_1'):
+            self.assertFalse([name for name in found(text) if name.startswith(('L', 'm(L'))], text)
+        for text in ('5_1', '7_2', '139', '(', '0_1', 'ouble', 'a3'):
             self.assertEqual(found(text), [], text)
         # The start of a word of the note, or a whole number of it
         self.assertEqual(found('tref'), ['m3_1', 'poly_double_trefoil'])

@@ -25,13 +25,13 @@
   these polynomials can be missing terms. In Python, PlatDiagram takes a larger handle_max_degree.</p>
 {% endif %}
 {% if ctx["d_squared_failures"] %}
-<p class="note">For {{ ctx["d_squared_failures"] }} of the {{ ctx["n_bilin_pairs"] }} pairs of augmentations, the
-  (bi)linearized differential does not square to zero, so their polynomials are not the ranks of a homology. This can
+<p class="note">For {{ ctx["d_squared_failures"] }} of the {{ ctx["n_bilin_pairs"] | counted("pair") }} of augmentations, the
+  (bi)linearized differential does not square to zero, so {{ "its polynomial is" if ctx["d_squared_failures"] == 1 else "their polynomials are" }} not the ranks of a homology. This can
   happen in the tensor algebra (rsft_algebra=tensor).</p>
 {% endif %}
-<p>{{ ctx["name"] }} has {{ ctx["n_augs"] }} augmentations{% if ctx["deg_0_gens"] %}, given by their values on the
+<p>{{ ctx["name"] }} has {{ ctx["n_augs"] | counted("augmentation") }}{% if ctx["deg_0_gens"] %}, given by {{ "its" if ctx["n_augs"] == 1 else "their" }} values on the
   degree 0 generators{% endif %}.{% if ctx["n_augs_in_all"] is not none %} aug_fill_na keeps only these of the
-  {{ ctx["n_augs_in_all"] }} augmentations, so the polynomials above can be missing some.{% endif %}</p>
+  {{ ctx["n_augs_in_all"] | counted("augmentation") }}, so the polynomials above can be missing some.{% endif %}</p>
 <p class="aside js-only">Tap an augmentation's number to highlight its row and column in the table of pairs.</p>
 <div class="side-by-side">
 <details {% if ctx["n_augs"] <= fold_augs %}open{% endif %}>
@@ -88,7 +88,7 @@
 {% if show_disks and disks["n_disks"] %}<p class="aside js-only">Tap a term over Z to shade its disk in the drawing.</p>{% endif %}
 <button type="button" class="copy js-only" data-copy="{{ ctx['tex'] }}">Copy as LaTeX</button>
 <details {% if ctx["generators"] | length <= fold_generators %}open{% endif %}>
-<summary>{{ ctx["generators"] | length }} {{ ctx["name"] }} generators</summary>
+<summary>{{ ctx["generators"] | length | counted(ctx["name"] ~ " generator") }}</summary>
 {# On a phone the disks go below the rest of their row (app.css), which takes the table's roles away, so they are given #}
 <div class="scroll">
 <table class="differentials" role="table">

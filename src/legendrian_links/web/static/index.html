@@ -1,7 +1,8 @@
 {% extends "layout.html" %}
 {% from "guide_macro.html" import guide %}
 {% from "choices_macro.html" import choices_list %}
-{% block head %}{% if computing %}<noscript><meta http-equiv="refresh" content="{{ computing['refresh'] }}"></noscript>{% endif %}{% endblock %}
+{% from "computing_macro.html" import computing_refresh, computing_status %}
+{% block head %}{{ computing_refresh(computing) }}{% endblock %}
 {% block title %}Legendrian links{% if label %}: {{ label }}{% endif %}{% endblock %}
 {% block body %}
 {% set v = form["values"] %}
@@ -21,9 +22,8 @@
 </div>{% endif %}
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
 {% if computing %}
-<form method="post" action="/stop?{{ query }}" class="computing" data-progress="/api/progress?{{ query }}" data-refresh="{{ computing['refresh'] }}" data-label="{{ label }}">
-  <p role="status"><span class="message" aria-live="off">{{ computing["message"] }}</span>
-    This page shows the result when it is ready. You can leave and come back to the same address later.</p>
+<form method="post" action="/stop?{{ query }}" class="computing">
+  {{ computing_status(computing, query, label) }}
   {% if computing["can_stop"] %}<button type="submit">Stop</button>{% endif %}
 </form>
 {% endif %}

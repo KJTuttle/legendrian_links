@@ -85,6 +85,11 @@ class BadRequest(ValueError):
         self.choices = list(choices)
 
 
+def counted(n: int, noun: str) -> str:
+    """A number with its noun, such as '1 crossing' or '3 crossings'."""
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
 # --- Reading URL arguments ---
 
 def text_arg(args: Mapping[str, str], name: str) -> str | None:
@@ -335,7 +340,8 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
             num_one_handle = parse_int(num_one_handle_text, 'num_one_handle', 0)
             if num_one_handle != len(handles):
                 raise BadRequest(f"num_one_handle is {num_one_handle}, but num_strands_per_handle lists "
-                                 f"{len(handles)} handles (num_one_handle can be left out)", 'num_strands_per_handle')
+                                 f"{counted(len(handles), 'handle')} (num_one_handle can be left out)",
+                                 'num_strands_per_handle')
         if any(x <= 0 for x in handles):
             raise BadRequest("All strands per handle must be positive", 'num_strands_per_handle')
         if sum(handles) > n_strands:
@@ -344,8 +350,9 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
         if n_strands % 2 and not handles:
             raise BadRequest(f"A plat needs an even number of strands, not {n_strands}", 'n_strands')
         if (n_strands - sum(handles)) % 2:
-            raise BadRequest(f"The {n_strands - sum(handles)} strands outside the 1-handles cannot be closed into a "
-                             f"plat: n_strands minus the strands through 1-handles must be even", 'n_strands')
+            raise BadRequest(f"The {counted(n_strands - sum(handles), 'strand')} outside the 1-handles cannot be "
+                             f"closed into a plat: n_strands minus the strands through 1-handles must be even",
+                             'n_strands')
     else:
         name = entry_called(link or DEFAULT_LINK_KEY)
         if name is None:

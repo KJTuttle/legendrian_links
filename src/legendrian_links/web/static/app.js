@@ -154,38 +154,49 @@ document.querySelectorAll('.jump a').forEach((link) => link.addEventListener('cl
   if (folded) folded.open = true;
 }));
 
-// --- The page of a computation that still runs: it asks for the result, and opens it unless the form is in use ---
+// --- Pages that wait for computations: they ask how far each one is, and load again once all are done, unless someone
+// is typing or has the form open. After a Stop, here or in another tab, they do not load again, which would start the
+// computation once more ---
 
-function followComputation(box) {
-  const status = box.querySelector('[role=status]');
-  const {progress, refresh} = box.dataset;
-  const form = document.getElementById('form');
+function pageInUse() {
+  return Boolean(document.getElementById('form')?.open) || Array.from(document.querySelectorAll('form.pair input')).some(
+    (input) => input === document.activeElement || input.value !== input.defaultValue);
+}
 
-  async function ask() {
+// Waits for the computation that status tells about. Returns whether it was stopped
+async function waitForComputation(status) {
+  const {progress, refresh, label} = status.dataset;
+  for (;;) {
+    await new Promise((resolve) => { setTimeout(resolve, 1000 * refresh); });
     let answer = {computing: true};
     // A server that does not answer may be back at the next try
     try { answer = await (await fetch(progress)).json(); } catch { /* ask again */ }
     if (answer.computing) {
-      if (answer.message) box.querySelector('.message').textContent = answer.message;
-      setTimeout(ask, 1000 * refresh);
-      return;
+      if (answer.message) status.querySelector('.message').textContent = answer.message;
+      continue;
     }
-    box.querySelector('button')?.remove();
-    if (answer.stopped) {
-      status.textContent = 'Stopped. Choose another link or fewer invariants.';
-    } else if (form.open) {
-      const link = document.createElement('a');
-      link.href = window.location.href;
-      link.textContent = 'Show it';
-      status.replaceChildren(`The result for ${box.dataset.label} is ready. `, link);
-    } else {
-      window.location.reload();
-    }
+    status.closest('form')?.querySelector('button')?.remove();
+    status.textContent = answer.stopped ? 'Stopped. Choose another link or fewer invariants.' : `The result for ${label} is ready.`;
+    return answer.stopped;
   }
-  setTimeout(ask, 1000 * refresh);
 }
 
-document.querySelectorAll('form.computing').forEach(followComputation);
+async function followComputations(statuses) {
+  const stopped = await Promise.all(statuses.map(waitForComputation));
+  if (!statuses.length || stopped.includes(true) || document.querySelector('[data-stopped]')) return;
+  if (!pageInUse()) {
+    window.location.reload();
+    return;
+  }
+  for (const status of statuses) {
+    const link = document.createElement('a');
+    link.href = window.location.href;
+    link.textContent = 'Show it';
+    status.append(' ', link);
+  }
+}
+
+followComputations(Array.from(document.querySelectorAll('[data-progress]')));
 
 // --- Marking disks and chords in the drawing ---
 

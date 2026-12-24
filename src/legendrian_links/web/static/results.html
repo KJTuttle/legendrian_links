@@ -24,7 +24,7 @@
 <h1 class="wrap">{{ title }}</h1>
 <p class="aside">{% if link_note %}{{ link_note.rstrip('.') | links }}. {% endif %}
   {%- if n_copy > 1 %}The {{ n_copy }}-copy: {% endif %}{% if reverse_front %}Front reversed: {% endif %}
-  {{- n_strands }} strands, {{ front_crossings_list | length }} crossings, {{ knots | length }} component{% if knots | length != 1 %}s{% endif %}.
+  {{- n_strands | counted("strand") }}, {{ front_crossings_list | length | counted("crossing") }}, {{ knots | length | counted("component") }}.
   {%- if reversed_note %} {{ reversed_note | capitalize }}.{% endif %}
   {%- if svg_context["handle_boxes"] %} tb and rot are left undefined with 1-handles.{% endif %}</p>
 <dl class="facts">
@@ -54,7 +54,7 @@
   {% call fact("Bilinearized " ~ ctx["name"] ~ ", " ~ over ~ degrees) %}{{ some(ctx["bilin_poly_list"]) }}{% endcall %}
   {% endif %}
   {% if ctx["d_squared_failures"] %}
-  {% call fact("Not ranks of a homology") %}<small>&part;<sup>2</sup> &ne; 0 for {{ ctx["d_squared_failures"] }} of {{ ctx["n_bilin_pairs"] }} pairs</small>{% endcall %}
+  {% call fact("Not ranks of a homology") %}<small>&part;<sup>2</sup> &ne; 0 for {{ ctx["d_squared_failures"] }} of {{ ctx["n_bilin_pairs"] | counted("pair") }}</small>{% endcall %}
   {% endif %}
   {% endif %}
   {% endfor %}

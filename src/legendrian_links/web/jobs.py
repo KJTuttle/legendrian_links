@@ -36,6 +36,8 @@ DEFAULT_JOBS = 2
 # How long a finished job is kept in memory for the page that waits on it, in seconds. Results that went well are
 # also saved in the store; errors are kept only this long, so the same request is computed again afterwards.
 FINISHED_JOB_SECONDS = 120.0
+# How long a stopped job is kept, in seconds: a page that waits on it in a tab or phone asleep asks only when it wakes
+STOPPED_JOB_SECONDS = 3600.0
 # How often a running computation looks whether the user stopped it, in seconds
 STOP_CHECK_SECONDS = 0.2
 
@@ -298,10 +300,11 @@ class JobRunner:
                        if other.state == 'queued' and other.submitted < job.submitted)
 
     def _forget_old(self) -> None:
-        """Drop jobs that finished more than FINISHED_JOB_SECONDS ago. Call with the lock held."""
+        """Drop jobs that finished more than FINISHED_JOB_SECONDS ago, or STOPPED_JOB_SECONDS if they were stopped.
+        Call with the lock held."""
         now = time.time()
-        for key in [key for key, job in self._jobs.items()
-                    if job.finished is not None and now - job.finished > FINISHED_JOB_SECONDS]:
+        for key in [key for key, job in self._jobs.items() if job.finished is not None and
+                    now - job.finished > (STOPPED_JOB_SECONDS if job.stop.is_set() else FINISHED_JOB_SECONDS)]:
             del self._jobs[key]
 
     def _run[T](self, job: Job, func: Callable[[T], Any], arg: T, timeout: float, memory_mb: int,

@@ -62,7 +62,7 @@ class GridDiagram:
         n = len(X)
         base = 1 if one_based else 0
         if len(O) != n:
-            raise ValueError(f"X has {n} entries and O has {len(O)}")
+            raise ValueError(f"X has {n} {'entry' if n == 1 else 'entries'} and O has {len(O)}")
         for name, perm in (('X', X), ('O', O)):
             if sorted(perm) != list(range(base, base + n)):
                 raise ValueError(f"{name} must list each row {base}, ..., {base + n - 1} once")

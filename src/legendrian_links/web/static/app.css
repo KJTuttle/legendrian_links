@@ -57,7 +57,7 @@ summary { cursor: pointer; color: var(--link); padding: 0.3rem 0; }
 .note { background: var(--note-paper); border-color: var(--note-edge); }
 .computing { background: var(--busy-paper); border-color: var(--busy-edge); }
 form.computing { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.2rem; }
-form.computing p { flex: 1 1 18rem; margin: 0; }
+.computing p { flex: 1 1 18rem; margin: 0; }
 .aside, .hint { color: var(--soft); }
 .hint { font-size: 0.9em; margin: 0.4rem 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
@@ -213,8 +213,9 @@ table.pairs td.picked-both { background: var(--pick-both); }
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0 2rem; }
 .pair .side-name { display: inline-block; min-width: 4.2rem; }
 .pair label { display: block; margin: 0.5rem 0; }
-.sides img { max-width: 100%; height: auto; }
-table.compare td.formula { white-space: nowrap; }
+/* The column numbers stand on the bottom edge of a drawing */
+.sides img { max-width: 100%; height: auto; padding-bottom: 0.4rem; }
+table.compare td.formula:not(.wraps) { white-space: nowrap; }
 tr.differ td { background: var(--wrong-paper); }
 td.missing { color: var(--soft); }
 
