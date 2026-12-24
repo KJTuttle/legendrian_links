@@ -36,6 +36,8 @@ DEFAULT_JOBS = 2
 # How long a finished job is kept in memory for the page that waits on it, in seconds. Results that went well are
 # also saved in the store; errors are kept only this long, so the same request is computed again afterwards.
 FINISHED_JOB_SECONDS = 120.0
+# How often a running computation looks whether the user stopped it, in seconds
+STOP_CHECK_SECONDS = 0.2
 
 
 def read_number_env(name: str, default: float) -> float:
@@ -62,6 +64,10 @@ def read_memory_mb() -> int:
 
 class ComputationTimeout(Exception):
     """The computation ran past the time limit and was stopped."""
+
+
+class ComputationStopped(Exception):
+    """The user stopped the computation."""
 
 
 class ComputationCrashed(Exception):
@@ -158,10 +164,12 @@ def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb:
     connection.close()
 
 
-def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memory_mb: int = 0) -> R:
+def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memory_mb: int = 0,
+                           stop: threading.Event | None = None) -> R:
     """func(arg), run in a child process that is stopped after timeout seconds (ComputationTimeout) and may use at
-    most memory_mb MB of memory (ComputationOutOfMemory; 0 for no limit). With timeout 0, or in a browser, run here
-    with no limits. func must be a module-level function, and arg and the result picklable."""
+    most memory_mb MB of memory (ComputationOutOfMemory; 0 for no limit). Setting stop ends it too
+    (ComputationStopped). With timeout 0, or in a browser, run here with no limits, and stop does nothing. func must be
+    a module-level function, and arg and the result picklable."""
     if not timeout or IN_BROWSER:
         return func(arg)
     context = mp_context()
@@ -169,9 +177,13 @@ def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memor
     process = context.Process(target=_run_child, args=(func, arg, sender, memory_mb, timeout), daemon=True)
     process.start()
     sender.close()
+    end = time.monotonic() + timeout
     try:
-        if not receiver.poll(timeout):
-            raise ComputationTimeout(timeout)
+        while not receiver.poll(min(STOP_CHECK_SECONDS, max(0.0, end - time.monotonic()))):
+            if stop is not None and stop.is_set():
+                raise ComputationStopped
+            if time.monotonic() >= end:
+                raise ComputationTimeout(timeout)
         try:
             result = receiver.recv()
         except EOFError:
@@ -197,7 +209,7 @@ def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memor
 @dataclass
 class Job:
     """One request computing in the background. state is 'queued', 'running' or 'done'; when done, result holds what
-    the computation returned, or error the exception that stopped it."""
+    the computation returned, or error the exception that stopped it. stop is set when the user stops it."""
     key: str
     submitted: float = field(default_factory=time.time)
     started: float | None = None
@@ -206,6 +218,7 @@ class Job:
     result: Any = None
     error: BaseException | None = None
     done_event: threading.Event = field(default_factory=threading.Event, repr=False)
+    stop: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def wait(self, seconds: float) -> bool:
         """Wait up to seconds for the job to finish; whether it has."""
@@ -238,11 +251,12 @@ class JobRunner:
 
     def submit[T](self, key: str, func: Callable[[T], Any], arg: T, timeout: float, memory_mb: int,
                   on_done: Callable[[Job], None] | None = None) -> Job:
-        """The job for key: the existing one if there is one, else a new job running func(arg)."""
+        """The job for key: the existing one, unless there is none or it was stopped, else a new job running
+        func(arg)."""
         with self._lock:
             self._forget_old()
             job = self._jobs.get(key)
-            if job is not None:
+            if job is not None and not job.stop.is_set():
                 return job
             job = Job(key)
             self._jobs[key] = job
@@ -255,11 +269,26 @@ class JobRunner:
         return job
 
     def forget(self, key: str) -> None:
-        """Drop a finished job, so the next request for key computes again."""
+        """Drop a finished job, so the next request for key computes again. A stopped one is kept for the other pages
+        that wait on it, and does not keep that request from computing."""
         with self._lock:
             job = self._jobs.get(key)
-            if job is not None and job.state == 'done':
+            if job is not None and job.state == 'done' and not job.stop.is_set():
                 del self._jobs[key]
+
+    def stop(self, key: str) -> None:
+        """Stop the job for key, if one is running or waiting. A page that waits on it finds the error
+        ComputationStopped."""
+        with self._lock:
+            job = self._jobs.get(key)
+            if job is None or job.state == 'done':
+                return
+            job.stop.set()
+            if job.state == 'queued':
+                job.error = ComputationStopped()
+                job.finished = time.time()
+                job.state = 'done'
+                job.done_event.set()
 
     def queue_position(self, job: Job) -> int:
         """How many jobs were submitted before this one and are still waiting for their turn (0 when it is next or
@@ -278,10 +307,13 @@ class JobRunner:
     def _run[T](self, job: Job, func: Callable[[T], Any], arg: T, timeout: float, memory_mb: int,
                 on_done: Callable[[Job], None] | None) -> None:
         with self._slots:
-            job.started = time.time()
-            job.state = 'running'
+            with self._lock:
+                if job.stop.is_set():
+                    return
+                job.started = time.time()
+                job.state = 'running'
             try:
-                job.result = run_with_timeout(func, arg, timeout, memory_mb)
+                job.result = run_with_timeout(func, arg, timeout, memory_mb, job.stop)
             except Exception as e:
                 job.error = e
             job.finished = time.time()

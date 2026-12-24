@@ -11,7 +11,7 @@ from unittest import mock
 from legendrian_links.surgery.assemble import SurgeryResult
 from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
-from legendrian_links.web.arguments import KNOWN_ARGS
+from legendrian_links.web.arguments import KNOWN_ARGS, parse_int_list
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
 
@@ -58,6 +58,21 @@ class TestWebInputChecks(unittest.TestCase):
         self.assert_bad('/?n_strands=3', 'n_strands')
         self.assert_bad('/?n_strands=4&crossings=1&n_copy=0', 'n_copy must be at least 1')
         self.assert_bad('/?n_strands=4&crossings=1&n_copy=-1', 'n_copy must be at least 1')
+
+    def test_lists_of_numbers(self):
+        for text in ('1,1,1', '1, 1, 1', '1 1 1', ' [1, 1, 1] ', '[1 1 1]'):
+            self.assertEqual(parse_int_list(text, 'crossings'), [1, 1, 1], text)
+        self.assertEqual(self.get('/?n_strands=4&crossings=1+1+1')[0], 200)
+        self.assertEqual(self.get('/?grid_x=5+4+3+2+1&grid_o=[2,1,5,4,3]')[0], 200)
+        self.assert_bad('/?n_strands=4&crossings=1;1;1', 'crossings must be whole numbers separated by commas or '
+                                                         'spaces, such as 1,1,1, not &#39;1;1;1&#39;')
+        for text in ('1,1,1,', '1,,1', '[]'):
+            self.assert_bad(f'/?n_strands=4&crossings={text}', 'crossings has an empty entry')
+
+    def test_odd_number_of_strands(self):
+        self.assert_bad('/?n_strands=3', 'A plat needs an even number of strands, not 3')
+        self.assert_bad('/?n_strands=4&num_strands_per_handle=3', 'minus the strands through 1-handles must be even')
+        self.assertEqual(self.get('/?n_strands=3&num_strands_per_handle=1')[0], 200)
 
     def test_crossings_need_strands(self):
         self.assert_bad('/?crossings=1,1,1', 'n_strands')
@@ -308,6 +323,15 @@ class TestWebGuide(unittest.TestCase):
             for anchor in re.findall(r'guide\("([^"]+)"', template.read_text()):
                 with self.subTest(template=template.name, anchor=anchor):
                     self.assertIn(anchor, headings)
+
+    def test_results_link_to_their_conventions(self):
+        for query, handles in (('link=m3_1&auto_dgas=lch', False),
+                               ('n_strands=4&crossings=1,1,1&num_strands_per_handle=2&lch_signs=true', True)):
+            html = self.client.get('/?' + query).get_data(as_text=True)
+            self.assertIn('#conventions"', html)
+            self.assertEqual('#handle-generators-c0_i_j_l"' in html, handles)
+        html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
+        self.assertIn('>How to read the polynomials</a>', html)
 
     def test_examples_work(self):
         html = self.client.get('/').get_data(as_text=True)

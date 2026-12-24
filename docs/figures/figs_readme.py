@@ -742,8 +742,8 @@ def _flow_arrow(points, label='', label_at=None, anchor='start', color=INK):
 
 def fig_request_lifecycle():
     """request_lifecycle.svg (README, Saved results): what the web app does with a request, from app.py (home,
-    get_result, finished_result) and jobs.py (JobRunner, run_with_timeout). The still-computing page reloads itself,
-    which is a new request for the same URL: it finds the saved result, or joins the job that is still running."""
+    get_result, finished_result) and jobs.py (JobRunner, run_with_timeout). The still-computing page loads again when
+    the job is done, which is a new request for the same URL: it finds the saved result, or takes the error."""
     cx = 300
     body = ''
     body += _box(cx, 34, 250, 38, ['A request for a URL'], fill='#f6f6f6', stroke='#999999')
@@ -756,7 +756,7 @@ def fig_request_lifecycle():
     body += _box(cx, 422, 380, 66, ['A child process computes', 'stopped after LEGENDRIAN_WEB_TIMEOUT seconds',
                                     'or above LEGENDRIAN_WEB_MEMORY_MB'])
     body += _diamond(cx, 528, 270, 84, ['Done within', 'LEGENDRIAN_WEB_WAIT', 'seconds?'])
-    body += _box(620, 528, 250, 66, ['Status 202', '"still computing" page,', 'reloads itself every 2 seconds'],
+    body += _box(620, 528, 250, 66, ['Status 202', '"still computing" page,', 'which waits, or stops the job'],
                  fill='#fff7e6', stroke=COLORS[1])
     outcomes = [
         (130, ['Status 200', 'finished: saved and shown'], '#e8f5e9', COLORS[2]),
@@ -773,9 +773,9 @@ def fig_request_lifecycle():
     body += _flow_arrow([(cx, 363), (cx, 387)])
     body += _flow_arrow([(cx, 455), (cx, 484)])
     body += _flow_arrow([(cx + 135, 528), (493, 528)], 'no', (cx + 148, 518))
-    # The reload is a new request for the same URL: back to the saved-result check.
+    # Loading it again is a new request for the same URL: back to the saved-result check.
     body += _flow_arrow([(745, 528), (775, 528), (775, 160), (cx + 40, 160), (cx + 40, 178)], color=COLORS[1])
-    body += text(783, 344, 'reload', size=12, fill=COLORS[1], anchor='start', weight='bold')
+    body += text(783, 344, 'done', size=12, fill=COLORS[1], anchor='start', weight='bold')
     body += _flow_arrow([(cx, 570), (cx, 598), (130, 598), (130, 623)], 'yes', (cx + 8, 584))
     body += _flow_arrow([(cx, 598), (360, 598), (360, 623)])
     body += _flow_arrow([(360, 598), (590, 598), (590, 623)])

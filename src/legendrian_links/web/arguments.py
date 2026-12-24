@@ -13,7 +13,7 @@ from typing import Any
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.rsft import RSFT_ONE_HANDLES_MESSAGE
 from legendrian_links.surgery import parse_degrees
-from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, entry_called, find_names, plain_form
+from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, entry_called, find_names, has_words, plain_form
 
 # What a bare / shows, as URL arguments
 HOME_ARGS = {'link': 'm3_1', 'auto_dgas': 'lch'}
@@ -128,11 +128,16 @@ def int_arg(args: Mapping[str, str], name: str, default: int, low: int | None = 
 
 
 def parse_int_list(text: str, name: str) -> list[int]:
-    """Comma-separated integers, such as '1,1,1'."""
-    parts = [part.strip() for part in text.split(',')]
+    """Integers separated by commas or spaces, such as '1,1,1' or '1 1 1', with or without the brackets of a list."""
+    inner = text.strip().removeprefix('[').removesuffix(']')
+    parts = [part.strip() for part in (inner.split(',') if ',' in inner else inner.split() or [''])]
     if any(not part for part in parts):
         raise BadRequest(f"{name} has an empty entry: {text!r}", name)
-    return [parse_int(part, name) for part in parts]
+    try:
+        return [int(part) for part in parts]
+    except ValueError:
+        raise BadRequest(f"{name} must be whole numbers separated by commas or spaces, such as 1,1,1, not {text!r}",
+                         name) from None
 
 
 def parse_flag_list(text: str, name: str) -> list[bool]:
@@ -276,7 +281,7 @@ def is_prime(p: int) -> bool:
 
 def unused_name(name: str) -> BadRequest:
     """Why a link name does not give one link: several have it, only mirrors or the like do, or none does. Then it
-    lists the links whose name or note contains every word of it."""
+    lists the links that have every word of it (has_words)."""
     found = find_names(name)
     same = [item for item in found if item.same]
     if same:
@@ -286,9 +291,9 @@ def unused_name(name: str) -> BadRequest:
         return BadRequest(f"No link here is called {name!r}, only {near}", 'link', choices=found)
     words = name.lower().split()
     matches = [Found(key, entry['note'], same=False, mirror=False) for key, entry in LINK_NAMES.items()
-               if words and all(word in f"{key} {entry['note']}".lower() for word in words)]
+               if words and has_words(words, key, entry['note'])]
     if not matches:
-        return BadRequest(f"Unknown link {name!r}: choose one from the list in the form", 'link')
+        return BadRequest(f"Unknown link {name!r}. You can give it as a plat or a grid diagram instead", 'link')
     count = '1 link matches' if len(matches) == 1 else f'{len(matches)} links match'
     more = f", such as these {MAX_CHOICES}" if len(matches) > MAX_CHOICES else ''
     return BadRequest(f"Unknown link {name!r}, but {count} it{more}", 'link', choices=matches[:MAX_CHOICES])
@@ -336,6 +341,8 @@ def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
         if sum(handles) > n_strands:
             raise BadRequest(f"The 1-handles take {sum(handles)} strands, more than n_strands = {n_strands}",
                              'num_strands_per_handle', 'n_strands')
+        if n_strands % 2 and not handles:
+            raise BadRequest(f"A plat needs an even number of strands, not {n_strands}", 'n_strands')
         if (n_strands - sum(handles)) % 2:
             raise BadRequest(f"The {n_strands - sum(handles)} strands outside the 1-handles cannot be closed into a "
                              f"plat: n_strands minus the strands through 1-handles must be even", 'n_strands')
@@ -525,14 +532,22 @@ def diagram_name(req: LinkRequest, longest: int = 40, export: bool = False) -> s
     return text if len(text) <= longest else text[:longest - 1] + '…'
 
 
+def reversed_note(req: LinkRequest) -> str:
+    """The components that orientation_flips reverses, such as 'knot 1 reversed' or 'knots 0, 1 reversed', else ''."""
+    knots = [str(knot) for knot, flip in enumerate(req.orientation_flips or []) if flip]
+    return f"knot{'s' if len(knots) > 1 else ''} {', '.join(knots)} reversed" if knots else ''
+
+
 def request_label(req: LinkRequest, export: bool = False) -> str:
-    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. export: see
-    diagram_name."""
+    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. The exports keep their own
+    form, without the reversed components; see also diagram_name."""
     parts = [diagram_name(req, export=export)]
     if req.n_copy > 1:
         parts.append(f"{req.n_copy}-copy")
     if req.reverse_front:
         parts.append('front reversed')
+    if not export and (note := reversed_note(req)):
+        parts.append(note)
     if req.lazy_disks:
         parts.append('drawing only')
     if req.lch_signs:

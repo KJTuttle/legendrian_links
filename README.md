@@ -129,8 +129,9 @@ The form fills in the [URL arguments](#url-arguments), so you can share or bookm
 
 Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots, and the Thistlethwaite table for links. There, 3_1 is the left-handed trefoil, and an `m` means the mirror. Other tables can differ: [KnotInfo](https://knotinfo.math.indiana.edu/)'s 3_1 is right-handed.
 
-- **Spelling:** capitals, spaces and parentheses do not matter, so `m3_1`, `m(3_1)` and `M3_1` are the same.
-- **Common names:** unknot, trefoil (the right-handed one, unless you type left-handed), figure eight, stevedore, Hopf link, Whitehead link and Solomon's link.
+- **Spelling:** capitals, spaces and parentheses do not matter, so `m3_1`, `m(3_1)` and `M3_1` are the same. Subscripts and LaTeX work too, as in `m3₁`, `$m(3_1)$` and `m(3_{1})`.
+- **Common names:** unknot, trefoil (the right-handed one, unless you type left-handed, left or negative), T(2,3) for the right-handed trefoil, figure eight, stevedore, Hopf link, Whitehead link and Solomon's link.
+- **Searching:** the menu lists links whose names or descriptions start with what you type, and numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
 - **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
 - **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
 - **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
@@ -140,7 +141,8 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 - **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that can still change with the weight cap is marked "not stable" (see [Conventions and checks](#conventions-and-checks)).
 - **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), the address of the result to copy, and the Python code for the same result, which runs with no time limit.
 - **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
-- **Links to the sections** (3), which stay in view.
+- **Links to the sections** (3), which stay in view. The differentials and the polynomials link to the parts of this README that explain them.
+- **Reversed components** (`orientation_flips`) are named under the title and in the lists of saved results.
 - **The drawing** (4): fits the page, or is wrapped into rows when it would be too small to read. The menu changes this, and "Full size" scrolls sideways. "Keep in view" keeps the drawing beside the chords and differentials, when it and the links take at most half the screen. Your browser keeps both choices (in its local storage).
 - **Clickable chords and disks** (5): tap a chord to circle it, or a term over $\mathbb{Z}$ in the LCH differentials to shade its disk.
 - **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
@@ -149,7 +151,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
   - The search box also finds saved results by name or invariant.
   - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
-  - A computation that takes more than a few seconds shows a "still computing" page, which reloads itself until done.
+- **Slow computations:** one that takes more than a few seconds shows a "still computing" page, which opens the result when it is ready. You can use the form meanwhile. Stop ends the computation, also for anyone else who waits for the same result.
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
 
@@ -165,7 +167,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/editor` | Draw a plat by tapping the front projection, then compute it. Starts from `n_strands` and `crossings`, or `link`. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
-| `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. |
+| `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and Stop lead to it. |
 | `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). |
 
 The export pages and `/similar` take the results page's URL arguments.
@@ -173,7 +175,8 @@ The export pages and `/similar` take the results page's URL arguments.
 #### Comparing links
 
 - Give each side as a link name, a page's URL or its URL arguments, such as `4_1&auto_dgas=lch`.
-- A side that asks for nothing compares LCH and rulings mod 2 with `ruling_rho` 0 and 1 (it adds `auto_dgas=lch&rulings=true`).
+- A side that gives only a link computes what the other side computes, without the options that belong to one link (`aug_fill_na`, `rsft_partition`, `sh_loop_class` and `sh_conjugacy_class`). If neither side asks for anything, both compute LCH and rulings mod 2 with `ruling_rho` 0 and 1 (`auto_dgas=lch&rulings=true`).
+- When the two agree on everything, the page links to the same comparison with ruling polynomials, RSFT or LCH mod 3.
 - In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
 - Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot the polynomials and rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
 - For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`) and for a given `rsft_partition`.
@@ -305,6 +308,7 @@ The web app uses `window=2` for both `surgery_ch` and `sh` (see [What is compute
 
 - True/false arguments are true when they read `True`, `1`, `yes` or `on`, and false when they read `False`, `0`, `no` or `off` (in any case). Anything else is refused.
 - A bad argument (a crossing out of range, a number where a list is expected, an `orientation_flips` list of the wrong length) returns the form with the reason and the field marked (HTTP 400).
+- Lists of numbers take commas or spaces, with or without brackets: `1,1,1`, `1 1 1` and `[1,1,1]` are the same.
 - An unknown argument gets a note and is otherwise ignored.
 
 ### Limits, performance and configuration
@@ -324,7 +328,7 @@ To keep the server responsive, each computation is limited. A computation stoppe
 | Plat size (after `n_copy`) | 40 strands, 500 crossings | fixed |
 | Grid size | n ≤ 20 for an n × n grid (arc index n); coordinates 0 to 19 for `grid` | fixed |
 | `n_copy` | 4 (`PlatDiagram` itself has no limit) | fixed |
-| Time per computation | 120 seconds | `LEGENDRIAN_WEB_TIMEOUT` (seconds; 0 for none, which also computes in the server's own process with no memory limit) |
+| Time per computation | 120 seconds | `LEGENDRIAN_WEB_TIMEOUT` (seconds; 0 for none, which also computes in the server's own process with no memory limit and no Stop button) |
 | Memory per computation | 1024 MB | `LEGENDRIAN_WEB_MEMORY_MB` (0 for none). Linux enforces it; macOS may not, and Windows has none. |
 | Computations at once | 2 (others wait their turn) | `LEGENDRIAN_WEB_JOBS` |
 | Wait before showing "still computing" | 4 seconds | `LEGENDRIAN_WEB_WAIT` |
@@ -341,9 +345,9 @@ Each computation runs in a separate process, so the [Groebner timeout](#threadin
 - Results are tied to a fingerprint of the code. After any code change they are no longer shown, and they are removed first when the store is full.
 - Only finished results are saved. A computation stopped by a limit restarts when its page is reopened.
 
-<img src="docs/figures/request_lifecycle.svg" width="80%" alt="A flow chart of a request to the web app. Invalid arguments give status 400 with the form and the reason. Otherwise, a result saved for this URL and this version of the code is shown at once with status 200. If none is saved, the request joins the running job for its URL or starts one, which waits its turn (at most LEGENDRIAN_WEB_JOBS run at once) and computes in a child process limited by LEGENDRIAN_WEB_TIMEOUT and LEGENDRIAN_WEB_MEMORY_MB. If the job is not done within LEGENDRIAN_WEB_WAIT seconds, the page shows still computing with status 202 and reloads itself every 2 seconds, which goes back to the saved-result check. A finished job gives status 200, and its result is saved; a job stopped by time or memory gives 503, and bad input or a failure gives 400 or 500; these are not saved">
+<img src="docs/figures/request_lifecycle.svg" width="80%" alt="A flow chart of a request to the web app. Invalid arguments give status 400 with the form and the reason. Otherwise, a result saved for this URL and this version of the code is shown at once with status 200. If none is saved, the request joins the running job for its URL or starts one, which waits its turn (at most LEGENDRIAN_WEB_JOBS run at once) and computes in a child process limited by LEGENDRIAN_WEB_TIMEOUT and LEGENDRIAN_WEB_MEMORY_MB. If the job is not done within LEGENDRIAN_WEB_WAIT seconds, the page shows still computing with status 202 and waits, or stops the job. When the job is done it loads again, which goes back to the saved-result check. A finished job gives status 200, and its result is saved; a job stopped by time or memory gives 503, and bad input or a failure gives 400 or 500; these are not saved">
 
-*The life of a request, from `app.py` and `jobs.py`. A reload of the "still computing" page finds the result saved, or joins the job that is still running.*
+*The life of a request, from `app.py` and `jobs.py`. The "still computing" page asks `/api/progress` whether the job still runs, and then loads again. Without JavaScript it reloads every 2 seconds, which finds the result saved or joins the running job. Its Stop button posts to `/stop`.*
 
 #### Deployment notes
 
@@ -1373,14 +1377,12 @@ For anyone with old pickles or results:
 - How do we store augmentations more efficiently? Maybe as `SubsNode`s? The sweep's list is an integer array, which takes little memory. The solver's compressed augmentations can expand enormously.
 - Is there any way to speed up the computations of Poincaré polynomials? This should boil down to speeding up `rref` computations.
 - Copy more knot tables. Grids are now converted to plats (`grid_diagrams.py`), so grids from any table can be read.
-- Sort the data in the tables of the web interface.
 - RSFT: integer coefficients with orientation signs (this requires theoretical work), 1-handles, and Ng's LSFT. No published construction defines RSFT for links in $\#^k(S^1\times S^2)$: Avdek's planar diagram algebra is for contactizations R x W, and Ekholm and Ng treat 1-handles only for LCH (hence the [`NotImplementedError`](#what-is-and-is-not-computed)).
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`).
   - The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
   - `DGA.set_all_bilin` checks `d^2 = 0` for each (bi)linearized complex and logs a warning when it fails, listing the pairs in `bilin_d_squared_failures`; the results page says how many pairs fail: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5). The polynomials are still computed.
-- In the web interface, users could flip components or reverse the front on the drawing.
 
 ### Cleanup, performance, and testing
 

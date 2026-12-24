@@ -20,7 +20,7 @@ from werkzeug.datastructures import MultiDict
 
 import legendrian_links as ll
 from legendrian_links.web import jobs
-from legendrian_links.web.app import APP, side_args
+from legendrian_links.web.app import APP, computing_state, side_args
 from legendrian_links.web.arguments import (
     LINK_NAMES,
     LinkRequest,
@@ -115,6 +115,32 @@ class TestJobs(unittest.TestCase):
         for job in (first, second, third):
             self.assertTrue(job.wait(10))
 
+    def test_stop(self):
+        runner = jobs.JobRunner(1)
+        running = runner.submit('running', time.sleep, 60, 60, 0)
+        while running.state != 'running':
+            time.sleep(0.01)
+        waiting = runner.submit('waiting', time.sleep, 0, 60, 0)
+        began = time.monotonic()
+        # The one that waits ends at once, and never runs
+        runner.stop('waiting')
+        self.assertTrue(waiting.wait(0))
+        self.assertIsInstance(waiting.error, jobs.ComputationStopped)
+        self.assertIsNone(waiting.started)
+        # The one that runs ends soon, which frees its place. The same request then starts afresh
+        runner.stop('running')
+        self.assertTrue(running.wait(30))
+        self.assertIsInstance(running.error, jobs.ComputationStopped)
+        again = runner.submit('running', abs, -3, 60, 0)
+        self.assertIsNot(again, running)
+        self.assertTrue(again.wait(30))
+        self.assertEqual(again.result, 3)
+        self.assertLess(time.monotonic() - began, 30)
+        # Nothing to stop
+        runner.stop('running')
+        runner.stop('no such job')
+        self.assertIsNone(again.error)
+
     def test_errors_and_on_done(self):
         runner = jobs.JobRunner(1)
         seen = []
@@ -203,6 +229,20 @@ class TestArguments(unittest.TestCase):
                                                                           'link=m3_1'), 'code'))
         self.assertNotEqual(request_key(req, 'code'), request_key(req, 'other code'))
         self.assertNotEqual(request_key(req, 'code'), request_key(request_of('link=m3_1&auto_dgas=lch'), 'code'))
+
+    def test_reversed_components_are_named(self):
+        for flips, note in (('false,true', 'knot 1 reversed'), ('true,true', 'knots 0, 1 reversed'),
+                            ('false,false', '')):
+            query = f'link=L2a1_1&auto_dgas=lch&orientation_flips={flips}'
+            req = request_of(query)
+            self.assertEqual(request_label(req), ' · '.join(filter(None, ('L2a1_1', note, 'LCH'))))
+            # The exports keep the label they had
+            self.assertEqual(request_label(req, export=True), 'L2a1_1 · LCH')
+            with app_config():
+                html = APP.test_client().get('/?' + query).get_data(as_text=True)
+            summary = html[html.index('<section class="summary"'):html.index('<dl class="facts">')]
+            self.assertEqual(f'2 components. {note.capitalize()}.' in summary, bool(note))
+            self.assertEqual('reversed' in summary, bool(note))
 
     def test_plat_without_crossings_has_a_whole_title(self):
         for query, title, exported in (
@@ -345,6 +385,34 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn('Saved result: computed', html)
 
+    def test_stop_a_computation(self):
+        slow = 'link=polyfillable&n_copy=2&auto_dgas=lch%2Crsft'     # takes minutes
+        with app_config(COMPUTE_WAIT=0):
+            def progress():
+                return json.loads(self.client.get('/api/progress?' + slow).data)
+            self.assertEqual(progress(), {'computing': False, 'stopped': False})   # asking starts nothing
+            status, html = self.get('/?' + slow)
+            self.assertEqual(status, 202)
+            self.assertIn(f'action="/stop?{slow.replace("&", "&amp;")}"', html)
+            self.assertIn('>Stop</button>', html)
+            # Without JavaScript the page still reloads itself
+            self.assertRegex(html, r'<noscript><meta http-equiv="refresh"')
+            self.assertTrue(progress()['computing'])
+            self.assertIn('polyfillable · 2-copy · LCH · RSFT', progress()['message'])
+            self.assertEqual(self.client.get('/stop?' + slow).status_code, 405)    # a link must not stop it
+            self.assertTrue(progress()['computing'])
+            response = self.client.post('/stop?' + slow)
+            self.assertEqual((response.status_code, response.location), (303, f'/form?{slow}&stopped=true'))
+            self.assertEqual(progress(), {'computing': False, 'stopped': True})
+            status, html = self.get(response.location)
+            self.assertEqual(status, 200)
+            self.assertIn('Stopped. Choose another link or fewer invariants.', html)
+            self.assertNotIn('is not one the page reads', html)
+            self.assertRegex(html, r'name="link"[^>]* value="polyfillable"')
+        # With no time limit the computation runs in the server, where nothing can stop it
+        with app_config(COMPUTE_TIMEOUT=0):
+            self.assertFalse(computing_state(jobs.Job('a'), 'm3_1')['can_stop'])
+
     def test_out_of_memory_page(self):
         # A small computation fits in the memory the process already has. This one needs about 35 MB more
         with app_config(COMPUTE_MEMORY_MB=1):
@@ -439,6 +507,66 @@ class TestPages(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn('Unknown link', html)
 
+    def test_compare_with_the_options_of_the_other_side(self):
+        a = 'm3_1&auto_dgas=lch&coeff_mod=3&surgery_ch=true&surgery_max_weight=4'
+        with app_config():
+            for sides in ({'a': a, 'b': 'm5_2_1'}, {'a': 'm5_2_1', 'b': a}):
+                _, html = self.get('/compare?' + urlencode(sides))
+                self.assertIn('m5_2_1 · LCH mod 3 · surgery CH</a>', html)
+                self.assertEqual(html.count('Computed with the options of the other side'), 1)
+                self.assertNotIn('not computed', html)
+            # What the side says itself stays, and what belongs to one link is not taken over
+            _, html = self.get('/compare?' + urlencode({'a': a, 'b': 'm5_2_1&coeff_mod=2'}))
+            self.assertIn('m5_2_1 · LCH · surgery CH</a>', html)
+            _, html = self.get('/compare?' + urlencode({
+                'a': 'polyfillable&auto_dgas=rsft&rsft_partition=0,1&orientation_flips=true,false', 'b': 'm3_1'}))
+            self.assertIn('m3_1 · RSFT</a>', html)
+            # A drawing, or a link that is not there, has no options to take
+            for other in ('4_1&lazy_disks=true', 'no_such_link&auto_dgas=rsft'):
+                _, html = self.get('/compare?' + urlencode({'a': 'm3_1', 'b': other}))
+                self.assertIn('m3_1 · LCH · rulings</a>', html)
+                self.assertIn('compares LCH and rulings', html)
+
+    def test_compare_offers_more_invariants(self):
+        def offered(url):
+            _, html = self.get(url)
+            verdict = html[html.index('They agree on every invariant'):html.index('<table class="compare">')]
+            return {name: unescape(url) for url, name in re.findall(r'<a href="(.*?)">(.*?)</a>', verdict)}
+        with app_config():
+            more = offered('/compare?' + urlencode({'a': 'm3_1&auto_dgas=lch', 'b': 'm3_1&reverse_front=true'}))
+            self.assertEqual(list(more), ['ruling polynomials', 'RSFT', 'LCH mod 3'])
+            _, html = self.get(more['RSFT'])
+            self.assertIn('m3_1 · LCH · RSFT</a>', html)
+            self.assertIn('m3_1 · front reversed · LCH · RSFT</a>', html)
+            self.assertEqual(list(offered(offered(more['RSFT'])['LCH mod 3'])), ['ruling polynomials'])
+            # RSFT is not defined with 1-handles
+            handles = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&auto_dgas=lch&rulings=true'
+            self.assertEqual(list(offered('/compare?' + urlencode({'a': handles, 'b': handles}))), ['LCH mod 3'])
+
+    def test_compare_offers_the_links_of_a_name(self):
+        with app_config():
+            status, html = self.get('/compare?' + urlencode({'a': 'm3_1', 'b': 'whitehead&auto_dgas=lch'}))
+            self.assertEqual(status, 400)
+            error = html[html.index('<div class="error"'):html.index('</main>')]
+            self.assertIn("3 links here are called 'whitehead'. Choose one:", unescape(error))
+            self.assertIn('3_1 is the left-handed trefoil', error)
+            links = {name: unescape(url) for url, name in re.findall(r'<a href="(.*?)">(.*?)</a>', error)}
+            self.assertEqual(links, {name: '/compare?' + urlencode({
+                'a': 'm3_1', 'b': urlencode({'link': name, 'auto_dgas': 'lch'})})
+                for name in ('L5a1_1', 'L5a1_2', 'm(L5a1)_1')})
+            status, html = self.get(links['L5a1_2'])
+        self.assertEqual(status, 200)
+        self.assertIn('L5a1_2 · LCH</a>', html)
+
+    def test_compare_degrees_after_surgery(self):
+        self.assertEqual(str(show_subscripts('dim CH_0, rank SH^2 and rank SH^-1')),
+                         'dim CH<sub>0</sub>, rank SH<sup>2</sup> and rank SH<sup>-1</sup>')
+        options = '&surgery_ch=true&surgery_max_weight=4&sh=true&sh_max_weight=4'
+        html = self.compared('link=m3_1' + options, 'reverse_front=true')
+        for text in ('dim CH<sub>0</sub> after surgery', 'rank SH<sup>-2</sup> (weight'):
+            self.assertIn(text, html)
+        self.assertNotRegex(html, r'CH_\d|SH\^')
+
     def test_compare_bare_names_and_stray_arguments(self):
         with app_config():
             status, html = self.get('/compare?a=m3_1&b=4_1&auto_dgas=lch')
@@ -465,7 +593,9 @@ class TestPages(unittest.TestCase):
         error, links = self.error_of('link=slice')
         self.assertIn('but 24 links match it, such as these 5:', error)
         self.assertEqual(len(links), 5)
-        self.assertEqual(self.error_of('link=not-a-link')[1], {})
+        error, links = self.error_of('link=5_1')
+        self.assertIn("Unknown link '5_1'. You can give it as a plat or a grid diagram instead.", error)
+        self.assertEqual(links, {})
 
     def test_link_by_common_name(self):
         with app_config():
@@ -505,6 +635,8 @@ class TestPages(unittest.TestCase):
             self.assertIn('Other tables can differ', found['about'])
             text = self.client.get('/export.json', query_string={'link': typed}).get_data(as_text=True)
             self.assertIn("m3_1 (right-handed trefoil, the mirror of Rolfsen's 3_1). Names follow", text)
+            # Not the links that only have these characters in their names, such as L6a3_1
+            self.assertEqual([item['name'] for item in found['links']], ['m3_1'])
         self.assertIn('only links that may be its mirror: K9_46 from lch.sage', self.error_of('link=9_46')[0])
         self.assertEqual(json.loads(self.client.get('/api/search?q=trefoil').data)['about'], '')
         # A saved result says it too
@@ -551,6 +683,12 @@ class TestPages(unittest.TestCase):
         status, html = self.get('/editor?link=m3_1')
         self.assertEqual(status, 200)
         self.assertIn('crossings: [1, 1, 1]', html)
+        # The form opens unfolded, with LCH ticked as on the first page, and computes nothing yet
+        self.assertIn("getElementById('open-form').href = `/form?${query()}&auto_dgas=lch`", html)
+        _, form = self.get('/form?n_strands=4&crossings=1,1,1&auto_dgas=lch')
+        self.assertIn('<details id="form" open>', form)
+        self.assertRegex(form, r'value="lch" checked')
+        self.assertNotIn('id="diagram"', form)
         status, html = self.get('/editor?n_strands=4&crossings=9')
         self.assertEqual(status, 200)
         self.assertIn('starting from an empty plat', html)
@@ -698,6 +836,12 @@ class TestPages(unittest.TestCase):
         self.assertEqual(partial['LCH augmentations, mod 2'], '2 <small>of 6, by aug_fill_na</small>')
         handle = facts('n_strands=2&num_strands_per_handle=2&orientation_flips=true,false&auto_dgas=lch')
         self.assertIn('Linearized LCH, mod 2, degrees at most 0', handle)
+
+    def test_summary_says_when_d_does_not_square_to_zero(self):
+        with app_config():
+            _, html = self.get('/?link=poly_double_trefoil&auto_dgas=rsft&rsft_algebra=tensor')
+        self.assertRegex(summary_facts(html)['Not ranks of a homology'],
+                         r'<small>&part;<sup>2</sup> &ne; 0 for \d+ of \d+ pairs</small>')
 
     def test_augmentations_link_to_the_table_of_pairs(self):
         with app_config():

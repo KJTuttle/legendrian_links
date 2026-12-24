@@ -25,6 +25,7 @@
 <p class="aside">{% if link_note %}{{ link_note.rstrip('.') | links }}. {% endif %}
   {%- if n_copy > 1 %}The {{ n_copy }}-copy: {% endif %}{% if reverse_front %}Front reversed: {% endif %}
   {{- n_strands }} strands, {{ front_crossings_list | length }} crossings, {{ knots | length }} component{% if knots | length != 1 %}s{% endif %}.
+  {%- if reversed_note %} {{ reversed_note | capitalize }}.{% endif %}
   {%- if svg_context["handle_boxes"] %} tb and rot are left undefined with 1-handles.{% endif %}</p>
 <dl class="facts">
   {% if not svg_context["handle_boxes"] %}
@@ -53,7 +54,7 @@
   {% call fact("Bilinearized " ~ ctx["name"] ~ ", " ~ over ~ degrees) %}{{ some(ctx["bilin_poly_list"]) }}{% endcall %}
   {% endif %}
   {% if ctx["d_squared_failures"] %}
-  {% call fact("Not ranks of a homology") %}<small>d<sup>2</sup> &ne; 0 for {{ ctx["d_squared_failures"] }} of {{ ctx["n_bilin_pairs"] }} pairs</small>{% endcall %}
+  {% call fact("Not ranks of a homology") %}<small>&part;<sup>2</sup> &ne; 0 for {{ ctx["d_squared_failures"] }} of {{ ctx["n_bilin_pairs"] }} pairs</small>{% endcall %}
   {% endif %}
   {% endif %}
   {% endfor %}
@@ -148,7 +149,7 @@
 {% for ctx in dgas %}
 <section id="{{ ctx['name'] | lower }}">
 <h2>{{ ctx["name"] }} differentials</h2>
-{{ dga_macro.differentials(ctx, disks if ctx["name"] == "LCH" else none) }}
+{{ dga_macro.differentials(ctx, disks if ctx["name"] == "LCH" else none, svg_context["handle_boxes"]) }}
 </section>
 {% endfor %}
 </div>

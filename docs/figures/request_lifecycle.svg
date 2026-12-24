@@ -31,7 +31,7 @@
 <rect x="495.0" y="495.0" width="250" height="66" rx="9" fill="#fff7e6" stroke="#d9622b" stroke-width="1.4"/>
 <text x="620.0" y="512.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 202</text>
 <text x="620.0" y="528.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">"still computing" page,</text>
-<text x="620.0" y="544.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">reloads itself every 2 seconds</text>
+<text x="620.0" y="544.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">which waits, or stops the job</text>
 <rect x="25.0" y="625.0" width="210" height="50" rx="9" fill="#e8f5e9" stroke="#2a9d5c" stroke-width="1.4"/>
 <text x="130.0" y="642.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">Status 200</text>
 <text x="130.0" y="658.0" font-size="12" fill="#444444" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">finished: saved and shown</text>
@@ -55,7 +55,7 @@
 <path d="M 435.0 528.0 L 493.0 528.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
 <text x="448.0" y="518.0" font-size="12" fill="#777777" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">no</text>
 <path d="M 745.0 528.0 L 775.0 528.0 L 775.0 160.0 L 340.0 160.0 L 340.0 178.0" fill="none" stroke="#d9622b" stroke-width="1.5" marker-end="url(#arrow-d9622b)"/>
-<text x="783.0" y="344.0" font-size="12" fill="#d9622b" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle">reload</text>
+<text x="783.0" y="344.0" font-size="12" fill="#d9622b" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle">done</text>
 <path d="M 300.0 570.0 L 300.0 598.0 L 130.0 598.0 L 130.0 623.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>
 <text x="308.0" y="584.0" font-size="12" fill="#777777" text-anchor="start" font-weight="bold" font-style="normal" dominant-baseline="middle" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round">yes</text>
 <path d="M 300.0 598.0 L 360.0 598.0 L 360.0 623.0" fill="none" stroke="#222222" stroke-width="1.5" marker-end="url(#arrow-222222)"/>

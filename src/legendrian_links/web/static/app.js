@@ -81,7 +81,10 @@ function setUpSearch(box) {
       value: l.name,
       html: `${escape(l.name)}${l.note ? ` <span class="detail">${escape(l.note.slice(0, 80))}</span>` : ''}`,
     }));
-    open(items.length > 0);
+    if (!items.length && input.value.trim()) {
+      addHeading('Nothing here matches.' + (mode === 'link' ? ' You can give the link as a plat or a grid diagram instead.' : ''));
+    }
+    open(menu.hasChildNodes());
   }
 
   function search() {
@@ -150,6 +153,39 @@ document.querySelectorAll('.jump a').forEach((link) => link.addEventListener('cl
   const folded = document.querySelector(link.getAttribute('href')).querySelector('details:not([open])');
   if (folded) folded.open = true;
 }));
+
+// --- The page of a computation that still runs: it asks for the result, and opens it unless the form is in use ---
+
+function followComputation(box) {
+  const status = box.querySelector('[role=status]');
+  const {progress, refresh} = box.dataset;
+  const form = document.getElementById('form');
+
+  async function ask() {
+    let answer = {computing: true};
+    // A server that does not answer may be back at the next try
+    try { answer = await (await fetch(progress)).json(); } catch { /* ask again */ }
+    if (answer.computing) {
+      if (answer.message) box.querySelector('.message').textContent = answer.message;
+      setTimeout(ask, 1000 * refresh);
+      return;
+    }
+    box.querySelector('button')?.remove();
+    if (answer.stopped) {
+      status.textContent = 'Stopped. Choose another link or fewer invariants.';
+    } else if (form.open) {
+      const link = document.createElement('a');
+      link.href = window.location.href;
+      link.textContent = 'Show it';
+      status.replaceChildren(`The result for ${box.dataset.label} is ready. `, link);
+    } else {
+      window.location.reload();
+    }
+  }
+  setTimeout(ask, 1000 * refresh);
+}
+
+document.querySelectorAll('form.computing').forEach(followComputation);
 
 // --- Marking disks and chords in the drawing ---
 

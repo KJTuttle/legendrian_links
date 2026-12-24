@@ -7,7 +7,8 @@ at once. Otherwise compute.compute_results runs in the background (jobs.JobRunne
 and memory limit; the page waits a few seconds for it, and after that shows "still computing" and reloads until the
 result is ready. Finished results are saved (store.ResultStore).
 
-Other pages: /form (the form alone), /api/search (the link search of the form), /compare (two links side by side),
+Other pages: /form (the form alone), /stop (ends a computation), /api/progress (whether one still runs), /api/search
+(the link search of the form), /compare (two links side by side),
 /similar (saved results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and
 /export.json, /export.csv, /export.tex.
 
@@ -23,7 +24,7 @@ from functools import lru_cache, partial
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlencode
 
-from flask import Flask, Response, jsonify, make_response, request
+from flask import Flask, Response, jsonify, make_response, redirect, request
 from markupsafe import Markup
 from werkzeug.datastructures import MultiDict
 
@@ -55,6 +56,7 @@ from legendrian_links.web.arguments import (
     parse_request,
     request_key,
     request_label,
+    text_arg,
 )
 from legendrian_links.web.compute import (
     HANDLE_TINTS,
@@ -79,6 +81,7 @@ from legendrian_links.web.jobs import (
     TIMEOUT_ENV,
     ComputationCrashed,
     ComputationOutOfMemory,
+    ComputationStopped,
     ComputationTimeout,
     Job,
     JobRunner,
@@ -87,7 +90,7 @@ from legendrian_links.web.jobs import (
     read_timeout,
     run_with_timeout,
 )
-from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names
+from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names, has_words
 from legendrian_links.web.store import (
     ResultStore,
     SavedResult,
@@ -105,8 +108,10 @@ __all__ = ['APP', 'DEFAULT_LINK_KEY', 'MAX_COEFF_MOD', 'MAX_COPY', 'MAX_CROSSING
 
 WAIT_ENV = 'LEGENDRIAN_WEB_WAIT'
 DEFAULT_WAIT = 4.0
-# The still-computing page reloads itself after this many seconds
+# The still-computing page asks for the result, or without JavaScript reloads itself, after this many seconds
 REFRESH_SECONDS = 2
+# After the Stop button, here as in the browser version (browser/index.html)
+STOPPED_NOTE = 'Stopped. Choose another link or fewer invariants.'
 # Results listed by a search
 SEARCH_LIMIT = 12
 # Words of a search that are used
@@ -186,6 +191,8 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
         return PageResult(503, error=(
             f"The computation needed more than the {memory_mb} MB of memory the web app allows, and was stopped. "
             f"Try a smaller diagram or fewer invariants, or compute it in Python (see the code below)."))
+    if isinstance(job.error, ComputationStopped):
+        return PageResult(503, error=STOPPED_NOTE)
     if job.error is not None:
         detail = str(job.error) if isinstance(job.error, ComputationCrashed) else repr(job.error)
         return PageResult(500, error=f"The computation failed: {detail}.")
@@ -198,11 +205,17 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
     return PageResult(200, html=outcome.html, data=outcome.data)
 
 
-def computing_state(job: Job) -> dict[str, Any]:
-    """What the still-computing message says about a job."""
+def computing_state(job: Job, label: str) -> dict[str, Any]:
+    """What the still-computing pages say about the job that computes label."""
     jobs: JobRunner = APP.config['JOBS']
-    return {'seconds': int(job.seconds_running()), 'ahead': jobs.queue_position(job),
-            'queued': job.state == 'queued', 'limit': APP.config['COMPUTE_TIMEOUT'], 'refresh': REFRESH_SECONDS}
+    seconds, limit = int(job.seconds_running()), APP.config['COMPUTE_TIMEOUT']
+    if job.state == 'queued':
+        ahead = jobs.queue_position(job) + 1
+        message = f"Waiting for {ahead} other computation{'' if ahead == 1 else 's'} to finish before {label} starts."
+    else:
+        message = f"Still computing {label}: {seconds} s so far{f' (the limit is {limit:g} s)' if limit else ''}."
+    # With no time limit the computation runs in the server process, where nothing can stop it
+    return {'seconds': seconds, 'message': message, 'can_stop': bool(limit), 'refresh': REFRESH_SECONDS}
 
 
 def query_of(args: Any) -> str:
@@ -211,11 +224,17 @@ def query_of(args: Any) -> str:
     return urlencode(canonical_args(pairs))
 
 
-def query_with_link(args: Any, name: str) -> str:
-    """query_of(args) with another link."""
+def query_with(args: Any, **changes: str) -> str:
+    """query_of(args) with these arguments changed."""
     others = MultiDict(args)
-    others['link'] = name
+    for name, value in changes.items():
+        others[name] = value
     return query_of(others)
+
+
+def naming_note(choices: Sequence[Found]) -> str:
+    """Which tables the names of the links to choose from follow, when one of them is a mirror."""
+    return NAMING_NOTE if any(item.mirror for item in choices) else ''
 
 
 def unknown_arg_notes(args: Mapping[str, str]) -> list[str]:
@@ -307,11 +326,11 @@ def render_page(args: Any, result: PageResult, notes: list[str], req: LinkReques
         error=result.error,
         error_fields=[FORM_FIELDS.get(name, name) for name in result.fields],
         # The same request with each of the links to choose from
-        choices=[{'name': item.name, 'note': item.note, 'query': query_with_link(args, item.name)}
+        choices=[{'name': item.name, 'note': item.note, 'url': f'/?{query_with(args, link=item.name)}'}
                  for item in result.choices],
-        naming_note=NAMING_NOTE if any(item.mirror for item in result.choices) else '',
+        naming_note=naming_note(result.choices),
         notes=notes,
-        computing=computing_state(result.job) if result.job is not None else None,
+        computing=computing_state(result.job, request_label(req)) if result.job and req else None,
         saved=result.saved,
         query=query_of(args),
         label=request_label(req) if req is not None else '',
@@ -343,21 +362,49 @@ def home() -> Response:
 
 @APP.route('/form')
 def form_page() -> Response:
-    """The form alone, filled in from the URL arguments of a result, with nothing computed. The browser version shows
-    it when a computation is stopped before there is a page to go back to."""
-    args = request.args or MultiDict(HOME_ARGS)
-    return render_page(args, PageResult(200), unknown_arg_notes(args))
+    """The form alone, filled in from the URL arguments of a result, with nothing computed. /stop leads here, with
+    stopped=true. The browser version shows it when a computation is stopped before there is a page to go back to."""
+    args = MultiDict(request.args or HOME_ARGS)
+    notes = [STOPPED_NOTE] if args.pop('stopped', None) else []
+    return render_page(args, PageResult(200), notes + unknown_arg_notes(args))
+
+
+@APP.route('/api/progress')
+def api_progress() -> Response:
+    """JSON for the still-computing page: whether the result of the URL arguments is still computing, with the message
+    to show, and whether the user stopped it. It never starts a computation or takes its result."""
+    try:
+        req = request_from(request.args)
+    except BadRequest:
+        return jsonify(computing=False, stopped=False)
+    jobs: JobRunner = APP.config['JOBS']
+    job = jobs.get(request_key(req, APP.config['CODE_FINGERPRINT']))
+    if job is None or job.state == 'done' or job.stop.is_set():
+        return jsonify(computing=False, stopped=job is not None and job.stop.is_set())
+    return jsonify(computing=True, stopped=False, message=computing_state(job, request_label(req))['message'])
+
+
+@APP.route('/stop', methods=['POST'])
+def stop() -> Response:
+    """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form."""
+    try:
+        req = request_from(request.args)
+    except BadRequest as e:
+        return render_page(request.args, PageResult(400, error=e.message, fields=e.fields, choices=e.choices), [])
+    jobs: JobRunner = APP.config['JOBS']
+    jobs.stop(request_key(req, APP.config['CODE_FINGERPRINT']))
+    return make_response(redirect(f"/form?{query_of(request.args)}&stopped=true", 303))
 
 
 # --- Search ---
 
 def search_links(text: str, found: list[Found], limit: int = SEARCH_LIMIT) -> list[dict[str, str]]:
-    """The links found by the name text, then those whose name or note contains every word of it, names that start with
+    """The links found by the name text, then the others that have every word of it (has_words), names that start with
     the first word first."""
     names = {item.name for item in found}
     words = text.lower().split()[:MAX_SEARCH_WORDS]
     others = [item for item in link_names_list() if item['name'] not in names
-              and all(word in f"{item['name']} {item['note']}".lower() for word in words)]
+              and has_words(words, item['name'], item['note'])]
     if words:
         others.sort(key=lambda item: not item['name'].lower().startswith(words[0]))
     return ([{'name': item.name, 'note': item.note} for item in found] + others)[:limit]
@@ -381,7 +428,7 @@ def api_search() -> Response:
               'note': other_hand.get(dict(parse_qsl(item.query)).get('link', ''), '')}
              for item in store.search(words, SEARCH_LIMIT, code=APP.config['CODE_FINGERPRINT'])]
     return jsonify(saved=saved, links=[] if polynomial else search_links(text, found),
-                   about=NAMING_NOTE if any(item.mirror for item in found) else '')
+                   about=naming_note(found))
 
 
 # --- The drawing alone ---
@@ -469,25 +516,52 @@ def side_args(text: str) -> MultiDict[str, str]:
     return MultiDict(pairs)
 
 
-def side_of(text: str) -> dict[str, Any]:
-    """One side of the compare page: its request, label and result, or why it has none."""
+# What to compute, among the URL arguments, for a side of the compare page to take from the other side. The rest
+# describe the link, or its components and 1-handles
+SHARED_ARGS = ('auto_dgas', 'coeff_mod', 'lin_only', 'spec_poly', 'lch_signs', 'rsft_algebra', 'rsft_h1_coefficients',
+               'rulings', 'ruling_rho', 'surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight',
+               'sh_degrees', 'sh_handle_model', 'simplify')
+
+
+def computes_invariants(req: LinkRequest) -> bool:
+    """Whether a request asks for more than the drawing, with tb and rot."""
+    return bool(req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh)
+
+
+def shared_args(text: str) -> MultiDict[str, str]:
+    """What the side of the compare page with this text computes, as URL arguments for a side that gives only a link.
+    Empty when it computes nothing."""
+    args = side_args(text)
+    try:
+        computes = computes_invariants(request_from(args))
+    except BadRequest:
+        computes = False
+    return MultiDict([(name, value) for name, value in args.items(multi=True) if computes and name in SHARED_ARGS])
+
+
+def side_of(text: str, other_text: str) -> dict[str, Any]:
+    """One side of the compare page: its request, label and result, or why it has none. A side that asks for nothing
+    computes what the other one does, or else LCH and rulings, since tb and rot alone say little."""
     args = side_args(text)
     side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
-                            'added': False}
+                            'added': '', 'choices': [], 'naming_note': ''}
     try:
         req = request_from(args)
-        if not (req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh or req.lazy_disks):
-            # A side that asks for nothing would compare tb and rot alone: compare LCH and rulings as well
-            args.setlist('auto_dgas', ['lch'])
-            args.setlist('rulings', ['true'])
+        if not computes_invariants(req) and not req.lazy_disks:
+            shared = shared_args(other_text)
+            for name, values in (shared or MultiDict({'auto_dgas': 'lch', 'rulings': 'true'})).lists():
+                if text_arg(args, name) is None:
+                    args.setlist(name, values)
             req = request_from(args)
-            side.update(query=query_of(args), added=True)
+            side.update(query=query_of(args), added='shared' if shared else 'default')
     except BadRequest as e:
-        side.update(status=400, error=str(e), label='')
+        side.update(status=400, error=e.message, label='', naming_note=naming_note(e.choices),
+                    choices=[{'name': item.name, 'note': item.note, 'side': query_with(args, link=item.name)}
+                             for item in e.choices])
         return side
     result = get_result(req, side['query'])
     side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
-                computing=computing_state(result.job) if result.job is not None else None)
+                computing=computing_state(result.job, request_label(req)) if result.job is not None else None)
     return side
 
 
@@ -511,18 +585,40 @@ def table_rows(first: dict[str, Any], second: dict[str, Any]) -> list[dict[str, 
     return rows
 
 
+def more_to_compare(sides: Sequence[dict[str, Any]]) -> list[dict[str, str]]:
+    """Invariants that neither side of the compare page has computed yet and both can, each with the address of the
+    page that compares them too."""
+    requests = [side['data']['request'] for side in sides]
+    options = []
+    if not any(req['ruling_rhos'] for req in requests):
+        options.append(('ruling polynomials', 'rulings=true'))
+    if not any(req['rsft'] or req['lch_signs'] or req['strands_per_handle'] for req in requests):
+        options.append(('RSFT', 'auto_dgas=rsft'))
+    if all(req['lch'] and req['coeff_mod'] == 2 for req in requests):
+        options.append(('LCH mod 3', 'coeff_mod=3'))
+    # In standard form (query_of), a second auto_dgas joins the first, and a second coeff_mod replaces it
+    return [{'name': name, 'url': '/compare?' + urlencode({
+        key: query_of(MultiDict(parse_qsl(f"{side['query']}&{option}"))) for key, side in zip('ab', sides, strict=True)
+    })} for name, option in options]
+
+
 @APP.route('/compare')
 def compare() -> Response:
     """Two links side by side: their drawings and a table of their invariants, with the ones that differ marked.
     Each side (a and b) is the URL arguments of a page, a page's URL, or a link name."""
     a_text, b_text = request.args.get('a', ''), request.args.get('b', '')
-    sides = [side_of(text) if text.strip() else None for text in (a_text, b_text)]
+    sides = [side_of(text, other_text) if text.strip() else None
+             for text, other_text in ((a_text, b_text), (b_text, a_text))]
+    for name, side in zip('ab', sides, strict=True):
+        for choice in side['choices'] if side is not None else []:
+            choice['url'] = '/compare?' + urlencode({'a': a_text, 'b': b_text, name: choice['side']})
     given = [side for side in sides if side is not None]
     computing = any(side['status'] == 202 for side in given)
     a, b = sides
-    rows = reference = dependent = None
+    rows = reference = dependent = more = None
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
+        more = more_to_compare([a, b])
         dependent = table_rows(diagram_dependent_values(a['data']), diagram_dependent_values(b['data']))
         reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
     failed = [side['status'] for side in given if side['status'] >= 400]
@@ -531,7 +627,8 @@ def compare() -> Response:
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
-                                   reference=reference, computing=computing, refresh=REFRESH_SECONDS, notes=notes)
+                                   reference=reference, more=more, computing=computing, refresh=REFRESH_SECONDS,
+                                   notes=notes)
     return make_response(page, status)
 
 
@@ -548,7 +645,8 @@ def similar() -> Response:
     result = get_result(req, query)
     if result.status != 200 or result.data is None:
         page = SIMILAR_TEMPLATE.render(error=result.error, label=request_label(req), query=query,
-                                       computing=computing_state(result.job) if result.job else None,
+                                       computing=(computing_state(result.job, request_label(req))
+                                                  if result.job else None),
                                        refresh=REFRESH_SECONDS)
         return make_response(page, result.status)
     store: ResultStore = APP.config['STORE']

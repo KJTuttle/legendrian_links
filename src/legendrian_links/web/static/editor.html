@@ -25,7 +25,7 @@
 
 <div class="tools">
   <a id="compute-lch" href="/">Compute its LCH DGA</a>
-  <a id="open-form" href="/">Open it in the form</a>
+  <a id="open-form" href="/form">Open it in the form</a>
 </div>
 
 <h2>Lagrangian resolution</h2>
@@ -73,6 +73,12 @@
     const label = new Map();
     for (let i = 0; i < state.n; i++) if (!label.has(find(i))) label.set(find(i), label.size);
     return {strandComponent: (i) => label.get(find(i)), count: label.size};
+  }
+
+  // The entries of a list of numbers, written as the form takes it: 1,1,1 or 1 1 1, with or without brackets
+  function entries(text) {
+    const inner = text.trim().replace(/^\[|\]$/g, '').trim();
+    return inner ? inner.split(inner.includes(',') ? /\s*,\s*/ : /\s+/) : [];
   }
 
   function y(h) { return PAD + h * U; }
@@ -145,7 +151,7 @@
       `${state.n} strands, ${m} crossing${m === 1 ? '' : 's'}, ` +
       (k ? `${k} 1-handle${k === 1 ? '' : 's'}, ` : '') + `${count} component${count === 1 ? '' : 's'}.`;
     document.getElementById('compute-lch').href = `/?${query()}&auto_dgas=lch`;
-    document.getElementById('open-form').href = `/?${query()}`;
+    document.getElementById('open-form').href = `/form?${query()}&auto_dgas=lch`;
     document.getElementById('undo').disabled = !undo.length;
     document.getElementById('redo').disabled = !redo.length;
     history.replaceState(null, '', `/editor?${query()}`);
@@ -208,9 +214,8 @@
   });
   document.getElementById('clear').addEventListener('click', () => change({...state, crossings: []}));
   handlesBox.addEventListener('change', () => {
-    const text = handlesBox.value.trim();
-    const parts = text ? text.split(',').map((t) => t.trim()) : [];
-    if (parts.some((t) => !/^[1-9]\d*$/.test(t))) return change(null, 'Strands per 1-handle must be positive whole numbers separated by commas.');
+    const parts = entries(handlesBox.value);
+    if (parts.some((t) => !/^[1-9]\d*$/.test(t))) return change(null, 'Strands per 1-handle must be positive whole numbers separated by commas or spaces.');
     const handles = parts.map(Number);
     // Keep the strands with cusps and their crossings as they are: the handles' strands go on top, so the crossings
     // move down by the number of strands added
@@ -224,9 +229,8 @@
     change({...state, n, handles, crossings});
   });
   box.addEventListener('change', () => {
-    const text = box.value.trim();
-    const crossings = text ? text.split(',').map((t) => t.trim()) : [];
-    if (crossings.some((t) => !/^\d+$/.test(t))) return change(null, 'Crossings must be whole numbers separated by commas.');
+    const crossings = entries(box.value);
+    if (crossings.some((t) => !/^\d+$/.test(t))) return change(null, 'Crossings must be whole numbers separated by commas or spaces.');
     const numbers = crossings.map(Number);
     const bad = numbers.find((c) => c > state.n - 2);
     if (bad !== undefined) return change(null, `Crossing ${bad} is out of range: with ${state.n} strands, crossings are numbered 0 to ${state.n - 2}.`);
