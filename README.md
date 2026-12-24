@@ -1385,6 +1385,19 @@ For anyone with old pickles or results:
   - The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
   - `DGA.set_all_bilin` checks `d^2 = 0` for each (bi)linearized complex and logs a warning when it fails, listing the pairs in `bilin_d_squared_failures`; the results page says how many pairs fail: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5). The polynomials are still computed.
 
+### Saving and opening results in the web interface
+
+An idea from December 2026, not built or decided yet: a "Save result" link that downloads a result as a file, and "Open a saved result" on the form and on each side of Compare. It would help most with slow computations, and with sending a result to someone.
+
+- **What there is now.** The installed app keeps results (see [Saved results](#saved-results)); the [browser version](#the-browser-version) loses them when the page is closed. In both, opening a result's address again computes it again, with its disks, and Compare takes two addresses.
+- **Compare needs only the JSON export.** From the exported files of `m3_1` and `m10_132_nv` (LCH and rulings), it gave the same table as from the computations. It has no way to open a file yet.
+- **The disks need a new kind of file.** They are not in the JSON export, which should stay as it is. The six results tried, with their pages, took 4 to 22 kB compressed. The page draws LCH disks only, up to 2,000 of them.
+- **Old files.** The app counts any change to the package's Python files or page templates as a new version, even new wording: 57 of the 68 merges to `master` in the 30 days before December 23, 2026 did that. So old files should open with a warning, such as "Computed by an older version", and a "Compute again" link. Still to decide: whether to do that or to compute them again at once.
+- **A file, rather than the browser's own storage.** Clearing the browsing data removes what a site has stored, and Safari also does so after [7 days of use without any interaction with the site](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/).
+- **Security.** In the browser version the file would stay on the visitor's device: GitHub Pages cannot receive files, so neither the site nor this repository is at risk. In the installed app it would go to the app on the same computer, or to the server if someone runs the app as one. The risk is to the person who opens the file, so it should hold only data and no HTML, its text should be escaped, and a file that is too large or malformed should be refused. Its numbers could have been edited, so the page should say "Opened from a file, not computed here".
+
+The browser version's download is a separate question. A later visit uses the browser's copy of the 28 MB (tested in Chrome with a local copy of the site). Publishing probably makes visitors download all of it again, even when only the README changed, since GitHub Pages seems to mark files by date; this is not confirmed on the live site. `browser/worker.js` could keep the files itself and download only what changed.
+
 ### Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
