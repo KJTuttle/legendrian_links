@@ -21,15 +21,17 @@ from legendrian_links.cobordisms import (
     cobordism_test,
     failing_prime_power,
     homology_shortage,
+    missing_pair,
     satisfies_fox_milnor,
 )
 from legendrian_links.rulings import ruling_polynomial
 from legendrian_links.utils import SweepLimitError
 from test_plat_to_grid import LINKS
 
-TB, ALEXANDER, RULINGS, HOMOLOGY = CobordismReason
-# The knots that are not in links.json: Chekanov's pair, and a knot of type m(6_2) with tb -1
-PLATS = {'C1': C1, 'C2': C2, 'M62': (6, [1, 2, 0, 0, 2, 0, 3, 4, 2, 3, 1, 2, 3, 0, 2, 3, 2, 1]),
+TB, ALEXANDER, RULINGS, HOMOLOGY, PAIRS = CobordismReason
+# First the knots that are not in links.json: Chekanov's pair, two torus knots, and a knot of type m(6_2) with tb -1
+PLATS = {'C1': C1, 'C2': C2, 'T(2,5)': (4, [1] * 5), 'T(2,7)': (4, [1] * 7),
+         'M62': (6, [1, 2, 0, 0, 2, 0, 3, 4, 2, 3, 1, 2, 3, 0, 2, 3, 2, 1]),
          **{name: (link['n_strands'], link['front_crossings']) for name, link in LINKS.items()}}
 
 
@@ -66,8 +68,9 @@ class TestRefusals(unittest.TestCase):
 
     def test_limits(self):
         for error, limit in ((ValueError, -1), (TypeError, 2.5), (TypeError, True)):
-            with self.assertRaisesRegex(error, 'max_augmentations'):
-                cobordism_test(knot('4_1'), knot('6_1'), max_augmentations=limit)
+            for name in ('max_augmentations', 'max_classes'):
+                with self.assertRaisesRegex(error, name):
+                    cobordism_test(knot('4_1'), knot('6_1'), **{name: limit})
 
 
 class TestTB(unittest.TestCase):
@@ -195,7 +198,8 @@ class TestHomology(unittest.TestCase):
 
     def test_primes_in_order(self):
         result = cobordism_test(knot('unknot'), knot('m3_1'), primes=(3, 2))
-        self.assertEqual([step.p for step in result.tested if step.test is HOMOLOGY], [3, 2])
+        self.assertEqual(result.tested[2:], (CobordismStep(HOMOLOGY, 3), CobordismStep(HOMOLOGY, 2),
+                                             CobordismStep(PAIRS, 3), CobordismStep(PAIRS, 2)))
 
     def test_augmentation_number(self):
         """The number from the ruling polynomial, against the list."""
@@ -232,10 +236,10 @@ class TestHomology(unittest.TestCase):
             self.assertIn(f'the {name} knot has {limit + 1} augmentations', result.skipped[0].why)
 
     def test_bottom_without_rulings(self):
-        """The bottom knot has no augmentations, so the test is done however large the top knot is."""
-        result = cobordism_test(knot('m10_132_nv'), knot('m3_1'), max_augmentations=0, primes=(2, 3))
+        """The bottom knot has no augmentations, so both tests are done however large the top knot is."""
+        result = cobordism_test(knot('m10_132_nv'), knot('m3_1'), max_augmentations=0, max_classes=0, primes=(2, 3))
         self.assertEqual((result.obstruction, result.skipped), (None, ()))
-        self.assertLessEqual({CobordismStep(HOMOLOGY, 2), CobordismStep(HOMOLOGY, 3)}, set(result.tested))
+        self.assertEqual(result.tested[2:], tuple(CobordismStep(test, p) for test in (HOMOLOGY, PAIRS) for p in (2, 3)))
 
     def test_sweep_limit(self):
         """A sweep over its own limit, in the differential or in the list of augmentations."""
@@ -244,16 +248,76 @@ class TestHomology(unittest.TestCase):
             with mock.patch(target, side_effect=SweepLimitError('too many terms', 'max_terms')):
                 result = cobordism_test(knot('6_1'), knot('4_1'))
             self.assertIsNone(result.obstruction)
-            self.assertEqual(result.skipped[0], SkippedStep(HOMOLOGY, 2, 'too many terms'))
+            self.assertEqual(result.skipped, (SkippedStep(HOMOLOGY, 2, 'too many terms'),
+                                              SkippedStep(PAIRS, 2, 'HOMOLOGY was skipped over F_2')))
 
     def test_aug_fill_na(self):
         """A diagram that keeps only some of the augmentations gives the same answer, and keeps its option."""
         pd = knot('m8_21', aug_fill_na=0)
         self.assertEqual((cobordisms._working_copy(pd).aug_fill_na, pd.aug_fill_na), (None, 0))
         for p in (2, 3):
-            for pair in (('6_1', '4_1'), ('M62', 'm8_21'), ('unknot', 'm8_21')):
+            for pair in (('6_1', '4_1'), ('M62', 'm8_21'), ('K9_46', 'm8_21')):
                 self.assertEqual(cobordism_test(*(knot(name, aug_fill_na=0) for name in pair), primes=(p,)),
                                  cobordism_test(*map(knot, pair), primes=(p,)))
+
+
+class TestPairs(unittest.TestCase):
+    """Pan, Theorems 5.5 and 5.15."""
+
+    def test_missing_pair(self):
+        """On tables of dimensions alone."""
+        end, one, two = {0: 1}, {1: 1}, {0: 1, 1: 1}
+        larger = {0: 1, 1: 2}, {1: 3}, {0: 1, 1: 3}    # the same with 2 more in degree 1
+        table, swapped = [[end, one], [two, end]], [[end, two], [one, end]]
+        found = tuple(tuple(d.items()) for d in (end, end, two, one))
+        for bottom, top, genus, pair in (
+                ([], [], 0, None), ([[end]], [[one]], 0, None), (table, table, 0, None), (table, swapped, 0, None),
+                (table, [[end]], 0, found), (table, [[end, two], [two, end]], 0, found),
+                (table, table, 1, found), (table, [[larger[0], larger[1]], [larger[2], larger[0]]], 1, None),
+                (table, [[larger[0], larger[1]], [larger[1], larger[0]]], 1, found)):
+            self.assertEqual(missing_pair(bottom, top, genus), pair, (bottom, top, genus))
+
+    def test_knots(self):
+        """By hand for m3_1: a and b have H^2 Hom_+(a, b) of dimension 1, Theorem 5.5 changes only degree 1, and H^2
+        Hom_+ is 0 for every pair of classes of m3_1, which has no chord of degree -1."""
+        end, hom = {0: 1}, {0: 1, 1: 1, 2: 1}
+        for top, genus, primes in (('m3_1', 1, (2, 3, 5)), ('m8_21', 1, (2,)), ('T(2,5)', 2, (2,))):
+            for p in primes:
+                result = cobordism_test(knot('K9_46'), knot(top), primes=(p,), max_classes=100)
+                self.assertEqual((result.obstruction, result.genus, result.p, result.pair),
+                                 (PAIRS, genus, p, (end, end, hom, hom)))
+                self.assertEqual(result.tested[-1], CobordismStep(PAIRS, p))
+
+    def test_no_reason(self):
+        for bottom, top in (('4_1', 'm8_21'), ('unknot', 'K9_46'), ('m10_132_nv', 'm3_1')):
+            result = cobordism_test(knot(bottom), knot(top))
+            self.assertEqual((result.obstruction, result.skipped), (None, ()))
+            self.assertEqual(result.tested[-1], CobordismStep(PAIRS, 2))
+
+    def test_limits(self):
+        """m3_1 has 5 classes over F_2."""
+        pair = knot('K9_46'), knot('m3_1')
+        self.assertIs(cobordism_test(*pair, max_classes=5).obstruction, PAIRS)
+        for limit in (1, 4):
+            result = cobordism_test(*pair, max_classes=limit)
+            self.assertEqual((result.obstruction, [(step.test, step.p) for step in result.skipped]),
+                             (None, [(PAIRS, 2)]))
+            self.assertIn(f'5 classes of augmentations over F_2, more than max_classes = {limit}',
+                          result.skipped[0].why)
+            self.assertEqual(result.tested[-1], CobordismStep(HOMOLOGY, 2))
+        result = cobordism_test(*pair, max_augmentations=1)
+        self.assertEqual((result.obstruction, [step.test for step in result.skipped]), (None, [HOMOLOGY, PAIRS]))
+
+    def test_fewer_than_two_classes(self):
+        """The unknot has one class, so there is nothing to compare, however many classes the top knot has."""
+        result = cobordism_test(knot('unknot'), knot('T(2,7)'), max_classes=0)
+        self.assertEqual((result.tested[-1], result.skipped), (CobordismStep(PAIRS, 2), ()))
+
+    def test_wrong_classes(self):
+        """No answer if the classes do not have the homologies that homotopy_class_counts gives."""
+        with mock.patch.object(cobordisms, 'homotopy_classes', return_value=[[0], [1], [2]]), \
+                self.assertRaisesRegex(RuntimeError, 'homotopy_class_counts gives'):
+            cobordism_test(knot('K9_46'), knot('m3_1'))
 
 
 class TestDocstrings(unittest.TestCase):

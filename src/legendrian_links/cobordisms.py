@@ -34,6 +34,12 @@ Proposition 5.19). The linearized homology of a+ is that of a with 2g added to t
 5.6). So the number of classes of L- with homology h is at most the number of classes of L+ with this larger homology,
 and there is no cobordism if this fails for some h (homology_shortage).
 
+PAIRS, over F_p for each p asked for. For any classes a and b of L-, H^* Hom_+(a+, b+) is H^* Hom_+(a, b) with 2g added
+to the dimension in degree 1 (Pan, Theorem 5.5). If a and b are different, so are a+ and b+. So for every ordered pair
+of different classes of L-, take the dimensions of H^* Hom_+ of (a, a), (b, b), (a, b) and (b, a), with 2g added in
+degree 1. Some ordered pair of different classes of L+ has these four dimensions, and there is no cobordism if none has
+(missing_pair).
+
 Sources:
 
 - Pan: Y. Pan, "The augmentation category map induced by exact Lagrangian cobordisms", arXiv:1606.05884v2. The theorem
@@ -47,15 +53,18 @@ Sources:
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from fractions import Fraction
+from itertools import permutations
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from sympy import Poly, Symbol, isprime, primefactors
 
-from .algebra.homotopy import homology_dimensions, homotopy_class_counts
+from .algebra import aug_category
+from .algebra.homotopy import homology_dimensions, homotopy_class_counts, homotopy_classes
 from .knot_diagrams import alexander_polynomial
 from .plat_diagram import PlatDiagram
 from .rulings import crossing_degrees, ruling_polynomial, shifted_euler_characteristic
@@ -63,8 +72,11 @@ from .symmetry_test import _product, irreducible_factors
 from .utils import SweepLimitError
 
 if TYPE_CHECKING:
-    from .algebra.aug_category import Dimensions
+    from .algebra.aug_category import BasePointedDGA, Dimensions
     from .algebra.dga import DGA
+
+    Pair = tuple[Dimensions, Dimensions, Dimensions, Dimensions]    # for the classes (a, a), (b, b), (a, b), (b, a)
+    HomTable = Sequence[Sequence[Mapping[int, int]]]    # as aug_category.hom_dimension_table returns it
 
 
 class CobordismReason(Enum):
@@ -73,6 +85,7 @@ class CobordismReason(Enum):
     ALEXANDER = 'the genus would be 0, and the Alexander polynomials do not allow a concordance'
     RULINGS = 'the inequality of the ruling polynomials fails'
     HOMOLOGY = 'the top knot has too few classes of augmentations with the linearized homology that is needed'
+    PAIRS = 'the top knot has no pair of classes of augmentations with the dimensions of H^* Hom_+ that are needed'
 
 
 class CobordismStep(NamedTuple):
@@ -101,10 +114,12 @@ class CobordismResult:
     skipped: tuple[SkippedStep, ...] = ()
     polynomials: tuple[dict[int, int], dict[int, int]] | None = None    # for ALEXANDER, both Alexander polynomials
     q: int | None = None    # for RULINGS, the smallest prime power at which the inequality fails
-    p: int | None = None    # for HOMOLOGY, the prime
+    p: int | None = None    # for HOMOLOGY and PAIRS, the prime
     homology: dict[int, int] | None = None    # for HOMOLOGY, {degree: dimension} of some classes of the bottom knot
     class_counts: tuple[int, int] | None = None    # for HOMOLOGY, how many classes the bottom knot has with it, and how
     # many the top knot has with 2 genus more in degree 0
+    pair: tuple[dict[int, int], ...] | None = None    # for PAIRS, {degree: dimension} of H^* Hom_+ of (a, a), (b, b),
+    # (a, b) and (b, a), for two classes a and b of the bottom knot
 
 
 def _check_knot(pd: PlatDiagram) -> None:
@@ -196,6 +211,7 @@ class _OverLimit(Exception):
 class _KnotOverField(NamedTuple):
     """A knot over F_p, with all its Z-graded augmentations."""
     dga: DGA
+    base: BasePointedDGA
     counts: dict[Dimensions, int]    # {linearized homology: number of homotopy classes of augmentations with it}
 
 
@@ -212,15 +228,6 @@ def augmentation_number(pd: PlatDiagram, p: int) -> int:
         raise RuntimeError(f"The number of augmentations over F_{p} from the ruling polynomial, {number} with chi* = "
                            f"{chi_star}, is not an integer")
     return int(number)
-
-
-def _check_augmentation_numbers(pds: Sequence[PlatDiagram], p: int, max_augmentations: int) -> None:
-    """Raise _OverLimit if a knot has more than max_augmentations augmentations over F_p."""
-    for name, pd in zip(('bottom', 'top'), pds, strict=True):
-        number = augmentation_number(pd, p)
-        if number > max_augmentations:
-            raise _OverLimit(f"the {name} knot has {number} augmentations over F_{p}, more than max_augmentations = "
-                             f"{max_augmentations}")
 
 
 def _working_copy(pd: PlatDiagram) -> PlatDiagram:
@@ -244,8 +251,21 @@ def _over_field(pd: PlatDiagram, p: int) -> _KnotOverField:
     if dga.n_augs != expected:
         raise RuntimeError(f"The knot has {dga.n_augs} augmentations over F_{p}, but its ruling polynomial gives "
                            f"{expected}")
-    return _KnotOverField(dga, {_sorted_dimensions(homology_dimensions(polynomial)): n
-                                for polynomial, n in homotopy_class_counts(dga).items()})
+    base = pd.lch_base_pointed_dga(p, 0)
+    return _KnotOverField(dga, base, {_sorted_dimensions(homology_dimensions(polynomial)): n
+                                      for polynomial, n in homotopy_class_counts(dga).items()})
+
+
+def _both_over_field(bottom: PlatDiagram, top: PlatDiagram, p: int,
+                     max_augmentations: int) -> tuple[_KnotOverField, _KnotOverField]:
+    """Both knots over F_p. Raises _OverLimit if one has too many augmentations, before any DGA is built, and
+    SweepLimitError if a sweep of the front reaches a limit."""
+    for name, pd in (('bottom', bottom), ('top', top)):
+        number = augmentation_number(pd, p)
+        if number > max_augmentations:
+            raise _OverLimit(f"the {name} knot has {number} augmentations over F_{p}, more than max_augmentations = "
+                             f"{max_augmentations}")
+    return _over_field(bottom, p), _over_field(top, p)
 
 
 def _sorted_dimensions(dimensions: Mapping[int, int]) -> Dimensions:
@@ -265,6 +285,53 @@ def homology_shortage(bottom: Mapping[Dimensions, int], top: Mapping[Dimensions,
     with 2 genus added in degree 0, or None if there is none. The arguments are {linearized homology: number of homotopy
     classes of augmentations with it}, with a homology as its sorted pairs (degree, dimension)."""
     return min((h for h, n in bottom.items() if n > top.get(_enlarged(h, 0, 2 * genus), 0)), default=None)
+
+
+def _hom_table(knot: _KnotOverField) -> HomTable:
+    """The dimensions of H^* Hom_+ for all pairs of classes, with one augmentation from each homotopy class. These are
+    the isomorphism classes of Aug_+ (NRSSZ, Proposition 5.19).
+
+    RuntimeError if the classes do not have the linearized homologies that knot.counts says, where dim H^k Hom_+(a, a)
+    is the dimension of the linearized homology of a in degree 1 - k (NRSSZ, Section 5.2)."""
+    augmentations = knot.dga.augmentations
+    assert augmentations is not None    # listed by _over_field
+    table = aug_category.hom_dimension_table(knot.base, [
+        aug_category.augmentation_from_dga(knot.base, knot.dga, augmentations[members[0]])
+        for members in homotopy_classes(knot.dga, augmentations)])
+    counts = Counter(_sorted_dimensions({1 - k: n for k, n in row[i].items()}) for i, row in enumerate(table))
+    if counts != knot.counts:
+        raise RuntimeError(f"The homotopy classes over F_{knot.base.coeff_mod} have the linearized homologies "
+                           f"{dict(counts)}, but homotopy_class_counts gives {knot.counts}")
+    return table
+
+
+def _pairs(table: HomTable) -> Iterator[Pair]:
+    """The four dimensions for every ordered pair of different classes."""
+    entries = [[_sorted_dimensions(dimensions) for dimensions in row] for row in table]
+    for a, b in permutations(range(len(entries)), 2):
+        yield entries[a][a], entries[b][b], entries[a][b], entries[b][a]
+
+
+def missing_pair(bottom: HomTable, top: HomTable, genus: int) -> Pair | None:
+    """The smallest four dimensions, those of H^* Hom_+ of (a, a), (b, b), (a, b) and (b, a) for different classes a and
+    b of the bottom knot, such that no ordered pair of different classes of the top knot has them with 2 genus added in
+    degree 1. None if there are none. Entry [i][j] of a table is {k: dim H^k Hom_+(e_i, e_j)}, with one augmentation e_i
+    from each class."""
+    available = set(_pairs(top))
+    return min((pair for pair in _pairs(bottom)
+                if tuple(_enlarged(dimensions, 1, 2 * genus) for dimensions in pair) not in available), default=None)
+
+
+def _missing_pair_of_knots(bottom: _KnotOverField, top: _KnotOverField, genus: int, max_classes: int) -> Pair | None:
+    """missing_pair for two knots that pass HOMOLOGY. Raises _OverLimit if the top knot has too many classes. The bottom
+    knot has at most as many, since it passes HOMOLOGY."""
+    n_bottom, n_top = (sum(knot.counts.values()) for knot in (bottom, top))
+    if n_bottom < 2:
+        return None
+    if n_top > max_classes:
+        raise _OverLimit(f"the top knot has {n_top} classes of augmentations over F_{top.base.coeff_mod}, more than "
+                         f"max_classes = {max_classes}")
+    return missing_pair(_hom_table(bottom), _hom_table(top), genus)
 
 
 # ---- the test ----
@@ -291,7 +358,7 @@ def _check_limit(name: str, limit: int) -> None:
 
 
 def cobordism_test(bottom: PlatDiagram, top: PlatDiagram, *, primes: Sequence[int] = (2,),
-                   max_augmentations: int = 20_000) -> CobordismResult:
+                   max_augmentations: int = 20_000, max_classes: int = 100) -> CobordismResult:
     """Look for a printed reason why there is no exact Lagrangian cobordism of Maslov number 0, connected and
     orientable, from the Legendrian knot bottom up to the Legendrian knot top (module docstring).
 
@@ -305,14 +372,20 @@ def cobordism_test(bottom: PlatDiagram, top: PlatDiagram, *, primes: Sequence[in
     3. RULINGS: the inequality of the graded ruling polynomials, for every prime power q.
     4. HOMOLOGY, over F_p for each p in primes: the numbers of homotopy classes of augmentations with each linearized
        homology.
+    5. PAIRS, over F_p for each p in primes, after HOMOLOGY for all of them: the dimensions of H^* Hom_+ for the pairs
+       of classes.
 
     A test that a limit leaves out is in skipped, with the reason. If the bottom knot has no graded ruling, it has no
-    augmentations, and HOMOLOGY counts as done for every p, whatever the limits. The two diagrams do not change.
+    augmentations, and HOMOLOGY and PAIRS count as done for every p, whatever the limits. If HOMOLOGY is skipped for a
+    p, so is PAIRS. Otherwise PAIRS counts as done if the bottom knot has fewer than two classes. The two diagrams do
+    not change.
 
-    :param primes: the primes p, in the order in which they are tried. With none, HOMOLOGY is left out
-    :param max_augmentations: the most augmentations over F_p that either knot may have for HOMOLOGY. Their number is
-        known before they are listed (augmentation_number). A sweep of the front that reaches a limit of its own
-        (SweepLimitError) leaves the test out too
+    :param primes: the primes p, in the order in which they are tried. With none, HOMOLOGY and PAIRS are left out
+    :param max_augmentations: the most augmentations over F_p that either knot may have for HOMOLOGY and PAIRS. Their
+        number is known before they are listed (augmentation_number). A sweep of the front that reaches a limit of its
+        own (SweepLimitError) leaves the tests out too
+    :param max_classes: the most homotopy classes of augmentations that either knot may have for PAIRS, which computes
+        H^* Hom_+ for every pair of them
 
     Raises TypeError for anything but two PlatDiagrams, ValueError for a link, with 1-handles and for a rotation number
     other than 0, and TypeError or ValueError for a p that is not prime or given twice and for a wrong limit. The primes
@@ -323,6 +396,7 @@ def cobordism_test(bottom: PlatDiagram, top: PlatDiagram, *, primes: Sequence[in
     """
     _check_primes(primes)
     _check_limit('max_augmentations', max_augmentations)
+    _check_limit('max_classes', max_classes)
     for pd in (bottom, top):
         _check_knot(pd)
     bottom, top = _working_copy(bottom), _working_copy(top)
@@ -351,18 +425,33 @@ def cobordism_test(bottom: PlatDiagram, top: PlatDiagram, *, primes: Sequence[in
     if q is not None:
         return answer(CobordismReason.RULINGS, genus=genus, q=q)
 
+    if not bottom_rulings:    # no augmentations over any field
+        tested += [CobordismStep(test, p) for test in (CobordismReason.HOMOLOGY, CobordismReason.PAIRS) for p in primes]
+        return answer(None, genus=genus)
+
+    over_field: dict[int, tuple[_KnotOverField, _KnotOverField]] = {}
     for p in primes:
-        if bottom_rulings:
-            try:
-                _check_augmentation_numbers((bottom, top), p, max_augmentations)
-                knots = _over_field(bottom, p), _over_field(top, p)
-            except (_OverLimit, SweepLimitError) as error:
-                skipped.append(SkippedStep(CobordismReason.HOMOLOGY, p, str(error)))
-                continue
-            homology = homology_shortage(knots[0].counts, knots[1].counts, genus)
-            if homology is not None:
-                tested.append(CobordismStep(CobordismReason.HOMOLOGY, p))
-                counts = knots[0].counts[homology], knots[1].counts.get(_enlarged(homology, 0, 2 * genus), 0)
-                return answer(CobordismReason.HOMOLOGY, genus=genus, p=p, homology=dict(homology), class_counts=counts)
+        try:
+            over_field[p] = knots = _both_over_field(bottom, top, p, max_augmentations)
+        except (_OverLimit, SweepLimitError) as error:
+            skipped.append(SkippedStep(CobordismReason.HOMOLOGY, p, str(error)))
+            continue
         tested.append(CobordismStep(CobordismReason.HOMOLOGY, p))
+        homology = homology_shortage(knots[0].counts, knots[1].counts, genus)
+        if homology is not None:
+            counts = knots[0].counts[homology], knots[1].counts.get(_enlarged(homology, 0, 2 * genus), 0)
+            return answer(CobordismReason.HOMOLOGY, genus=genus, p=p, homology=dict(homology), class_counts=counts)
+
+    for p in primes:
+        if p not in over_field:
+            skipped.append(SkippedStep(CobordismReason.PAIRS, p, f"HOMOLOGY was skipped over F_{p}"))
+            continue
+        try:
+            pair = _missing_pair_of_knots(*over_field[p], genus, max_classes)
+        except _OverLimit as error:
+            skipped.append(SkippedStep(CobordismReason.PAIRS, p, str(error)))
+            continue
+        tested.append(CobordismStep(CobordismReason.PAIRS, p))
+        if pair is not None:
+            return answer(CobordismReason.PAIRS, genus=genus, p=p, pair=tuple(map(dict, pair)))
     return answer(None, genus=genus)
