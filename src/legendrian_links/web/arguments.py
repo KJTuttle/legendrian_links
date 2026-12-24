@@ -481,14 +481,15 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
         if req.simplify and model == 'laurent' and req.strands_per_handle:
             req.notes.append("simplify does not apply to the laurent handle model, which cancels chords itself.")
 
-    # Combinations that cannot work
+    # Combinations where one choice rules out another
     if req.lazy_disks:
-        wanted = [name for name, on in (('auto_dgas', bool(dgas)), ('lch_signs', req.lch_signs),
-                                         ('surgery_ch', req.surgery), ('sh', req.sh)) if on]
-        if wanted:
-            raise BadRequest(f"lazy_disks only draws the diagram, so it cannot be used with {', '.join(wanted)}",
-                             'lazy_disks', *wanted)
-        default_rsft = False
+        # What needs the disks is left out. The form has LCH ticked at first, so this is not an error
+        left_out = [name for name, on in (('LCH', req.lch or req.lch_signs), ('RSFT', req.rsft),
+                                          ('contact homology after surgery', req.surgery),
+                                          ('symplectic homology', req.sh)) if on]
+        if left_out:
+            req.notes.append(f'Not computed, since "Only draw it" is ticked: {", ".join(left_out)}.')
+        req.lch = req.lch_signs = req.rsft = req.surgery = req.sh = default_rsft = False
     req.rsft = req.rsft or default_rsft
     if req.rsft and req.strands_per_handle and not req.lch_signs:
         # PlatDiagram.set_rsft refuses 1-handles; say why here and still compute the rest

@@ -98,10 +98,10 @@
 
   <fieldset>
     <legend>Compute</legend>
-    <label class="choice"><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}{% if 'lch' in form['dgas'] %}{{ mark("auto_dgas") }}{% endif %}> LCH</label>
+    <label class="choice"><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}> LCH</label>
     <p class="hint">The Legendrian contact homology DGA and its augmentations, {{ guide("coefficients", "mod 2") }} unless
       set below</p>
-    <label class="choice"><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}{% if 'rsft' in form['dgas'] %}{{ mark("auto_dgas") }}{% endif %}> RSFT</label>
+    <label class="choice"><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}> RSFT</label>
     <p class="hint">Also called PDA, the {{ guide("planar-diagram-algebra-rsft", "planar diagram algebra") }}</p>
     <label class="choice"><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}{{ mark("rulings") }}> Ruling polynomials</label>
     {{ problem("rulings") }}

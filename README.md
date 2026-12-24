@@ -230,10 +230,10 @@ Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,
 
 #### Drawing without computing
 
-To draw a plat of any size without computing disks or DGAs, add `lazy_disks=True` and leave out `auto_dgas`: `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&lazy_disks=True`.
+To draw a plat of any size without computing disks or DGAs, add `lazy_disks=True` ("Only draw it" in the form): `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&lazy_disks=True`.
 
 - Leaving out `auto_dgas` without `lazy_disks=True` still computes the disks.
-- The page refuses `lazy_disks` together with `auto_dgas`, `lch_signs`, `surgery_ch` or `sh`.
+- With `lazy_disks=True`, `auto_dgas`, `lch_signs`, `surgery_ch` and `sh` are not computed, and a note says so. `rulings` still is, since it needs no disks.
 
 ### URL arguments
 

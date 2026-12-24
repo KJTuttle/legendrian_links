@@ -99,8 +99,22 @@ class TestWebInputChecks(unittest.TestCase):
         status, _ = self.get('/?n_strands=4&crossings=1,1,1&orientation_flips=true')
         self.assertEqual(status, 200)
 
-    def test_lazy_disks_cannot_compute_dgas(self):
-        self.assert_bad('/?link=m3_1&lazy_disks=true&auto_dgas=lch', 'lazy_disks')
+    def test_lazy_disks_leaves_out_what_needs_the_disks(self):
+        """The form has LCH ticked at first, so ticking "Only draw it" too gives the drawing, and says what is left
+        out."""
+        for query, left_out in (
+                ('auto_dgas=lch', 'LCH'), ('lch_signs=true', 'LCH'), ('auto_dgas=lch,rsft', 'LCH, RSFT'),
+                ('auto_dgas=lch&surgery_ch=true&sh=true', 'LCH, contact homology after surgery, symplectic homology'),
+                ('rulings=true', None), ('', None)):
+            with self.subTest(query=query):
+                status, html = self.get(f'/?link=m3_1&lazy_disks=true&{query}')
+                self.assertEqual(status, 200)
+                self.assertIn('Only the drawing was made', html)
+                self.assertEqual(re.findall(r'<p class="note">(.*?)</p>', html), [] if left_out is None else [
+                    f'Not computed, since &#34;Only draw it&#34; is ticked: {left_out}.'])
+                self.assertNotIn('<h2>LCH differentials</h2>', html)
+                # Rulings need no disks
+                self.assertEqual('<section id="rulings">' in html, query == 'rulings=true')
 
     def test_unknown_auto_dgas(self):
         self.assert_bad('/?link=m3_1&auto_dgas=lhc', 'auto_dgas')
@@ -131,7 +145,6 @@ class TestWebInvalidFields(unittest.TestCase):
             ('link=m3_1&rulings=true&ruling_rho=99', ['ruling_rho']),
             ('link=m3_1&sh=true&sh_loop_class=1', ['sh_handle_model']),
             ('link=m3_1&surgery_ch=true&surgery_degrees=x', ['surgery_degrees']),
-            ('link=m3_1&lazy_disks=true&auto_dgas=lch', ['auto_dgas', 'lazy_disks']),
         ):
             with self.subTest(query=query):
                 response = APP.test_client().get('/?' + query)

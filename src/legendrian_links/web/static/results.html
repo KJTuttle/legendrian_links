@@ -155,7 +155,7 @@
 </div>
 
 {% if lazy_disks %}
-<p class="aside">Only the drawing was made (lazy_disks), so there are no DGAs.</p>
+<p class="aside">Only the drawing was made, so there are no DGAs.</p>
 {% endif %}
 {% for ctx in dgas if not ctx["skip_augs"] %}
 <section id="{{ ctx['name'] | lower }}-augmentations">
