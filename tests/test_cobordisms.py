@@ -5,14 +5,18 @@ Pan is arXiv:1606.05884v2.
 import doctest
 import random
 import unittest
+from collections import Counter
 from fractions import Fraction
+from itertools import combinations, permutations
 from unittest import mock
 
+import pytest
 from sympy import primefactors
 
 import legendrian_links as ll
 from aug_category_examples import C1, C2
 from legendrian_links import cobordisms
+from legendrian_links.algebra.homotopy import homology_dimensions
 from legendrian_links.cobordisms import (
     CobordismReason,
     CobordismStep,
@@ -276,6 +280,9 @@ class TestPairs(unittest.TestCase):
                 (table, table, 1, found), (table, [[larger[0], larger[1]], [larger[2], larger[0]]], 1, None),
                 (table, [[larger[0], larger[1]], [larger[1], larger[0]]], 1, found)):
             self.assertEqual(missing_pair(bottom, top, genus), pair, (bottom, top, genus))
+        # The order in the answer is (a, a), (b, b), (a, b), (b, a)
+        self.assertEqual(missing_pair([[end, two], [one, {2: 1}]], [], 0),
+                         (((0, 1),), ((2, 1),), ((0, 1), (1, 1)), ((1, 1),)))
 
     def test_knots(self):
         """By hand for m3_1: a and b have H^2 Hom_+(a, b) of dimension 1, Theorem 5.5 changes only degree 1, and H^2
@@ -318,6 +325,168 @@ class TestPairs(unittest.TestCase):
         with mock.patch.object(cobordisms, 'homotopy_classes', return_value=[[0], [1], [2]]), \
                 self.assertRaisesRegex(RuntimeError, 'homotopy_class_counts gives'):
             cobordism_test(knot('K9_46'), knot('m3_1'))
+
+
+def braid_closure(braid):
+    """The rainbow closure of a positive 3-braid with letters 0 and 1. It is the (-1)-closure of the braid with a full
+    twist added."""
+    return ll.PlatDiagram(6, [1, 2, 3, 4, 2, 3, *braid, 3, 2, 4, 3, 2, 1], lazy_disks=True)
+
+
+class TestKnownCobordisms(unittest.TestCase):
+    """No reason is found where a cobordism exists. CN is Casals-Ng, arXiv:2101.02318."""
+
+    def check(self, bottom, top):
+        """The result, which must name no reason."""
+        result = cobordism_test(bottom, top)
+        self.assertIsNone(result.obstruction, (bottom.front_crossings, top.front_crossings, result))
+        return result
+
+    def test_isotopy(self):
+        """A Legendrian isotopy gives an exact Lagrangian cobordism in both directions (CN, Section 2.1 (i))."""
+        for name in ('unknot', 'm3_1', '4_1', '6_1', 'K9_46', 'm8_21', 'm10_132_nv'):
+            pd = knot(name)
+            other = ll.PlatDiagram(*pd.to_grid().to_plat()[:2], lazy_disks=True)
+            for pair in ((pd, pd), (pd, other), (other, pd)):
+                self.assertEqual(self.check(*pair).skipped, ())
+
+    def test_torus_knots(self):
+        for bottom, top in combinations(('unknot', 'm3_1', 'T(2,5)', 'T(2,7)'), 2):
+            self.assertEqual(self.check(knot(bottom), knot(top)).skipped, ())
+
+    def test_braid_closure(self):
+        """(0 1)^4 gives T(3,4)."""
+        pd = braid_closure([0, 1] * 4)
+        self.assertEqual((pd.n_components, pd.knots[0]['tb'], pd.knots[0]['rot']), (1, 5, 0))
+        self.assertEqual(ruling_polynomial(pd), {0: 5, 2: 10, 4: 6, 6: 1})
+
+    def check_opened_crossings(self, seed, n_cases, lengths):
+        """Every crossing of the braid is contractible, as the rest contains a half twist (CN, Propositions 2.7 and
+        2.8), and has degree 0. Opening it gives an exact Lagrangian cobordism from the opened link to the first one
+        (CN, Section 2.1 (iii)). Two crossings of a random braid are opened, where both ends are knots. Returns in how
+        many cases PAIRS was done."""
+        rng, compared = random.Random(seed), 0
+        for _ in range(n_cases):
+            while True:
+                braid = [rng.randrange(2) for _ in range(rng.randint(*lengths))]
+                opened = rng.sample(range(len(braid)), 2)
+                shorter = [letter for i, letter in enumerate(braid) if i not in opened]
+                bottom, top = braid_closure(shorter), braid_closure(braid)
+                if bottom.n_components == top.n_components == 1:
+                    break
+            for pd, letters in ((bottom, shorter), (top, braid)):
+                self.assertEqual((pd.knots[0]['tb'], pd.knots[0]['rot']), (len(letters) - 3, 0))
+            compared += self.check(bottom, top).tested[-1].test is PAIRS
+        return compared
+
+    def test_opened_crossings(self):
+        self.assertGreater(self.check_opened_crossings(seed=0, n_cases=12, lengths=(4, 7)), 6)
+
+    # In four parts, which can run at the same time
+
+    @pytest.mark.slow
+    def test_opened_crossings_1(self):
+        self.assertGreater(self.check_opened_crossings(seed=1, n_cases=15, lengths=(4, 9)), 5)
+
+    @pytest.mark.slow
+    def test_opened_crossings_2(self):
+        self.assertGreater(self.check_opened_crossings(seed=2, n_cases=15, lengths=(4, 9)), 5)
+
+    @pytest.mark.slow
+    def test_opened_crossings_3(self):
+        self.assertGreater(self.check_opened_crossings(seed=3, n_cases=15, lengths=(4, 9)), 5)
+
+    @pytest.mark.slow
+    def test_opened_crossings_4(self):
+        self.assertGreater(self.check_opened_crossings(seed=4, n_cases=15, lengths=(4, 9)), 5)
+
+
+class TestSecondWay(unittest.TestCase):
+    """HOMOLOGY and PAIRS over F_2 from the bilinearized homology, without hom_dimension_table and without
+    homotopy_class_counts: dim H^k Hom_+(a, b) = dim LCH_(1-k) of dga.bilin_poincare_poly(b, a)."""
+
+    @staticmethod
+    def table(name):
+        """Entry [a][b] is {k: dim H^k Hom_+(a, b)}, for one augmentation from each homotopy class."""
+        pd = knot(name)
+        pd.set_lch(lazy_bilin=True)    # with the solver, not with the sweep
+        dga = pd.lch_dga
+        dga.set_homotopy_classes()
+        classes = [dga.augmentations[members[0]] for members in dga.homotopy_classes]
+        return [[{1 - k: n for k, n in homology_dimensions(dga.bilin_poincare_poly(b, a)).items()} for b in classes]
+                for a in classes]
+
+    @staticmethod
+    def key(dimensions, degree=0, added=0):
+        """The dimensions as sorted pairs, with some added in one degree."""
+        return tuple(sorted((k, n) for k, n in (Counter(dimensions) + Counter({degree: added})).items()))
+
+    def expected(self, bottom, top, genus):
+        """The smallest failing homology and the smallest failing pair."""
+        homologies = [Counter(self.key({1 - k: n for k, n in row[i].items()}, 0, added) for i, row in enumerate(table))
+                      for table, added in ((bottom, 2 * genus), (top, 0))]
+        short = [self.key(Counter(dict(h)) - Counter({0: 2 * genus})) for h in homologies[0] - homologies[1]]
+        # Every pair of the bottom knot against every pair of the top knot
+        missing = [
+            tuple(map(self.key, pair)) for pair in self.pairs(bottom)
+            if not any(all(self.key(d, 1, 2 * genus) == self.key(e) for d, e in zip(pair, other, strict=True))
+                       for other in self.pairs(top))]
+        return min(short, default=None), min(missing, default=None)
+
+    @staticmethod
+    def pairs(table):
+        return [(table[a][a], table[b][b], table[a][b], table[b][a]) for a, b in permutations(range(len(table)), 2)]
+
+    def test_small_knots(self):
+        names = ('unknot', 'm3_1', '4_1', '6_1', 'K9_46', 'm8_21', 'C1', 'C2')
+        tables = {name: self.table(name) for name in names}
+        knots = {name: cobordisms._over_field(knot(name), 2) for name in names}
+        homs = {name: cobordisms._hom_table(knots[name]) for name in names}
+        answers = Counter()
+        for bottom, top in permutations(names, 2):
+            for genus in (0, 1, 2):    # also where tb gives another genus
+                homology = homology_shortage(knots[bottom].counts, knots[top].counts, genus)
+                pair = missing_pair(homs[bottom], homs[top], genus)
+                self.assertEqual((homology, pair), self.expected(tables[bottom], tables[top], genus), (bottom, top))
+                answers[homology is None, pair is None] += 1
+        self.assertEqual(len(answers), 4)
+
+
+class TestInputs(unittest.TestCase):
+
+    def test_order_of_augmentations(self):
+        """The result is the same when the lists of augmentations are shuffled."""
+        over_field, rng = cobordisms._over_field, random.Random(4)
+
+        def shuffled(pd, p):
+            found = over_field(pd, p)
+            rng.shuffle(found.dga.augmentations)
+            return found
+
+        for bottom, top, reason in (('K9_46', 'm3_1', PAIRS), ('K9_46', 'm8_21', PAIRS), ('M62', 'm8_21', HOMOLOGY),
+                                    ('m3_1', 'T(2,5)', None)):
+            expected = cobordism_test(knot(bottom), knot(top))
+            self.assertIs(expected.obstruction, reason)
+            with mock.patch.object(cobordisms, '_over_field', shuffled):
+                for _ in range(3):
+                    self.assertEqual(cobordism_test(knot(bottom), knot(top)), expected)
+
+    def test_diagrams_do_not_change(self):
+        """Without an LCH DGA of their own, with one over another field, and with the disks."""
+        def state(pd):
+            parts = [vars(item) for item in (*pd.line_segments, *pd.chords)]
+            dga = {name: repr(value) for name, value in vars(pd.lch_dga).items()} if pd.lch_dga else None
+            return {name: id(value) for name, value in vars(pd).items()}, repr(parts), repr(pd.knots), dga
+
+        plain = [knot('K9_46'), knot('m3_1')]
+        with_dga = [knot('K9_46'), knot('m3_1')]
+        for pd in with_dga:
+            pd.set_lch(coeff_mod=3)
+        with_disks = [ll.PlatDiagram(*PLATS[name], lazy_lch=False) for name in ('K9_46', 'm3_1')]
+        for pds in (plain, with_dga, with_disks):
+            before = [state(pd) for pd in pds]
+            self.assertEqual(cobordism_test(*pds), cobordism_test(knot('K9_46'), knot('m3_1')))
+            self.assertEqual([state(pd) for pd in pds], before)
 
 
 class TestDocstrings(unittest.TestCase):
