@@ -517,8 +517,8 @@ def side_args(text: str) -> MultiDict[str, str]:
     return MultiDict(pairs)
 
 
-# What to compute, among the URL arguments, for a side of the compare page to take from the other side. The rest
-# describe the link, or its components and 1-handles
+# What to compute, among the URL arguments, that makes sense for another link too: a side of the compare page takes it
+# from the other side, and the editor keeps it. The rest describe the link, or its components and 1-handles
 SHARED_ARGS = ('auto_dgas', 'coeff_mod', 'lin_only', 'spec_poly', 'lch_signs', 'rsft_algebra', 'rsft_h1_coefficients',
                'rulings', 'ruling_rho', 'surgery_ch', 'surgery_max_weight', 'surgery_degrees', 'sh', 'sh_max_weight',
                'sh_degrees', 'sh_handle_model', 'simplify')
@@ -529,10 +529,8 @@ def computes_invariants(req: LinkRequest) -> bool:
     return bool(req.lch or req.rsft or req.lch_signs or req.ruling_rhos or req.surgery or req.sh)
 
 
-def shared_args(text: str) -> MultiDict[str, str]:
-    """What the side of the compare page with this text computes, as URL arguments for a side that gives only a link.
-    Empty when it computes nothing."""
-    args = side_args(text)
+def shared_args(args: MultiDict[str, str]) -> MultiDict[str, str]:
+    """The SHARED_ARGS among the URL arguments of a request, or nothing when it computes no invariants."""
     try:
         computes = computes_invariants(request_from(args))
     except BadRequest:
@@ -549,7 +547,7 @@ def side_of(text: str, other_text: str) -> dict[str, Any]:
     try:
         req = request_from(args)
         if not computes_invariants(req) and not req.lazy_disks:
-            shared = shared_args(other_text)
+            shared = shared_args(side_args(other_text))
             for name, values in (shared or MultiDict({'auto_dgas': 'lch', 'rulings': 'true'})).lists():
                 if text_arg(args, name) is None:
                     args.setlist(name, values)
@@ -670,9 +668,9 @@ def similar() -> Response:
 
 @APP.route('/editor')
 def editor() -> Response:
-    """Draw a plat by tapping: its front projection, the Lagrangian resolution, and a link to compute it. Starts from
-    the plat of the URL arguments (n_strands and crossings, or a link, with num_strands_per_handle), if they give
-    one."""
+    """Draw a plat by tapping: its front projection, the Lagrangian resolution, and a link to the form, where one
+    chooses what to compute. Starts from the plat of the URL arguments (n_strands and crossings, or a link, with
+    num_strands_per_handle), if they give one, and hands on to the form what they compute."""
     args = request.args
     start: dict[str, Any] = {'n_strands': 4, 'crossings': [], 'handles': []}
     note = ''
@@ -683,8 +681,9 @@ def editor() -> Response:
             note = f"{e}; starting from an empty plat."
         else:
             start = {'n_strands': req.n_strands, 'crossings': req.crossings, 'handles': req.strands_per_handle}
-    page = EDITOR_TEMPLATE.render(start=start, note=note, max_strands=MAX_STRANDS, max_crossings=MAX_CROSSINGS,
-                                  handle_tints=HANDLE_TINTS, knot_colors=KNOT_COLORS)
+    page = EDITOR_TEMPLATE.render(start=start, note=note, options=query_of(shared_args(args)),
+                                  max_strands=MAX_STRANDS, max_crossings=MAX_CROSSINGS, handle_tints=HANDLE_TINTS,
+                                  knot_colors=KNOT_COLORS)
     return make_response(page, 200)
 
 
