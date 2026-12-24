@@ -119,6 +119,21 @@ class TestWebInputChecks(unittest.TestCase):
     def test_unknown_auto_dgas(self):
         self.assert_bad('/?link=m3_1&auto_dgas=lhc', 'auto_dgas')
 
+    def test_notes_on_coefficients(self):
+        over_z = 'LCH over Z gives only the differentials. Not computed: '
+        for query, notes in (
+                ('lch_signs=true', []),
+                ('lch_signs=true&auto_dgas=lch', [over_z + 'augmentations.']),
+                ('coeff_mod=0&auto_dgas=lch,rsft', [over_z + 'augmentations, RSFT.']),
+                ('lch_signs=true&coeff_mod=3', [over_z + 'LCH mod 3.']),
+                ('auto_dgas=lch,rsft&coeff_mod=3',
+                 ['RSFT is computed over Z/2. The coefficients mod 3 are only for LCH.'])):
+            with self.subTest(query=query):
+                _, html = self.get(f'/?link=m3_1&{query}')
+                self.assertEqual(re.findall(r'<p class="note">(.*?)</p>', html), notes)
+        # Without a link, RSFT is on by default, but nobody asked for it
+        self.assertNotIn('class="note"', self.get('/?lch_signs=true')[1])
+
     def test_unused_settings_get_a_note(self):
         for query, notes in (
                 ('auto_dgas=lch&surgery_max_weight=99&sh_degrees=0-6&simplify=true', [

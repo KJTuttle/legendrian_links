@@ -477,7 +477,7 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
             raise BadRequest("sh_conjugacy_class must be a word in the handle letters, such as u0 or u0 u1^-1",
                              'sh_conjugacy_class')
         if (req.sh_loop_class is not None or req.sh_conjugacy_class is not None) and model != 'laurent':
-            raise BadRequest("sh_loop_class and sh_conjugacy_class need sh_handle_model=laurent", 'sh_handle_model')
+            raise BadRequest("Loop class and Conjugacy class need the laurent 1-handle model", 'sh_handle_model')
         if req.simplify and model == 'laurent' and req.strands_per_handle:
             req.notes.append("simplify does not apply to the laurent handle model, which cancels chords itself.")
 
@@ -496,13 +496,13 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
         req.notes.append(RSFT_ONE_HANDLES_MESSAGE)
         req.rsft = False
     if req.lch_signs:
-        ignored = [name for name, on in (('auto_dgas', bool(dgas)), ('coeff_mod', req.coeff_mod != 2)) if on]
-        if ignored:
-            req.notes.append(f"lch_signs (or coeff_mod=0) shows only the LCH differentials over Z, so "
-                             f"{' and '.join(ignored)} {'is' if len(ignored) == 1 else 'are'} ignored.")
+        left_out = [name for name, on in (('augmentations', 'lch' in dgas), ('RSFT', 'rsft' in dgas),
+                                          (f'LCH mod {req.coeff_mod}', req.coeff_mod != 2)) if on]
+        if left_out:
+            req.notes.append(f"LCH over Z gives only the differentials. Not computed: {', '.join(left_out)}.")
         req.lch = req.rsft = False
     elif req.coeff_mod != 2 and req.lch and req.rsft:
-        req.notes.append("The RSFT DGA is computed over Z/2; coeff_mod only applies to the LCH DGA.")
+        req.notes.append(f"RSFT is computed over Z/2. The coefficients mod {req.coeff_mod} are only for LCH.")
     req.notes += unused_settings(args, req)
     return req
 
