@@ -1,4 +1,5 @@
-"""Printed reasons against exact Lagrangian cobordisms of Maslov number 0 between two Legendrian knots (cobordisms.py).
+"""Published reasons against exact Lagrangian cobordisms of Maslov number 0 between two Legendrian knots
+(cobordisms.py).
 
 Pan is arXiv:1606.05884v2.
 """
