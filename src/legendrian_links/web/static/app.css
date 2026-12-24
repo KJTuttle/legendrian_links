@@ -213,7 +213,8 @@ table.pairs td.picked-both { background: var(--pick-both); }
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0 2rem; }
 .pair .side-name { display: inline-block; min-width: 4.2rem; }
 .pair label { display: block; margin: 0.5rem 0; }
-.sides img { max-width: 100%; height: auto; }
+/* The column numbers stand on the bottom edge of a drawing */
+.sides img { max-width: 100%; height: auto; padding-bottom: 0.4rem; }
 table.compare td.formula { white-space: nowrap; }
 tr.differ td { background: var(--wrong-paper); }
 td.missing { color: var(--soft); }

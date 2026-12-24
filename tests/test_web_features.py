@@ -583,6 +583,15 @@ class TestPages(unittest.TestCase):
             handles = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&auto_dgas=lch&rulings=true'
             self.assertEqual(list(offered('/compare?' + urlencode({'a': handles, 'b': handles}))), ['LCH mod 3'])
 
+    def test_compare_leaves_space_under_the_column_numbers(self):
+        # They end at the bottom edge of the drawing itself
+        svg = self.client.get('/draw.svg?link=m3_1').get_data(as_text=True)
+        self.assertRegex(svg, r'<text x="85" y="210"')
+        self.assertIn('height="210"', svg)
+        with self.client.get('/static/app.css') as response:
+            rule = re.search(r'^\.sides img \{(.*?)\}', response.get_data(as_text=True), re.MULTILINE)[1]
+        self.assertRegex(rule, r'padding-bottom: 0\.[1-9]')
+
     def test_compare_offers_the_links_of_a_name(self):
         with app_config():
             status, html = self.get('/compare?' + urlencode({'a': 'm3_1', 'b': 'whitehead&auto_dgas=lch'}))
