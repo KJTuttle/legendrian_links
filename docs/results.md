@@ -10,7 +10,7 @@ section says which). All runs below were made in December 2026.
 | [Enhanced Legendrian knot atlas](#enhanced-legendrian-knot-atlas) | 138 diagrams, 436 rows | 434 match, 0 disagree, 2 unfinished | `tests/test_lch_invariants.py` |
 | [Petkova–Schwartz atlas](#petkovaschwartz-atlas) | 2,696 diagrams | every grading done; 6,014 symmetry pairs agree | `tests/test_petkova_atlas.py`, `tests/test_petkova_lch.py` |
 | [HOMFLY and Kauffman polynomials](#augmentation-counts-against-homfly-and-kauffman) | 2,419 diagrams | 0 disagree | rulings vs counts in `tests/test_lch_invariants.py` |
-| [Published DGAs and examples](#published-dgas-and-examples) | 5 papers | all agree (one omission found in a paper) | `tests/test_published_examples.py` |
+| [Published DGAs and examples](#published-dgas-and-examples) | 7 papers | all agree (one omission found in a paper) | `tests/test_published_examples.py`, `tests/test_integral.py`, `tests/test_transverse.py` |
 | [Separating Legendrians](#separating-legendrians-with-the-same-classical-invariants) | 7,700 pairs | 609 proven distinct | no |
 | [Symplectic homology](#symplectic-homology) | 5 manifolds | matches the known answers | `tests/test_surgery_hochschild.py`, `tests/test_surgery_laurent.py` |
 
@@ -95,6 +95,7 @@ separate two Legendrians of the same type.
 | Lipshitz–Ng, arXiv:2308.13482 | torsion in linearized LCH: m(8_21) and Λ_1 to Λ_4 over F_2, F_3, F_5, F_7 | 170 cases agree | no |
 | Lipshitz–Ng, arXiv:2308.13482v2, Sections 2.2.1 and 2.3.1 | the linearized homology over Z of m(8_21) and Λ_1 to Λ_4, with Z/n for several n up to 10^30 | all groups agree | `TestPublishedHomology` |
 | Bourgeois–Connolly, arXiv:2510.22360v1, Example 4.1 | the bilinearized homology over Z of a pair of augmentations of the trefoil, Z + Z/n in degree 0, for several n up to 10^30 | agrees | `TestPublishedHomology` |
+| Ng, arXiv:1010.0451v2, table on pp. 31 and 32 | the augmentation numbers over F_3 of 10 pairs of transverse knots, from the 20 braids and again from the 20 grids | all agree | `test_transverse.py` |
 | arXiv:2103.03951, Prop. 4.1 | twist knots have q² − q + 1 augmentations over F_q | 5 twist knots (5 to 13 crossings), 20 cases agree | no |
 | Henry–Rutherford | right trefoil: q² + 1 augmentations over F_q | agrees for q up to 13 | no |
 

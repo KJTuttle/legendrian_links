@@ -1,0 +1,396 @@
+"""Transverse knots in the standard contact R^3, given by braids.
+
+A braid on n strands is written as a word of nonzero integers, read from left to right: k is the generator sigma_k and
+-k its inverse, for k = 1, ..., n - 1. Braids run from left to right with strand 1 on top, and in sigma_1 the top strand
+passes over the second one (NT, Section 2.2). The writhe w is the sum of the signs of the letters.
+
+The closure of a braid is a transverse link. Two braids give the same one if and only if conjugations, positive
+stabilizations (B on n strands goes to B sigma_n on n + 1 strands) and their inverses lead from one to the other (the
+transverse Markov theorem: NT, Proposition 4; Ng, Definition 1.1). Its self-linking number is sl = w - n (Ng, Definition
+1.3). The transverse stabilization goes from B to B sigma_n^(-1) (NT, Proposition 3) and lowers sl by 2.
+
+The augmentation number of a transverse knot, for a prime p and nonzero l and m in F_p, is the number of ring maps from
+the hat version of its degree 0 transverse homology to F_p that send lambda to l and mu to m (Ng, Definition 5.4). Two
+transverse knots with different numbers for some p, l and m are not transversely isotopic (Ng, Proposition 5.5). Equal
+numbers prove nothing. A transverse knot and its transverse mirror always have the same numbers (Ng, Proposition 4.6 and
+p. 29), so they can never be told apart in this way. The relations and the count are in algebra/transverse_homology.py.
+
+compare_transverse_knots compares two transverse knots by sl and by these numbers. Its answer is 'different' or
+'undecided', and 'undecided' does not mean that the knots are the same.
+
+The positive transverse pushoff of an oriented Legendrian knot in R^3 has sl = tb - rot (Etnyre, Lemma 2.22). Legendrian
+isotopies and negative stabilizations of the Legendrian knot keep it, and a positive stabilization is a transverse
+stabilization of it (NT, Proposition 3 and Table 1). So two oriented Legendrian knots are different if their pushoffs
+are. The orientation counts: the reverse of a Legendrian knot has the opposite rot and can have other numbers.
+transverse_pushoff reads a braid of the pushoff off a grid.
+
+Everything here is about knots, so a braid whose closure has several components is refused by all that follows.
+
+Sources:
+
+- Ng: L. Ng, "Combinatorial knot contact homology and transverse knots", arXiv:1010.0451v2 (Adv. Math. 227 (2011),
+  2189-2219).
+- NT: L. Ng and D. Thurston, "Grid diagrams, braids, and contact geometry", arXiv:0812.3665v2.
+- Etnyre: J. Etnyre, "Legendrian and transversal knots", arXiv:math/0306256v2.
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import Enum
+from itertools import product
+from typing import Literal
+
+from sympy import isprime
+
+from .algebra.transverse_homology import StepLimitError, TransverseHomology
+from .grid_diagrams import GridDiagram
+from .grid_equivalence import reduce_grid
+from .grid_moves import XO
+from .knot_diagrams import knot_grid
+from .plat_diagram import PlatDiagram
+
+MAX_STEPS = 5_000_000    # the default of max_steps
+
+
+@dataclass(frozen=True)
+class Braid:
+    """A braid on n_strands strands, given by a word as in the module docstring. The word may be given as any sequence
+    and is stored as a tuple. Two Braids are equal if the words are, which is less than being the same braid.
+
+    Raises TypeError for a number of strands or a letter that is not an integer, and ValueError if there is no strand or
+    if a letter is 0 or has no strand to act on.
+
+    >>> trefoil = Braid(2, (1, 1, 1))
+    >>> trefoil.writhe, trefoil.self_linking, trefoil.n_components
+    (3, 1, 1)
+    """
+    n_strands: int
+    word: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'word', tuple(self.word))
+        for name, number in (('The number of strands', self.n_strands), *(('A letter', k) for k in self.word)):
+            if not isinstance(number, int) or isinstance(number, bool):
+                raise TypeError(f"{name} of a braid must be an integer, not {number!r}")
+        if self.n_strands < 1:
+            raise ValueError(f"A braid has at least 1 strand, not {self.n_strands}")
+        for k in self.word:
+            if not 0 < abs(k) < self.n_strands:
+                raise ValueError(f"The letters of a braid on {self.n_strands} strands are nonzero and at most "
+                                 f"{self.n_strands - 1} in absolute value, so {k} is not one")
+
+    @property
+    def writhe(self) -> int:
+        """The sum of the signs of the letters."""
+        return sum(1 if k > 0 else -1 for k in self.word)
+
+    @property
+    def self_linking(self) -> int:
+        """The self-linking number of the closure, w - n (Ng, Definition 1.3)."""
+        return self.writhe - self.n_strands
+
+    @property
+    def n_components(self) -> int:
+        """The number of components of the closure: the cycles of the permutation of the strands."""
+        ends = list(range(self.n_strands))
+        for k in map(abs, self.word):
+            ends[k - 1], ends[k] = ends[k], ends[k - 1]
+        seen: set[int] = set()
+        cycles = 0
+        for start in range(self.n_strands):
+            cycles += start not in seen
+            strand = start
+            while strand not in seen:
+                seen.add(strand)
+                strand = ends[strand]
+        return cycles
+
+    def mirror(self) -> Braid:
+        """The word in reverse order. Its closure is the transverse mirror (Ng, Definition 4.5)."""
+        return Braid(self.n_strands, self.word[::-1])
+
+    def shortened(self) -> Braid:
+        """A braid of the same transverse knot whose word is at most as long, found by these steps while one applies:
+
+        - remove k and -k, if every letter between them, on one of the two ways around the cyclic word, commutes with
+          them (letters commute if they differ by at least 2 in absolute value);
+        - undo a positive stabilization, if n - 1 occurs exactly once and -(n - 1) does not;
+        - the same with 1 in place of n - 1. Conjugation with the half twist sends sigma_i to sigma_(n - i), which
+          exchanges the two ends. The other letters go down by 1 in absolute value.
+
+        Negative stabilizations are never undone, since that changes the transverse knot. A shorter braid of the same
+        transverse knot can exist. Raises ValueError if the closure is not a knot.
+
+        >>> Braid(4, (3, 1, 2, -1, 1, 1, 1, -3, 3)).shortened()
+        Braid(n_strands=2, word=(1, 1, 1))
+        """
+        _check_knot(self)
+        n, word = self.n_strands, self.word
+        while True:
+            pair = _cancelling_pair(word)
+            if pair is not None:
+                word = tuple(k for place, k in enumerate(word) if place not in pair)
+            elif _only_once(word, n - 1):
+                word = _without(word, n - 1)
+                n -= 1
+            elif _only_once(word, 1):
+                word = tuple(k - 1 if k > 0 else k + 1 for k in _without(word, 1))
+                n -= 1
+            else:
+                return Braid(n, word)
+
+
+def _check_knot(braid: Braid) -> None:
+    """Raise TypeError or ValueError for anything but a Braid whose closure is a knot."""
+    if not isinstance(braid, Braid):
+        raise TypeError(f"Expected a Braid, not {type(braid).__name__}: make one with Braid(n_strands, word)")
+    if braid.n_components != 1:
+        raise ValueError(f"The closure of the braid has {braid.n_components} components, and only knots are supported")
+
+
+# ---- shorter words ----
+
+def _cancelling_pair(word: tuple[int, ...]) -> tuple[int, int] | None:
+    """The places of two inverse letters of a cyclic word such that all letters from the first on to the second, going
+    around, commute with them. None if there are none."""
+    for first, k in enumerate(word):
+        for distance in range(1, len(word)):
+            second = (first + distance) % len(word)
+            if word[second] == -k:
+                return first, second
+            if abs(abs(word[second]) - abs(k)) < 2:
+                break
+    return None
+
+
+def _only_once(word: tuple[int, ...], k: int) -> bool:
+    """Whether the generator k > 0 occurs exactly once in a word and its inverse does not."""
+    return word.count(k) == 1 and -k not in word
+
+
+def _without(word: tuple[int, ...], k: int) -> tuple[int, ...]:
+    """The word rotated so that its only letter k is the last one, without this letter."""
+    place = word.index(k)
+    return word[place + 1:] + word[:place]
+
+
+# ---- Legendrian knots ----
+
+def _grid_braid(grid: XO) -> Braid:
+    """The braid of a grid (NT, Section 2.4). Columns go from X to O and rows from O to X, and the vertical segments
+    pass over. A row that runs to the left is replaced by two pieces that run to the right under all columns: one from
+    the O to the right edge and one from the left edge to the X.
+
+    The heights of the strands are kept as a list from the top. At the left edge it holds the rows whose X is to the
+    left of their O. In each column the strand at the height of the X moves to the height of the O and passes over the
+    strands between them. Going down past the strand below it, from place i to place i + 1, it makes the letter i, and
+    going up from place i + 1 to place i the letter -i."""
+    column_of_x, column_of_o = ({row: column for column, row in enumerate(rows)} for rows in grid)
+    heights = [row for row in range(len(grid.X), 0, -1) if column_of_x[row] < column_of_o[row]]
+    word: list[int] = []
+    for start, end in zip(*grid, strict=True):
+        place = heights.index(start)    # counted from 0
+        heights.pop(place)
+        new_place = sum(height > end for height in heights)
+        heights.insert(new_place, end)
+        if new_place > place:
+            word += range(place + 1, new_place + 1)
+        else:
+            word += range(-place, -new_place)
+    return Braid(len(heights), tuple(word))
+
+
+def transverse_pushoff(diagram: GridDiagram | PlatDiagram, max_grids: int = 10_000) -> Braid:
+    """A braid whose closure is the positive transverse pushoff of the oriented Legendrian knot of a grid or a plat.
+
+    A GridDiagram is read as it stands, by the construction of NT, Section 2.4. A PlatDiagram is first turned into a
+    grid of the same oriented Legendrian knot (PlatDiagram.to_grid), and this is made smaller (reduce_grid), as it is
+    large. The word is not shortened (see Braid.shortened).
+
+    The orientation counts, and a PlatDiagram orients its knot by a rule of its own. So the plat that
+    PlatDiagram.from_grid makes of a grid can have the reverse of the knot of the grid, and then its pushoff can have
+    another sl. Give orientation_flips=[True] to PlatDiagram or to from_grid for the other orientation. rot tells which
+    one a diagram has, if it is not 0: pd.knots[0]['rot'] for a plat and grid.rot()[0] for a grid.
+
+    :param max_grids: for a plat, the most grids of an exchange class that reduce_grid looks at
+
+    Raises TypeError for anything but a GridDiagram or a PlatDiagram, and ValueError for a link and with 1-handles.
+
+    >>> transverse_pushoff(GridDiagram.from_xo([1, 5, 4, 3, 2, 7, 6], [4, 2, 7, 1, 6, 5, 3]))    # NT, Figures 1 and 5
+    Braid(n_strands=3, word=(-2, 1, 2, 2, 1, 1))
+    """
+    grid = knot_grid(diagram)
+    if isinstance(diagram, PlatDiagram):
+        grid = reduce_grid(grid, max_grids).grid
+    return _grid_braid(grid)
+
+
+# ---- augmentation numbers ----
+
+def _check_prime(p: int) -> None:
+    if not isinstance(p, int) or isinstance(p, bool):
+        raise TypeError(f"p must be an integer, not {p!r}")
+    if not isprime(p):
+        raise ValueError(f"p must be prime, not {p}")
+
+
+def _check_steps(max_steps: int) -> None:
+    if not isinstance(max_steps, int) or isinstance(max_steps, bool):
+        raise TypeError(f"max_steps must be an integer, not {max_steps!r}")
+    if max_steps < 1:
+        raise ValueError(f"max_steps must be at least 1, not {max_steps}")
+
+
+def augmentation_number(braid: Braid, p: int, lam: int, mu: int, max_steps: int = MAX_STEPS) -> int:
+    """The augmentation number of the closure of a braid over F_p at lambda = lam and mu = mu, for the hat version of
+    transverse homology (module docstring). It is an invariant of the transverse knot (Ng, Theorem 1.4 (1)).
+
+    This is not cobordisms.augmentation_number, which counts the augmentations of a Legendrian knot.
+
+    :param lam: an integer that is not 0 mod p, and the same for mu
+    :param max_steps: the most steps that may be used, which are products of terms of polynomials and not seconds. This
+        includes the work for the relations
+
+    Raises StepLimitError (algebra/transverse_homology.py) if the number is not found within max_steps, TypeError for
+    anything but a Braid and integers, and ValueError if p is not prime, if lam or mu is 0 mod p, or if the closure of
+    the braid is not a knot.
+
+    >>> augmentation_number(Braid(4, (3, 3, -2, 3, 2, 1, 1, 2, -1)), 3, 2, 1)    # Ng, p. 31, m(7_2)
+    0
+    >>> augmentation_number(Braid(4, (3, 3, -2, 3, 2, -1, 2, 1, 1)), 3, 2, 1)
+    5
+    """
+    _check_knot(braid)
+    _check_prime(p)
+    _check_steps(max_steps)
+    for name, value in (('lam', lam), ('mu', mu)):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(f"{name} must be an integer, not {value!r}")
+        if value % p == 0:
+            raise ValueError(f"{name} must not be 0 mod p, but it is {value} and p = {p}")
+    return TransverseHomology(braid.n_strands, braid.word, p, max_steps).number(lam % p, mu % p)
+
+
+def augmentation_numbers(braid: Braid, p: int, max_steps: int = MAX_STEPS) -> dict[tuple[int, int], int]:
+    """The augmentation numbers {(lam, mu): number} over F_p for all lam and mu from 1 to p - 1, in this order, with the
+    zeros. Every number has max_steps to itself, so there is an answer exactly if augmentation_number has one for each
+    of them. Raises what augmentation_number raises.
+
+    >>> augmentation_numbers(Braid(1), 3)    # Ng, Example 2.3: the unknot with sl = -1
+    {(1, 1): 0, (1, 2): 0, (2, 1): 1, (2, 2): 0}
+    """
+    _check_knot(braid)
+    _check_prime(p)
+    _check_steps(max_steps)
+    homology = TransverseHomology(braid.n_strands, braid.word, p, max_steps)
+    return {(lam, mu): homology.number(lam, mu) for lam in range(1, p) for mu in range(1, p)}
+
+
+# ---- comparing two transverse knots ----
+
+class TransverseReason(Enum):
+    """What the answer of compare_transverse_knots rests on."""
+    SELF_LINKING = 'the self-linking numbers differ'
+    AUGMENTATION_NUMBER = 'an augmentation number differs'
+    NO_DIFFERENCE = 'no difference was found, which does not mean that the transverse knots are the same'
+
+
+@dataclass(frozen=True)
+class TransverseComparison:
+    """The answer of compare_transverse_knots and the numbers behind it."""
+    verdict: Literal['different', 'undecided']
+    reason: TransverseReason
+    self_linking: tuple[int, int]    # of the first and of the second knot
+    p: int | None = None    # for AUGMENTATION_NUMBER, where the numbers differ
+    lam: int | None = None
+    mu: int | None = None
+    numbers: tuple[int, int] | None = None    # for AUGMENTATION_NUMBER, those of the first and of the second knot
+    left_out: tuple[tuple[int, int, int], ...] = ()    # the (p, lam, mu) that max_steps left out before the end
+
+
+def _check_primes(primes: Sequence[int]) -> None:
+    """Raise TypeError or ValueError unless primes is a sequence of different primes."""
+    if not isinstance(primes, Sequence):
+        raise TypeError(f"primes must be a sequence of primes, such as (2, 3), not {primes!r}")
+    for p in primes:
+        _check_prime(p)
+    if len(set(primes)) != len(primes):
+        raise ValueError(f"primes lists a prime twice: {primes}")
+
+
+def _homology_or_none(braid: Braid, p: int, max_steps: int) -> TransverseHomology | None:
+    """The transverse homology over F_p, or None if its relations alone reach max_steps."""
+    try:
+        return TransverseHomology(braid.n_strands, braid.word, p, max_steps)
+    except StepLimitError:
+        return None
+
+
+def _numbers_or_none(homologies: Sequence[TransverseHomology | None], lam: int, mu: int) -> tuple[int, int] | None:
+    """The numbers of both knots, or None if one of them is not known."""
+    first, second = homologies
+    if first is None or second is None:
+        return None
+    try:
+        return first.number(lam, mu), second.number(lam, mu)
+    except StepLimitError:
+        return None
+
+
+def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: Braid | GridDiagram | PlatDiagram,
+                             primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS) -> TransverseComparison:
+    """Try to show that two transverse knots are not transversely isotopic. A Braid stands for its closure, and a
+    GridDiagram or a PlatDiagram for the positive transverse pushoff of its oriented Legendrian knot
+    (transverse_pushoff).
+
+    The self-linking numbers are compared first. If they agree, both braids are shortened, and the augmentation numbers
+    are compared for each p in primes, from the smallest on, and for lam and then mu from 1 to p - 1. The first
+    difference ends the function.
+
+    - 'different' means that the transverse knots are different, and says nothing about the knot types. If both are
+      pushoffs, the oriented Legendrian knots are different too.
+    - 'undecided' means that no difference was found, and not that the knots are the same. In particular, a transverse
+      knot and its transverse mirror always have the same sl and the same numbers, so they are always 'undecided',
+      also when they are different (Ng, p. 29).
+
+    The orientation of a Legendrian knot counts. A PlatDiagram orients its knot by a rule of its own, so a grid and the
+    plat that PlatDiagram.from_grid makes of it can be 'different', because the plat has the reverse of the knot of the
+    grid. Give orientation_flips=[True] to from_grid for the other orientation (see transverse_pushoff).
+
+    If the number of one of the knots needs more than max_steps at some (p, lam, mu), this place decides nothing, and
+    left_out of the result lists it. If the function ends with a difference, the places after it were not tried, so
+    left_out has only those before it. Exchanging the two knots gives the same verdict, p, lam, mu and left_out.
+
+    :param max_steps: the most steps for each number of each knot (see augmentation_number)
+
+    Raises TypeError for objects of another type, ValueError for links and with 1-handles, and TypeError or ValueError
+    for a p that is not prime or given twice and for a wrong max_steps.
+
+    >>> first, second = Braid(4, (3, 3, -2, 3, 2, 1, 1, 2, -1)), Braid(4, (3, 3, -2, 3, 2, -1, 2, 1, 1))
+    >>> result = compare_transverse_knots(first, second)    # Ng, p. 31, m(7_2)
+    >>> result.verdict, result.self_linking, (result.p, result.lam, result.mu), result.numbers
+    ('different', (1, 1), (3, 2, 1), (0, 5))
+    >>> compare_transverse_knots(first, first.mirror()).verdict
+    'undecided'
+    """
+    _check_primes(primes)
+    _check_steps(max_steps)
+    braids = [knot if isinstance(knot, Braid) else transverse_pushoff(knot) for knot in (first, second)]
+    for braid in braids:
+        _check_knot(braid)
+    self_linking = braids[0].self_linking, braids[1].self_linking
+    if self_linking[0] != self_linking[1]:
+        return TransverseComparison('different', TransverseReason.SELF_LINKING, self_linking)
+    braids = [braid.shortened() for braid in braids]
+    left_out: list[tuple[int, int, int]] = []
+    for p in sorted(primes):
+        homologies = [_homology_or_none(braid, p, max_steps) for braid in braids]
+        for lam, mu in product(range(1, p), repeat=2):
+            numbers = _numbers_or_none(homologies, lam, mu)
+            if numbers is None:
+                left_out.append((p, lam, mu))
+            elif numbers[0] != numbers[1]:
+                return TransverseComparison('different', TransverseReason.AUGMENTATION_NUMBER, self_linking, p, lam, mu,
+                                            numbers, tuple(left_out))
+    return TransverseComparison('undecided', TransverseReason.NO_DIFFERENCE, self_linking, left_out=tuple(left_out))

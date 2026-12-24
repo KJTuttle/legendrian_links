@@ -1,0 +1,753 @@
+"""Transverse knots given by braids (transverse.py).
+
+Ng is arXiv:1010.0451v2 and NT is Ng and Thurston, arXiv:0812.3665v2.
+"""
+import doctest
+import functools
+import itertools
+import os
+import random
+import subprocess
+import sys
+import unittest
+from unittest import mock
+
+import pytest
+
+from legendrian_links import transverse
+from legendrian_links.algebra import transverse_homology
+from legendrian_links.algebra.transverse_homology import (
+    PolynomialRing,
+    StepLimitError,
+    TransverseHomology,
+    braid_action,
+    split_braid,
+    variable_number,
+)
+from legendrian_links.grid_diagrams import GridDiagram
+from legendrian_links.grid_moves import XO, exchange_moves, stabilize
+from legendrian_links.plat_diagram import PlatDiagram
+from legendrian_links.transverse import (
+    Braid,
+    TransverseReason,
+    augmentation_number,
+    augmentation_numbers,
+    compare_transverse_knots,
+    transverse_pushoff,
+)
+from test_grid_equivalence import CHEKANOV, DS_GRIDS, FIGURE_EIGHT, G, diagram, minus as reversed_knot
+from test_grid_input import ATLAS_KNOTS
+from test_knot_diagrams import K1, TREFOIL
+from test_plat_to_grid import LINKS
+from test_symmetry_test import SATELLITE
+
+# Ng's table, pp. 31 and 32: knot, strands, lambda, sl of both braids, and for each braid its word and its number over
+# F_3 at this lambda and mu = 1
+NG_TABLE = [
+    ('m(7_2)', 4, 2, 1, (3, 3, -2, 3, 2, 1, 1, 2, -1), 0, (3, 3, -2, 3, 2, -1, 2, 1, 1), 5),
+    ('m(7_6)', 4, 2, -1, (1, -2, 1, -2, -3, 2, 3, 3, 3), 5, (1, -2, 1, -2, 3, 3, 3, 2, -3), 0),
+    ('9_44', 4, 2, -5, (-3, 1, 2, -3, -2, 3, 1, -2, -3), 5, (-2, -3, 2, 1, 2, -3, -2, 1, -2), 0),
+    ('9_48', 4, 2, -1, (-2, 3, 3, 2, -1, 2, -3, 2, 1, 1, -2), 4, (2, 3, 3, 2, -1, -2, -2, -3, 2, 1, 1), 0),
+    ('m(10_132)', 4, 1, -1, (3, -2, -2, 3, 3, 2, -3, -1, 2, 1, 1), 0, (3, -2, -2, 3, 3, 2, -3, 1, 1, 2, -1), 1),
+    ('10_136', 4, 2, -3, (-1, 2, -1, 2, 3, 3, -2, 1, -2, -3, 2), 5, (-2, 3, -2, -1, -2, 3, -2, 1, 1, 1, 3), 0),
+    ('m(10_140)', 4, 2, -1, (1, 1, -2, 1, 2, -1, -1, -3, 2, 3, 3), 1, (1, 1, -2, 1, 2, -1, -1, 3, 3, 2, -3), 2),
+    ('m(10_145)', 5, 1, 1, (-2, 3, 3, 2, -1, 2, 1, 3, 2, 2, 1, -4), 0,
+     (3, 2, 1, -3, -4, -2, -3, 1, 2, 2, 1, 3, 4, 4), 1),
+    ('m(10_161)', 4, 1, 3, (-1, 2, 1, 1, 1, 2, 2, 1, 1, 2, -3), 0, (2, -1, 2, 2, 1, 3, 3, 2, 2, 2, -1, 2, -3), 1),
+    ('12n_591', 5, 1, 5, (3, 2, 3, 2, -1, 3, 2, 1, 3, 2, 1, 2, 1, -4), 0,
+     (-2, -3, -1, -2, 4, 3, 4, 3, 2, 1, 2, 1, 2, 1, 4, 3, 4, 3), 1),
+]
+# The grids drawn in the same table, for the two braids of each knot
+NG_GRIDS = {
+    'm(7_2)': (
+        XO((6, 4, 9, 8, 1, 7, 3, 2, 5), (9, 8, 7, 5, 6, 2, 1, 4, 3)),
+        XO((6, 4, 9, 8, 2, 7, 1, 5, 3), (9, 8, 7, 5, 6, 3, 4, 2, 1))),
+    'm(7_6)': (
+        XO((3, 1, 9, 8, 6, 7, 5, 4, 2), (9, 8, 7, 2, 1, 4, 3, 6, 5)),
+        XO((4, 8, 9, 3, 2, 7, 6, 1, 5), (9, 1, 7, 8, 6, 5, 3, 4, 2))),
+    '9_44': (
+        XO((5, 8, 9, 2, 6, 1, 7, 4, 3), (9, 1, 4, 7, 8, 5, 3, 2, 6)),
+        XO((5, 8, 9, 6, 4, 7, 1, 3, 2), (9, 3, 7, 1, 8, 2, 5, 6, 4))),
+    '9_48': (
+        XO((5, 1, 9, 2, 7, 6, 8, 4, 3), (9, 8, 4, 6, 5, 1, 3, 2, 7)),
+        XO((6, 3, 9, 1, 8, 2, 5, 7, 4), (9, 8, 5, 7, 4, 6, 1, 3, 2))),
+    'm(10_132)': (
+        XO((6, 7, 2, 9, 1, 5, 4, 3, 8), (9, 1, 8, 3, 6, 2, 7, 5, 4)),
+        XO((6, 3, 9, 8, 1, 2, 7, 4, 5), (9, 8, 7, 4, 5, 6, 3, 1, 2))),
+    '10_136': (
+        XO((5, 1, 9, 2, 6, 8, 7, 4, 3), (9, 8, 4, 7, 1, 5, 3, 2, 6)),
+        XO((6, 2, 9, 1, 8, 3, 5, 4, 7), (9, 8, 5, 7, 4, 6, 2, 1, 3))),
+    'm(10_140)': (
+        XO((5, 6, 2, 9, 1, 8, 4, 3, 7), (9, 1, 8, 3, 7, 5, 2, 6, 4)),
+        XO((7, 3, 9, 1, 2, 8, 6, 4, 5), (9, 8, 4, 6, 7, 5, 3, 1, 2))),
+    'm(10_145)': (
+        XO((6, 3, 10, 4, 9, 1, 7, 8, 2, 5), (10, 9, 8, 7, 5, 6, 3, 4, 1, 2)),
+        XO((7, 2, 1, 10, 6, 5, 4, 3, 9, 8), (10, 8, 9, 3, 1, 2, 7, 5, 4, 6))),
+    'm(10_161)': (
+        XO((6, 4, 10, 3, 9, 1, 8, 7, 2, 5), (10, 9, 8, 7, 5, 6, 3, 4, 1, 2)),
+        XO((7, 2, 1, 10, 6, 5, 4, 3, 9, 8), (10, 9, 8, 3, 2, 1, 7, 5, 4, 6))),
+    '12n_591': (
+        XO((6, 4, 3, 10, 9, 1, 8, 7, 2, 5), (10, 9, 8, 7, 5, 6, 4, 3, 1, 2)),
+        XO((6, 2, 1, 10, 9, 5, 4, 3, 8, 7), (10, 9, 8, 7, 3, 2, 1, 6, 5, 4))),
+}
+NG_KNOTS = {name: (Braid(n, first), Braid(n, second)) for name, n, _, _, first, _, second, _ in NG_TABLE}
+
+
+@functools.cache
+def table_numbers(braid, p):
+    """augmentation_numbers of a braid of the table, computed once."""
+    return augmentation_numbers(braid, p)
+
+
+def nonzero(numbers):
+    """The numbers that are not 0."""
+    return {key: number for key, number in numbers.items() if number}
+
+
+def pairs(p):
+    """All pairs of nonzero elements of F_p."""
+    return list(itertools.product(range(1, p), repeat=2))
+
+
+def values_of(braid, p, U, V, split=None):
+    """The numbers for all lambda and mu at any U and V."""
+    homology = TransverseHomology(braid.n_strands, braid.word, p, 10 ** 7, split)
+    return {(lam, mu): homology.number(lam, mu, U, V) for lam, mu in pairs(p)}
+
+
+# ---- a second way to count, by the definitions and with numbers only ----
+
+def moved(a, letter):
+    """The images of the numbers a_ij under a letter, put into its formulas (Ng, Section 2)."""
+    s, t = abs(letter) - 1, abs(letter)
+    b = [row[:] for row in a]
+    for i in set(range(len(a))) - {s, t}:
+        if letter > 0:
+            b[s][i], b[i][s] = -a[t][i] - a[t][s] * a[s][i], -a[i][t] - a[i][s] * a[s][t]
+            b[t][i], b[i][t] = a[s][i], a[i][s]
+        else:
+            b[s][i], b[i][s] = a[t][i], a[i][t]
+            b[t][i], b[i][t] = -a[s][i] - a[s][t] * a[t][i], -a[i][s] - a[i][t] * a[t][s]
+    b[s][t], b[t][s] = a[t][s], a[s][t]
+    return b
+
+
+def phi_matrices(braid, a, p):
+    """PhiL and PhiR at the numbers a_ij, read off the action with one more strand: with a_l(n+1) = a_(n+1)l = 1 for
+    l = m and 0 for the other l, the image of a_i(n+1) is the entry (i, m) of PhiL and that of a_(n+1)i the entry (m, i)
+    of PhiR."""
+    n = braid.n_strands
+    left, right = [[0] * n for _ in range(n)], [[0] * n for _ in range(n)]
+    for m in range(n):
+        extended = [[*row, int(i == m)] for i, row in enumerate(a)] + [[int(i == m) for i in range(n)] + [0]]
+        for letter in braid.word:
+            extended = [[x % p for x in row] for row in moved(extended, letter)]
+        for i in range(n):
+            left[i][m], right[m][i] = extended[i][n], extended[n][i]
+    return left, right
+
+
+def product(first, second):
+    return [[sum(x * y for x, y in zip(row, column, strict=True)) for column in zip(*second, strict=True)]
+            for row in first]
+
+
+def hat_and_check(a, mu, U, V):
+    """The matrices Ah and Ac at numbers a_ij (Ng, Section 2)."""
+    indices = range(len(a))
+    return ([[-1 - mu * U if i == j else a[i][j] * (1 if i > j else mu * U) for j in indices] for i in indices],
+            [[-V - mu if i == j else a[i][j] * (V if i > j else mu) for j in indices] for i in indices])
+
+
+def matrices_of_numbers(n, p):
+    """All values of the a_ij in F_p, as matrices with 0 on the diagonal."""
+    for values in itertools.product(range(p), repeat=n * (n - 1)):
+        rest = iter(values)
+        yield [[0 if i == j else next(rest) for j in range(n)] for i in range(n)]
+
+
+def counted_one_by_one(braid, p, cases):
+    """The numbers for the cases (lambda, mu, U, V): the matrices of numbers for which both matrices of Ng's Definition
+    2.1 are 0."""
+    n = braid.n_strands
+    counts = dict.fromkeys(cases, 0)
+    for a in matrices_of_numbers(n, p):
+        left, right = phi_matrices(braid, a, p)
+        for lam, mu, U, V in cases:
+            corner = lam * pow(mu, -braid.writhe, p)
+            hat, check = hat_and_check(a, mu, U, V)
+            first, second = product(left, check), product(hat, right)
+            # The second matrix is multiplied by La, which is invertible
+            counts[lam, mu, U, V] += all(
+                (hat[i][j] - (corner if i == 0 else 1) * first[i][j]) % p == 0
+                and ((corner if j == 0 else 1) * check[i][j] - second[i][j]) % p == 0
+                for i in range(n) for j in range(n))
+    return counts
+
+
+def random_knot(rng, n_strands, max_length):
+    """A random braid whose closure is a knot. Its length has the parity of n_strands - 1."""
+    while True:
+        length = rng.randrange(n_strands - 1, max_length + 1, 2)
+        braid = Braid(n_strands, [rng.choice((1, -1)) * rng.randrange(1, n_strands) for _ in range(length)])
+        if braid.n_components == 1:
+            return braid
+
+
+def conjugated(rng, braid):
+    """A conjugate by a random word of two letters, rotated. The braid has at least 2 strands."""
+    c = [rng.choice((1, -1)) * rng.randrange(1, braid.n_strands) for _ in range(2)]
+    word = [*c, *braid.word, *(-k for k in reversed(c))]
+    place = rng.randrange(len(word))
+    return Braid(braid.n_strands, word[place:] + word[:place])
+
+
+def stabilized(braid, sign=1):
+    """The positive or the negative stabilization."""
+    return Braid(braid.n_strands + 1, (*braid.word, sign * braid.n_strands))
+
+
+def lengthened(rng, braid):
+    """A longer braid of the same transverse knot: conjugations, a pair k, -k and a positive stabilization."""
+    word = list(conjugated(rng, braid).word)
+    place, k = rng.randrange(len(word) + 1), rng.choice((1, -1)) * rng.randrange(1, braid.n_strands)
+    word[place:place] = [k, -k]
+    return conjugated(rng, stabilized(Braid(braid.n_strands, word)))
+
+
+class TestDocstrings(unittest.TestCase):
+    def test_examples(self):
+        result = doctest.testmod(transverse)
+        self.assertGreater(result.attempted, 0)
+        self.assertEqual(result.failed, 0)
+
+
+class TestBraid(unittest.TestCase):
+    def test_properties(self):
+        for n, word, writhe, components in ((1, (), 0, 1), (3, (), 0, 3), (2, (1, 1), 2, 2), (2, (-1,), -1, 1),
+                                            (4, (1, -3), 0, 2), (4, (1, 2, -3), 1, 1), (3, (1, 2, 1), 3, 2)):
+            with self.subTest(n=n, word=word):
+                braid = Braid(n, word)
+                self.assertEqual((braid.writhe, braid.self_linking, braid.n_components),
+                                 (writhe, writhe - n, components))
+
+    def test_equal_words(self):
+        self.assertEqual(Braid(3, [1, -2]), Braid(3, (1, -2)))
+        self.assertEqual(len({Braid(3, [1, -2]), Braid(3, (1, -2)), Braid(4, (1, -2))}), 2)
+        self.assertEqual(Braid(3, (1, 1, -2)).mirror(), Braid(3, (-2, 1, 1)))
+
+    def test_refusals(self):
+        for n, word, error, message in ((3, (1, 0), ValueError, '0 is not one'), (3, (3,), ValueError, '3 is not one'),
+                                        (3, (-3,), ValueError, '-3 is not one'), (1, (1,), ValueError, '1 is not one'),
+                                        (0, (), ValueError, 'at least 1 strand'), (2, (1.0,), TypeError, 'integer'),
+                                        ('2', (1,), TypeError, 'integer'), (True, (), TypeError, 'integer')):
+            with self.subTest(n=n, word=word), self.assertRaisesRegex(error, message):
+                Braid(n, word)
+
+
+class TestShortened(unittest.TestCase):
+    def test_by_hand(self):
+        for braid, shorter in (
+                (Braid(1), Braid(1)),
+                (Braid(2, (1,)), Braid(1)),
+                (Braid(2, (-1,)), Braid(2, (-1,))),    # a transverse stabilization stays
+                (Braid(3, (1, 1, 1, -2)), Braid(3, (1, 1, 1, -2))),
+                (Braid(3, (-1, 2, 2, 2)), Braid(3, (-1, 2, 2, 2))),
+                (Braid(3, (1, 2, 1, 1)), Braid(2, (1, 1, 1))),
+                (Braid(3, (2, 1, 2, 2)), Braid(2, (1, 1, 1))),    # at sigma_1
+                (Braid(3, (1, 1, -2, -1)), Braid(2, (-1,))),    # -1 and 1 around the cyclic word, then sigma_1
+                (Braid(4, (1, -3, -1, -2, -1)), Braid(4, (-3, -2, -1))),    # 1 commutes with -3
+                (Braid(3, (2, 1, -2, 1)), Braid(3, (2, 1, -2, 1)))):
+            with self.subTest(braid=braid):
+                self.assertEqual(braid.shortened(), shorter)
+
+    def test_same_self_linking(self):
+        rng = random.Random(1)
+        for _ in range(200):
+            braid = random_knot(rng, rng.randrange(2, 5), 9)
+            longer = lengthened(rng, braid)
+            for start in (braid, longer, stabilized(braid, -1)):
+                shorter = start.shortened()
+                self.assertEqual((shorter.self_linking, shorter.n_components), (start.self_linking, 1), start)
+                self.assertLessEqual((shorter.n_strands, len(shorter.word)), (start.n_strands, len(start.word)))
+                self.assertEqual(shorter.shortened(), shorter)
+            self.assertEqual(longer.self_linking, braid.self_linking)
+
+    def test_link(self):
+        with self.assertRaisesRegex(ValueError, '2 components'):
+            Braid(2, (1, 1)).shortened()
+
+
+class TestNg(unittest.TestCase):
+    def test_example(self):
+        """Ng, Example 2.3: the unknots with sl = -1 and sl = -3."""
+        for p, numbers in ((3, {(2, 1): 1}), (5, {(2, 2): 1, (3, 1): 1, (4, 3): 1})):
+            for unknot in (Braid(1), Braid(2, (1,))):
+                self.assertEqual(nonzero(augmentation_numbers(unknot, p)), numbers)
+        for p in (2, 3, 5):
+            self.assertEqual(augmentation_numbers(Braid(2, (-1,)), p),
+                             {(lam, mu): int(mu == p - 1) for lam, mu in pairs(p)})
+            for U, V in itertools.product(range(p), repeat=2):
+                with self.subTest(p=p, U=U, V=V):
+                    unknot = {(lam, mu): int((-1 - mu * U + lam * V + lam * mu) % p == 0) for lam, mu in pairs(p)}
+                    for braid in (Braid(1), Braid(2, (1,))):
+                        self.assertEqual(values_of(braid, p, U, V), unknot)
+                    # a_21 is in neither relation. It is given by another one, so it adds no factor p
+                    self.assertEqual(values_of(Braid(2, (-1,)), p, U, V), {(lam, mu): sum(
+                        (1 + mu * U + V * a) % p == 0 and (lam * (V + mu) + U * a) % p == 0 for a in range(p))
+                        for lam, mu in pairs(p)})
+
+    def test_table(self):
+        for name, n, lam, sl, *halves in NG_TABLE:
+            for word, number in (halves[:2], halves[2:]):
+                with self.subTest(name=name, word=word):
+                    self.assertEqual(Braid(n, word).self_linking, sl)
+                    self.assertEqual(augmentation_number(Braid(n, word), 3, lam, 1), number)
+        self.assertEqual(augmentation_number(NG_KNOTS['9_44'][1].mirror(), 3, 2, 1), 0)
+
+    def test_table_all_numbers(self):
+        """All numbers over F_3 and F_2. Five of the pairs also have the number 1 at mu = 2 and over F_2."""
+        with_more = {'9_48', 'm(10_132)', 'm(10_145)', 'm(10_161)', '12n_591'}
+        for name, n, lam, _, *halves in NG_TABLE:
+            more = {(1, 2): 1, (2, 2): 1} if name in with_more else {}
+            for word, number in (halves[:2], halves[2:]):
+                with self.subTest(name=name, word=word):
+                    expected = more | ({(lam, 1): number} if number else {})
+                    self.assertEqual(nonzero(table_numbers(Braid(n, word), 3)), expected)
+                    self.assertEqual(table_numbers(Braid(n, word), 2), {(1, 1): int(name in with_more)})
+
+    def test_over_f5(self):
+        for name, *expected in (
+                ('m(7_2)', {(1, 3): 1, (3, 1): 1}, {(1, 3): 1, (2, 1): 4, (3, 1): 1, (3, 2): 9, (4, 3): 4}),
+                ('m(7_6)', {(1, 3): 4, (2, 1): 4, (2, 2): 9, (3, 1): 1, (4, 3): 1}, {(3, 1): 1, (4, 3): 1}),
+                ('9_44', {(2, 1): 4, (2, 3): 1, (3, 1): 1, (3, 3): 4, (4, 2): 9}, {(2, 3): 1, (3, 1): 1})):
+            for braid, numbers in zip(NG_KNOTS[name], expected, strict=True):
+                with self.subTest(name=name, braid=braid):
+                    self.assertEqual(nonzero(augmentation_numbers(braid, 5)), numbers)
+
+
+class TestRelations(unittest.TestCase):
+    def test_against_all_values(self):
+        rng = random.Random(2)
+        for n, p, n_braids in ((2, 2, 15), (2, 3, 15), (3, 2, 30), (3, 3, 6)):
+            for _ in range(n_braids):
+                braid = random_knot(rng, n, 7)
+                U, V = rng.randrange(p), rng.randrange(p)
+                cases = [(lam, mu, *uv) for lam, mu in pairs(p) for uv in {(0, 1), (U, V)}]
+                with self.subTest(braid=braid, p=p, U=U, V=V):
+                    counts = counted_one_by_one(braid, p, cases)
+                    for u, v in ((0, 1), (U, V)):
+                        self.assertEqual(values_of(braid, p, u, v),
+                                         {(lam, mu): counts[lam, mu, u, v] for lam, mu in pairs(p)})
+
+    def test_every_split(self):
+        rng = random.Random(3)
+        for p, (U, V) in itertools.product((2, 3), ((0, 1), (1, 1), (0, 0), (1, 0))):
+            braid = random_knot(rng, 3, 7)
+            with self.subTest(braid=braid, p=p, U=U, V=V):
+                expected = values_of(braid, p, U, V)
+                for split in range(len(braid.word) + 1):
+                    self.assertEqual(values_of(braid, p, U, V, split), expected, split)
+
+    def test_action(self):
+        """The matrices of the action against their definition, and phi_B(Ah) = PhiL_B Ah PhiR_B with the same for Ac
+        (Ng, Lemma 2.8), at random numbers."""
+        rng = random.Random(4)
+        for _ in range(40):
+            n, p = rng.randrange(2, 5), rng.choice((2, 3, 5))
+            braid = Braid(n, [rng.choice((1, -1)) * rng.randrange(1, n) for _ in range(rng.randrange(7))])
+            ring = PolynomialRing(p, n * (n - 1), 10 ** 7)
+            a = [[0 if i == j else rng.randrange(p) for j in range(n)] for i in range(n)]
+
+            def at_a(f):
+                for i, j in itertools.permutations(range(n), 2):
+                    f = ring.substitute(f, variable_number(n, i, j), ring.constant(a[i][j]))
+                return f.get(0, 0)
+
+            images, left, right = ([[at_a(f) for f in row] for row in matrix]
+                                   for matrix in braid_action(ring, n, braid.word))
+            with self.subTest(braid=braid, p=p, a=a):
+                self.assertEqual((left, right), phi_matrices(braid, a, p))
+                mu, U, V = rng.randrange(1, p), rng.randrange(p), rng.randrange(p)
+                for before, after in zip(hat_and_check(a, mu, U, V), hat_and_check(images, mu, U, V), strict=True):
+                    self.assertEqual([[x % p for x in row] for row in product(product(left, before), right)],
+                                     [[x % p for x in row] for row in after])
+
+    def test_inverse(self):
+        rng = random.Random(5)
+        for p, n in itertools.product((2, 3, 5), (2, 3, 4)):
+            word = [rng.choice((1, -1)) * rng.randrange(1, n) for _ in range(5)]
+            ring = PolynomialRing(p, n * (n - 1), 10 ** 7)
+            self.assertEqual(braid_action(ring, n, [*word, *(-k for k in reversed(word))]), braid_action(ring, n, []))
+
+    def test_powers(self):
+        """x^p = x, for fields whose exponents just fit and for others."""
+        for p in (2, 3, 5, 7, 11):
+            ring = PolynomialRing(p, 3, 10 ** 6)
+            x, y = ring.variable(1), ring.variable(2)
+            power = ring.constant(1)
+            for exponent in range(1, 2 * p):
+                power = ring.combination((1, power, x))
+                self.assertEqual(power, {((exponent - 1) % (p - 1) + 1) << ring.width: 1}, (p, exponent))
+            top = ring.combination((1, power, y))
+            self.assertEqual(ring.substitute(top, 1, ring.constant(2)), ring.combination((2, y, ring.constant(1))))
+
+
+class TestInvariance(unittest.TestCase):
+    def test_same_transverse_knot(self):
+        """Conjugation, positive stabilization, all together, shortened() and the transverse mirror keep the numbers."""
+        rng = random.Random(6)
+        for p, n in itertools.product((2, 3), (2, 2, 2, 3, 3, 3, 3)):
+            braid = random_knot(rng, n, 8)
+            numbers = augmentation_numbers(braid, p)
+            longer = lengthened(rng, braid)
+            for other in (conjugated(rng, braid), stabilized(braid), longer, longer.shortened(), braid.shortened(),
+                          braid.mirror()):
+                with self.subTest(braid=braid, other=other, p=p):
+                    self.assertEqual(other.self_linking, braid.self_linking)
+                    self.assertEqual(augmentation_numbers(other, p), numbers)
+
+    def test_transverse_stabilization(self):
+        """The hat version has the number 0 unless mu = -1 (Ng, footnote 4 on p. 29). U = V = 1 keeps the numbers (Ng,
+        Theorem 1.4 (2)), and for U = V = 0 they are 0 (Ng, Proposition 4.1)."""
+        rng = random.Random(7)
+        for p, n in itertools.product((2, 3, 5), (2, 2, 3, 3)):
+            if (p, n) == (5, 3):
+                continue
+            braid = random_knot(rng, n, 7)
+            lower = stabilized(braid, -1)
+            with self.subTest(braid=braid, p=p):
+                self.assertEqual({mu for _, mu in nonzero(augmentation_numbers(lower, p))} - {p - 1}, set())
+                self.assertEqual(values_of(lower, p, 1, 1), values_of(braid, p, 1, 1))
+                self.assertEqual(nonzero(values_of(lower, p, 0, 0)), {})
+
+
+def plat_of(name, flip=False):
+    link = LINKS[name]
+    return PlatDiagram(link['n_strands'], link['front_crossings'], orientation_flips=[True] if flip else None,
+                        lazy_disks=True)
+
+
+class TestPushoff(unittest.TestCase):
+    def test_nt_figures(self):
+        """NT, Figures 1 and 5."""
+        grid = GridDiagram.from_xo([1, 5, 4, 3, 2, 7, 6], [4, 2, 7, 1, 6, 5, 3])
+        self.assertEqual(transverse_pushoff(grid), Braid(3, (-2, 1, 2, 2, 1, 1)))
+
+    def test_ng_grids(self):
+        for name, _, lam, sl, *halves in NG_TABLE:
+            for grid, braid, number in zip(NG_GRIDS[name], NG_KNOTS[name], halves[1::2], strict=True):
+                with self.subTest(name=name, grid=grid):
+                    pushoff = transverse_pushoff(diagram(grid))
+                    self.assertEqual(pushoff.self_linking, sl)
+                    if pushoff.n_strands > 5:
+                        self.assertEqual(augmentation_number(pushoff, 3, lam, 1), number)
+                        continue
+                    self.assertEqual(table_numbers(braid, 3)[lam, 1], number)
+                    for p in (2, 3):
+                        self.assertEqual(augmentation_numbers(pushoff, p), table_numbers(braid, p))
+
+    def test_other_orientation(self):
+        for name, lam, number in (('m(7_2)', 2, 5), ('m(10_132)', 1, 1)):
+            pushoff = transverse_pushoff(diagram(reversed_knot(NG_GRIDS[name][0])))
+            self.assertEqual(augmentation_number(pushoff, 3, lam, 1), number, name)
+
+    def check_self_linking(self, grid):
+        """That the closure is a knot with sl = tb - rot (Etnyre, arXiv:math/0306256v2, Lemma 2.22), for both
+        orientations."""
+        for oriented in (grid, reversed_knot(grid)):
+            pushoff, knot = transverse_pushoff(diagram(oriented)), diagram(oriented)
+            self.assertEqual((pushoff.n_components, pushoff.self_linking), (1, knot.tb()[0] - knot.rot()[0]), oriented)
+
+    def test_self_linking_of_grids(self):
+        for grid in (G, FIGURE_EIGHT, TREFOIL, K1, SATELLITE, *CHEKANOV, *DS_GRIDS.values(),
+                     *(grid for pair in NG_GRIDS.values() for grid in pair),
+                     *(XO(tuple(X), tuple(O)) for X, O, _ in ATLAS_KNOTS.values())):
+            self.check_self_linking(grid)
+
+    def test_self_linking_of_plats(self):
+        n_knots = 0
+        for name in LINKS:
+            pd = plat_of(name)
+            if pd.n_components != 1:
+                continue
+            n_knots += 1
+            for flip in (False, True):
+                pd = plat_of(name, flip)
+                pushoff = transverse_pushoff(pd, 100)
+                with self.subTest(name=name, flip=flip):
+                    self.assertEqual((pushoff.n_components, pushoff.self_linking),
+                                     (1, pd.knots[0]['tb'] - pd.knots[0]['rot']))
+        self.assertGreater(n_knots, 30)
+
+    def test_plat_of_a_grid(self):
+        """PlatDiagram orients its knot by a rule of its own, which can be the reverse of the grid's."""
+        X, O = [8, 7, 9, 3, 6, 4, 1, 2, 5], [6, 4, 5, 8, 2, 9, 3, 7, 1]
+        grid = GridDiagram.from_xo(X, O)
+        self.assertEqual((grid.tb(), grid.rot(), transverse_pushoff(grid).self_linking), ([-6], [1], -7))
+        for flip, sl in ((False, -5), (True, -7)):
+            pd = PlatDiagram.from_grid(X=X, O=O, orientation_flips=[flip], lazy_disks=True)
+            self.assertEqual(transverse_pushoff(pd).self_linking, sl)
+
+    def check_moves(self, rng, grid, max_strands, n_moves):
+        """Exchange moves and stabilizations at NE, SW and SE keep sl and the numbers, and one at NW is a transverse
+        stabilization (NT, Proposition 3 and Table 1). Returns on how many grids the numbers were compared."""
+        def numbers(braid):
+            return [augmentation_numbers(braid, p) for p in (2, 3)] if braid.n_strands <= max_strands else None
+
+        start = transverse_pushoff(diagram(grid))
+        expected, compared = numbers(start), 0
+        for _ in range(n_moves):
+            n = len(grid.X)
+            swaps = exchange_moves(*grid)
+            if swaps and rng.random() < 0.7:
+                grid = rng.choice(swaps)
+            elif n < 12:
+                grid = stabilize(*grid, rng.randrange(n) + 1, rng.choice(('NE', 'SW', 'SE')))
+            moved = transverse_pushoff(diagram(grid))
+            self.assertEqual((moved.self_linking, moved.n_components), (start.self_linking, 1), grid)
+            if moved.n_strands <= max_strands and expected is not None:
+                self.assertEqual(numbers(moved), expected, grid)
+                compared += 1
+        lower = transverse_pushoff(diagram(stabilize(*grid, rng.randrange(len(grid.X)) + 1, 'NW')))
+        self.assertEqual(lower.self_linking, start.self_linking - 2)
+        if lower.n_strands <= max_strands:
+            self.assertEqual([n for (_, mu), n in augmentation_numbers(lower, 3).items() if mu != 2], [0, 0])
+        return compared
+
+    def test_moves(self):
+        rng = random.Random(8)
+        grids = [G, FIGURE_EIGHT, TREFOIL, *CHEKANOV, reversed_knot(TREFOIL), *NG_GRIDS['m(7_2)']]
+        self.assertGreater(sum(self.check_moves(rng, grid, 4, 6) for grid in grids), 20)
+
+    @pytest.mark.slow
+    def test_moves_of_larger_grids(self):
+        rng = random.Random(9)
+        grids = [*DS_GRIDS.values(), *(grid for pair in NG_GRIDS.values() for grid in pair)]
+        self.assertGreater(sum(self.check_moves(rng, grid, 5, 4) for grid in grids), 50)
+
+
+class TestLimit(unittest.TestCase):
+    def test_right_or_unknown(self):
+        """A limit gives the right number or an error, here from one of these limits on always the number."""
+        for braid, number in zip(NG_KNOTS['m(7_2)'], (0, 5), strict=True):
+            known = []
+            for max_steps in (1, 10, 100, 1000, 3000, 10_000, 30_000, 100_000, 10 ** 6):
+                try:
+                    self.assertEqual(augmentation_number(braid, 3, 2, 1, max_steps), number)
+                    known.append(True)
+                except StepLimitError as error:
+                    self.assertIn('not known', str(error))
+                    self.assertEqual(error.max_steps, max_steps)
+                    known.append(False)
+            self.assertEqual(known, sorted(known))
+            self.assertEqual({known[0], known[-1]}, {False, True})
+
+    def test_all_or_nothing(self):
+        braid = NG_KNOTS['m(7_2)'][1]
+        with self.assertRaises(StepLimitError):
+            augmentation_numbers(braid, 3, 5000)
+
+    def test_long_word(self):
+        """The search for the best rotation has a share of max_steps only. If it had all of it, it would not leave
+        enough for the count."""
+        braid = Braid(3, (1, -2) * 20)
+        number = augmentation_number(braid, 2, 1, 1)
+        self.assertEqual(augmentation_number(braid, 2, 1, 1, 80_000), number)
+        with mock.patch.object(transverse_homology, 'SEARCH_SHARE', 1), self.assertRaises(StepLimitError):
+            augmentation_number(braid, 2, 1, 1, 80_000)
+
+    def test_bad_first_rotation(self):
+        """A rotation that costs more than the share of the search does not keep it from finding others."""
+        word = (2, -1, -1, 2, -1, -1, -3, -2, -1, 2, -3, 1, 2, 1, 1)
+        max_steps = 200_000
+        with self.assertRaises(StepLimitError):
+            split_braid(PolynomialRing(3, 12, max_steps // transverse_homology.SEARCH_SHARE), 4, word, len(word) // 2)
+        numbers = augmentation_numbers(Braid(4, word), 3, max_steps)
+        self.assertEqual(numbers, augmentation_numbers(Braid(4, word), 3))
+        self.assertEqual(numbers, augmentation_numbers(Braid(4, word[4:] + word[:4]), 3))
+
+    def test_no_split_in_the_search(self):
+        """If the search finds no split within its share, one is built with the steps that are left."""
+        braid = NG_KNOTS['m(7_2)'][1]
+        with mock.patch.object(transverse_homology, 'SEARCH_SHARE', 10 ** 6):
+            self.assertEqual(augmentation_number(braid, 3, 2, 1, 10 ** 6), 5)
+
+
+class TestComparison(unittest.TestCase):
+    def assert_different(self, first, second, place, numbers, **options):
+        """'different' by the numbers at the place (p, lam, mu), in both orders and with the same list."""
+        there, back = (compare_transverse_knots(*knots, **options) for knots in ((first, second), (second, first)))
+        for result, expected in ((there, numbers), (back, numbers[::-1])):
+            self.assertEqual((result.verdict, result.reason), ('different', TransverseReason.AUGMENTATION_NUMBER))
+            self.assertEqual(((result.p, result.lam, result.mu), result.numbers), (place, expected))
+        self.assertEqual(there.left_out, back.left_out)
+        return there
+
+    def assert_by_self_linking(self, first, second, self_linking):
+        for knots, numbers in (((first, second), self_linking), ((second, first), self_linking[::-1])):
+            result = compare_transverse_knots(*knots)
+            self.assertEqual((result.verdict, result.reason, result.self_linking, result.p, result.numbers),
+                             ('different', TransverseReason.SELF_LINKING, numbers, None, None))
+
+    def assert_undecided(self, first, second, left_out=(), **options):
+        for knots in ((first, second), (second, first)):
+            result = compare_transverse_knots(*knots, **options)
+            self.assertEqual((result.verdict, result.reason, result.p, result.lam, result.mu, result.numbers,
+                              result.left_out),
+                             ('undecided', TransverseReason.NO_DIFFERENCE, None, None, None, None, left_out))
+
+    def test_table(self):
+        for name, _, lam, sl, *halves in NG_TABLE:
+            with self.subTest(name=name):
+                result = self.assert_different(*NG_KNOTS[name], (3, lam, 1), tuple(halves[1::2]), primes=(3,))
+                self.assertEqual((result.self_linking, result.left_out), ((sl, sl), ()))
+                self.assert_undecided(*NG_KNOTS[name], primes=(2,))
+
+    def test_order_of_primes(self):
+        result = self.assert_different(*NG_KNOTS['m(7_2)'], (3, 2, 1), (0, 5), primes=(5, 3, 2))
+        self.assertEqual(result, compare_transverse_knots(*NG_KNOTS['m(7_2)']))
+        self.assert_undecided(*NG_KNOTS['m(7_2)'], primes=())
+
+    def test_self_linking(self):
+        for braid in (Braid(1), NG_KNOTS['m(7_2)'][0]):
+            sl = braid.self_linking
+            self.assert_by_self_linking(braid, stabilized(braid, -1), (sl, sl - 2))
+
+    def test_same_knot(self):
+        """Longer forms, the transverse mirror and grids that differ by moves, which are never 'different'."""
+        rng = random.Random(10)
+        for name in ('m(7_2)', '9_44'):
+            for braid in NG_KNOTS[name]:
+                self.assert_undecided(braid, lengthened(rng, lengthened(rng, braid)))
+                self.assert_undecided(braid, braid.mirror())
+        for start in (G, FIGURE_EIGHT, TREFOIL, *CHEKANOV, *NG_GRIDS['m(7_2)']):
+            grid = start
+            for corner in ('NE', 'SW', 'SE'):
+                grid = stabilize(*grid, rng.randrange(len(grid.X)) + 1, corner)
+                for _ in range(3):
+                    grid = rng.choice(exchange_moves(*grid) or [grid])
+            self.assert_undecided(diagram(start), diagram(grid))
+
+    def test_braid_grid_and_plat(self):
+        first, _ = NG_KNOTS['m(7_2)']
+        grids = NG_GRIDS['m(7_2)']
+        self.assert_undecided(first, diagram(grids[0]))
+        self.assert_different(first, diagram(grids[1]), (3, 2, 1), (0, 5))
+        # One orientation of the plat is that of the grid. The reverse has the number 5 (test_other_orientation)
+        X, O = map(list, grids[0])
+        plats = [PlatDiagram.from_grid(X=X, O=O, orientation_flips=[flip], lazy_disks=True) for flip in (False, True)]
+        same, reverse = sorted(plats, key=lambda pd: compare_transverse_knots(first, pd).verdict, reverse=True)
+        self.assert_undecided(first, same)
+        self.assert_undecided(diagram(grids[0]), same)
+        self.assert_different(first, reverse, (3, 2, 1), (0, 5))
+
+    def test_orientation_of_a_plat(self):
+        """The plat that from_grid makes of this grid has the reverse of its knot."""
+        X, O = [8, 7, 9, 3, 6, 4, 1, 2, 5], [6, 4, 5, 8, 2, 9, 3, 7, 1]
+        grid = GridDiagram.from_xo(X, O)
+        self.assert_by_self_linking(grid, PlatDiagram.from_grid(X=X, O=O, lazy_disks=True), (-7, -5))
+        flipped = PlatDiagram.from_grid(X=X, O=O, orientation_flips=[True], lazy_disks=True)
+        self.assertEqual(compare_transverse_knots(grid, flipped).self_linking, (-7, -7))
+        self.assert_undecided(grid, flipped)
+
+    def test_limit(self):
+        first, second = NG_KNOTS['m(7_2)']
+        everything = ((2, 1, 1), *((3, lam, mu) for lam, mu in pairs(3)))
+        self.assert_undecided(first, second, everything, max_steps=1)    # already the relations
+        # Here the relations are found, but not all numbers. Every number is either right or listed
+        lists = set()
+        for max_steps in range(1000, 11_000, 1000):
+            result = compare_transverse_knots(first, second, max_steps=max_steps)
+            back = compare_transverse_knots(second, first, max_steps=max_steps)
+            self.assertEqual((result.verdict, result.left_out), (back.verdict, back.left_out))
+            unknown = []
+            for p, lam, mu in everything:
+                try:
+                    numbers = [augmentation_number(braid.shortened(), p, lam, mu, max_steps)
+                               for braid in (first, second)]
+                except StepLimitError:
+                    unknown.append((p, lam, mu))
+                    continue
+                if numbers[0] != numbers[1]:
+                    self.assertEqual((result.p, result.lam, result.mu), (p, lam, mu))
+                    break
+            else:
+                self.assertEqual(result.verdict, 'undecided')
+            self.assertEqual(result.left_out, tuple(unknown), max_steps)
+            lists.add(result.left_out)
+        self.assertGreater(len(lists), 2)
+
+    def test_one_knot_over_the_limit(self):
+        """A number that is known for one knot only decides nothing, and its place is listed."""
+        unknot, other = Braid(1), NG_KNOTS['9_48'][0]
+        self.assertEqual((unknot.self_linking, other.self_linking), (-1, -1))
+        self.assertEqual(augmentation_number(unknot, 3, 2, 1, 1000), 1)
+        self.assert_undecided(unknot, other, ((3, 1, 1), (3, 1, 2), (3, 2, 1), (3, 2, 2)), primes=(3,), max_steps=1000)
+
+    def test_hash_seeds(self):
+        """The same answer and the same list with other values of PYTHONHASHSEED."""
+        code = ("from legendrian_links.transverse import Braid, compare_transverse_knots as compare\n"
+                f"knots = [Braid(b.n_strands, b.word) for b in {NG_KNOTS['m(7_6)']!r}]\n"
+                "print([compare(*knots, max_steps=m) for m in (2000, 4000, 6000, 8000, 10000, 10**6)])")
+        processes = [subprocess.Popen([sys.executable, '-c', code], env={**os.environ, 'PYTHONHASHSEED': seed},
+                                      stdout=subprocess.PIPE, text=True) for seed in ('1', '2')]
+        outputs = [process.communicate()[0] for process in processes]
+        self.assertEqual([process.returncode for process in processes], [0, 0])
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertIn('different', outputs[0])
+        self.assertIn('left_out=((', outputs[0])
+
+    def test_refusals(self):
+        knot = Braid(1)
+        for arguments, error, message in (
+                ((knot, Braid(2, (1, 1))), ValueError, '2 components'), ((Braid(2), knot), ValueError, '2 components'),
+                ((knot, GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2])), ValueError, '2 components'),
+                ((PlatDiagram(4, [], lazy_disks=True), knot), ValueError, '2 components'),
+                ((PlatDiagram(2, [], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=True), knot),
+                 ValueError, '1-handles'),
+                ((knot, (1, 1, 1)), TypeError, 'not tuple'), ((knot, knot, (2, 4)), ValueError, 'must be prime, not 4'),
+                ((knot, knot, (3, 3)), ValueError, 'twice'), ((knot, knot, 3), TypeError, 'primes must be a sequence'),
+                ((knot, knot, (2,), 0), ValueError, 'max_steps must be at least 1')):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(error, message):
+                compare_transverse_knots(*arguments)
+
+
+class TestRefusals(unittest.TestCase):
+    def test_numbers(self):
+        trefoil = Braid(2, (1, 1, 1))
+        for arguments, error, message in (((trefoil, 4, 1, 1), ValueError, 'p must be prime, not 4'),
+                                          ((trefoil, 1, 1, 1), ValueError, 'p must be prime, not 1'),
+                                          ((trefoil, 3.0, 1, 1), TypeError, 'p must be an integer'),
+                                          ((trefoil, 3, 0, 1), ValueError, 'lam must not be 0 mod p'),
+                                          ((trefoil, 3, 1, 6), ValueError, 'mu must not be 0 mod p'),
+                                          ((trefoil, 3, 1, 0.5), TypeError, 'mu must be an integer'),
+                                          ((trefoil, 3, 1, 1, 0), ValueError, 'max_steps must be at least 1'),
+                                          ((trefoil, 3, 1, 1, None), TypeError, 'max_steps must be an integer'),
+                                          ((Braid(2, (1, 1)), 3, 1, 1), ValueError, '2 components'),
+                                          ((Braid(2), 3, 1, 1), ValueError, '2 components'),
+                                          (((1, 1, 1), 3, 1, 1), TypeError, 'Expected a Braid, not tuple')):
+            with self.subTest(arguments=arguments):
+                with self.assertRaisesRegex(error, message):
+                    augmentation_number(*arguments)
+                if 'lam' not in message and 'mu' not in message:
+                    with self.assertRaisesRegex(error, message):
+                        augmentation_numbers(*arguments[:2], *arguments[4:])
+
+    def test_pushoff(self):
+        for thing, error, message in (
+                (GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2]), ValueError, 'this grid has 2 components'),
+                (PlatDiagram(4, [], lazy_disks=True), ValueError, 'this plat has 2 components'),
+                (PlatDiagram(2, [], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=True), ValueError,
+                 '1-handles'),
+                (Braid(1), TypeError, 'not Braid'), ([1, 2], TypeError, 'not list')):
+            with self.subTest(thing=thing), self.assertRaisesRegex(error, message):
+                transverse_pushoff(thing)
+
+    def test_residues(self):
+        braid = NG_KNOTS['m(7_2)'][1]
+        self.assertEqual(augmentation_number(braid, 3, -1, 4), augmentation_number(braid, 3, 2, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -27,6 +27,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
 | (Bi)linearized homology over $\mathbb{Z}$ with its torsion, for knots | — | `DGA.integral_homology(...)`, `algebra/integral.py` | [Torsion over the integers](#torsion-over-the-integers) |
+| Transverse knots: augmentation numbers of their transverse homology, and a comparison | — | `transverse.compare_transverse_knots(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
 | Bounds on contact homology after Legendrian surgery | `surgery_ch` | `compute_surgery_ch(...)`, `legendrian-surgery` | [Surgery contact homology](#surgery-contact-homology) |
 | Symplectic homology after Legendrian surgery | `sh` | `compute_symplectic_homology(...)`, `legendrian-surgery --sh` | [Symplectic homology](#symplectic-homology) |
 
@@ -885,6 +886,48 @@ Each test checks a condition that holds whenever there is such a cobordism. If t
 
 `HOMOLOGY` and `PAIRS` use the field $\mathbb{F}_p$ for each $p$ in `primes`, by default only $p = 2$. They are skipped if either knot has more than `max_augmentations=20_000` augmentations, and `PAIRS` also if either knot has more than `max_classes=100` classes. `result.tested` lists the tests that were done, and `result.skipped` those that a limit left out, with the reason. The [code explanation](docs/code_explanation.md#74-obstructions-to-lagrangian-cobordisms) has the theorems and their sources.
 
+### Transverse knots and augmentation numbers
+
+`transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart.
+
+`Braid(n_strands, word)` is a braid whose closure is the transverse knot: the letter `k` is the generator $\sigma_k$ and `-k` its inverse, read from left to right. For a prime $p$ and nonzero $\lambda$ and $\mu$ in $\mathbb{F}_p$, the augmentation number is the number of ring maps from the degree 0 transverse homology (hat version) to $\mathbb{F}_p$ with these values. If two transverse knots have different numbers, they are not transversely isotopic.
+
+These two braids for $m(7_2)$ from Ng's table (p. 31) have the same self-linking number, but the numbers 0 and 5 at $p = 3$, $\lambda = 2$, $\mu = 1$:
+
+```python
+>>> from legendrian_links.transverse import Braid, augmentation_number, compare_transverse_knots
+>>> first = Braid(4, [3, 3, -2, 3, 2, 1, 1, 2, -1])
+>>> second = Braid(4, [3, 3, -2, 3, 2, -1, 2, 1, 1])
+>>> first.self_linking, second.self_linking
+(1, 1)
+>>> augmentation_number(first, 3, 2, 1), augmentation_number(second, 3, 2, 1)
+(0, 5)
+>>> result = compare_transverse_knots(first, second)
+>>> result.verdict, (result.p, result.lam, result.mu), result.numbers
+('different', (3, 2, 1), (0, 5))
+```
+
+**From a grid or a plat.** `compare_transverse_knots` also takes a `GridDiagram` or a `PlatDiagram`, which stands for the positive transverse pushoff of its Legendrian knot. `transverse_pushoff(diagram)` returns a braid of it. These are the grids of the same two knots in Ng's table:
+
+```python
+>>> from legendrian_links.grid_diagrams import GridDiagram
+>>> from legendrian_links.transverse import transverse_pushoff
+>>> grid_1 = GridDiagram.from_xo([6, 4, 9, 8, 1, 7, 3, 2, 5], [9, 8, 7, 5, 6, 2, 1, 4, 3])
+>>> grid_2 = GridDiagram.from_xo([6, 4, 9, 8, 2, 7, 1, 5, 3], [9, 8, 7, 5, 6, 3, 4, 2, 1])
+>>> transverse_pushoff(grid_1).self_linking
+1
+>>> compare_transverse_knots(grid_1, grid_2).verdict
+'different'
+```
+
+- **`'different'`** means that the transverse knots are different. If both are pushoffs, the oriented Legendrian knots are different too. It says nothing about the knot types.
+- **`'undecided'`** means only that no difference was found. Equal numbers prove nothing. A transverse knot and its transverse mirror (`Braid.mirror()`) always have the same numbers, so they can never be told apart in this way. Negative stabilizations of a Legendrian knot do not change its pushoff, so they can never be seen either.
+- **Orientation of plats.** Reversing a Legendrian knot can change its pushoff. A `PlatDiagram` orients its knot by its own rule, so one made with `from_grid` can be the reverse of the grid's knot, and then the grid and its own plat can be `'different'`. `orientation_flips=[True]` turns the plat's knot around.
+- **The limit.** `max_steps` (5,000,000) limits the work for each number, which is up to about 5 seconds and 270 MB of memory in our measurements. `augmentation_number` raises `StepLimitError` if a number needs more. The comparison leaves it out and lists its `(p, lam, mu)` in `result.left_out`. Numbers after the first difference are not tried, so they are not listed.
+- **Options.** `primes=(2, 3)` are the primes to use, from the smallest on.
+
+It is for knots, not links, and not for diagrams with 1-handles. The [code explanation](docs/code_explanation.md#29-transverse-knots-braids-and-augmentation-numbers) has the definitions, the conventions and the sources.
+
 ### Poincaré polynomials and spectral sequences
 
 `ChainComplex` and `SpectralSequence` have `poincare_poly()` methods, which `DGA` uses for (bi)linearized homologies. For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly` instead, which finds the same ranks by sparse integer elimination rather than sympy matrices.
@@ -1378,6 +1421,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/angle_structures.py` | Angle structures on ideal triangulations, which prove that a knot is hyperbolic. |
 | `src/legendrian_links/symmetry_test.py` | A test that can prove that the symmetry group of a knot is trivial (see [Is the symmetry group trivial?](#is-the-symmetry-group-trivial)). |
 | `src/legendrian_links/cobordisms.py` | Published reasons why there is no exact Lagrangian cobordism between two Legendrian knots (see [Lagrangian cobordisms between Legendrian knots](#lagrangian-cobordisms-between-legendrian-knots)). |
+| `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, and their augmentation numbers (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
