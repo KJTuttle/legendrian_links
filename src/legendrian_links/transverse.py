@@ -15,6 +15,12 @@ transverse knots with different numbers for some p, l and m are not transversely
 numbers prove nothing. A transverse knot and its transverse mirror always have the same numbers (Ng, Proposition 4.6 and
 p. 29), so they can never be told apart in this way. The relations and the count are in algebra/transverse_homology.py.
 
+The positive transverse pushoff of an oriented Legendrian knot in R^3 has sl = tb - rot (Etnyre, Lemma 2.22). Legendrian
+isotopies and negative stabilizations of the Legendrian knot keep it, and a positive stabilization is a transverse
+stabilization of it (NT, Proposition 3 and Table 1). So two oriented Legendrian knots are different if their pushoffs
+are. The orientation counts: the reverse of a Legendrian knot has the opposite rot and can have other numbers.
+transverse_pushoff reads a braid of the pushoff off a grid.
+
 Everything here is about knots, so a braid whose closure has several components is refused by all that follows.
 
 Sources:
@@ -22,6 +28,7 @@ Sources:
 - Ng: L. Ng, "Combinatorial knot contact homology and transverse knots", arXiv:1010.0451v2 (Adv. Math. 227 (2011),
   2189-2219).
 - NT: L. Ng and D. Thurston, "Grid diagrams, braids, and contact geometry", arXiv:0812.3665v2.
+- Etnyre: J. Etnyre, "Legendrian and transversal knots", arXiv:math/0306256v2.
 """
 from __future__ import annotations
 
@@ -30,6 +37,11 @@ from dataclasses import dataclass
 from sympy import isprime
 
 from .algebra.transverse_homology import TransverseHomology
+from .grid_diagrams import GridDiagram
+from .grid_equivalence import reduce_grid
+from .grid_moves import XO
+from .knot_diagrams import knot_grid
+from .plat_diagram import PlatDiagram
 
 MAX_STEPS = 5_000_000    # the default of max_steps
 
@@ -154,6 +166,57 @@ def _without(word: tuple[int, ...], k: int) -> tuple[int, ...]:
     """The word rotated so that its only letter k is the last one, without this letter."""
     place = word.index(k)
     return word[place + 1:] + word[:place]
+
+
+# ---- Legendrian knots ----
+
+def _grid_braid(grid: XO) -> Braid:
+    """The braid of a grid (NT, Section 2.4). Columns go from X to O and rows from O to X, and the vertical segments
+    pass over. A row that runs to the left is replaced by two pieces that run to the right under all columns: one from
+    the O to the right edge and one from the left edge to the X.
+
+    The heights of the strands are kept as a list from the top. At the left edge it holds the rows whose X is to the
+    left of their O. In each column the strand at the height of the X moves to the height of the O and passes over the
+    strands between them. Going down past the strand below it, from place i to place i + 1, it makes the letter i, and
+    going up from place i + 1 to place i the letter -i."""
+    column_of_x, column_of_o = ({row: column for column, row in enumerate(rows)} for rows in grid)
+    heights = [row for row in range(len(grid.X), 0, -1) if column_of_x[row] < column_of_o[row]]
+    word: list[int] = []
+    for start, end in zip(*grid, strict=True):
+        place = heights.index(start)    # counted from 0
+        heights.pop(place)
+        new_place = sum(height > end for height in heights)
+        heights.insert(new_place, end)
+        if new_place > place:
+            word += range(place + 1, new_place + 1)
+        else:
+            word += range(-place, -new_place)
+    return Braid(len(heights), tuple(word))
+
+
+def transverse_pushoff(diagram: GridDiagram | PlatDiagram, max_grids: int = 10_000) -> Braid:
+    """A braid whose closure is the positive transverse pushoff of the oriented Legendrian knot of a grid or a plat.
+
+    A GridDiagram is read as it stands, by the construction of NT, Section 2.4. A PlatDiagram is first turned into a
+    grid of the same oriented Legendrian knot (PlatDiagram.to_grid), and this is made smaller (reduce_grid), as it is
+    large. The word is not shortened (see Braid.shortened).
+
+    The orientation counts, and a PlatDiagram orients its knot by a rule of its own. So the plat that
+    PlatDiagram.from_grid makes of a grid can have the reverse of the knot of the grid, and then its pushoff can have
+    another sl. Give orientation_flips=[True] to PlatDiagram or to from_grid for the other orientation. rot tells which
+    one a diagram has, if it is not 0: pd.knots[0]['rot'] for a plat and grid.rot()[0] for a grid.
+
+    :param max_grids: for a plat, the most grids of an exchange class that reduce_grid looks at
+
+    Raises TypeError for anything but a GridDiagram or a PlatDiagram, and ValueError for a link and with 1-handles.
+
+    >>> transverse_pushoff(GridDiagram.from_xo([1, 5, 4, 3, 2, 7, 6], [4, 2, 7, 1, 6, 5, 3]))    # NT, Figures 1 and 5
+    Braid(n_strands=3, word=(-2, 1, 2, 2, 1, 1))
+    """
+    grid = knot_grid(diagram)
+    if isinstance(diagram, PlatDiagram):
+        grid = reduce_grid(grid, max_grids).grid
+    return _grid_braid(grid)
 
 
 # ---- augmentation numbers ----

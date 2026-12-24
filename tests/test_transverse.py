@@ -3,10 +3,13 @@
 Ng is arXiv:1010.0451v2 and NT is Ng and Thurston, arXiv:0812.3665v2.
 """
 import doctest
+import functools
 import itertools
 import random
 import unittest
 from unittest import mock
+
+import pytest
 
 from legendrian_links import transverse
 from legendrian_links.algebra import transverse_homology
@@ -18,7 +21,15 @@ from legendrian_links.algebra.transverse_homology import (
     split_braid,
     variable_number,
 )
-from legendrian_links.transverse import Braid, augmentation_number, augmentation_numbers
+from legendrian_links.grid_diagrams import GridDiagram
+from legendrian_links.grid_moves import XO, exchange_moves, stabilize
+from legendrian_links.plat_diagram import PlatDiagram
+from legendrian_links.transverse import Braid, augmentation_number, augmentation_numbers, transverse_pushoff
+from test_grid_equivalence import CHEKANOV, DS_GRIDS, FIGURE_EIGHT, G, diagram, minus as reversed_knot
+from test_grid_input import ATLAS_KNOTS
+from test_knot_diagrams import K1, TREFOIL
+from test_plat_to_grid import LINKS
+from test_symmetry_test import SATELLITE
 
 # Ng's table, pp. 31 and 32: knot, strands, lambda, sl of both braids, and for each braid its word and its number over
 # F_3 at this lambda and mu = 1
@@ -36,7 +47,46 @@ NG_TABLE = [
     ('12n_591', 5, 1, 5, (3, 2, 3, 2, -1, 3, 2, 1, 3, 2, 1, 2, 1, -4), 0,
      (-2, -3, -1, -2, 4, 3, 4, 3, 2, 1, 2, 1, 2, 1, 4, 3, 4, 3), 1),
 ]
+# The grids drawn in the same table, for the two braids of each knot
+NG_GRIDS = {
+    'm(7_2)': (
+        XO((6, 4, 9, 8, 1, 7, 3, 2, 5), (9, 8, 7, 5, 6, 2, 1, 4, 3)),
+        XO((6, 4, 9, 8, 2, 7, 1, 5, 3), (9, 8, 7, 5, 6, 3, 4, 2, 1))),
+    'm(7_6)': (
+        XO((3, 1, 9, 8, 6, 7, 5, 4, 2), (9, 8, 7, 2, 1, 4, 3, 6, 5)),
+        XO((4, 8, 9, 3, 2, 7, 6, 1, 5), (9, 1, 7, 8, 6, 5, 3, 4, 2))),
+    '9_44': (
+        XO((5, 8, 9, 2, 6, 1, 7, 4, 3), (9, 1, 4, 7, 8, 5, 3, 2, 6)),
+        XO((5, 8, 9, 6, 4, 7, 1, 3, 2), (9, 3, 7, 1, 8, 2, 5, 6, 4))),
+    '9_48': (
+        XO((5, 1, 9, 2, 7, 6, 8, 4, 3), (9, 8, 4, 6, 5, 1, 3, 2, 7)),
+        XO((6, 3, 9, 1, 8, 2, 5, 7, 4), (9, 8, 5, 7, 4, 6, 1, 3, 2))),
+    'm(10_132)': (
+        XO((6, 7, 2, 9, 1, 5, 4, 3, 8), (9, 1, 8, 3, 6, 2, 7, 5, 4)),
+        XO((6, 3, 9, 8, 1, 2, 7, 4, 5), (9, 8, 7, 4, 5, 6, 3, 1, 2))),
+    '10_136': (
+        XO((5, 1, 9, 2, 6, 8, 7, 4, 3), (9, 8, 4, 7, 1, 5, 3, 2, 6)),
+        XO((6, 2, 9, 1, 8, 3, 5, 4, 7), (9, 8, 5, 7, 4, 6, 2, 1, 3))),
+    'm(10_140)': (
+        XO((5, 6, 2, 9, 1, 8, 4, 3, 7), (9, 1, 8, 3, 7, 5, 2, 6, 4)),
+        XO((7, 3, 9, 1, 2, 8, 6, 4, 5), (9, 8, 4, 6, 7, 5, 3, 1, 2))),
+    'm(10_145)': (
+        XO((6, 3, 10, 4, 9, 1, 7, 8, 2, 5), (10, 9, 8, 7, 5, 6, 3, 4, 1, 2)),
+        XO((7, 2, 1, 10, 6, 5, 4, 3, 9, 8), (10, 8, 9, 3, 1, 2, 7, 5, 4, 6))),
+    'm(10_161)': (
+        XO((6, 4, 10, 3, 9, 1, 8, 7, 2, 5), (10, 9, 8, 7, 5, 6, 3, 4, 1, 2)),
+        XO((7, 2, 1, 10, 6, 5, 4, 3, 9, 8), (10, 9, 8, 3, 2, 1, 7, 5, 4, 6))),
+    '12n_591': (
+        XO((6, 4, 3, 10, 9, 1, 8, 7, 2, 5), (10, 9, 8, 7, 5, 6, 4, 3, 1, 2)),
+        XO((6, 2, 1, 10, 9, 5, 4, 3, 8, 7), (10, 9, 8, 7, 3, 2, 1, 6, 5, 4))),
+}
 NG_KNOTS = {name: (Braid(n, first), Braid(n, second)) for name, n, _, _, first, _, second, _ in NG_TABLE}
+
+
+@functools.cache
+def table_numbers(braid, p):
+    """augmentation_numbers of a braid of the table, computed once."""
+    return augmentation_numbers(braid, p)
 
 
 def nonzero(numbers):
@@ -253,8 +303,8 @@ class TestNg(unittest.TestCase):
             for word, number in (halves[:2], halves[2:]):
                 with self.subTest(name=name, word=word):
                     expected = more | ({(lam, 1): number} if number else {})
-                    self.assertEqual(nonzero(augmentation_numbers(Braid(n, word), 3)), expected)
-                    self.assertEqual(augmentation_numbers(Braid(n, word), 2), {(1, 1): int(name in with_more)})
+                    self.assertEqual(nonzero(table_numbers(Braid(n, word), 3)), expected)
+                    self.assertEqual(table_numbers(Braid(n, word), 2), {(1, 1): int(name in with_more)})
 
     def test_over_f5(self):
         for name, *expected in (
@@ -362,6 +412,111 @@ class TestInvariance(unittest.TestCase):
                 self.assertEqual(nonzero(values_of(lower, p, 0, 0)), {})
 
 
+def plat_of(name, flip=False):
+    link = LINKS[name]
+    return PlatDiagram(link['n_strands'], link['front_crossings'], orientation_flips=[True] if flip else None,
+                        lazy_disks=True)
+
+
+class TestPushoff(unittest.TestCase):
+    def test_nt_figures(self):
+        """NT, Figures 1 and 5."""
+        grid = GridDiagram.from_xo([1, 5, 4, 3, 2, 7, 6], [4, 2, 7, 1, 6, 5, 3])
+        self.assertEqual(transverse_pushoff(grid), Braid(3, (-2, 1, 2, 2, 1, 1)))
+
+    def test_ng_grids(self):
+        for name, _, lam, sl, *halves in NG_TABLE:
+            for grid, braid, number in zip(NG_GRIDS[name], NG_KNOTS[name], halves[1::2], strict=True):
+                with self.subTest(name=name, grid=grid):
+                    pushoff = transverse_pushoff(diagram(grid))
+                    self.assertEqual(pushoff.self_linking, sl)
+                    if pushoff.n_strands > 5:
+                        self.assertEqual(augmentation_number(pushoff, 3, lam, 1), number)
+                        continue
+                    self.assertEqual(table_numbers(braid, 3)[lam, 1], number)
+                    for p in (2, 3):
+                        self.assertEqual(augmentation_numbers(pushoff, p), table_numbers(braid, p))
+
+    def test_other_orientation(self):
+        for name, lam, number in (('m(7_2)', 2, 5), ('m(10_132)', 1, 1)):
+            pushoff = transverse_pushoff(diagram(reversed_knot(NG_GRIDS[name][0])))
+            self.assertEqual(augmentation_number(pushoff, 3, lam, 1), number, name)
+
+    def check_self_linking(self, grid):
+        """That the closure is a knot with sl = tb - rot (Etnyre, arXiv:math/0306256v2, Lemma 2.22), for both
+        orientations."""
+        for oriented in (grid, reversed_knot(grid)):
+            pushoff, knot = transverse_pushoff(diagram(oriented)), diagram(oriented)
+            self.assertEqual((pushoff.n_components, pushoff.self_linking), (1, knot.tb()[0] - knot.rot()[0]), oriented)
+
+    def test_self_linking_of_grids(self):
+        for grid in (G, FIGURE_EIGHT, TREFOIL, K1, SATELLITE, *CHEKANOV, *DS_GRIDS.values(),
+                     *(grid for pair in NG_GRIDS.values() for grid in pair),
+                     *(XO(tuple(X), tuple(O)) for X, O, _ in ATLAS_KNOTS.values())):
+            self.check_self_linking(grid)
+
+    def test_self_linking_of_plats(self):
+        n_knots = 0
+        for name in LINKS:
+            pd = plat_of(name)
+            if pd.n_components != 1:
+                continue
+            n_knots += 1
+            for flip in (False, True):
+                pd = plat_of(name, flip)
+                pushoff = transverse_pushoff(pd, 100)
+                with self.subTest(name=name, flip=flip):
+                    self.assertEqual((pushoff.n_components, pushoff.self_linking),
+                                     (1, pd.knots[0]['tb'] - pd.knots[0]['rot']))
+        self.assertGreater(n_knots, 30)
+
+    def test_plat_of_a_grid(self):
+        """PlatDiagram orients its knot by a rule of its own, which can be the reverse of the grid's."""
+        X, O = [8, 7, 9, 3, 6, 4, 1, 2, 5], [6, 4, 5, 8, 2, 9, 3, 7, 1]
+        grid = GridDiagram.from_xo(X, O)
+        self.assertEqual((grid.tb(), grid.rot(), transverse_pushoff(grid).self_linking), ([-6], [1], -7))
+        for flip, sl in ((False, -5), (True, -7)):
+            pd = PlatDiagram.from_grid(X=X, O=O, orientation_flips=[flip], lazy_disks=True)
+            self.assertEqual(transverse_pushoff(pd).self_linking, sl)
+
+    def check_moves(self, rng, grid, max_strands, n_moves):
+        """Exchange moves and stabilizations at NE, SW and SE keep sl and the numbers, and one at NW is a transverse
+        stabilization (NT, Proposition 3 and Table 1). Returns on how many grids the numbers were compared."""
+        def numbers(braid):
+            return [augmentation_numbers(braid, p) for p in (2, 3)] if braid.n_strands <= max_strands else None
+
+        start = transverse_pushoff(diagram(grid))
+        expected, compared = numbers(start), 0
+        for _ in range(n_moves):
+            n = len(grid.X)
+            swaps = exchange_moves(*grid)
+            if swaps and rng.random() < 0.7:
+                grid = rng.choice(swaps)
+            elif n < 12:
+                grid = stabilize(*grid, rng.randrange(n) + 1, rng.choice(('NE', 'SW', 'SE')))
+            moved = transverse_pushoff(diagram(grid))
+            self.assertEqual((moved.self_linking, moved.n_components), (start.self_linking, 1), grid)
+            if moved.n_strands <= max_strands and expected is not None:
+                self.assertEqual(numbers(moved), expected, grid)
+                compared += 1
+        lower = transverse_pushoff(diagram(stabilize(*grid, rng.randrange(len(grid.X)) + 1, 'NW')))
+        self.assertEqual(lower.self_linking, start.self_linking - 2)
+        if lower.n_strands <= max_strands:
+            self.assertEqual([n for (_, mu), n in augmentation_numbers(lower, 3).items() if mu != 2], [0, 0])
+        return compared
+
+    def test_moves(self):
+        rng = random.Random(8)
+        grids = [G, FIGURE_EIGHT, TREFOIL, *CHEKANOV, reversed_knot(TREFOIL), *NG_GRIDS['m(7_2)']]
+        self.assertGreater(sum(self.check_moves(rng, grid, 4, 6) for grid in grids), 20)
+
+    @pytest.mark.slow
+    def test_moves_of_larger_grids(self):
+        rng = random.Random(9)
+        grids = [*DS_GRIDS.values(), *(grid for pair in NG_GRIDS.values() for grid in pair)]
+        self.assertGreater(sum(self.check_moves(rng, grid, 5, 4) for grid in grids), 50)
+
+
 class TestLimit(unittest.TestCase):
     def test_right_or_unknown(self):
         """A limit gives the right number or an error, here from one of these limits on always the number."""
@@ -429,6 +584,16 @@ class TestRefusals(unittest.TestCase):
                 if 'lam' not in message and 'mu' not in message:
                     with self.assertRaisesRegex(error, message):
                         augmentation_numbers(*arguments[:2], *arguments[4:])
+
+    def test_pushoff(self):
+        for thing, error, message in (
+                (GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2]), ValueError, 'this grid has 2 components'),
+                (PlatDiagram(4, [], lazy_disks=True), ValueError, 'this plat has 2 components'),
+                (PlatDiagram(2, [], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=True), ValueError,
+                 '1-handles'),
+                (Braid(1), TypeError, 'not Braid'), ([1, 2], TypeError, 'not list')):
+            with self.subTest(thing=thing), self.assertRaisesRegex(error, message):
+                transverse_pushoff(thing)
 
     def test_residues(self):
         braid = NG_KNOTS['m(7_2)'][1]
