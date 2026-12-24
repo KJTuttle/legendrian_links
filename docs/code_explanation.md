@@ -100,6 +100,7 @@ the log messages, which the code prints for every step:
     - [7.2 How the code computes it](#72-how-the-code-computes-it)
     - [7.3 A second example: the figure eight knot](#73-a-second-example-the-figure-eight-knot)
     - [7.4 Obstructions to Lagrangian cobordisms](#74-obstructions-to-lagrangian-cobordisms)
+    - [7.5 Homology over the integers and its torsion](#75-homology-over-the-integers-and-its-torsion)
 8. [Links in connected sums of $`S^1 \times S^2`$ (1-handles)](#8-links-in-connected-sums-of-s1-x-s2-1-handles)
 9. [The planar diagram algebra (RSFT in the code)](#9-the-planar-diagram-algebra-rsft-in-the-code)
     - [9.1 What "RSFT" means in this code](#91-what-rsft-means-in-this-code)
@@ -1502,6 +1503,7 @@ bordered algebra ([arXiv:1004.4929v2](https://arxiv.org/abs/1004.4929v2), Theore
 
 An *augmentation* of a DGA $`(\mathcal{A}, \partial)`$ to a field $`\mathbb{F}`$ is an algebra map $`\varepsilon \colon \mathcal{A} \to \mathbb{F}`$ with $`\varepsilon \circ \partial = 0`$ that sends every
 generator of nonzero degree to 0 (Etnyre and Ng, section 5). The code works with $`\mathbb{F} = \mathbb{Z}/p`$.
+Section 7.5 is about augmentations to $`\mathbb{Z}`$.
 
 This turns the search for augmentations into polynomial equations.
 
@@ -2552,7 +2554,8 @@ With `coeff_mod=p` the ranks are computed over $`\mathbb{Z}/p`$.
 **No table for the dual complex.** Over a field, the dual (cohomology) complex of each bilinearized complex has the
 same ranks degree by degree. So its polynomials would repeat `dga.bilin_polys`, which already has both orders
 $`(\varepsilon_1, \varepsilon_2)`$ and $`(\varepsilon_2, \varepsilon_1)`$. (Over $`\mathbb{Z}`$ the dual moves
-torsion from $`H_{k-1}`$ to $`H^k`$ but keeps the ranks; the code finds augmentations only over $`\mathbb{Z}/p`$.)
+torsion from $`H_{k-1}`$ to $`H^k`$ but keeps the ranks. `set_augmentations` finds augmentations only over
+$`\mathbb{Z}/p`$; section 7.5 is about those over $`\mathbb{Z}`$.)
 **History.** An unused `DGA.bilin_polys_dual` was removed in December 2026.
 
 For the Hopf link, the only augmentation is 0, so the linearized differential is 0 and the homology is the whole
@@ -2831,6 +2834,117 @@ None
 
 In the last case all five tests were done and none found a reason. That there is a cobordism is known from Pan's
 construction, and not from this answer.
+
+### 7.5 Homology over the integers and its torsion
+
+Over a field, homology is a list of dimensions. Over $`\mathbb{Z}`$ it is a list of groups, and these can have torsion.
+`algebra/integral.py` computes them for a Legendrian knot in $`\mathbb{R}^3`$ with rotation number 0. The sources are
+
+- **LN:** Lipshitz and Ng, [arXiv:2308.13482v2](https://arxiv.org/abs/2308.13482v2);
+- **BC:** Bourgeois and Connolly, [arXiv:2510.22360v1](https://arxiv.org/abs/2510.22360v1).
+
+**Definitions.** An augmentation to $`\mathbb{Z}`$ is a ring map $`\varepsilon \colon \mathcal{A} \to \mathbb{Z}`$ that is
+0 on every chord of nonzero degree and satisfies $`\varepsilon(\partial a) = 0`$ for every chord $`a`$ (LN, Section 2.1).
+For a knot $`\varepsilon(t) = -1`$, because this holds for fields by Leverson's theorem (LN, Section 2.1). The linearized
+and bilinearized differentials are those of section 7.1, now on the free abelian group spanned by the chords (BC, Sections
+2.2 and 2.3), and
+
+$$`H_k = \ker \partial_k / \mathrm{im}\, \partial_{k+1}.`$$
+
+The collection of these graded groups over all augmentations is an invariant of the knot, and so is the one over all
+ordered pairs (BC, Sections 2.2 and 2.3).
+
+**Example.** Bourgeois and Connolly's Example 4.1 is a pair of augmentations of the trefoil with
+$`H_0 = \mathbb{Z} \oplus \mathbb{Z}/n`$ and nothing in other degrees. Each of the two alone has the homology
+$`\mathbb{Z}`$ in degree 1 and $`\mathbb{Z}^2`$ in degree 0 (BC, Section 3.2). Their three crossings have the other sign, so
+their values $`-1`$ and $`n`$ are $`1`$ and $`-n`$ here. The sign of $`n`$ does not change the groups:
+
+```pycon
+>>> trefoil_z = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True)
+>>> trefoil_z.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+>>> dga_z = trefoil_z.lch_dga
+>>> x1, x2, x3 = dga_z.get_generators_by_grading(0)
+>>> e_1, e_2 = {x1: 1}, {x1: 1, x2: 6}
+>>> dga_z.integral_homology(e_1, e_2)
+{0: Z + Z/6}
+>>> dga_z.integral_homology(e_1), dga_z.integral_homology(e_2)
+({1: Z, 0: Z^2}, {1: Z, 0: Z^2})
+
+```
+
+**Checking an augmentation.** `DGA.is_augmentation` tests both conditions of the definition for every generator, and
+`integral_homology` refuses values that fail, with the first generator where they do. The constant term of $`\partial a`$
+matters here: the zero map is not an augmentation of the trefoil, since $`\partial`$ of a right cusp has the term 1.
+
+```pycon
+>>> dga_z.is_augmentation(e_2), dga_z.is_augmentation({})
+(True, False)
+>>> dga_z.integral_homology({})
+Traceback (most recent call last):
+ValueError: aug_1 is not an augmentation: the differential of {4} is sent to 1, not to 0
+
+```
+
+**Computing the groups.** The slots of section 7.2 give the matrix of each $`\partial_k`$ as sparse columns of integers.
+
+1. `homology_groups` checks that $`\partial`$ lowers the degree by 1 and that $`\partial^2 = 0`$.
+2. `invariant_factors` makes each matrix diagonal by row and column operations. The pivot is always an entry of smallest
+   absolute value, so the entries 1 and $`-1`$ come first. If the pivot does not divide its row and column, a smaller
+   entry is left and becomes the next pivot.
+3. The diagonal entries need not divide each other. `divisibility_chain` replaces two entries $`a, b`$ by
+   $`\gcd(a, b), \mathrm{lcm}(a, b)`$ until each divides the next one, since
+   $`\mathbb{Z}/a \oplus \mathbb{Z}/b \cong \mathbb{Z}/\gcd(a, b) \oplus \mathbb{Z}/\mathrm{lcm}(a, b)`$. These are the
+   invariant factors, and their number is the rank of the matrix.
+4. The rank of $`H_k`$ is $`\dim C_k - \mathrm{rank}\, \partial_k - \mathrm{rank}\, \partial_{k+1}`$, and its torsion is the
+   sum of the $`\mathbb{Z}/n`$ over the invariant factors $`n > 1`$ of $`\partial_{k+1}`$.
+
+An `AbelianGroup` stores the rank and the invariant factors, so two groups are isomorphic exactly when they are equal in
+Python. All of this uses Python integers, which cannot overflow.
+
+```pycon
+>>> from legendrian_links.algebra.integral import divisibility_chain, integral_augmentations
+>>> divisibility_chain([4, 6, 10])
+(2, 2, 60)
+
+```
+
+**Searching for augmentations.** `integral_augmentations(dga, bound)` finds the augmentations with all values between
+$`-B`$ and $`B`$, for $`B`$ = `bound`. It goes depth first through the chords of degree 0, on the equations
+$`\varepsilon(\partial a) = 0`$ for the chords $`a`$ of degree 1 (section 6.1). It takes the first equation with the fewest
+open chords, gives its first open chord each value in turn, and tests an equation as soon as all its chords have values.
+Chords in no equation take every value. The list is sorted by the values, chord by chord.
+
+```pycon
+>>> found = integral_augmentations(dga_z, bound=6)
+>>> found.complete, {x1: 1, x2: 6, x3: 0} in found.augmentations
+(True, True)
+
+```
+
+- A knot can have infinitely many integer augmentations: in the example $`n`$ is any integer. So the list is complete
+  only for the bound, and an empty list does not show that there are none.
+- The search stops at `max_augmentations` or `max_steps`. Then `complete` is False and `stopped_by` names the limit.
+- The list for one bound is not an invariant. Two diagrams of one knot can have different lists.
+
+**Checks.** The tests compare the groups with these theorems, on samples of the augmentations that the search finds.
+Write $`r_k`$ for the rank and $`T_k`$ for the torsion of $`H_k`$.
+
+- For one augmentation, $`r_1 = r_{-1} + 1`$, $`r_k = r_{-k}`$ for $`k > 1`$, $`r_0`$ is even, and $`T_k \cong T_{-k-1}`$ for
+  every $`k`$ (BC, Theorem 1.1, Corollary 2.2 and Section 3.1).
+- If every chord of the diagram has degree at least 0, the homology is $`\mathbb{Z}`$ in degree 1 and
+  $`\mathbb{Z}^{tb+1}`$ in degree 0, for every integer augmentation (LN, Proposition 2.9).
+- For one augmentation or two, the alternating sum of the $`r_k`$ is $`tb`$, the Euler characteristic of the chain
+  complex (section 7.3).
+- For one augmentation or two, the dimension over $`\mathbb{F}_p`$ in degree $`k`$ is $`r_k`$ plus the number of invariant
+  factors of $`T_k`$ and of $`T_{k-1}`$ that $`p`$ divides (universal coefficients). The dimensions come from
+  `bilin_poincare_poly` of the DGA over $`\mathbb{F}_p`$.
+- For an ordered pair, $`T_k(\varepsilon_1, \varepsilon_2) \cong T_{-k-1}(\varepsilon_2, \varepsilon_1)`$ for every $`k`$
+  other than 0 and $`-1`$ (BC, proof of Corollary 2.2).
+
+**What it does not cover.** Links are refused, because an augmentation of a link need not send every $`t_j`$ to $`-1`$
+(Henry and Rutherford, [arXiv:1308.4662](https://arxiv.org/abs/1308.4662)). So are 1-handles, rotation numbers other than 0
+and gradings mod $`m`$. If no torsion is found, that says nothing about the knot, unless a diagram of it has only chords of
+degree at least 0 (LN, Proposition 2.9).
 
 ## 8. Links in connected sums of S^1 x S^2 (1-handles)
 
@@ -4464,6 +4578,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/aug_table.py` | `AugTable`: a list of augmentations as an integer array, for a DGA that takes them from a source other than the solver (section 6.8). |
 | `algebra/bitsliced.py` | Counts of linearized homology over $`\mathbb{Z}/2`$ (`DGA.linearized_poincare_counts`), 64 augmentations at a time, from the solver's compressed solutions or from a table. |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and their numbers (section 6.5) and the homotopy cardinality (section 6.7). |
+| `algebra/integral.py` | (Bi)linearized homology over $`\mathbb{Z}`$ of a knot, with its torsion: invariant factors, `AbelianGroup`, `integral_homology`, and `integral_augmentations`, the search for integer augmentations with bounded values (section 7.5). |
 | `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$, isomorphism of augmentations and the sizes of the classes, and the dimensions and products of $`H^*\mathrm{Hom}_+`$ with their profiles (section 6.6). |
 | `aug_invariants.py` | `distinguishing_value`, which compares two knots by their augmentation categories, and the loop over all augmentations of a link at every choice of units (section 6.6). |
 | `algebra/l_infinity.py` | Ng's operations $`\ell_k`$ on the commutative Chekanov–Eliashberg algebra of a pointed link given by combinatorial data (`PointedLinkData`, `LInfinityAlgebra`): the bracket, $`\delta`$, $`B`$, $`h_k`$, $`\ell_k`$ and the master equation (section 5.5). It does not depend on the rest of the package. |
@@ -4582,6 +4697,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements; the unit and associativity of the products in every degree | `test_aug_category.py` |
 | Telling knots apart by the augmentation category (section 6.6) | tables of dimensions and products of Legendrian mirrors; Chekanov's $`m(5_2)`$ pair; a knot against itself, with the other orientation and after cyclic permutations of a grid | `test_aug_invariants.py` |
 | Obstructions to Lagrangian cobordisms (section 7.4) | Pan's examples, Proposition 5.7 and the proof of Theorem 5.19; each condition alone, on polynomials, on numbers of classes and on tables of dimensions; the inequality of the ruling polynomials with fractions; the number of augmentations against their list; Legendrian isotopies and opened crossings of positive braids (Casals and Ng), where a cobordism exists and no reason may be found; the last two tests again from the bilinearized homology; limits and refusals | `test_cobordisms.py` |
+| Homology over $`\mathbb{Z}`$ and its torsion (section 7.5) | Lipshitz and Ng's $`m(8_{21})`$ and their family; Bourgeois and Connolly's trefoil; their theorems and the ranks over $`\mathbb{F}_2`$, $`\mathbb{F}_3`$ and $`\mathbb{F}_5`$ on samples of augmentations; invariant factors against gcds of minors and against sympy; the search against a plain loop over all values; the check of an augmentation against the solver over $`\mathbb{F}_p`$; refusals | `test_integral.py` |
 | Ng's $`L_\infty`$ operations (section 5.5) | Ng's Hopf link and $`(2, 2n)`$ torus links; the master equation on random plats and on `data/links.json`; $`\ell_1`$ against the LCH differential over $`\mathbb{Z}`$; the part of $`\ell_2`$ without disks against Ng's count of arcs (Proposition 3.8); symmetry, the Leibniz rule and the relations for up to 4 inputs, on algebraic data with $`\ell_3 \neq 0`$; moving base points | `test_l_infinity.py`, `test_l_infinity_plats.py` |
 | $`H_0`$ with its Poisson bracket (section 5.6) | the ring, lifts and brackets of plats of the unknot, the trefoil, the Hopf link and others; isomorphisms between plats of one link; refusals and bad data; the change of letters on algebraic data and on atlas links; on random plats: the Jacobi identity, the brackets with the relations, the classes of boundaries, of products and of $`\ell_2`$, and two orders of removing the pairs; which atlas links and links of `data/links.json` work | `test_l_infinity_h0.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
@@ -4748,6 +4864,11 @@ section, but readers jumping between sections should watch for these.
   connected and orientable and have Maslov number 0. The last two tests use only the fields $`\mathbb{F}_p`$ for the
   $`p`$ in `primes`, by default $`\mathbb{F}_2`$, and are skipped for knots with too many augmentations or classes. They
   compare numbers of classes and dimensions, and no products (section 7.4).
+- **Homology over the integers.** `integral_homology` and `integral_augmentations` take the $`\mathbb{Z}`$-graded DGA of a
+  knot in $`\mathbb{R}^3`$ with rotation number 0 at $`t = -1`$, not links and no diagrams with 1-handles. The search finds
+  the augmentations with values up to a bound, and there can be infinitely many others. If it finds none, or none with
+  torsion, that shows nothing about the others. Nothing decides whether two integer augmentations are homotopic
+  (section 7.5).
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
@@ -4785,6 +4906,12 @@ section, but readers jumping between sections should watch for these.
 - F. Bourgeois and B. Chantraine, *Bilinearised Legendrian contact homology and the augmentation category*,
   [arXiv:1210.7367](https://arxiv.org/abs/1210.7367). Bilinearized homology and its invariance (Theorem 1.1,
   section 7.1).
+- R. Lipshitz and L. Ng, *Torsion in linearized contact homology for Legendrian knots*,
+  [arXiv:2308.13482](https://arxiv.org/abs/2308.13482); numbers as in v2. The torsion of $`m(8_{21})`$ and of a family of
+  knots (Sections 2.2.1 and 2.3.1), and knots whose chords have degree at least 0 (Proposition 2.9; section 7.5).
+- F. Bourgeois and S. Connolly, *On torsion in (bi)linearized Legendrian contact homology in dimension 3*,
+  [arXiv:2510.22360](https://arxiv.org/abs/2510.22360); numbers as in v1. The form of the linearized homology over
+  $`\mathbb{Z}`$ (Theorem 1.1), the duality of the torsion (Corollary 2.2) and Example 4.1 (section 7.5).
 - B. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9 (2005).
   The two linearized polynomials of $`m(8_{21})`$ in the tests (section 12.5).
 - S. Sivek's `lch.sage`, the Sage program that the augmentation search was adapted from.
