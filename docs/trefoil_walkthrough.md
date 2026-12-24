@@ -655,8 +655,10 @@ The last thing `_set_lch_dga` does is build a `DGA` (`algebra/dga.py`) with
 ([arXiv:1403.4982](https://arxiv.org/abs/1403.4982), Theorem 3.1) proved that
 an augmentation of a knot to a field that is graded mod an even $`\rho`$, in particular a $`\mathbb{Z}`$-graded
 one, must send `t` to `-1`. Mod 2, `-1 = 1`. For every other coefficient ring, the integers included, the
-specialized differential depends on the choice. (Leverson's theorem concerns augmentations to fields; the code
-never searches for augmentations over the integers.) [Over Z/3](#the-same-computation-over-z3) shows what goes
+specialized differential depends on the choice. (Leverson's theorem concerns augmentations to fields. It
+follows that an augmentation of a knot to the integers also sends `t` to `-1`. This walkthrough uses fields only; the
+search over the integers is in [section 7.5 of the code explanation](code_explanation.md#75-homology-over-the-integers-and-its-torsion).)
+[Over Z/3](#the-same-computation-over-z3) shows what goes
 wrong at `t = 1`.
 
 **Links.** By default the code only looks at `t_j = -1` for every component, but an augmentation of a link may

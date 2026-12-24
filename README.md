@@ -26,6 +26,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Augmentations, (bi)linearized homology, spectral sequences | with `auto_dgas`; `spec_poly`, `lin_only` | `set_augmentations()`, `set_all_bilin()` | [Python interface](#python-interface) |
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
+| (Bi)linearized homology over $\mathbb{Z}$ with its torsion, for knots | — | `DGA.integral_homology(...)`, `algebra/integral.py` | [Torsion over the integers](#torsion-over-the-integers) |
 | Bounds on contact homology after Legendrian surgery | `surgery_ch` | `compute_surgery_ch(...)`, `legendrian-surgery` | [Surgery contact homology](#surgery-contact-homology) |
 | Symplectic homology after Legendrian surgery | `sh` | `compute_symplectic_homology(...)`, `legendrian-surgery --sh` | [Symplectic homology](#symplectic-homology) |
 
@@ -56,8 +57,8 @@ The resolved diagram has more chords than the front has crossings: [Ng's resolut
 
 | Computation | Coefficients |
 |---|---|
-| Augmentations and (bi)linearized homology | $\mathbb{Z}/p$ for a prime $p$ (`coeff_mod`, default 2; in a URL, a prime from 2 to 97) |
-| LCH differentials | also $\mathbb{Z}$: `coeff_mod=0`, in Python and in the web app (where `lch_signs=True` is the same); no augmentations over $\mathbb{Z}$ |
+| Augmentations and (bi)linearized homology | $\mathbb{Z}/p$ for a prime $p$ (`coeff_mod`, default 2; in a URL, a prime from 2 to 97). For knots with rotation number 0 also $\mathbb{Z}$, in Python only (see [Torsion over the integers](#torsion-over-the-integers)) |
+| LCH differentials | also $\mathbb{Z}$: `coeff_mod=0`, in Python and in the web app (where `lch_signs=True` is the same, and no augmentations are shown) |
 | Planar diagram algebra | $\mathbb{Z}/2$ |
 | Surgery and symplectic homology | $\mathbb{Q}$ |
 
@@ -646,6 +647,37 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 >>> c.cardinality.value, c.agrees()
 (7/4, True)
 ```
+
+### Torsion over the integers
+
+For a Legendrian knot in $\mathbb{R}^3$ with rotation number 0, `algebra/integral.py` computes the linearized and bilinearized homology over $\mathbb{Z}$, where it can have torsion (docs/code_explanation.md, section 7.5). An example is the knot $m(8_{21})$ of [Lipshitz and Ng](https://arxiv.org/abs/2308.13482) (arXiv:2308.13482v2, Section 2.2.1). For $n \neq 0$, their augmentation $\varepsilon_n$ has the homology $\mathbb{Z}$ in degree 1, $\mathbb{Z}^2 \oplus \mathbb{Z}/n$ in degree 0 and $\mathbb{Z}/n$ in degree $-1$. Here is $n = 3$:
+
+```pycon
+>>> import legendrian_links as ll
+>>> from legendrian_links.algebra.integral import integral_augmentations
+>>> pd = ll.PlatDiagram(n_strands=6, front_crossings=[1, 3, 2, 2, 1, 3, 1, 3], lazy_disks=True)
+>>> pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+>>> dga = pd.lch_dga
+>>> chords = dga.get_generators_by_grading(0)
+>>> chords
+[{1}, {2}, {5}, {6}, {7}, {8}]
+>>> e_3 = dict(zip(chords, [3, 0, -1, 0, 1, -1]))
+>>> dga.is_augmentation(e_3)
+True
+>>> dga.integral_homology(e_3)
+{1: Z, 0: Z^2 + Z/3, -1: Z/3}
+>>> found = integral_augmentations(dga, bound=3)
+>>> found.complete, e_3 in found.augmentations
+(True, True)
+```
+
+- `DGA.is_augmentation(values)` checks whether given values are an augmentation, over $\mathbb{Z}$ or $\mathbb{Z}/p$. Chords that are left out have the value 0.
+- `DGA.integral_homology(e_1, e_2)` gives the bilinearized homology as a group in each degree, with `e_1` for the letters on the left and `e_2` for those on the right. With one augmentation it gives the linearized homology. Degrees where the group is 0 are left out. Values that are not an augmentation raise `ValueError`.
+- `integral.integral_augmentations(dga, bound)` lists the integer augmentations with all values between `-bound` and `bound`. A knot can have infinitely many integer augmentations, so the list is complete only for this bound, and only if `complete` is True. Otherwise `stopped_by` names the limit that ended the search (`max_augmentations` or `max_steps`). An empty list does not show that there are none.
+- The collection of the homologies over all integer augmentations is an invariant of the knot. The list for one bound is not: it depends on the diagram.
+- Finding no torsion says nothing about the knot, since the list for one bound can leave augmentations out.
+
+**Limits.** This is for knots in $\mathbb{R}^3$ with rotation number 0. Links, diagrams with 1-handles, other rotation numbers and gradings mod $m$ raise `ValueError`. It does not decide whether two integer augmentations are homotopic.
 
 ### Baues–Lemaire cylinder
 
@@ -1347,7 +1379,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/symmetry_test.py` | A test that can prove that the symmetry group of a knot is trivial (see [Is the symmetry group trivial?](#is-the-symmetry-group-trivial)). |
 | `src/legendrian_links/cobordisms.py` | Published reasons why there is no exact Lagrangian cobordism between two Legendrian knots (see [Lagrangian cobordisms between Legendrian knots](#lagrangian-cobordisms-between-legendrian-knots)). |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
-| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
+| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
