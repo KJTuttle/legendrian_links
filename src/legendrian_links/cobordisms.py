@@ -28,27 +28,43 @@ RULINGS. For every prime power q, with z = q^(1/2) - q^(-1/2) and R the graded r
 (Pan, Corollary 5.18). This needs S to be spin, and a compact orientable surface is. So there is no cobordism if the
 inequality fails for some q (failing_prime_power).
 
+HOMOLOGY, over F_p for each p asked for. S makes an augmentation of L+ from one of L-, and this gives an injective map
+a -> a+ on isomorphism classes in Aug_+ (Pan, Theorem 5.15), which for a knot are the homotopy classes (NRSSZ,
+Proposition 5.19). The linearized homology of a+ is that of a with 2g added to the dimension in degree 0 (Pan, Corollary
+5.6). So the number of classes of L- with homology h is at most the number of classes of L+ with this larger homology,
+and there is no cobordism if this fails for some h (homology_shortage).
+
 Sources:
 
 - Pan: Y. Pan, "The augmentation category map induced by exact Lagrangian cobordisms", arXiv:1606.05884v2. The theorem
   numbers are those of this version.
 - Chantraine: B. Chantraine, "Lagrangian concordance of Legendrian knots", arXiv:math/0611848v3.
+- NRSSZ: L. Ng, D. Rutherford, V. Shende, S. Sivek and E. Zaslow, "Augmentations are sheaves", arXiv:1502.04939v3.
+- Leverson: C. Leverson, "Augmentations and rulings of Legendrian knots", arXiv:1403.4982.
 - Fox and Milnor: R. Fox and J. Milnor, "Singularities of 2-spheres in 4-space and cobordism of knots", Osaka J. Math. 3
   (1966), 257-267.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+import copy
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import NamedTuple
+from fractions import Fraction
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-from sympy import Poly, Symbol, primefactors
+from sympy import Poly, Symbol, isprime, primefactors
 
+from .algebra.homotopy import homology_dimensions, homotopy_class_counts
 from .knot_diagrams import alexander_polynomial
 from .plat_diagram import PlatDiagram
-from .rulings import ruling_polynomial
+from .rulings import crossing_degrees, ruling_polynomial, shifted_euler_characteristic
 from .symmetry_test import _product, irreducible_factors
+from .utils import SweepLimitError
+
+if TYPE_CHECKING:
+    from .algebra.aug_category import Dimensions
+    from .algebra.dga import DGA
 
 
 class CobordismReason(Enum):
@@ -56,16 +72,19 @@ class CobordismReason(Enum):
     TB = 'tb of the top knot is smaller than tb of the bottom knot'
     ALEXANDER = 'the genus would be 0, and the Alexander polynomials do not allow a concordance'
     RULINGS = 'the inequality of the ruling polynomials fails'
+    HOMOLOGY = 'the top knot has too few classes of augmentations with the linearized homology that is needed'
 
 
 class CobordismStep(NamedTuple):
-    """A test that was done."""
+    """A test that was done, over F_p if it uses a field."""
     test: CobordismReason
+    p: int | None = None
 
 
 class SkippedStep(NamedTuple):
-    """A test that was not done, and why."""
+    """A test over F_p that was not done, and why."""
     test: CobordismReason
+    p: int
     why: str
 
 
@@ -82,6 +101,10 @@ class CobordismResult:
     skipped: tuple[SkippedStep, ...] = ()
     polynomials: tuple[dict[int, int], dict[int, int]] | None = None    # for ALEXANDER, both Alexander polynomials
     q: int | None = None    # for RULINGS, the smallest prime power at which the inequality fails
+    p: int | None = None    # for HOMOLOGY, the prime
+    homology: dict[int, int] | None = None    # for HOMOLOGY, {degree: dimension} of some classes of the bottom knot
+    class_counts: tuple[int, int] | None = None    # for HOMOLOGY, how many classes the bottom knot has with it, and how
+    # many the top knot has with 2 genus more in degree 0
 
 
 def _check_knot(pd: PlatDiagram) -> None:
@@ -164,9 +187,111 @@ def failing_prime_power(bottom: dict[int, int], top: dict[int, int], genus: int)
     return None
 
 
+# ---- the augmentations over F_p ----
+
+class _OverLimit(Exception):
+    """A limit of cobordism_test leaves a test out."""
+
+
+class _KnotOverField(NamedTuple):
+    """A knot over F_p, with all its Z-graded augmentations."""
+    dga: DGA
+    counts: dict[Dimensions, int]    # {linearized homology: number of homotopy classes of augmentations with it}
+
+
+def augmentation_number(pd: PlatDiagram, p: int) -> int:
+    """The number of Z-graded augmentations over F_p of a knot with rotation number 0, without listing them. It is
+    p^((chi* + 1) / 2) R(z) at z = p^(1/2) - p^(-1/2), with R the graded ruling polynomial and chi* the shifted Euler
+    characteristic of the chords (Henry and Rutherford, arXiv:1308.4662, Theorem 1.1; rulings.henry_rutherford_number).
+    It is computed with fractions, as the powers of z are even."""
+    # The chords of a plat are the front crossings and one of degree 1 for each right cusp
+    chi_star = shifted_euler_characteristic([*crossing_degrees(pd), *[1] * (pd.n_strands // 2)])
+    value = sum((c * Fraction((p - 1) ** 2, p) ** (power // 2) for power, c in _graded_rulings(pd).items()), Fraction())
+    number = value * Fraction(p) ** ((chi_star + 1) // 2)
+    if chi_star % 2 == 0 or number.denominator != 1:
+        raise RuntimeError(f"The number of augmentations over F_{p} from the ruling polynomial, {number} with chi* = "
+                           f"{chi_star}, is not an integer")
+    return int(number)
+
+
+def _check_augmentation_numbers(pds: Sequence[PlatDiagram], p: int, max_augmentations: int) -> None:
+    """Raise _OverLimit if a knot has more than max_augmentations augmentations over F_p."""
+    for name, pd in zip(('bottom', 'top'), pds, strict=True):
+        number = augmentation_number(pd, p)
+        if number > max_augmentations:
+            raise _OverLimit(f"the {name} knot has {number} augmentations over F_{p}, more than max_augmentations = "
+                             f"{max_augmentations}")
+
+
+def _working_copy(pd: PlatDiagram) -> PlatDiagram:
+    """A copy whose set_lch leaves pd as it is, and which lists all the augmentations also if pd has aug_fill_na."""
+    working = copy.copy(pd)
+    working.aug_fill_na = None
+    return working
+
+
+def _over_field(pd: PlatDiagram, p: int) -> _KnotOverField:
+    """The LCH DGA over F_p of a knot, a _working_copy, whose lch_dga this sets.
+
+    The DGA has t = -1. This misses no augmentation: a Z-graded augmentation of a knot to a field sends t to -1
+    (Leverson, Theorem 1.1; docs/code_explanation.md, section 6.2). RuntimeError if the number of augmentations is not
+    augmentation_number."""
+    pd.set_lch(coeff_mod=p, lazy_augs=True, lazy_bilin=True, aug_method='sweep')
+    dga = pd.lch_dga
+    assert dga is not None    # set by set_lch
+    dga.set_augmentations()
+    expected = augmentation_number(pd, p)
+    if dga.n_augs != expected:
+        raise RuntimeError(f"The knot has {dga.n_augs} augmentations over F_{p}, but its ruling polynomial gives "
+                           f"{expected}")
+    return _KnotOverField(dga, {_sorted_dimensions(homology_dimensions(polynomial)): n
+                                for polynomial, n in homotopy_class_counts(dga).items()})
+
+
+def _sorted_dimensions(dimensions: Mapping[int, int]) -> Dimensions:
+    """The pairs (degree, dimension) in order of the degree, without zeros."""
+    return tuple(sorted((degree, n) for degree, n in dimensions.items() if n))
+
+
+def _enlarged(dimensions: Dimensions, degree: int, n: int) -> Dimensions:
+    """The dimensions with n added in one degree."""
+    larger = dict(dimensions)
+    larger[degree] = larger.get(degree, 0) + n
+    return _sorted_dimensions(larger)
+
+
+def homology_shortage(bottom: Mapping[Dimensions, int], top: Mapping[Dimensions, int], genus: int) -> Dimensions | None:
+    """The smallest linearized homology h that more classes of the bottom knot have than classes of the top knot have h
+    with 2 genus added in degree 0, or None if there is none. The arguments are {linearized homology: number of homotopy
+    classes of augmentations with it}, with a homology as its sorted pairs (degree, dimension)."""
+    return min((h for h, n in bottom.items() if n > top.get(_enlarged(h, 0, 2 * genus), 0)), default=None)
+
+
 # ---- the test ----
 
-def cobordism_test(bottom: PlatDiagram, top: PlatDiagram) -> CobordismResult:
+def _check_primes(primes: Sequence[int]) -> None:
+    """Raise TypeError or ValueError unless primes is a sequence of different primes."""
+    if not isinstance(primes, Sequence):
+        raise TypeError(f"primes must be a sequence of primes, such as (2, 3), not {primes!r}")
+    for p in primes:
+        if not isinstance(p, int) or isinstance(p, bool):
+            raise TypeError(f"primes must be integers, not {p!r}")
+        if not isprime(p):
+            raise ValueError(f"Each p in primes must be prime, not {p}")
+    if len(set(primes)) != len(primes):
+        raise ValueError(f"primes lists a prime twice: {primes}")
+
+
+def _check_limit(name: str, limit: int) -> None:
+    """Raise TypeError or ValueError unless limit is an integer that is at least 0."""
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        raise TypeError(f"{name} must be an integer, not {limit!r}")
+    if limit < 0:
+        raise ValueError(f"{name} must be at least 0, not {limit}")
+
+
+def cobordism_test(bottom: PlatDiagram, top: PlatDiagram, *, primes: Sequence[int] = (2,),
+                   max_augmentations: int = 20_000) -> CobordismResult:
     """Look for a printed reason why there is no exact Lagrangian cobordism of Maslov number 0, connected and
     orientable, from the Legendrian knot bottom up to the Legendrian knot top (module docstring).
 
@@ -178,29 +303,66 @@ def cobordism_test(bottom: PlatDiagram, top: PlatDiagram) -> CobordismResult:
     2. ALEXANDER, only for g = 0: the condition of Fox and Milnor on the Alexander polynomials of concordant knots. For
        g > 0 it does not apply, and the result lists it neither in tested nor in skipped.
     3. RULINGS: the inequality of the graded ruling polynomials, for every prime power q.
+    4. HOMOLOGY, over F_p for each p in primes: the numbers of homotopy classes of augmentations with each linearized
+       homology.
 
-    Raises TypeError for anything but two PlatDiagrams, and ValueError for a link, with 1-handles and for a rotation
-    number other than 0.
+    A test that a limit leaves out is in skipped, with the reason. If the bottom knot has no graded ruling, it has no
+    augmentations, and HOMOLOGY counts as done for every p, whatever the limits. The two diagrams do not change.
+
+    :param primes: the primes p, in the order in which they are tried. With none, HOMOLOGY is left out
+    :param max_augmentations: the most augmentations over F_p that either knot may have for HOMOLOGY. Their number is
+        known before they are listed (augmentation_number). A sweep of the front that reaches a limit of its own
+        (SweepLimitError) leaves the test out too
+
+    Raises TypeError for anything but two PlatDiagrams, ValueError for a link, with 1-handles and for a rotation number
+    other than 0, and TypeError or ValueError for a p that is not prime or given twice and for a wrong limit. The primes
+    are checked first of all. RuntimeError means that two ways to find the same number disagree, which would be a bug.
 
     >>> cobordism_test(PlatDiagram(4, [1, 1, 1]), PlatDiagram(2, [])).obstruction.name    # a trefoil and the unknot
     'TB'
     """
+    _check_primes(primes)
+    _check_limit('max_augmentations', max_augmentations)
     for pd in (bottom, top):
         _check_knot(pd)
+    bottom, top = _working_copy(bottom), _working_copy(top)
     tb = bottom.knots[0]['tb'], top.knots[0]['tb']
     tested = [CobordismStep(CobordismReason.TB)]
+    skipped: list[SkippedStep] = []
+
+    def answer(obstruction: CobordismReason | None, **data: Any) -> CobordismResult:
+        return CobordismResult(obstruction, tb, tested=tuple(tested), skipped=tuple(skipped), **data)
+
     if tb[1] < tb[0]:
-        return CobordismResult(CobordismReason.TB, tb, tested=tuple(tested))
+        return answer(CobordismReason.TB)
     genus, remainder = divmod(tb[1] - tb[0], 2)
     if remainder:
         raise RuntimeError(f"tb of a knot with rotation number 0 is odd, but the two knots have tb {tb}")
+
     if genus == 0:
         tested.append(CobordismStep(CobordismReason.ALEXANDER))
         polynomials = alexander_polynomial(bottom), alexander_polynomial(top)
         if not satisfies_fox_milnor(*map(_coefficients, polynomials)):
-            return CobordismResult(CobordismReason.ALEXANDER, tb, genus, tuple(tested), polynomials=polynomials)
+            return answer(CobordismReason.ALEXANDER, genus=genus, polynomials=polynomials)
+
     tested.append(CobordismStep(CobordismReason.RULINGS))
-    q = failing_prime_power(_graded_rulings(bottom), _graded_rulings(top), genus)
+    bottom_rulings = _graded_rulings(bottom)
+    q = failing_prime_power(bottom_rulings, _graded_rulings(top), genus)
     if q is not None:
-        return CobordismResult(CobordismReason.RULINGS, tb, genus, tuple(tested), q=q)
-    return CobordismResult(None, tb, genus, tuple(tested))
+        return answer(CobordismReason.RULINGS, genus=genus, q=q)
+
+    for p in primes:
+        if bottom_rulings:
+            try:
+                _check_augmentation_numbers((bottom, top), p, max_augmentations)
+                knots = _over_field(bottom, p), _over_field(top, p)
+            except (_OverLimit, SweepLimitError) as error:
+                skipped.append(SkippedStep(CobordismReason.HOMOLOGY, p, str(error)))
+                continue
+            homology = homology_shortage(knots[0].counts, knots[1].counts, genus)
+            if homology is not None:
+                tested.append(CobordismStep(CobordismReason.HOMOLOGY, p))
+                counts = knots[0].counts[homology], knots[1].counts.get(_enlarged(homology, 0, 2 * genus), 0)
+                return answer(CobordismReason.HOMOLOGY, genus=genus, p=p, homology=dict(homology), class_counts=counts)
+        tested.append(CobordismStep(CobordismReason.HOMOLOGY, p))
+    return answer(None, genus=genus)
