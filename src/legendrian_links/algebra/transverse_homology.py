@@ -78,6 +78,7 @@ class PolynomialRing:
         ones = sum(1 << self.width * v for v in range(n_variables))
         self.offsets = ones * ((1 << self.high) - p)
         self.high_bits = ones << self.high
+        self.carries = self.high_bits - ones    # added to a monomial, it sets the highest bit of the nonzero exponents
         self.field = (1 << self.width) - 1
 
     def spend(self, steps: int) -> None:
@@ -107,14 +108,18 @@ class PolynomialRing:
                     total[product] = (total.get(product, 0) + c * d) % p
         return {m: c for m, c in total.items() if c}
 
-    def variables(self, monomial: int) -> list[int]:
-        """The variables of a monomial, in order."""
-        found = []
-        while monomial:
-            v = ((monomial & -monomial).bit_length() - 1) // self.width
-            found.append(v)
-            monomial &= ~(self.field << self.width * v)
-        return found
+    def terms_with(self, f: Polynomial) -> dict[int, int]:
+        """{variable: number of terms of f that it is in}."""
+        self.spend(len(f))
+        high_bits = self.high_bits
+        counts: dict[int, int] = {}
+        for monomial in f:
+            marks = (monomial + self.carries) & high_bits    # the highest bit of each field with a nonzero exponent
+            while marks:
+                lowest = marks & -marks
+                counts[lowest] = counts.get(lowest, 0) + 1
+                marks ^= lowest
+        return {lowest.bit_length() // self.width - 1: n for lowest, n in counts.items()}
 
     def substitute(self, f: Polynomial, v: int, value: Polynomial) -> Polynomial:
         """f with a polynomial without the variable v put in place of v."""
@@ -124,13 +129,14 @@ class PolynomialRing:
         for m, c in f.items():
             exponent = m >> shift & self.field
             by_exponent.setdefault(exponent, {})[m - (exponent << shift)] = c
-        one = power = self.constant(1)
-        products = []
-        for exponent in range(max(by_exponent, default=0) + 1):
-            if exponent:
-                power = self.combination((1, power, value))
+        if by_exponent.keys() <= {0}:
+            return f
+        power = self.constant(1)
+        products = [(1, by_exponent[0], power)] if 0 in by_exponent else []
+        for exponent in range(1, max(by_exponent) + 1):
+            power = self.combination((1, power, value)) if exponent > 1 else value
             if exponent in by_exponent:
-                products.append((1, by_exponent[exponent], power if exponent else one))
+                products.append((1, by_exponent[exponent], power))
         return self.combination(*products)
 
 
@@ -288,7 +294,7 @@ def count_zeros(ring: PolynomialRing, equations: Sequence[Polynomial], n_free: i
     p = ring.p
     current = list(equations)
     while True:
-        current = _without_repeats(ring, current)
+        current = _without_repeats(current)
         if not current:
             return p ** n_free
         if any(equation.keys() == {0} for equation in current):
@@ -296,11 +302,7 @@ def count_zeros(ring: PolynomialRing, equations: Sequence[Polynomial], n_free: i
         terms_with: dict[int, int] = {}
         linear: list[tuple[int, int]] = []    # (place of the equation, variable)
         for place, equation in enumerate(current):
-            here: dict[int, int] = {}
-            for monomial in equation:
-                for v in ring.variables(monomial):
-                    here[v] = here.get(v, 0) + 1
-            for v, n_terms in here.items():
+            for v, n_terms in ring.terms_with(equation).items():
                 terms_with[v] = terms_with.get(v, 0) + n_terms
                 if n_terms == 1 and 1 << ring.width * v in equation:
                     linear.append((place, v))
@@ -316,9 +318,8 @@ def count_zeros(ring: PolynomialRing, equations: Sequence[Polynomial], n_free: i
         current = [ring.substitute(f, x, value) for place, f in enumerate(current) if place != chosen]
 
 
-def _without_repeats(ring: PolynomialRing, equations: Sequence[Polynomial]) -> list[Polynomial]:
+def _without_repeats(equations: Sequence[Polynomial]) -> list[Polynomial]:
     """The nonzero equations in their order, each once."""
-    ring.spend(sum(map(len, equations)))
     seen: set[frozenset[tuple[int, int]]] = set()
     kept = []
     for equation in equations:

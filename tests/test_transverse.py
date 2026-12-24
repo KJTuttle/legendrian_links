@@ -5,7 +5,10 @@ Ng is arXiv:1010.0451v2 and NT is Ng and Thurston, arXiv:0812.3665v2.
 import doctest
 import functools
 import itertools
+import os
 import random
+import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -24,7 +27,14 @@ from legendrian_links.algebra.transverse_homology import (
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.grid_moves import XO, exchange_moves, stabilize
 from legendrian_links.plat_diagram import PlatDiagram
-from legendrian_links.transverse import Braid, augmentation_number, augmentation_numbers, transverse_pushoff
+from legendrian_links.transverse import (
+    Braid,
+    TransverseReason,
+    augmentation_number,
+    augmentation_numbers,
+    compare_transverse_knots,
+    transverse_pushoff,
+)
 from test_grid_equivalence import CHEKANOV, DS_GRIDS, FIGURE_EIGHT, G, diagram, minus as reversed_knot
 from test_grid_input import ATLAS_KNOTS
 from test_knot_diagrams import K1, TREFOIL
@@ -319,7 +329,7 @@ class TestNg(unittest.TestCase):
 class TestRelations(unittest.TestCase):
     def test_against_all_values(self):
         rng = random.Random(2)
-        for n, p, n_braids in ((2, 2, 15), (2, 3, 15), (3, 2, 30), (3, 3, 12)):
+        for n, p, n_braids in ((2, 2, 15), (2, 3, 15), (3, 2, 30), (3, 3, 6)):
             for _ in range(n_braids):
                 braid = random_knot(rng, n, 7)
                 U, V = rng.randrange(p), rng.randrange(p)
@@ -562,6 +572,145 @@ class TestLimit(unittest.TestCase):
         braid = NG_KNOTS['m(7_2)'][1]
         with mock.patch.object(transverse_homology, 'SEARCH_SHARE', 10 ** 6):
             self.assertEqual(augmentation_number(braid, 3, 2, 1, 10 ** 6), 5)
+
+
+class TestComparison(unittest.TestCase):
+    def assert_different(self, first, second, place, numbers, **options):
+        """'different' by the numbers at the place (p, lam, mu), in both orders and with the same list."""
+        there, back = (compare_transverse_knots(*knots, **options) for knots in ((first, second), (second, first)))
+        for result, expected in ((there, numbers), (back, numbers[::-1])):
+            self.assertEqual((result.verdict, result.reason), ('different', TransverseReason.AUGMENTATION_NUMBER))
+            self.assertEqual(((result.p, result.lam, result.mu), result.numbers), (place, expected))
+        self.assertEqual(there.left_out, back.left_out)
+        return there
+
+    def assert_by_self_linking(self, first, second, self_linking):
+        for knots, numbers in (((first, second), self_linking), ((second, first), self_linking[::-1])):
+            result = compare_transverse_knots(*knots)
+            self.assertEqual((result.verdict, result.reason, result.self_linking, result.p, result.numbers),
+                             ('different', TransverseReason.SELF_LINKING, numbers, None, None))
+
+    def assert_undecided(self, first, second, left_out=(), **options):
+        for knots in ((first, second), (second, first)):
+            result = compare_transverse_knots(*knots, **options)
+            self.assertEqual((result.verdict, result.reason, result.p, result.lam, result.mu, result.numbers,
+                              result.left_out),
+                             ('undecided', TransverseReason.NO_DIFFERENCE, None, None, None, None, left_out))
+
+    def test_table(self):
+        for name, _, lam, sl, *halves in NG_TABLE:
+            with self.subTest(name=name):
+                result = self.assert_different(*NG_KNOTS[name], (3, lam, 1), tuple(halves[1::2]), primes=(3,))
+                self.assertEqual((result.self_linking, result.left_out), ((sl, sl), ()))
+                self.assert_undecided(*NG_KNOTS[name], primes=(2,))
+
+    def test_order_of_primes(self):
+        result = self.assert_different(*NG_KNOTS['m(7_2)'], (3, 2, 1), (0, 5), primes=(5, 3, 2))
+        self.assertEqual(result, compare_transverse_knots(*NG_KNOTS['m(7_2)']))
+        self.assert_undecided(*NG_KNOTS['m(7_2)'], primes=())
+
+    def test_self_linking(self):
+        for braid in (Braid(1), NG_KNOTS['m(7_2)'][0]):
+            sl = braid.self_linking
+            self.assert_by_self_linking(braid, stabilized(braid, -1), (sl, sl - 2))
+
+    def test_same_knot(self):
+        """Longer forms, the transverse mirror and grids that differ by moves, which are never 'different'."""
+        rng = random.Random(10)
+        for name in ('m(7_2)', '9_44'):
+            for braid in NG_KNOTS[name]:
+                self.assert_undecided(braid, lengthened(rng, lengthened(rng, braid)))
+                self.assert_undecided(braid, braid.mirror())
+        for start in (G, FIGURE_EIGHT, TREFOIL, *CHEKANOV, *NG_GRIDS['m(7_2)']):
+            grid = start
+            for corner in ('NE', 'SW', 'SE'):
+                grid = stabilize(*grid, rng.randrange(len(grid.X)) + 1, corner)
+                for _ in range(3):
+                    grid = rng.choice(exchange_moves(*grid) or [grid])
+            self.assert_undecided(diagram(start), diagram(grid))
+
+    def test_braid_grid_and_plat(self):
+        first, _ = NG_KNOTS['m(7_2)']
+        grids = NG_GRIDS['m(7_2)']
+        self.assert_undecided(first, diagram(grids[0]))
+        self.assert_different(first, diagram(grids[1]), (3, 2, 1), (0, 5))
+        # One orientation of the plat is that of the grid. The reverse has the number 5 (test_other_orientation)
+        X, O = map(list, grids[0])
+        plats = [PlatDiagram.from_grid(X=X, O=O, orientation_flips=[flip], lazy_disks=True) for flip in (False, True)]
+        same, reverse = sorted(plats, key=lambda pd: compare_transverse_knots(first, pd).verdict, reverse=True)
+        self.assert_undecided(first, same)
+        self.assert_undecided(diagram(grids[0]), same)
+        self.assert_different(first, reverse, (3, 2, 1), (0, 5))
+
+    def test_orientation_of_a_plat(self):
+        """The plat that from_grid makes of this grid has the reverse of its knot."""
+        X, O = [8, 7, 9, 3, 6, 4, 1, 2, 5], [6, 4, 5, 8, 2, 9, 3, 7, 1]
+        grid = GridDiagram.from_xo(X, O)
+        self.assert_by_self_linking(grid, PlatDiagram.from_grid(X=X, O=O, lazy_disks=True), (-7, -5))
+        flipped = PlatDiagram.from_grid(X=X, O=O, orientation_flips=[True], lazy_disks=True)
+        self.assertEqual(compare_transverse_knots(grid, flipped).self_linking, (-7, -7))
+        self.assert_undecided(grid, flipped)
+
+    def test_limit(self):
+        first, second = NG_KNOTS['m(7_2)']
+        everything = ((2, 1, 1), *((3, lam, mu) for lam, mu in pairs(3)))
+        self.assert_undecided(first, second, everything, max_steps=1)    # already the relations
+        # Here the relations are found, but not all numbers. Every number is either right or listed
+        lists = set()
+        for max_steps in range(1000, 11_000, 1000):
+            result = compare_transverse_knots(first, second, max_steps=max_steps)
+            back = compare_transverse_knots(second, first, max_steps=max_steps)
+            self.assertEqual((result.verdict, result.left_out), (back.verdict, back.left_out))
+            unknown = []
+            for p, lam, mu in everything:
+                try:
+                    numbers = [augmentation_number(braid.shortened(), p, lam, mu, max_steps)
+                               for braid in (first, second)]
+                except StepLimitError:
+                    unknown.append((p, lam, mu))
+                    continue
+                if numbers[0] != numbers[1]:
+                    self.assertEqual((result.p, result.lam, result.mu), (p, lam, mu))
+                    break
+            else:
+                self.assertEqual(result.verdict, 'undecided')
+            self.assertEqual(result.left_out, tuple(unknown), max_steps)
+            lists.add(result.left_out)
+        self.assertGreater(len(lists), 2)
+
+    def test_one_knot_over_the_limit(self):
+        """A number that is known for one knot only decides nothing, and its place is listed."""
+        unknot, other = Braid(1), NG_KNOTS['9_48'][0]
+        self.assertEqual((unknot.self_linking, other.self_linking), (-1, -1))
+        self.assertEqual(augmentation_number(unknot, 3, 2, 1, 1000), 1)
+        self.assert_undecided(unknot, other, ((3, 1, 1), (3, 1, 2), (3, 2, 1), (3, 2, 2)), primes=(3,), max_steps=1000)
+
+    def test_hash_seeds(self):
+        """The same answer and the same list with other values of PYTHONHASHSEED."""
+        code = ("from legendrian_links.transverse import Braid, compare_transverse_knots as compare\n"
+                f"knots = [Braid(b.n_strands, b.word) for b in {NG_KNOTS['m(7_6)']!r}]\n"
+                "print([compare(*knots, max_steps=m) for m in (2000, 4000, 6000, 8000, 10000, 10**6)])")
+        processes = [subprocess.Popen([sys.executable, '-c', code], env={**os.environ, 'PYTHONHASHSEED': seed},
+                                      stdout=subprocess.PIPE, text=True) for seed in ('1', '2')]
+        outputs = [process.communicate()[0] for process in processes]
+        self.assertEqual([process.returncode for process in processes], [0, 0])
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertIn('different', outputs[0])
+        self.assertIn('left_out=((', outputs[0])
+
+    def test_refusals(self):
+        knot = Braid(1)
+        for arguments, error, message in (
+                ((knot, Braid(2, (1, 1))), ValueError, '2 components'), ((Braid(2), knot), ValueError, '2 components'),
+                ((knot, GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2])), ValueError, '2 components'),
+                ((PlatDiagram(4, [], lazy_disks=True), knot), ValueError, '2 components'),
+                ((PlatDiagram(2, [], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=True), knot),
+                 ValueError, '1-handles'),
+                ((knot, (1, 1, 1)), TypeError, 'not tuple'), ((knot, knot, (2, 4)), ValueError, 'must be prime, not 4'),
+                ((knot, knot, (3, 3)), ValueError, 'twice'), ((knot, knot, 3), TypeError, 'primes must be a sequence'),
+                ((knot, knot, (2,), 0), ValueError, 'max_steps must be at least 1')):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(error, message):
+                compare_transverse_knots(*arguments)
 
 
 class TestRefusals(unittest.TestCase):

@@ -15,6 +15,9 @@ transverse knots with different numbers for some p, l and m are not transversely
 numbers prove nothing. A transverse knot and its transverse mirror always have the same numbers (Ng, Proposition 4.6 and
 p. 29), so they can never be told apart in this way. The relations and the count are in algebra/transverse_homology.py.
 
+compare_transverse_knots compares two transverse knots by sl and by these numbers. Its answer is 'different' or
+'undecided', and 'undecided' does not mean that the knots are the same.
+
 The positive transverse pushoff of an oriented Legendrian knot in R^3 has sl = tb - rot (Etnyre, Lemma 2.22). Legendrian
 isotopies and negative stabilizations of the Legendrian knot keep it, and a positive stabilization is a transverse
 stabilization of it (NT, Proposition 3 and Table 1). So two oriented Legendrian knots are different if their pushoffs
@@ -32,11 +35,15 @@ Sources:
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum
+from itertools import product
+from typing import Literal
 
 from sympy import isprime
 
-from .algebra.transverse_homology import TransverseHomology
+from .algebra.transverse_homology import StepLimitError, TransverseHomology
 from .grid_diagrams import GridDiagram
 from .grid_equivalence import reduce_grid
 from .grid_moves import XO
@@ -278,3 +285,112 @@ def augmentation_numbers(braid: Braid, p: int, max_steps: int = MAX_STEPS) -> di
     _check_steps(max_steps)
     homology = TransverseHomology(braid.n_strands, braid.word, p, max_steps)
     return {(lam, mu): homology.number(lam, mu) for lam in range(1, p) for mu in range(1, p)}
+
+
+# ---- comparing two transverse knots ----
+
+class TransverseReason(Enum):
+    """What the answer of compare_transverse_knots rests on."""
+    SELF_LINKING = 'the self-linking numbers differ'
+    AUGMENTATION_NUMBER = 'an augmentation number differs'
+    NO_DIFFERENCE = 'no difference was found, which does not mean that the transverse knots are the same'
+
+
+@dataclass(frozen=True)
+class TransverseComparison:
+    """The answer of compare_transverse_knots and the numbers behind it."""
+    verdict: Literal['different', 'undecided']
+    reason: TransverseReason
+    self_linking: tuple[int, int]    # of the first and of the second knot
+    p: int | None = None    # for AUGMENTATION_NUMBER, where the numbers differ
+    lam: int | None = None
+    mu: int | None = None
+    numbers: tuple[int, int] | None = None    # for AUGMENTATION_NUMBER, those of the first and of the second knot
+    left_out: tuple[tuple[int, int, int], ...] = ()    # the (p, lam, mu) that max_steps left out before the end
+
+
+def _check_primes(primes: Sequence[int]) -> None:
+    """Raise TypeError or ValueError unless primes is a sequence of different primes."""
+    if not isinstance(primes, Sequence):
+        raise TypeError(f"primes must be a sequence of primes, such as (2, 3), not {primes!r}")
+    for p in primes:
+        _check_prime(p)
+    if len(set(primes)) != len(primes):
+        raise ValueError(f"primes lists a prime twice: {primes}")
+
+
+def _homology_or_none(braid: Braid, p: int, max_steps: int) -> TransverseHomology | None:
+    """The transverse homology over F_p, or None if its relations alone reach max_steps."""
+    try:
+        return TransverseHomology(braid.n_strands, braid.word, p, max_steps)
+    except StepLimitError:
+        return None
+
+
+def _numbers_or_none(homologies: Sequence[TransverseHomology | None], lam: int, mu: int) -> tuple[int, int] | None:
+    """The numbers of both knots, or None if one of them is not known."""
+    first, second = homologies
+    if first is None or second is None:
+        return None
+    try:
+        return first.number(lam, mu), second.number(lam, mu)
+    except StepLimitError:
+        return None
+
+
+def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: Braid | GridDiagram | PlatDiagram,
+                             primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS) -> TransverseComparison:
+    """Try to show that two transverse knots are not transversely isotopic. A Braid stands for its closure, and a
+    GridDiagram or a PlatDiagram for the positive transverse pushoff of its oriented Legendrian knot
+    (transverse_pushoff).
+
+    The self-linking numbers are compared first. If they agree, both braids are shortened, and the augmentation numbers
+    are compared for each p in primes, from the smallest on, and for lam and then mu from 1 to p - 1. The first
+    difference ends the function.
+
+    - 'different' means that the transverse knots are different, and says nothing about the knot types. If both are
+      pushoffs, the oriented Legendrian knots are different too.
+    - 'undecided' means that no difference was found, and not that the knots are the same. In particular, a transverse
+      knot and its transverse mirror always have the same sl and the same numbers, so they are always 'undecided',
+      also when they are different (Ng, p. 29).
+
+    The orientation of a Legendrian knot counts. A PlatDiagram orients its knot by a rule of its own, so a grid and the
+    plat that PlatDiagram.from_grid makes of it can be 'different', because the plat has the reverse of the knot of the
+    grid. Give orientation_flips=[True] to from_grid for the other orientation (see transverse_pushoff).
+
+    If the number of one of the knots needs more than max_steps at some (p, lam, mu), this place decides nothing, and
+    left_out of the result lists it. If the function ends with a difference, the places after it were not tried, so
+    left_out has only those before it. Exchanging the two knots gives the same verdict, p, lam, mu and left_out.
+
+    :param max_steps: the most steps for each number of each knot (see augmentation_number)
+
+    Raises TypeError for objects of another type, ValueError for links and with 1-handles, and TypeError or ValueError
+    for a p that is not prime or given twice and for a wrong max_steps.
+
+    >>> first, second = Braid(4, (3, 3, -2, 3, 2, 1, 1, 2, -1)), Braid(4, (3, 3, -2, 3, 2, -1, 2, 1, 1))
+    >>> result = compare_transverse_knots(first, second)    # Ng, p. 31, m(7_2)
+    >>> result.verdict, result.self_linking, (result.p, result.lam, result.mu), result.numbers
+    ('different', (1, 1), (3, 2, 1), (0, 5))
+    >>> compare_transverse_knots(first, first.mirror()).verdict
+    'undecided'
+    """
+    _check_primes(primes)
+    _check_steps(max_steps)
+    braids = [knot if isinstance(knot, Braid) else transverse_pushoff(knot) for knot in (first, second)]
+    for braid in braids:
+        _check_knot(braid)
+    self_linking = braids[0].self_linking, braids[1].self_linking
+    if self_linking[0] != self_linking[1]:
+        return TransverseComparison('different', TransverseReason.SELF_LINKING, self_linking)
+    braids = [braid.shortened() for braid in braids]
+    left_out: list[tuple[int, int, int]] = []
+    for p in sorted(primes):
+        homologies = [_homology_or_none(braid, p, max_steps) for braid in braids]
+        for lam, mu in product(range(1, p), repeat=2):
+            numbers = _numbers_or_none(homologies, lam, mu)
+            if numbers is None:
+                left_out.append((p, lam, mu))
+            elif numbers[0] != numbers[1]:
+                return TransverseComparison('different', TransverseReason.AUGMENTATION_NUMBER, self_linking, p, lam, mu,
+                                            numbers, tuple(left_out))
+    return TransverseComparison('undecided', TransverseReason.NO_DIFFERENCE, self_linking, left_out=tuple(left_out))
