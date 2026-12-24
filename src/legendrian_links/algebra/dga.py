@@ -1,6 +1,7 @@
 """DGAs: augmentations, (bi)linearized homology, the Baues-Lemaire cylinder, and pickling."""
 from __future__ import annotations
 
+import operator
 import pickle
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -8,13 +9,13 @@ from typing import TYPE_CHECKING, Any
 import sympy
 
 from .. import polynomials, utils
-from . import homotopy
+from . import homotopy, integral
 from .aug_table import AugTable
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod, word_factors
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from sympy.core.expr import Expr
     from sympy.core.symbol import Symbol
@@ -42,7 +43,7 @@ class _Unpickler(pickle.Unpickler):
         return super().find_class(self.OLD_MODULES.get(module, module), name)
 
 
-def _word_value(values: list[int], word: tuple[int, ...]) -> int:
+def _word_value(values: Sequence[int], word: tuple[int, ...]) -> int:
     """The product of values[x] over the letters x of word (1 for the empty word), stopping at the first zero."""
     value = 1
     for x in word:
@@ -120,6 +121,8 @@ class DGA(DGBase):
         self._indexed_differential_words: tuple[dict[int, int], dict[int, list[tuple[int, tuple[int, ...]]]]] | None = (
             None)
         # filled in by indexed_differential_words()
+        self._differential_constants: list[int] | None = None
+        # filled in by differential_constants()
         self._bilinearized_slots: list[tuple[int, int, int, tuple[int, ...], tuple[int, ...]]] | None = None
         # filled in by bilinearized_slots()
         self._bilinearized_layout: SparseGradedLayout | None = None
@@ -432,6 +435,69 @@ class DGA(DGBase):
             }
             self._indexed_differential_words = (gradings, words)
         return self._indexed_differential_words
+
+    def differential_constants(self) -> list[int]:
+        """The constant terms of the differentials after coefficient_subs, which differential_words leaves out, in the
+        order of self.gradings. Computed once. ValueError if one is not an integer."""
+        if self._differential_constants is None:
+            constants = []
+            for g in self.gradings:
+                expression = sympy.sympify(self.specialized_differentials[g].expression)
+                constant = sympy.sympify(expression.as_coefficients_dict().get(sympy.S.One, 0))
+                if not constant.is_Integer:
+                    raise ValueError(f"The constant term {constant} of the differential of {g} is not an integer")
+                constants.append(int(constant))
+            self._differential_constants = constants
+        return self._differential_constants
+
+    def exact_values(self, aug: Mapping[Symbol, Any]) -> list[int]:
+        """The values of aug as Python integers in the order of self.gradings. Generators that are missing from aug
+        count as 0. Unlike augmentation_values, it raises ValueError for a key that is not a generator, and for a value
+        that is not an integer: it takes what operator.index takes, such as int and sympy's Integer, but not 1/2 or 2.0.
+        It does not check that aug is an augmentation."""
+        values = dict.fromkeys(self.gradings, 0)
+        for g, value in aug.items():
+            if g not in values:
+                raise ValueError(f"{g!r} is not a generator of the DGA")
+            try:
+                values[g] = operator.index(value)
+            except TypeError:
+                raise ValueError(f"The value {value!r} on {g} is not an integer") from None
+        return list(values.values())
+
+    def augmentation_failure(self, values: Sequence[int]) -> str | None:
+        """Why the values that exact_values gives are not an augmentation, at the first generator where they fail, or
+        None if they are one. An augmentation e is 0 on the generators of nonzero degree, and e(d x) = 0 for every
+        generator x, with the constant term of d x included. All this is mod coeff_mod, unless that is 0."""
+        def reduced(value: int) -> int:
+            return value % self.coeff_mod if self.coeff_mod else value
+
+        _, words = self.indexed_differential_words()
+        constants = self.differential_constants()
+        for i, (g, degree) in enumerate(self.gradings.items()):
+            if degree != 0 and reduced(values[i]):
+                return f"the value on {g} is {values[i]}, not 0, and {g} has degree {degree}"
+            image = reduced(constants[i] + sum(coeff * _word_value(values, word) for coeff, word in words[i]))
+            if image:
+                return f"the differential of {g} is sent to {image}, not to 0"
+        return None
+
+    def is_augmentation(self, aug: Mapping[Symbol, Any]) -> bool:
+        """Whether aug, {generator: value}, is an augmentation to Z/coeff_mod, or to Z when coeff_mod is 0: it is 0 on
+        the generators of nonzero degree, and e(d x) = 0 for every generator x (Lipshitz and Ng, arXiv:2308.13482v2,
+        Section 2.1). The values of the coefficient variables, such as t = -1, are those of coefficient_subs. Generators
+        that are missing from aug count as 0. ValueError for a key that is not a generator and for a value that is not
+        an integer (exact_values)."""
+        return self.augmentation_failure(self.exact_values(aug)) is None
+
+    def integral_homology(
+        self, aug_1: Mapping[Symbol, Any], aug_2: Mapping[Symbol, Any] | None = None
+    ) -> dict[int, integral.AbelianGroup]:
+        """The bilinearized homology {degree: group} over Z, with its torsion, for two integer augmentations of a knot
+        with rotation number 0: aug_1 for the letters on the left and aug_2 for those on the right. Without aug_2 it is
+        the linearized homology of aug_1. ValueError for values that are not an augmentation, and for a DGA that this
+        does not cover. See integral.integral_homology."""
+        return integral.integral_homology(self, aug_1, aug_2)
 
     def augmentation_values(self, aug: dict[Symbol, Expr | int]) -> list[int]:
         """The values of an augmentation as a list of ints in the order of self.gradings. Generators missing from

@@ -1,4 +1,15 @@
-"""Homology over the integers: finitely generated abelian groups, with their torsion.
+"""Linearized and bilinearized contact homology over the integers, with its torsion, for Legendrian knots in R^3 with
+rotation number 0.
+
+An augmentation with values in Z is a ring map e from the DGA to Z that is 0 on the chords of nonzero degree and
+satisfies e(d x) = 0 for every chord x (LN, Section 2.1). For a knot, e(t) = -1 (LN, Section 2.1, from Leverson's
+theorem for fields). For two augmentations e_1 and e_2, the bilinearized differential sends a chord x to the sum, over
+the words b_1 ... b_k of d x with their coefficients and over i, of
+
+    e_1(b_1 ... b_(i-1)) e_2(b_(i+1) ... b_k) b_i
+
+(BC, Section 2.3). For e_1 = e_2 it is the linearized differential (LN, Section 2.1; BC, Section 2.2). The collection of
+the homologies over all augmentations, or over all ordered pairs, is a Legendrian invariant (BC, Sections 2.2 and 2.3).
 
 For a chain complex of free abelian groups C_k of finite rank,
 
@@ -8,6 +19,12 @@ has rank dim C_k - rank d_k - rank d_(k+1), and its torsion is the sum of the Z/
 the matrix of d_(k+1). The invariant factors of an integer matrix are the diagonal entries of its Smith normal form.
 
 Everything is computed with Python integers, which have no largest value: floats round, and numpy integers overflow.
+
+Sources:
+
+- LN: R. Lipshitz and L. Ng, "Torsion in linearized contact homology for Legendrian knots", arXiv:2308.13482v2.
+- BC: F. Bourgeois and S. Connolly, "On torsion in (bi)linearized Legendrian contact homology in dimension 3",
+  arXiv:2510.22360v1.
 """
 from __future__ import annotations
 
@@ -16,9 +33,15 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from itertools import pairwise
 from math import gcd
+from typing import TYPE_CHECKING, Any
 
 from ..surgery.sparse_rank import SparseMatrix
 from .complexes import SparseGradedLayout
+
+if TYPE_CHECKING:
+    from sympy.core.symbol import Symbol
+
+    from .dga import DGA
 
 # ---- groups ----
 
@@ -187,3 +210,62 @@ def homology_groups(gradings: dict[int, int], columns: Mapping[int, Mapping[int,
         rank = len(layout.by_grading.get(k, [])) - len(factors[k]) - len(into)
         homology[k] = AbelianGroup(rank, tuple(n for n in into if n > 1))
     return {k: group for k, group in homology.items() if group != AbelianGroup()}
+
+
+# ---- the DGA of a knot ----
+
+def check_supported(dga: DGA) -> None:
+    """Raise ValueError unless dga can be the LCH DGA over Z of a knot in R^3 with rotation number 0, graded by Z and
+    with t = -1, as PlatDiagram.set_lch(coeff_mod=0) makes it."""
+    if dga.coeff_mod != 0:
+        raise ValueError(f"Integer augmentations need a DGA over Z (coeff_mod 0), not over Z/{dga.coeff_mod}")
+    if dga.grading_mod != 0:
+        raise ValueError(f"Integer augmentations are for Z gradings (grading_mod 0), not grading_mod {dga.grading_mod}")
+    if dga.commutative:
+        raise ValueError("Integer augmentations need a non-commutative DGA: the commutative quotient forgets the order "
+                         "of the letters, which the bilinearized differential depends on")
+    if dga.homology_max_degree is not None:
+        raise ValueError("Integer augmentations are for knots in R^3, without 1-handles, and this DGA is cut off in "
+                         "high degrees (homology_max_degree), as with 1-handles")
+    variables = list(dict.fromkeys([*dga.coefficient_gradings, *dga.coefficient_subs]))
+    if not variables:
+        raise ValueError("Integer augmentations are for the DGA of a knot, which has one variable t, and this DGA has "
+                         "none")
+    if len(variables) > 1:
+        raise ValueError(f"Integer augmentations are for knots, not for links, and this DGA has the variables "
+                         f"{variables}: an augmentation of a link need not send every t_j to -1 (Henry and Rutherford, "
+                         f"arXiv:1308.4662)")
+    t = variables[0]
+    degree, value = dga.coefficient_gradings.get(t), dga.coefficient_subs.get(t)
+    if degree != 0:
+        raise ValueError(f"Integer augmentations need a knot with rotation number 0, where {t} has degree 0, not "
+                         f"{degree}")
+    if value != -1:
+        raise ValueError(f"An integer augmentation of a knot sends {t} to -1, and this DGA has {t} = {value}")
+
+
+def _augmentation_values(dga: DGA, aug: Mapping[Symbol, Any], name: str) -> list[int]:
+    """The values of aug in the order of dga.gradings. ValueError if it is not an augmentation."""
+    values = dga.exact_values(aug)
+    failure = dga.augmentation_failure(values)
+    if failure is not None:
+        raise ValueError(f"{name} is not an augmentation: {failure}")
+    return values
+
+
+def integral_homology(
+    dga: DGA, aug_1: Mapping[Symbol, Any], aug_2: Mapping[Symbol, Any] | None = None
+) -> dict[int, AbelianGroup]:
+    """The bilinearized homology {degree: group} over Z for the augmentations aug_1 (left factors) and aug_2 (right
+    factors), highest degree first and without the degrees where it is 0. Without aug_2 it is the linearized homology of
+    aug_1. An augmentation is {generator: integer}, and generators that are missing count as 0.
+
+    ValueError for values that are not an augmentation, with the first generator where they fail, and for a DGA that
+    check_supported refuses."""
+    check_supported(dga)
+    values_1 = _augmentation_values(dga, aug_1, 'aug_1')
+    values_2 = values_1 if aug_2 is None else _augmentation_values(dga, aug_2, 'aug_2')
+    left_1, _ = dga.bilinearized_factors(values_1)
+    _, right_2 = dga.bilinearized_factors(values_2)
+    gradings, _ = dga.indexed_differential_words()
+    return homology_groups(gradings, dga._bilin_columns(left_1, right_2))
