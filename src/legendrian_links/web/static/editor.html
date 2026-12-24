@@ -24,7 +24,6 @@
 <p class="hint" id="summary"></p>
 
 <div class="tools">
-  <a id="compute-lch" href="/">Compute its LCH DGA</a>
   <a id="open-form" href="/form">Open it in the form</a>
 </div>
 
@@ -37,6 +36,7 @@
 (() => {
   const MAX_STRANDS = {{ max_strands }};
   const MAX_CROSSINGS = {{ max_crossings }};
+  const OPTIONS = {{ options | tojson }};  // what the result that this plat came from computes, as URL arguments
   const U = 36;  // pixels between strands and between crossings
   const PAD = 18;
   const COLORS = {{ knot_colors | tojson }}.map((rgb) => `rgb(${rgb})`);
@@ -150,11 +150,11 @@
     document.getElementById('summary').textContent =
       `${state.n} strand${state.n === 1 ? '' : 's'}, ${m} crossing${m === 1 ? '' : 's'}, ` +
       (k ? `${k} 1-handle${k === 1 ? '' : 's'}, ` : '') + `${count} component${count === 1 ? '' : 's'}.`;
-    document.getElementById('compute-lch').href = `/?${query()}&auto_dgas=lch`;
-    document.getElementById('open-form').href = `/form?${query()}&auto_dgas=lch`;
+    // Without anything to keep, the form has LCH ticked, as on the first page
+    document.getElementById('open-form').href = `/form?${query()}&${OPTIONS || 'auto_dgas=lch'}`;
     document.getElementById('undo').disabled = !undo.length;
     document.getElementById('redo').disabled = !redo.length;
-    history.replaceState(null, '', `/editor?${query()}`);
+    history.replaceState(null, '', `/editor?${query()}${OPTIONS && `&${OPTIONS}`}`);
     clearTimeout(drawTimer);
     drawTimer = setTimeout(() => { document.getElementById('lagrangian').src = `/draw.svg?${query()}`; }, 250);
   }

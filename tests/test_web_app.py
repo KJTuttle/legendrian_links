@@ -11,7 +11,7 @@ from unittest import mock
 from legendrian_links.surgery.assemble import SurgeryResult
 from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
-from legendrian_links.web.arguments import KNOWN_ARGS, parse_int_list
+from legendrian_links.web.arguments import KNOWN_ARGS, LinkRequest, parse_int_list, unused_settings
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
 
@@ -99,11 +99,72 @@ class TestWebInputChecks(unittest.TestCase):
         status, _ = self.get('/?n_strands=4&crossings=1,1,1&orientation_flips=true')
         self.assertEqual(status, 200)
 
-    def test_lazy_disks_cannot_compute_dgas(self):
-        self.assert_bad('/?link=m3_1&lazy_disks=true&auto_dgas=lch', 'lazy_disks')
+    def test_lazy_disks_leaves_out_what_needs_the_disks(self):
+        """The form has LCH ticked at first, so ticking "Only draw it" too gives the drawing, and says what is left
+        out."""
+        for query, left_out in (
+                ('auto_dgas=lch', 'LCH'), ('lch_signs=true', 'LCH'), ('auto_dgas=lch,rsft', 'LCH, RSFT'),
+                ('auto_dgas=lch&surgery_ch=true&sh=true', 'LCH, contact homology after surgery, symplectic homology'),
+                ('rulings=true', None), ('', None)):
+            with self.subTest(query=query):
+                status, html = self.get(f'/?link=m3_1&lazy_disks=true&{query}')
+                self.assertEqual(status, 200)
+                self.assertIn('Only the drawing was made', html)
+                self.assertEqual(re.findall(r'<p class="note">(.*?)</p>', html), [] if left_out is None else [
+                    f'Not computed, since &#34;Only draw it&#34; is ticked: {left_out}.'])
+                self.assertNotIn('<h2>LCH differentials</h2>', html)
+                # Rulings need no disks
+                self.assertEqual('<section id="rulings">' in html, query == 'rulings=true')
 
     def test_unknown_auto_dgas(self):
         self.assert_bad('/?link=m3_1&auto_dgas=lhc', 'auto_dgas')
+
+    def test_notes_on_coefficients(self):
+        over_z = 'LCH over Z gives only the differentials. Not computed: '
+        for query, notes in (
+                ('lch_signs=true', []),
+                ('lch_signs=true&auto_dgas=lch', [over_z + 'augmentations.']),
+                ('coeff_mod=0&auto_dgas=lch,rsft', [over_z + 'augmentations, RSFT.']),
+                ('lch_signs=true&coeff_mod=3', [over_z + 'LCH mod 3.']),
+                ('auto_dgas=lch,rsft&coeff_mod=3',
+                 ['RSFT is computed over Z/2. The coefficients mod 3 are only for LCH.'])):
+            with self.subTest(query=query):
+                _, html = self.get(f'/?link=m3_1&{query}')
+                self.assertEqual(re.findall(r'<p class="note">(.*?)</p>', html), notes)
+        # Without a link, RSFT is on by default, but nobody asked for it
+        self.assertNotIn('class="note"', self.get('/?lch_signs=true')[1])
+
+    def test_unused_settings_get_a_note(self):
+        for query, notes in (
+                ('auto_dgas=lch&surgery_max_weight=99&sh_degrees=0-6&simplify=true', [
+                    'contact homology after surgery is not computed: Weight at most',
+                    'symplectic homology is not computed: Degrees',
+                    'no homology after surgery is computed: Cancel pairs of generators first']),
+                ('auto_dgas=lch&ruling_rho=0', ['ruling polynomials are not computed: Values of rho']),
+                ('auto_dgas=lch&spec_poly=true&rsft_algebra=cyclic',
+                 ['RSFT is not computed: Spectral sequence polynomials, Algebra']),
+                ('auto_dgas=rsft&coeff_mod=3', ['LCH is not computed: Coefficients mod p']),
+                ('lch_signs=true&aug_fill_na=0&lin_only=true',
+                 ['no augmentations are computed: Fill unset values with, Linearized only']),
+                # Used, or not given
+                ('auto_dgas=lch,rsft&aug_fill_na=0&lin_only=true&spec_poly=true&rulings=true&ruling_rho=1', []),
+                ('auto_dgas=lch&spec_poly=false&simplify=false&ruling_rho=&coeff_mod=3', [])):
+            with self.subTest(query=query):
+                status, html = self.get(f'/?link=m3_1&{query}')
+                self.assertEqual(status, 200)
+                self.assertEqual(re.findall(r'<p class="note">Not used, since (.*?)\.</p>', html), notes)
+
+    def test_notes_name_settings_as_the_form_does(self):
+        form = self.get('/form')[1].replace('<sub>1</sub>', '1')
+        names = [name for name in KNOWN_ARGS if name.startswith(('surgery_', 'sh_', 'rsft_')) and name != 'surgery_ch']
+        names += ['coeff_mod', 'aug_fill_na', 'lin_only', 'spec_poly', 'ruling_rho', 'simplify']
+        for name in names:
+            with self.subTest(name=name):
+                req = LinkRequest(n_strands=2, crossings=[], strands_per_handle=[])
+                setattr(req, name, 'given')
+                label = unused_settings({name: 'given'}, req)[0].partition(': ')[2].rstrip('.')
+                tag = re.search(rf'<label[^>]*>(?:(?!</label>).)*name="{name}".*?</label>', form, re.S)[0]
+                self.assertIn(label, tag)
 
     def test_unknown_argument_gets_a_note(self):
         status, html = self.get('/?n_strands=2&crossings=0&n_strand=4')
@@ -128,10 +189,10 @@ class TestWebInvalidFields(unittest.TestCase):
             ('link=m3_1&mirror=maybe', ['reverse_front']),
             ('link=m3_1&orientation_flips=true,false', ['orientation_flips']),
             ('link=m3_1&rsft_partition=x', ['rsft_partition']),
+            ('link=m3_1&auto_dgas=lch,rsft&coeff_mod=3&aug_fill_na=2', ['aug_fill_na']),
             ('link=m3_1&rulings=true&ruling_rho=99', ['ruling_rho']),
             ('link=m3_1&sh=true&sh_loop_class=1', ['sh_handle_model']),
             ('link=m3_1&surgery_ch=true&surgery_degrees=x', ['surgery_degrees']),
-            ('link=m3_1&lazy_disks=true&auto_dgas=lch', ['auto_dgas', 'lazy_disks']),
         ):
             with self.subTest(query=query):
                 response = APP.test_client().get('/?' + query)
@@ -475,6 +536,15 @@ class TestWebInvariants(unittest.TestCase):
         self.assertEqual(html.count('<td>proven</td>'), 5)
         self.assertIn('All proven.', html[html.index('class="summary"'):html.index('</section>')])
         self.assertNotIn('evidence', html)
+
+    def test_simplify_with_the_laurent_model(self):
+        """The laurent model cancels chords in any case, so the page does not say that simplify did it."""
+        url = '/?n_strands=4&crossings=1,1&num_strands_per_handle=2&sh=true&simplify=true'
+        for model in ('laurent', 'truncation'):
+            with self.subTest(model=model):
+                html = self.client.get(f'{url}&sh_handle_model={model}').get_data(as_text=True)
+                self.assertEqual('makes no difference to symplectic homology' in html, model == 'laurent')
+                self.assertEqual('after cancelling pairs' in html, model != 'laurent')
 
     def test_simplify(self):
         url = '/?link=m3_1&surgery_ch=true&surgery_max_weight=4'

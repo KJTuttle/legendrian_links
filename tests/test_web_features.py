@@ -14,7 +14,7 @@ import time
 import unittest
 from html import unescape
 from pathlib import Path
-from urllib.parse import unquote, urlencode
+from urllib.parse import parse_qs, unquote, urlencode
 
 import sympy
 from werkzeug.datastructures import MultiDict
@@ -742,8 +742,10 @@ class TestPages(unittest.TestCase):
         status, html = self.get('/editor?link=m3_1')
         self.assertEqual(status, 200)
         self.assertIn('crossings: [1, 1, 1]', html)
-        # The form opens unfolded, with LCH ticked as on the first page, and computes nothing yet
-        self.assertIn("getElementById('open-form').href = `/form?${query()}&auto_dgas=lch`", html)
+        # Its only way on is the form, which opens unfolded, with LCH ticked as on the first page, and computes nothing
+        tools = html[html.index('<div class="tools">'):html.index('<h2>Lagrangian')]
+        self.assertEqual(re.findall(r'<a id="(.*?)"', tools), ['open-form'])
+        self.assertIn("getElementById('open-form').href = `/form?${query()}&${OPTIONS || 'auto_dgas=lch'}`", html)
         _, form = self.get('/form?n_strands=4&crossings=1,1,1&auto_dgas=lch')
         self.assertIn('<details id="form" open>', form)
         self.assertRegex(form, r'value="lch" checked')
@@ -751,6 +753,23 @@ class TestPages(unittest.TestCase):
         status, html = self.get('/editor?n_strands=4&crossings=9')
         self.assertEqual(status, 200)
         self.assertIn('starting from an empty plat', html)
+
+    def test_editor_keeps_what_a_result_computes(self):
+        for query, options in (
+                ('link=polyfillable&auto_dgas=lch,rsft&rulings=true&ruling_rho=1',
+                 'auto_dgas=lch%2Crsft&rulings=true&ruling_rho=1'),
+                ('link=m3_1&auto_dgas=lch&coeff_mod=3&sh=true', 'auto_dgas=lch&coeff_mod=3&sh=true'),
+                # What belongs to one link may not fit the next plat
+                ('link=polyfillable&auto_dgas=rsft&rsft_partition=0,1&orientation_flips=true,false', 'auto_dgas=rsft'),
+                ('link=m3_1', ''), ('', '')):
+            with self.subTest(query=query):
+                _, html = self.get('/editor?' + query)
+                kept = json.loads(re.search(r'const OPTIONS = (".*?");', html)[1])
+                self.assertEqual(kept, options)
+                status, form = self.get(f'/form?n_strands=4&crossings=1,1&{kept or "auto_dgas=lch"}')
+                self.assertEqual(status, 200)
+                self.assertEqual(re.findall(r'name="auto_dgas" value="(\w+)" checked', form),
+                                 parse_qs(kept or 'auto_dgas=lch')['auto_dgas'][0].split(','))
 
     def test_one_handles_as_boxes(self):
         crossings = '3,4,2,3,1,2,0,1,1,3,2,4,3,5,4,6,5,1,3,4,1,0,2,1,3,2,4,3,0,2,1'

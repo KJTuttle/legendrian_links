@@ -477,34 +477,68 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
             raise BadRequest("sh_conjugacy_class must be a word in the handle letters, such as u0 or u0 u1^-1",
                              'sh_conjugacy_class')
         if (req.sh_loop_class is not None or req.sh_conjugacy_class is not None) and model != 'laurent':
-            raise BadRequest("sh_loop_class and sh_conjugacy_class need sh_handle_model=laurent", 'sh_handle_model')
+            raise BadRequest("Loop class and Conjugacy class need the laurent 1-handle model", 'sh_handle_model')
         if req.simplify and model == 'laurent' and req.strands_per_handle:
-            req.notes.append("simplify does not apply to the laurent handle model, which cancels chords itself.")
+            req.notes.append('"Cancel pairs of generators first" makes no difference to symplectic homology with the '
+                             'laurent model, which always cancels chords itself.')
 
-    # Combinations that cannot work
+    # Combinations where one choice rules out another
     if req.lazy_disks:
-        wanted = [name for name, on in (('auto_dgas', bool(dgas)), ('lch_signs', req.lch_signs),
-                                         ('surgery_ch', req.surgery), ('sh', req.sh)) if on]
-        if wanted:
-            raise BadRequest(f"lazy_disks only draws the diagram, so it cannot be used with {', '.join(wanted)}",
-                             'lazy_disks', *wanted)
-        default_rsft = False
+        # What needs the disks is left out. The form has LCH ticked at first, so this is not an error
+        left_out = [name for name, on in (('LCH', req.lch or req.lch_signs), ('RSFT', req.rsft),
+                                          ('contact homology after surgery', req.surgery),
+                                          ('symplectic homology', req.sh)) if on]
+        if left_out:
+            req.notes.append(f'Not computed, since "Only draw it" is ticked: {", ".join(left_out)}.')
+        req.lch = req.lch_signs = req.rsft = req.surgery = req.sh = default_rsft = False
     req.rsft = req.rsft or default_rsft
     if req.rsft and req.strands_per_handle and not req.lch_signs:
         # PlatDiagram.set_rsft refuses 1-handles; say why here and still compute the rest
         req.notes.append(RSFT_ONE_HANDLES_MESSAGE)
         req.rsft = False
+    if req.rsft and not req.lch_signs and req.aug_fill_na is not None and req.aug_fill_na > 1:
+        raise BadRequest(f"RSFT is computed over Z/2, so with RSFT unset values can be filled with 0 or 1, not "
+                         f"{req.aug_fill_na}", 'aug_fill_na')
     if req.lch_signs:
-        ignored = [name for name, on in (('auto_dgas', bool(dgas)), ('coeff_mod', req.coeff_mod != 2)) if on]
-        if ignored:
-            req.notes.append(f"lch_signs (or coeff_mod=0) shows only the LCH differentials over Z, so "
-                             f"{' and '.join(ignored)} {'is' if len(ignored) == 1 else 'are'} ignored.")
+        left_out = [name for name, on in (('augmentations', 'lch' in dgas), ('RSFT', 'rsft' in dgas),
+                                          (f'LCH mod {req.coeff_mod}', req.coeff_mod != 2)) if on]
+        if left_out:
+            req.notes.append(f"LCH over Z gives only the differentials. Not computed: {', '.join(left_out)}.")
         req.lch = req.rsft = False
-    elif req.coeff_mod != 2 and not req.lch:
-        req.notes.append("coeff_mod only applies to the LCH DGA, which is not computed: add lch to auto_dgas.")
-    elif req.coeff_mod != 2 and req.rsft:
-        req.notes.append("The RSFT DGA is computed over Z/2; coeff_mod only applies to the LCH DGA.")
+    elif req.coeff_mod != 2 and req.lch and req.rsft:
+        req.notes.append(f"RSFT is computed over Z/2. The coefficients mod {req.coeff_mod} are only for LCH.")
+    req.notes += unused_settings(args, req)
     return req
+
+
+def unused_settings(args: Mapping[str, str], req: LinkRequest) -> list[str]:
+    """A note for each computation that req does not do although args give settings for it, which would otherwise be
+    ignored in silence. The settings are named by their labels in the form."""
+    lch = req.lch or req.lch_signs
+    groups = (
+        (lch, 'LCH is not computed', {'coeff_mod': 'Coefficients mod p'}),
+        (req.lch or req.rsft, 'no augmentations are computed',
+         {'aug_fill_na': 'Fill unset values with', 'lin_only': 'Linearized only'}),
+        (req.rsft, 'RSFT is not computed',
+         {'spec_poly': 'Spectral sequence polynomials', 'rsft_algebra': 'Algebra', 'rsft_partition': 'Partition',
+          'rsft_h1_coefficients': 'H1 coefficients'}),
+        (req.ruling_rhos, 'ruling polynomials are not computed', {'ruling_rho': 'Values of rho'}),
+        (req.surgery, 'contact homology after surgery is not computed',
+         {'surgery_max_weight': 'Weight at most', 'surgery_degrees': 'Degrees'}),
+        (req.sh, 'symplectic homology is not computed',
+         {'sh_max_weight': 'Weight at most', 'sh_degrees': 'Degrees', 'sh_handle_model': '1-handle model',
+          'sh_loop_class': 'Loop class', 'sh_conjugacy_class': 'Conjugacy class'}),
+        (req.surgery or req.sh, 'no homology after surgery is computed',
+         {'simplify': 'Cancel pairs of generators first'}),
+    )
+    notes = []
+    for computed, reason, labels in groups:
+        # A box that is not ticked can still be in a URL, as spec_poly=false
+        given = [label for name, label in labels.items()
+                 if text_arg(args, name) is not None and getattr(req, name, None) is not False]
+        if given and not computed:
+            notes.append(f"Not used, since {reason}: {', '.join(given)}.")
+    return notes
 
 
 # --- Naming a request ---

@@ -166,7 +166,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 | `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. The LaTeX opens with a comment that credits this project. |
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
-| `/editor` | Draw a plat by tapping the front projection, then compute it. Starts from `n_strands` and `crossings`, or `link`. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
+| `/editor` | Draw a plat by tapping the front projection, then open it in the form to choose what to compute. Starts from `n_strands` and `crossings`, or `link`. The form keeps what the result you came from computes; otherwise LCH is ticked. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
 | `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and Stop lead to it. |
 | `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). |
 
@@ -230,10 +230,10 @@ Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,
 
 #### Drawing without computing
 
-To draw a plat of any size without computing disks or DGAs, add `lazy_disks=True` and leave out `auto_dgas`: `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&lazy_disks=True`.
+To draw a plat of any size without computing disks or DGAs, add `lazy_disks=True` ("Only draw it" in the form): `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&lazy_disks=True`.
 
 - Leaving out `auto_dgas` without `lazy_disks=True` still computes the disks.
-- The page refuses `lazy_disks` together with `auto_dgas`, `lch_signs`, `surgery_ch` or `sh`.
+- With `lazy_disks=True`, `auto_dgas`, `lch_signs`, `surgery_ch` and `sh` are not computed, and a note says so. `rulings` still is, since it needs no disks.
 
 ### URL arguments
 
@@ -310,6 +310,7 @@ The web app uses `window=2` for both `surgery_ch` and `sh` (see [What is compute
 - A bad argument (a crossing out of range, a number where a list is expected, an `orientation_flips` list of the wrong length) returns the form with the reason and the field marked (HTTP 400).
 - Lists of numbers take commas or spaces, with or without brackets: `1,1,1`, `1 1 1` and `[1,1,1]` are the same.
 - An unknown argument gets a note and is otherwise ignored.
+- So does a setting of something that is not computed, such as `surgery_max_weight` without `surgery_ch`.
 
 ### Limits, performance and configuration
 
@@ -1383,6 +1384,19 @@ For anyone with old pickles or results:
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`).
   - The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
   - `DGA.set_all_bilin` checks `d^2 = 0` for each (bi)linearized complex and logs a warning when it fails, listing the pairs in `bilin_d_squared_failures`; the results page says how many pairs fail: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5). The polynomials are still computed.
+
+### Saving and opening results in the web interface
+
+An idea from December 2026, not built or decided yet: a "Save result" link that downloads a result as a file, and "Open a saved result" on the form and on each side of Compare. It would help most with slow computations, and with sending a result to someone.
+
+- **What there is now.** The installed app keeps results (see [Saved results](#saved-results)); the [browser version](#the-browser-version) loses them when the page is closed. In both, opening a result's address again computes it again, with its disks, and Compare takes two addresses.
+- **Compare needs only the JSON export.** From the exported files of `m3_1` and `m10_132_nv` (LCH and rulings), it gave the same table as from the computations. It has no way to open a file yet.
+- **The disks need a new kind of file.** They are not in the JSON export, which should stay as it is. The six results tried, with their pages, took 4 to 22 kB compressed. The page draws LCH disks only, up to 2,000 of them.
+- **Old files.** The app counts any change to the package's Python files or page templates as a new version, even new wording: 57 of the 68 merges to `master` in the 30 days before December 23, 2026 did that. So old files should open with a warning, such as "Computed by an older version", and a "Compute again" link. Still to decide: whether to do that or to compute them again at once.
+- **A file, rather than the browser's own storage.** Clearing the browsing data removes what a site has stored, and Safari also does so after [7 days of use without any interaction with the site](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/).
+- **Security.** In the browser version the file would stay on the visitor's device: GitHub Pages cannot receive files, so neither the site nor this repository is at risk. In the installed app it would go to the app on the same computer, or to the server if someone runs the app as one. The risk is to the person who opens the file, so it should hold only data and no HTML, its text should be escaped, and a file that is too large or malformed should be refused. Its numbers could have been edited, so the page should say "Opened from a file, not computed here".
+
+The browser version's download is a separate question. A later visit uses the browser's copy of the 28 MB (tested in Chrome with a local copy of the site). Publishing probably makes visitors download all of it again, even when only the README changed, since GitHub Pages seems to mark files by date; this is not confirmed on the live site. `browser/worker.js` could keep the files itself and download only what changed.
 
 ### Cleanup, performance, and testing
 
