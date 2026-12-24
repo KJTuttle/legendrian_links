@@ -99,6 +99,7 @@ the log messages, which the code prints for every step:
     - [7.1 The idea](#71-the-idea)
     - [7.2 How the code computes it](#72-how-the-code-computes-it)
     - [7.3 A second example: the figure eight knot](#73-a-second-example-the-figure-eight-knot)
+    - [7.4 Obstructions to Lagrangian cobordisms](#74-obstructions-to-lagrangian-cobordisms)
 8. [Links in connected sums of $`S^1 \times S^2`$ (1-handles)](#8-links-in-connected-sums-of-s1-x-s2-1-handles)
 9. [The planar diagram algebra (RSFT in the code)](#9-the-planar-diagram-algebra-rsft-in-the-code)
     - [9.1 What "RSFT" means in this code](#91-what-rsft-means-in-this-code)
@@ -1930,11 +1931,11 @@ augmentations of section 6.1.
 - The higher operations $`m_3, m_4, \dots`$ continue the list: $`m_2`$ is associative up to a homotopy given by
   $`m_3`$. All of them together satisfy the $`A_\infty`$ relations (NRSSZ, equation (2.1)).
 
-The code uses the category for three things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
-homotopy cardinality of section 6.7 needs, to decide isomorphism of augmentations, and to tell knots apart (*Telling two
-knots apart* below). For knots the second is a
+The code uses the category for four things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
+homotopy cardinality of section 6.7 needs, to decide isomorphism of augmentations, to tell knots apart (*Telling two
+knots apart* below), and to find obstructions to Lagrangian cobordisms (section 7.4). For knots the second is a
 cross-check of section 6.5, unless `grading_mod` is 1; for links it gives the classes that section 6.7 sums over.
-Both need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
+All four need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
 The category lives in `algebra/aug_category.py`.
 
 **Scope.** A knot or link with one base point on each component, without 1-handles
@@ -2653,6 +2654,183 @@ Passing `lazy_lch=False` builds the LCH DGA right away, with the default `coeff_
 
 For a knot, the Euler characteristic of the LCH chain complex is always $`tb`$ (Etnyre and Ng's survey, section 3),
 which makes this a useful check on gradings.
+
+### 7.4 Obstructions to Lagrangian cobordisms
+
+`cobordisms.cobordism_test(bottom, top)` looks for a published reason why there is no exact Lagrangian cobordism from a
+Legendrian knot $`\Lambda_-`$, the bottom knot, up to a Legendrian knot $`\Lambda_+`$, the top knot. Pan is always
+[arXiv:1606.05884v2](https://arxiv.org/abs/1606.05884v2), with the numbers of that version.
+
+**The cobordisms.** Both knots are in $`\mathbb{R}^3`$ and have rotation number 0. Let
+$`\alpha = dz - y\,dx`$. A *cobordism* from $`\Lambda_-`$ to $`\Lambda_+`$ is here a surface $`S`$ in
+$`(\mathbb{R}_s \times \mathbb{R}^3, d(e^s \alpha))`$ with these properties:
+
+- it is $`(-\infty, -N) \times \Lambda_-`$ below some level $`-N`$ and $`(N, \infty) \times \Lambda_+`$ above $`N`$, and
+  compact in between;
+- it is *exact Lagrangian*: $`e^s \alpha`$ restricted to $`S`$ is $`d\psi`$ for a function $`\psi`$ on $`S`$ that is
+  constant below $`-N`$ and constant above $`N`$ (Pan, Definition 2.1);
+- it is connected and orientable, and has Maslov number 0.
+
+The function says nothing about other surfaces. The order of the knots matters, as the second example below shows.
+
+**What an answer means.** Each test checks a condition that holds whenever there is a cobordism. If the condition fails,
+there is none, and `obstruction` names the test. If no test finds a reason, `obstruction` is `None`. This does not mean
+that a cobordism exists.
+
+**The five tests** run in this order, and the first reason ends the function.
+
+1. `TB`. $`tb(\Lambda_+) - tb(\Lambda_-) = -\chi(S)`$ (Chantraine, Theorem 1.3). As $`S`$ is connected and orientable
+   with two boundary circles, $`-\chi(S) = 2g`$, where $`g \ge 0`$ is its genus. So there is no cobordism if
+   $`tb(\Lambda_+) < tb(\Lambda_-)`$. Otherwise the genus must be $`g = (tb(\Lambda_+) - tb(\Lambda_-))/2`$, and all the
+   later tests use this $`g`$.
+2. `ALEXANDER`, only for $`g = 0`$. Then $`S`$ is a smooth concordance, so $`\Lambda_+ \# -\Lambda_-`$ is a slice knot
+   (Fox and Milnor, Section 3), and the product $`D`$ of the two Alexander polynomials is $`f(t) f(1/t)`$ up to a sign
+   and a power of $`t`$, for an integer polynomial $`f`$ (Fox and Milnor, Theorem 2). For a factor $`u`$ of $`D`$ let
+   $`u^*(t) = t^{\deg u} u(1/t)`$. As $`D`$ is symmetric, $`u`$ and $`u^*`$ have the same multiplicity in $`D`$.
+   As $`D(1) = 1`$, $`D`$ has no constant factor other than 1 and $`-1`$. So $`D`$ has the form above exactly when every
+   irreducible factor with $`u^* = \pm u`$ has even multiplicity. The code factors $`D`$ over the integers and checks
+   this (`satisfies_fox_milnor`).
+3. `RULINGS`. Let $`R_\pm`$ be the $`\mathbb{Z}`$-graded ruling polynomials of $`\Lambda_\pm`$ (section 6.4). For every
+   prime power $`q`$,
+
+```math
+R_-(z) \le q^g R_+(z) \quad \text{at } z = q^{1/2} - q^{-1/2}
+```
+
+   (Pan, Corollary 5.18). Pan assumes that $`S`$ is spin, which every orientable surface is. Pan's polynomials are those
+   of section 6.4 divided by $`z`$. This does not change the inequality, because $`z > 0`$.
+4. `HOMOLOGY`, over $`\mathbb{F}_p`$ for each $`p`$ in `primes`. For each linearized homology $`h`$, the number of
+   homotopy classes of augmentations of $`\Lambda_-`$ with homology $`h`$ is at most the number of classes of
+   $`\Lambda_+`$ whose homology is $`h`$ with $`2g`$ added to the dimension in degree 0 (Pan, Theorem 5.15 and Corollary
+   5.6).
+5. `PAIRS`, over $`\mathbb{F}_p`$ for each $`p`$ in `primes`. Take two different classes $`a`$ and $`b`$ of
+   $`\Lambda_-`$ and the dimensions of $`H^*\mathrm{Hom}_+`$ (section 6.6) of $`(a, a)`$, $`(b, b)`$, $`(a, b)`$ and
+   $`(b, a)`$, each with $`2g`$ added in degree 1. Then some two different classes of $`\Lambda_+`$ have exactly these
+   four dimensions, in this order (Pan, Theorems 5.5 and 5.15).
+
+**How `RULINGS` is decided for all prime powers.** The surface of a $`\mathbb{Z}`$-graded ruling of a knot is orientable
+with one boundary circle, so only even powers of $`z`$ occur, and $`z^2 = (q - 1)^2/q`$ is a rational function of $`q`$.
+Let $`2m`$ be the largest power of $`z`$ in $`R_-`$ and $`R_+`$. Then
+
+```math
+P(q) = q^m R_-(z) - q^{g+m} R_+(z)
+```
+
+is a polynomial in $`q`$ with integer coefficients, and the inequality fails at $`q`$ exactly when $`P(q) > 0`$.
+`failing_prime_power` finds the smallest prime power where it fails, or shows that there is none, in integers:
+
+- If $`P = 0`$, the inequality never fails.
+- If the leading coefficient of $`P`$ is positive, $`P(q) > 0`$ for all large $`q`$. There are infinitely many prime
+  powers, so the search from $`q = 2`$ upwards ends.
+- If the leading coefficient $`c`$ is negative, no real root of $`P`$ is larger than Cauchy's bound $`1 + M/|c|`$, where
+  $`M`$ is the largest absolute value of a coefficient. So $`P(q) < 0`$ for all larger $`q`$, and the search stops
+  there.
+
+**Why `HOMOLOGY` and `PAIRS` hold.** Pan states the two theorems separately. Together they give both tests, because they
+are about the same map on augmentations. Let $`S`$ be a cobordism of genus $`g`$, and fix the field $`\mathbb{F}_p`$.
+
+*Step 1, one map for all augmentations.* $`S`$ is orientable, so it is spin, and it induces a DGA map $`\phi`$ over
+$`\mathbb{F}_p`$ from the DGA of $`\Lambda_+`$ to that of $`\Lambda_-`$ (Pan, Section 2.2). This map depends on choices,
+such as an almost complex structure and a path on $`S`$ between the base points. Make them once, and keep $`\phi`$. For
+every augmentation $`a`$ of $`\Lambda_-`$ this gives the augmentation $`a^+ = a \circ \phi`$ of $`\Lambda_+`$, the one
+*induced by* $`S`$ in both theorems. It depends only on $`a`$, and not on a second augmentation that $`a`$ is paired
+with.
+
+*Step 2, the map on classes.* The same $`\phi`$ induces an $`A_\infty`$ functor
+$`\mathcal{A}ug_+(\Lambda_-) \to \mathcal{A}ug_+(\Lambda_+)`$ that is $`a \mapsto a^+`$ on objects. On cohomology it
+respects products and sends units to units (Pan, proof of Theorem 5.15), so it takes isomorphisms to isomorphisms: if
+$`a \cong a'`$, then $`a^+ \cong a'^+`$. So $`F([a]) = [a^+]`$ is a well-defined map from the isomorphism classes of
+$`\Lambda_-`$ to those of $`\Lambda_+`$. Theorem 5.15 says that $`a^+ \cong b^+`$ implies $`a \cong b`$, which means
+that $`F`$ is injective. For a knot these classes are the homotopy classes of section 6.5.
+
+*Step 3, the dimensions.* Let $`a`$ and $`b`$ be any two augmentations of $`\Lambda_-`$, equal or not. By Theorem 5.5,
+with $`-\chi(S) = 2g`$,
+
+```math
+\dim H^k\mathrm{Hom}_+(a^+, b^+) = \dim H^k\mathrm{Hom}_+(a, b) +
+\begin{cases} 2g & \text{if } k = 1, \\ 0 & \text{otherwise.} \end{cases}
+```
+
+The theorem may be applied to $`(a, a)`$, $`(b, b)`$, $`(a, b)`$ and $`(b, a)`$. By step 1, the same two augmentations
+$`a^+`$ and $`b^+`$ occur in all four cases.
+
+*Step 4, any member of a class will do.* Composing with an isomorphism on either side is a linear isomorphism of
+$`H^*\mathrm{Hom}_+`$ (section 6.6). So these dimensions depend only on the classes of the two augmentations, and one
+augmentation from each class is enough, for $`\Lambda_+`$ as well as for $`\Lambda_-`$.
+
+*`HOMOLOGY` follows.* $`\dim H^k\mathrm{Hom}_+(a, a)`$ is the dimension of the linearized homology of $`a`$ in degree
+$`1 - k`$ (NRSSZ, Section 5.2). So step 3 for $`(a, a)`$ says that the linearized homology of $`a^+`$ is that of $`a`$
+with $`2g`$ added in degree 0, which is Corollary 5.6. Let $`h'`$ be $`h`$ with $`2g`$ added in degree 0. Then $`F`$
+maps the classes with homology $`h`$ into the classes with homology $`h'`$. As $`F`$ is injective, there are at least as
+many of the second kind as of the first.
+
+*`PAIRS` follows.* Let $`[a] \ne [b]`$. Then $`F([a]) \ne F([b])`$, because $`F`$ is injective. By step 3 this ordered
+pair of different classes of $`\Lambda_+`$ has the four dimensions of $`(a, a)`$, $`(b, b)`$, $`(a, b)`$ and $`(b, a)`$
+with $`2g`$ added in degree 1. So if no ordered pair of different classes of $`\Lambda_+`$ has all four at once, there
+is no cobordism.
+
+**How the code finds the classes.**
+
+- It uses the DGA with $`t = -1`$. This misses nothing, because every $`\mathbb{Z}`$-graded augmentation of a knot to a
+  field sends $`t`$ to $`-1`$ (section 6.2).
+- The number of augmentations over $`\mathbb{F}_p`$ follows from the ruling polynomial (section 6.4), so it is known
+  before a DGA is built (`augmentation_number`). If it is above `max_augmentations` for one of the knots, both tests are
+  skipped for this $`p`$. Otherwise the sweep of section 6.8 lists the augmentations. If a sweep of the front reaches
+  its own limit, both tests are skipped as well.
+- `HOMOLOGY` takes the numbers of classes from `homotopy_class_counts` (section 6.5).
+- `PAIRS` takes one augmentation from each class and the dimensions from `hom_dimension_table` (section 6.6). It is
+  skipped if one of the knots has more than `max_classes` classes. If $`\Lambda_-`$ has fewer than two classes there is
+  nothing to compare, and the test counts as done.
+- `HOMOLOGY` runs for all $`p`$ before `PAIRS` does. If $`\Lambda_-`$ has no $`\mathbb{Z}`$-graded ruling, it has no
+  augmentation over any field, and both tests count as done for every $`p`$.
+- Two numbers are found in two ways: the number of augmentations and, in `PAIRS`, the number of classes with each
+  linearized homology. If the two ways disagree, there is a bug, and the function raises `RuntimeError` instead of
+  giving an answer.
+
+The result lists the tests that were done in `tested` and those that a limit left out in `skipped`. `ALEXANDER` for
+$`g > 0`$ is in neither, because it does not apply.
+
+**Two examples from Pan's paper.** There is no cobordism from $`6_1`$ up to $`4_1`$ (Proposition 5.7). The knot `fig8`
+of section 7.3 is the $`4_1`$:
+
+```pycon
+>>> from legendrian_links.cobordisms import cobordism_test
+>>> knot_6_1 = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 0, 0, 1, 1])
+>>> result = cobordism_test(knot_6_1, fig8)
+>>> result.obstruction.name, result.tb, result.genus
+('HOMOLOGY', (-5, -3), 1)
+>>> result.p, result.homology, result.class_counts
+(2, {-1: 2, 1: 3}, (1, 0))
+
+```
+
+Over $`\mathbb{F}_2`$, $`6_1`$ has one class, with the linearized polynomial $`3q + 2q^{-1}`$. A cobordism would have
+genus 1, so $`4_1`$ would need a class with $`3q + 2 + 2q^{-1}`$. It has none, since its only linearized polynomial is
+$`2q + q^{-1}`$ (section 7.3).
+
+There is a cobordism from the unknot up to $`m(9_{46})`$, but none back (proof of Theorem 5.19). The knot is `K9_46` in
+`links.json`. Both knots have $`tb = -1`$, so a cobordism has genus 0. Their ruling polynomials are 2 and 1, so
+$`P(q) = 2 - 1 = 1`$ is positive for every $`q`$:
+
+```pycon
+>>> from legendrian_links.rulings import ruling_polynomial
+>>> unknot = ll.PlatDiagram(n_strands=2, front_crossings=[])
+>>> m9_46 = ll.PlatDiagram(n_strands=8, front_crossings=[1, 3, 5, 2, 4, 2, 3, 4, 4, 5, 1, 2, 3, 0, 1])
+>>> ruling_polynomial(m9_46), ruling_polynomial(unknot)
+({0: 2}, {0: 1})
+>>> result = cobordism_test(m9_46, unknot)
+>>> result.obstruction.name, result.genus, result.q
+('RULINGS', 0, 2)
+>>> result = cobordism_test(unknot, m9_46)
+>>> print(result.obstruction)
+None
+>>> [step.test.name for step in result.tested], result.skipped
+(['TB', 'ALEXANDER', 'RULINGS', 'HOMOLOGY', 'PAIRS'], ())
+
+```
+
+In the last case all five tests were done and none found a reason. That there is a cobordism is known from Pan's
+construction, and not from this answer.
 
 ## 8. Links in connected sums of S^1 x S^2 (1-handles)
 
@@ -4272,6 +4450,7 @@ All paths are under `src/legendrian_links/`.
 | `knot_diagrams.py` | The grid of a knot given by a grid or a plat (`knot_grid`), and what is read off it: `alexander_polynomial` and `planar_diagram_code` (section 2.8). |
 | `angle_structures.py` | `angle_structure`, which decides by exact linear programming whether an ideal triangulation has an angle structure (section 2.8). |
 | `symmetry_test.py` | `trivial_symmetry_test`, which can prove that the orientation-preserving symmetry group of a knot is trivial, and the conditions on the Alexander polynomial that it uses (section 2.8). |
+| `cobordisms.py` | `cobordism_test`, which looks for a published reason why there is no exact Lagrangian cobordism of Maslov number 0 from one Legendrian knot up to another, with its five tests (section 7.4). |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
@@ -4402,6 +4581,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links; the sizes and numbers of classes against the classes listed one by one | `test_homotopy.py`, `test_nrss_links.py` |
 | The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements; the unit and associativity of the products in every degree | `test_aug_category.py` |
 | Telling knots apart by the augmentation category (section 6.6) | tables of dimensions and products of Legendrian mirrors; Chekanov's $`m(5_2)`$ pair; a knot against itself, with the other orientation and after cyclic permutations of a grid | `test_aug_invariants.py` |
+| Obstructions to Lagrangian cobordisms (section 7.4) | Pan's examples, Proposition 5.7 and the proof of Theorem 5.19; each condition alone, on polynomials, on numbers of classes and on tables of dimensions; the inequality of the ruling polynomials with fractions; the number of augmentations against their list; Legendrian isotopies and opened crossings of positive braids (Casals and Ng), where a cobordism exists and no reason may be found; the last two tests again from the bilinearized homology; limits and refusals | `test_cobordisms.py` |
 | Ng's $`L_\infty`$ operations (section 5.5) | Ng's Hopf link and $`(2, 2n)`$ torus links; the master equation on random plats and on `data/links.json`; $`\ell_1`$ against the LCH differential over $`\mathbb{Z}`$; the part of $`\ell_2`$ without disks against Ng's count of arcs (Proposition 3.8); symmetry, the Leibniz rule and the relations for up to 4 inputs, on algebraic data with $`\ell_3 \neq 0`$; moving base points | `test_l_infinity.py`, `test_l_infinity_plats.py` |
 | $`H_0`$ with its Poisson bracket (section 5.6) | the ring, lifts and brackets of plats of the unknot, the trefoil, the Hopf link and others; isomorphisms between plats of one link; refusals and bad data; the change of letters on algebraic data and on atlas links; on random plats: the Jacobi identity, the brackets with the relations, the classes of boundaries, of products and of $`\ell_2`$, and two orders of removing the pairs; which atlas links and links of `data/links.json` work | `test_l_infinity_h0.py` |
 | Structural identities | $`\partial^2 = 0`$ on every link that builds quickly; gradings of differentials; Euler characteristics; the agreement of the PDA grading formula with the grading from capping paths | `test_dga.py`, `test_surgery_dga.py`, `test_one_handles.py`, `test_lch_invariants.py`, `test_rsft.py` |
@@ -4562,6 +4742,12 @@ section, but readers jumping between sections should watch for these.
   that is a product of cyclotomic ones or has a degree above 54. It never shows that a group is not trivial. `'trivial'`
   rests on the caller's word that the knot is hyperbolic. `angle_structure` can prove this from a triangulation, which
   has to come from another program (section 2.8).
+- **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
+  none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
+  number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are
+  connected and orientable and have Maslov number 0. The last two tests use only the fields $`\mathbb{F}_p`$ for the
+  $`p`$ in `primes`, by default $`\mathbb{F}_2`$, and are skipped for knots with too many augmentations or classes. They
+  compare numbers of classes and dimensions, and no products (section 7.4).
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
   300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
@@ -4647,6 +4833,23 @@ section, but readers jumping between sections should watch for these.
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); numbers as in v1. The homotopy
   cardinality of $`\mathcal{A}ug_+`$ (Theorem 1 and Corollary 2; section 6.7), isomorphisms by their coefficients on the
   $`y_j^+`$ (Proposition 7 and Corollary 8; section 6.6) and the size of an isomorphism class (Corollary 11; section 6.5).
+
+**Lagrangian cobordisms** (section 7.4)
+
+- Y. Pan, *The augmentation category map induced by exact Lagrangian cobordisms*,
+  [arXiv:1606.05884v2](https://arxiv.org/abs/1606.05884v2); numbers as in v2. The definition of the
+  cobordisms (Definition 2.1), what one does to $`H^*\mathrm{Hom}_+`$ and to the linearized homology (Theorem 5.5 and
+  Corollary 5.6), the injective map on classes of augmentations (Theorem 5.15), the inequality of the ruling polynomials
+  (Corollary 5.18), and the two examples (Proposition 5.7 and the proof of Theorem 5.19).
+- B. Chantraine, *Lagrangian concordance of Legendrian knots*,
+  [arXiv:math/0611848](https://arxiv.org/abs/math/0611848); numbers as in v3. The difference of the $`tb`$ numbers
+  (Theorem 1.3).
+- R. Fox and J. Milnor, *Singularities of 2-spheres in 4-space and cobordism of knots*, Osaka J. Math. 3 (1966),
+  257–267. The Alexander polynomial of a slice knot (Theorem 2), and the slice knot that two cobordant knots give
+  (Section 3).
+- R. Casals and L. Ng, *Braid loops with infinite monodromy on the Legendrian contact DGA*,
+  [arXiv:2101.02318](https://arxiv.org/abs/2101.02318). The cobordisms of a Legendrian isotopy and of an opened crossing
+  (Section 2.1, Propositions 2.7 and 2.8), used in `test_cobordisms.py`.
 
 **The planar diagram algebra (RSFT in the code)**
 
