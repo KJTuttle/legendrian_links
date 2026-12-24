@@ -3,19 +3,34 @@
 Pan is arXiv:1606.05884v2.
 """
 import doctest
+import random
 import unittest
+from fractions import Fraction
+
+from sympy import primefactors
 
 import legendrian_links as ll
+from aug_category_examples import C1, C2
 from legendrian_links import cobordisms
-from legendrian_links.cobordisms import CobordismReason, CobordismStep, cobordism_test, satisfies_fox_milnor
+from legendrian_links.cobordisms import (
+    CobordismReason,
+    CobordismStep,
+    cobordism_test,
+    failing_prime_power,
+    satisfies_fox_milnor,
+)
+from legendrian_links.rulings import ruling_polynomial
 from test_plat_to_grid import LINKS
 
-TB, ALEXANDER = CobordismReason
+TB, ALEXANDER, RULINGS = CobordismReason
+# The knots that are not in links.json: Chekanov's pair, and a knot of type m(6_2) with tb -1
+PLATS = {'C1': C1, 'C2': C2, 'M62': (6, [1, 2, 0, 0, 2, 0, 3, 4, 2, 3, 1, 2, 3, 0, 2, 3, 2, 1]),
+         **{name: (link['n_strands'], link['front_crossings']) for name, link in LINKS.items()}}
 
 
 def knot(name, **options):
-    """The PlatDiagram of a knot of links.json."""
-    return ll.PlatDiagram(LINKS[name]['n_strands'], LINKS[name]['front_crossings'], lazy_disks=True, **options)
+    """The PlatDiagram of a knot of PLATS."""
+    return ll.PlatDiagram(*PLATS[name], lazy_disks=True, **options)
 
 
 class TestRefusals(unittest.TestCase):
@@ -75,6 +90,56 @@ class TestAlexander(unittest.TestCase):
         result = cobordism_test(knot('unknot'), knot('m3_1'))
         self.assertEqual((result.obstruction, result.genus, result.polynomials), (None, 1, None))
         self.assertNotIn(ALEXANDER, [step.test for step in result.tested + result.skipped])
+
+
+class TestRulings(unittest.TestCase):
+    """Pan, Corollary 5.18."""
+
+    def test_polynomials(self):
+        """The smallest prime power at which the inequality fails, on polynomials {power of z: count} alone."""
+        for bottom, top, genus, q in (
+                ({0: 2}, {0: 1}, 0, 2), ({0: 1}, {}, 0, 2), ({}, {}, 0, None), ({}, {0: 1}, 0, None),
+                ({2: 1}, {0: 1}, 0, 3), ({0: 1, 2: 1}, {0: 2}, 0, 3), ({2: 1}, {0: 2}, 0, 4),
+                ({2: 10}, {0: 9, 4: 1}, 0, 3), ({2: 1}, {0: 100}, 0, 103), ({0: 2}, {0: 1}, 1, None),
+                ({0: 3}, {0: 1}, 1, 2), ({4: 1}, {0: 1}, 1, 4), ({4: 1}, {0: 2}, 1, 5)):
+            self.assertEqual(failing_prime_power(bottom, top, genus), q, (bottom, top, genus))
+
+    def test_fractions(self):
+        """Random polynomials, against both sides as fractions at every prime power up to 200, with z^2 = (q-1)^2/q."""
+        prime_powers, rng, found = [q for q in range(2, 200) if len(primefactors(q)) == 1], random.Random(3), set()
+        for _ in range(400):
+            bottom, top = ({2 * k: rng.randint(1, 12) for k in range(4) if rng.random() < 0.5} for _ in range(2))
+            genus = rng.randint(0, 2)
+
+            def value(polynomial, q):
+                return sum(c * Fraction((q - 1) ** 2, q) ** (power // 2) for power, c in polynomial.items())
+
+            expected = next((q for q in prime_powers if value(bottom, q) > q ** genus * value(top, q)), None)
+            q = failing_prime_power(bottom, top, genus)
+            self.assertEqual(q if q is None or q < 200 else None, expected, (bottom, top, genus))
+            found.add(expected)
+        self.assertGreater(len(found), 6)
+
+    def test_wrong_powers(self):
+        for wrong in ({1: 1}, {-2: 1}):
+            for pair in ((wrong, {0: 1}), ({0: 1}, wrong)):
+                with self.assertRaisesRegex(RuntimeError, 'even and at least 0'):
+                    failing_prime_power(*pair, 0)
+
+    def test_knots(self):
+        """K9_46 and the unknot are printed: Pan, proof of Theorem 5.19."""
+        for bottom, top in (('K9_46', 'unknot'), ('C2', 'C1')):
+            result = cobordism_test(knot(bottom), knot(top))
+            self.assertEqual((result.obstruction, result.genus, result.q), (RULINGS, 0, 2))
+            self.assertEqual(result.tested, tuple(map(CobordismStep, (TB, ALEXANDER, RULINGS))))
+        result = cobordism_test(knot('unknot'), knot('K9_46'))
+        self.assertEqual((result.obstruction, result.q), (None, None))
+
+    def test_by_itself(self):
+        """Also where another test answers."""
+        for bottom, top, genus, q in (('unknot', 'm10_132_nv', 0, 2), ('M62', 'm8_21', 1, None)):
+            polynomials = (ruling_polynomial(knot(name)) for name in (bottom, top))
+            self.assertEqual(failing_prime_power(*polynomials, genus), q)
 
 
 class TestDocstrings(unittest.TestCase):
