@@ -108,7 +108,7 @@ __all__ = ['APP', 'DEFAULT_LINK_KEY', 'MAX_COEFF_MOD', 'MAX_COPY', 'MAX_CROSSING
 
 WAIT_ENV = 'LEGENDRIAN_WEB_WAIT'
 DEFAULT_WAIT = 4.0
-# The still-computing page asks for the result, or without JavaScript reloads itself, after this many seconds
+# A page that waits for a computation asks for it, or without JavaScript reloads itself, after this many seconds
 REFRESH_SECONDS = 2
 # After the Stop button, here as in the browser version (browser/index.html)
 STOPPED_NOTE = 'Stopped. Choose another link or fewer invariants.'
@@ -215,7 +215,7 @@ def computing_state(job: Job, label: str) -> dict[str, Any]:
     else:
         message = f"Still computing {label}: {seconds} s so far{f' (the limit is {limit:g} s)' if limit else ''}."
     # With no time limit the computation runs in the server process, where nothing can stop it
-    return {'seconds': seconds, 'message': message, 'can_stop': bool(limit), 'refresh': REFRESH_SECONDS}
+    return {'message': message, 'can_stop': bool(limit), 'refresh': REFRESH_SECONDS}
 
 
 def query_of(args: Any) -> str:
@@ -371,8 +371,8 @@ def form_page() -> Response:
 
 @APP.route('/api/progress')
 def api_progress() -> Response:
-    """JSON for the still-computing page: whether the result of the URL arguments is still computing, with the message
-    to show, and whether the user stopped it. It never starts a computation or takes its result."""
+    """JSON for the pages that wait for a computation: whether the result of the URL arguments is still computing, with
+    the message to show, and whether the user stopped it. It never starts a computation or takes its result."""
     try:
         req = request_from(request.args)
     except BadRequest:
@@ -544,7 +544,7 @@ def side_of(text: str, other_text: str) -> dict[str, Any]:
     computes what the other one does, or else LCH and rulings, since tb and rot alone say little."""
     args = side_args(text)
     side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
-                            'added': '', 'choices': [], 'naming_note': ''}
+                            'added': '', 'stopped': False, 'choices': [], 'naming_note': ''}
     try:
         req = request_from(args)
         if not computes_invariants(req) and not req.lazy_disks:
@@ -561,6 +561,7 @@ def side_of(text: str, other_text: str) -> dict[str, Any]:
         return side
     result = get_result(req, side['query'])
     side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
+                stopped=result.error == STOPPED_NOTE,
                 computing=computing_state(result.job, request_label(req)) if result.job is not None else None)
     return side
 
@@ -613,7 +614,7 @@ def compare() -> Response:
         for choice in side['choices'] if side is not None else []:
             choice['url'] = '/compare?' + urlencode({'a': a_text, 'b': b_text, name: choice['side']})
     given = [side for side in sides if side is not None]
-    computing = any(side['status'] == 202 for side in given)
+    computing = next((side['computing'] for side in given if side['computing']), None)
     a, b = sides
     rows = reference = dependent = more = None
     if a is not None and b is not None and a['data'] and b['data']:
@@ -627,8 +628,7 @@ def compare() -> Response:
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
-                                   reference=reference, more=more, computing=computing, refresh=REFRESH_SECONDS,
-                                   notes=notes)
+                                   reference=reference, more=more, computing=computing, notes=notes)
     return make_response(page, status)
 
 
@@ -646,8 +646,7 @@ def similar() -> Response:
     if result.status != 200 or result.data is None:
         page = SIMILAR_TEMPLATE.render(error=result.error, label=request_label(req), query=query,
                                        computing=(computing_state(result.job, request_label(req))
-                                                  if result.job else None),
-                                       refresh=REFRESH_SECONDS)
+                                                  if result.job else None))
         return make_response(page, result.status)
     store: ResultStore = APP.config['STORE']
     mine, my_keys = comparable_invariants(result.data), comparison_keys(result.data)

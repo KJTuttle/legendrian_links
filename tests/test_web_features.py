@@ -9,11 +9,12 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from html import unescape
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import sympy
 from werkzeug.datastructures import MultiDict
@@ -140,6 +141,21 @@ class TestJobs(unittest.TestCase):
         runner.stop('running')
         runner.stop('no such job')
         self.assertIsNone(again.error)
+
+    def test_stopped_jobs_are_kept_longer(self):
+        """So that a page in a tab that was asleep learns of the stop, and does not start the computation again."""
+        runner = jobs.JobRunner(1)
+        runner.submit('running', time.sleep, 60, 60, 0)
+        for key in ('stopped', 'done'):
+            runner.submit(key, abs, -3, 60, 0)
+        runner.stop('stopped')
+        runner.stop('running')
+        self.assertTrue(runner.get('done').wait(30))
+        for seconds, kept in ((jobs.FINISHED_JOB_SECONDS + 1, True), (jobs.STOPPED_JOB_SECONDS + 1, False)):
+            for job in filter(None, map(runner.get, ('stopped', 'done'))):
+                job.finished = time.time() - seconds
+            self.assertIsNone(runner.get('done'))
+            self.assertEqual(runner.get('stopped') is not None, kept)
 
     def test_errors_and_on_done(self):
         runner = jobs.JobRunner(1)
@@ -412,6 +428,30 @@ class TestPages(unittest.TestCase):
         # With no time limit the computation runs in the server, where nothing can stop it
         with app_config(COMPUTE_TIMEOUT=0):
             self.assertFalse(computing_state(jobs.Job('a'), 'm3_1')['can_stop'])
+
+    def test_compare_and_similar_wait_as_the_main_page_does(self):
+        slow = 'link=polyfillable&n_copy=2&auto_dgas=lch%2Crsft'     # takes minutes
+        progress = f'data-progress="/api/progress?{slow.replace("&", "&amp;")}"'
+        compare = '/compare?' + urlencode({'a': unquote(slow), 'b': 'm3_1&auto_dgas=lch'})
+        with app_config(COMPUTE_WAIT=1):
+            for url in ('/similar?' + slow, compare):
+                with self.subTest(url=url):
+                    status, html = self.get(url)
+                    self.assertEqual(status, 202)
+                    self.assertEqual(html.count(progress), 1)     # the page asks only about the side that still runs
+                    self.assertIn('Still computing polyfillable · 2-copy · LCH · RSFT:', html)
+                    # Only without JavaScript does the page reload itself, over what someone types
+                    self.assertEqual(html.count('http-equiv="refresh"'), 1)
+                    self.assertIn('<noscript><meta http-equiv="refresh"', html)
+            # Stopped in another tab while the page loads: it says so, and the script does not load it again
+            APP.config['COMPUTE_WAIT'] = 60
+            timer = threading.Timer(0.5, self.client.post, args=['/stop?' + slow])
+            timer.start()
+            status, html = self.get(compare)
+            timer.join()
+        self.assertEqual(status, 503)
+        self.assertIn('data-stopped><p>Stopped. Choose another link or fewer invariants.', html)
+        self.assertNotIn('data-progress', html)
 
     def test_out_of_memory_page(self):
         # A small computation fits in the memory the process already has. This one needs about 35 MB more

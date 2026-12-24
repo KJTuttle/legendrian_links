@@ -1,10 +1,11 @@
 {% extends "layout.html" %}
-{% block head %}{% if computing %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% from "computing_macro.html" import computing_refresh, computing_status %}
+{% block head %}{{ computing_refresh(computing) }}{% endblock %}
 {% block title %}Same invariants{% if label %}: {{ label }}{% endif %}{% endblock %}
 {% block body %}
 <h1>Saved links with the same invariants{% if label %} as <a href="/?{{ query }}">{{ label }}</a>{% endif %}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% if computing %}<p class="computing" role="status">Still computing: {{ computing['seconds'] }} s so far. This page reloads itself.</p>{% endif %}
+{% if computing %}<div class="computing">{{ computing_status(computing, query, label) }}</div>{% endif %}
 {% if matches is defined %}
 {% if not store_enabled %}
 <p class="note">Results are not saved on this server (LEGENDRIAN_WEB_STORE is off), so there is nothing to search.</p>

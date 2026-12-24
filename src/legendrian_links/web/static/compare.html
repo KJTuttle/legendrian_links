@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% from "choices_macro.html" import choices_list %}
-{% block head %}{% if computing %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% from "computing_macro.html" import computing_refresh, computing_status %}
+{% block head %}{{ computing_refresh(computing) }}{% endblock %}
 {% block title %}Compare{% for side in sides if side %}{{ ': ' if loop.first else ' and ' }}{{ side['label'] or side['text'] }}{% endfor %}{% endblock %}
 {% block body %}
 <h1>Compare two links</h1>
@@ -23,9 +24,9 @@
     {% if side['added'] == 'shared' %}<p class="hint">Computed with the options of the other side, since only a link was given.</p>
     {% elif side['added'] %}<p class="hint">Nothing to compute was given, so this compares LCH and rulings.</p>{% endif %}
     {% if side['status'] == 202 %}
-    <p class="computing" role="status">Still computing: {{ side['computing']['seconds'] }} s so far. This page reloads itself.</p>
+    <div class="computing">{{ computing_status(side['computing'], side['query'], side['label']) }}</div>
     {% elif side['error'] %}
-    <div class="error" role="alert"><p>{{ side['error'].rstrip('.') }}{{ ':' if side['choices'] else '.' }}</p>
+    <div class="error" role="alert"{% if side['stopped'] %} data-stopped{% endif %}><p>{{ side['error'].rstrip('.') }}{{ ':' if side['choices'] else '.' }}</p>
       {{ choices_list(side['choices'], side['naming_note']) }}
     </div>
     {% endif %}
