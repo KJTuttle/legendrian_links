@@ -9,6 +9,12 @@ stabilizations (B on n strands goes to B sigma_n on n + 1 strands) and their inv
 transverse Markov theorem: NT, Proposition 4; Ng, Definition 1.1). Its self-linking number is sl = w - n (Ng, Definition
 1.3). The transverse stabilization goes from B to B sigma_n^(-1) (NT, Proposition 3) and lowers sl by 2.
 
+The augmentation number of a transverse knot, for a prime p and nonzero l and m in F_p, is the number of ring maps from
+the hat version of its degree 0 transverse homology to F_p that send lambda to l and mu to m (Ng, Definition 5.4). Two
+transverse knots with different numbers for some p, l and m are not transversely isotopic (Ng, Proposition 5.5). Equal
+numbers prove nothing. A transverse knot and its transverse mirror always have the same numbers (Ng, Proposition 4.6 and
+p. 29), so they can never be told apart in this way. The relations and the count are in algebra/transverse_homology.py.
+
 Everything here is about knots, so a braid whose closure has several components is refused by all that follows.
 
 Sources:
@@ -20,6 +26,12 @@ Sources:
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from sympy import isprime
+
+from .algebra.transverse_homology import TransverseHomology
+
+MAX_STEPS = 5_000_000    # the default of max_steps
 
 
 @dataclass(frozen=True)
@@ -142,3 +154,64 @@ def _without(word: tuple[int, ...], k: int) -> tuple[int, ...]:
     """The word rotated so that its only letter k is the last one, without this letter."""
     place = word.index(k)
     return word[place + 1:] + word[:place]
+
+
+# ---- augmentation numbers ----
+
+def _check_prime(p: int) -> None:
+    if not isinstance(p, int) or isinstance(p, bool):
+        raise TypeError(f"p must be an integer, not {p!r}")
+    if not isprime(p):
+        raise ValueError(f"p must be prime, not {p}")
+
+
+def _check_steps(max_steps: int) -> None:
+    if not isinstance(max_steps, int) or isinstance(max_steps, bool):
+        raise TypeError(f"max_steps must be an integer, not {max_steps!r}")
+    if max_steps < 1:
+        raise ValueError(f"max_steps must be at least 1, not {max_steps}")
+
+
+def augmentation_number(braid: Braid, p: int, lam: int, mu: int, max_steps: int = MAX_STEPS) -> int:
+    """The augmentation number of the closure of a braid over F_p at lambda = lam and mu = mu, for the hat version of
+    transverse homology (module docstring). It is an invariant of the transverse knot (Ng, Theorem 1.4 (1)).
+
+    This is not cobordisms.augmentation_number, which counts the augmentations of a Legendrian knot.
+
+    :param lam: an integer that is not 0 mod p, and the same for mu
+    :param max_steps: the most steps that may be used, which are products of terms of polynomials and not seconds. This
+        includes the work for the relations
+
+    Raises StepLimitError (algebra/transverse_homology.py) if the number is not found within max_steps, TypeError for
+    anything but a Braid and integers, and ValueError if p is not prime, if lam or mu is 0 mod p, or if the closure of
+    the braid is not a knot.
+
+    >>> augmentation_number(Braid(4, (3, 3, -2, 3, 2, 1, 1, 2, -1)), 3, 2, 1)    # Ng, p. 31, m(7_2)
+    0
+    >>> augmentation_number(Braid(4, (3, 3, -2, 3, 2, -1, 2, 1, 1)), 3, 2, 1)
+    5
+    """
+    _check_knot(braid)
+    _check_prime(p)
+    _check_steps(max_steps)
+    for name, value in (('lam', lam), ('mu', mu)):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(f"{name} must be an integer, not {value!r}")
+        if value % p == 0:
+            raise ValueError(f"{name} must not be 0 mod p, but it is {value} and p = {p}")
+    return TransverseHomology(braid.n_strands, braid.word, p, max_steps).number(lam % p, mu % p)
+
+
+def augmentation_numbers(braid: Braid, p: int, max_steps: int = MAX_STEPS) -> dict[tuple[int, int], int]:
+    """The augmentation numbers {(lam, mu): number} over F_p for all lam and mu from 1 to p - 1, in this order, with the
+    zeros. Every number has max_steps to itself, so there is an answer exactly if augmentation_number has one for each
+    of them. Raises what augmentation_number raises.
+
+    >>> augmentation_numbers(Braid(1), 3)    # Ng, Example 2.3: the unknot with sl = -1
+    {(1, 1): 0, (1, 2): 0, (2, 1): 1, (2, 2): 0}
+    """
+    _check_knot(braid)
+    _check_prime(p)
+    _check_steps(max_steps)
+    homology = TransverseHomology(braid.n_strands, braid.word, p, max_steps)
+    return {(lam, mu): homology.number(lam, mu) for lam in range(1, p) for mu in range(1, p)}
