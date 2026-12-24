@@ -592,6 +592,16 @@ class TestPages(unittest.TestCase):
             rule = re.search(r'^\.sides img \{(.*?)\}', response.get_data(as_text=True), re.MULTILINE)[1]
         self.assertRegex(rule, r'padding-bottom: 0\.[1-9]')
 
+    def test_compare_wraps_tb_and_rot(self):
+        """That row is the only one of plain numbers, one pair for each component. The polynomials stay on one line."""
+        html = self.compared('link=L9n4_1&auto_dgas=lch', 'reverse_front=true')
+        table = html[html.index('<table class="compare">'):]
+        self.assertEqual(re.findall(r'<td class="formula wraps">(.*?)</td>', table),
+                         2 * ['tb -10, |rot| 1; tb -1, |rot| 0'])
+        with self.client.get('/static/app.css') as response:
+            css = response.get_data(as_text=True)
+        self.assertIn('table.compare td.formula:not(.wraps) { white-space: nowrap; }', css)
+
     def test_compare_offers_the_links_of_a_name(self):
         with app_config():
             status, html = self.get('/compare?' + urlencode({'a': 'm3_1', 'b': 'whitehead&auto_dgas=lch'}))

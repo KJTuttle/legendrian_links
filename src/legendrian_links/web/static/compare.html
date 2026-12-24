@@ -55,7 +55,7 @@
   <tr{% if row['differ'] %} class="differ"{% endif %}>
     <td>{{ row['name'] }}</td>
     {% for value in (row['a'], row['b']) %}
-    {% if value is none %}<td class="missing">not computed</td>{% else %}<td class="formula">{{ value | formula }}</td>{% endif %}
+    {% if value is none %}<td class="missing">not computed</td>{% else %}<td class="formula{% if row['name'] == 'tb, |rot|' %} wraps{% endif %}">{{ value | formula }}</td>{% endif %}
     {% endfor %}
   </tr>
   {% endfor %}

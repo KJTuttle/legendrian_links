@@ -215,7 +215,7 @@ table.pairs td.picked-both { background: var(--pick-both); }
 .pair label { display: block; margin: 0.5rem 0; }
 /* The column numbers stand on the bottom edge of a drawing */
 .sides img { max-width: 100%; height: auto; padding-bottom: 0.4rem; }
-table.compare td.formula { white-space: nowrap; }
+table.compare td.formula:not(.wraps) { white-space: nowrap; }
 tr.differ td { background: var(--wrong-paper); }
 td.missing { color: var(--soft); }
 
