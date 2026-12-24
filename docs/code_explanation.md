@@ -1931,11 +1931,11 @@ augmentations of section 6.1.
 - The higher operations $`m_3, m_4, \dots`$ continue the list: $`m_2`$ is associative up to a homotopy given by
   $`m_3`$. All of them together satisfy the $`A_\infty`$ relations (NRSSZ, equation (2.1)).
 
-The code uses the category for three things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
-homotopy cardinality of section 6.7 needs, to decide isomorphism of augmentations, and to tell knots apart (*Telling two
-knots apart* below). For knots the second is a
+The code uses the category for four things: to count the automorphisms $`|\mathrm{Aut}\,\varepsilon|`$ that the
+homotopy cardinality of section 6.7 needs, to decide isomorphism of augmentations, to tell knots apart (*Telling two
+knots apart* below), and to find obstructions to Lagrangian cobordisms (section 7.4). For knots the second is a
 cross-check of section 6.5, unless `grading_mod` is 1; for links it gives the classes that section 6.7 sums over.
-Both need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
+All four need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
 The category lives in `algebra/aug_category.py`.
 
 **Scope.** A knot or link with one base point on each component, without 1-handles
@@ -2686,9 +2686,10 @@ that a cobordism exists.
 2. `ALEXANDER`, only for $`g = 0`$. Then $`S`$ is a smooth concordance, so $`\Lambda_+ \# -\Lambda_-`$ is a slice knot
    (Fox and Milnor, Section 3), and the product $`D`$ of the two Alexander polynomials is $`f(t) f(1/t)`$ up to a sign
    and a power of $`t`$, for an integer polynomial $`f`$ (Fox and Milnor, Theorem 2). For a factor $`u`$ of $`D`$ let
-   $`u^*(t) = t^{\deg u} u(1/t)`$. As $`D`$ is symmetric, $`u`$ and $`u^*`$ have the same multiplicity in $`D`$. So
-   $`D`$ has the form above exactly when every irreducible factor with $`u^* = \pm u`$ has even multiplicity. The code
-   factors $`D`$ over the integers and checks this (`satisfies_fox_milnor`).
+   $`u^*(t) = t^{\deg u} u(1/t)`$. As $`D`$ is symmetric, $`u`$ and $`u^*`$ have the same multiplicity in $`D`$.
+   As $`D(1) = 1`$, $`D`$ has no constant factor other than 1 and $`-1`$. So $`D`$ has the form above exactly when every
+   irreducible factor with $`u^* = \pm u`$ has even multiplicity. The code factors $`D`$ over the integers and checks
+   this (`satisfies_fox_milnor`).
 3. `RULINGS`. Let $`R_\pm`$ be the $`\mathbb{Z}`$-graded ruling polynomials of $`\Lambda_\pm`$ (section 6.4). For every
    prime power $`q`$,
 

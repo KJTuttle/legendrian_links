@@ -1,4 +1,4 @@
-"""Printed reasons why there is no exact Lagrangian cobordism from one Legendrian knot in R^3 up to another.
+"""Published reasons why there is no exact Lagrangian cobordism from one Legendrian knot in R^3 up to another.
 
 L- is the bottom knot and L+ the top knot, both with rotation number 0, as Pan assumes. A cobordism from L- to L+ is
 here a surface S in the symplectization of R^3 that
@@ -10,8 +10,8 @@ here a surface S in the symplectization of R^3 that
 The order of the knots matters: a cobordism from L- to L+ need not give one from L+ to L-. Nothing is said about other
 surfaces.
 
-cobordism_test runs tests that every pair with a cobordism passes, by a printed theorem. If one of them fails, there is
-no cobordism. If none fails, that does not mean that a cobordism exists. All decisions use exact arithmetic.
+cobordism_test runs tests that every pair with a cobordism passes, by a published theorem. If one of them fails, there
+is no cobordism. If none fails, that does not mean that a cobordism exists. All decisions use exact arithmetic.
 
 TB. tb(L+) - tb(L-) = -chi(S) (Chantraine, Theorem 1.3). S is connected and orientable with two ends, so -chi(S) = 2g
 with g >= 0 its genus. So there is no cobordism if tb(L+) < tb(L-), and otherwise g = (tb(L+) - tb(L-)) / 2. This is an
@@ -359,7 +359,7 @@ def _check_limit(name: str, limit: int) -> None:
 
 def cobordism_test(bottom: PlatDiagram, top: PlatDiagram, *, primes: Sequence[int] = (2,),
                    max_augmentations: int = 20_000, max_classes: int = 100) -> CobordismResult:
-    """Look for a printed reason why there is no exact Lagrangian cobordism of Maslov number 0, connected and
+    """Look for a published reason why there is no exact Lagrangian cobordism of Maslov number 0, connected and
     orientable, from the Legendrian knot bottom up to the Legendrian knot top (module docstring).
 
     The order of the two knots matters. If the obstruction of the result is not None, there is no such cobordism. If it
