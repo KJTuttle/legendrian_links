@@ -25,6 +25,7 @@ from legendrian_links.web.arguments import (
     SURGERY_WINDOW,
     BadRequest,
     LinkRequest,
+    counted,
     diagram_name,
     request_label,
     reversed_note,
@@ -74,6 +75,7 @@ JINJA_ENV.filters['formula'] = show_formula
 JINJA_ENV.filters['subscripts'] = show_subscripts
 JINJA_ENV.filters['links'] = show_links
 JINJA_ENV.filters['datetime'] = show_time
+JINJA_ENV.filters['counted'] = counted
 RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
 # Where the page puts its tools (export, compare, ...) in the results: after the summary, before the drawing
 TOOLS_MARK = Markup('<!-- tools -->')
@@ -383,8 +385,8 @@ def build_plat(req: LinkRequest) -> ll.PlatDiagram:
         # PlatDiagram reads orientation_flips by component, so check its length on a bare drawing first
         n_components = len(ll.PlatDiagram(lazy_disks=True, **common).knots)
         if len(req.orientation_flips) != n_components:
-            raise BadRequest(f"orientation_flips gives {len(req.orientation_flips)} values, but the link has "
-                             f"{n_components} component{'' if n_components == 1 else 's'}", 'orientation_flips')
+            raise BadRequest(f"orientation_flips gives {counted(len(req.orientation_flips), 'value')}, but the link "
+                             f"has {counted(n_components, 'component')}", 'orientation_flips')
     if req.lch_signs:
         LOG.info("Displaying LCH signs only")
         pd = ll.PlatDiagram(orientation_flips=req.orientation_flips, lazy_disks=False, lazy_lch=True,

@@ -53,6 +53,7 @@ from legendrian_links.web.arguments import (
     BadRequest,
     LinkRequest,
     canonical_args,
+    counted,
     parse_request,
     request_key,
     request_label,
@@ -184,9 +185,9 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
     """The PageResult of a finished job."""
     if isinstance(job.error, ComputationTimeout):
         return PageResult(503, error=(
-            f"The computation was stopped after {timeout:g} seconds. Try a smaller diagram or fewer invariants, or "
-            f"compute it in Python (see the code below), which has no time limit. The web app's limit is set by "
-            f"the {TIMEOUT_ENV} environment variable."))
+            f"The computation was stopped after {timeout:g} second{'' if timeout == 1 else 's'}. Try a smaller "
+            f"diagram or fewer invariants, or compute it in Python (see the code below), which has no time limit. The "
+            f"web app's limit is set by the {TIMEOUT_ENV} environment variable."))
     if isinstance(job.error, ComputationOutOfMemory | MemoryError):
         return PageResult(503, error=(
             f"The computation needed more than the {memory_mb} MB of memory the web app allows, and was stopped. "
@@ -211,7 +212,7 @@ def computing_state(job: Job, label: str) -> dict[str, Any]:
     seconds, limit = int(job.seconds_running()), APP.config['COMPUTE_TIMEOUT']
     if job.state == 'queued':
         ahead = jobs.queue_position(job) + 1
-        message = f"Waiting for {ahead} other computation{'' if ahead == 1 else 's'} to finish before {label} starts."
+        message = f"Waiting for {counted(ahead, 'other computation')} to finish before {label} starts."
     else:
         message = f"Still computing {label}: {seconds} s so far{f' (the limit is {limit:g} s)' if limit else ''}."
     # With no time limit the computation runs in the server process, where nothing can stop it

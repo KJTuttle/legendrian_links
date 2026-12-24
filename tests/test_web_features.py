@@ -867,6 +867,27 @@ class TestPages(unittest.TestCase):
         sections = re.findall(r'<section id="([\w-]+)">', html)
         self.assertEqual([section for section in sections if section != 'components'], links)
 
+    def test_counts_of_one(self):
+        with app_config():
+            self.get('/?n_strands=4&crossings=1&auto_dgas=lch')
+            pages = [self.get(url)[1] for url in (
+                '/?n_strands=4&crossings=1&auto_dgas=lch', '/?link=unknot&auto_dgas=lch',
+                '/?n_strands=1&num_strands_per_handle=1&auto_dgas=lch', '/similar?link=unknot&auto_dgas=lch',
+                '/?n_strands=2&num_strands_per_handle=2&num_one_handle=2', '/?n_strands=2&num_strands_per_handle=1',
+                '/?link=L2a1_1&orientation_flips=true', '/?grid_x=1&grid_o=1,2')]
+        for page, text in zip(pages, (
+                '4 strands, 1 crossing, 1 component.', '1 LCH generator<', '1 strand, 0 crossings, 1 component.',
+                '1 of the 3 saved results has the same tb and |rot| and agrees on every invariant',
+                'num_strands_per_handle lists 1 handle (', 'The 1 strand outside the 1-handles',
+                'orientation_flips gives 1 value, but the link has 2 components', 'X has 1 entry and O has 2'),
+                strict=True):
+            self.assertIn(text, ' '.join(page.split()))
+        self.assertIn('LCH has 1 augmentation, given by its values', ' '.join(pages[0].split()))
+        for page in pages:
+            self.assertNotRegex(re.sub(r'<.*?>', '', page), r'(?<![\w.,-])1 (LCH |RSFT |other |saved )?[a-z]+[^s]s\b')
+        with app_config():
+            self.assertIn('No other result is saved yet.', self.get('/similar?link=unknot&auto_dgas=lch')[1])
+
     def test_summary_names_the_coefficients_and_what_is_missing(self):
         def facts(query):
             with app_config():
