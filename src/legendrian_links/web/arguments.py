@@ -501,11 +501,40 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
             req.notes.append(f"lch_signs (or coeff_mod=0) shows only the LCH differentials over Z, so "
                              f"{' and '.join(ignored)} {'is' if len(ignored) == 1 else 'are'} ignored.")
         req.lch = req.rsft = False
-    elif req.coeff_mod != 2 and not req.lch:
-        req.notes.append("coeff_mod only applies to the LCH DGA, which is not computed: add lch to auto_dgas.")
-    elif req.coeff_mod != 2 and req.rsft:
+    elif req.coeff_mod != 2 and req.lch and req.rsft:
         req.notes.append("The RSFT DGA is computed over Z/2; coeff_mod only applies to the LCH DGA.")
+    req.notes += unused_settings(args, req)
     return req
+
+
+def unused_settings(args: Mapping[str, str], req: LinkRequest) -> list[str]:
+    """A note for each computation that req does not do although args give settings for it, which would otherwise be
+    ignored in silence. The settings are named by their labels in the form."""
+    lch = req.lch or req.lch_signs
+    groups = (
+        (lch, 'LCH is not computed', {'coeff_mod': 'Coefficients mod p'}),
+        (req.lch or req.rsft, 'no augmentations are computed',
+         {'aug_fill_na': 'Fill unset values with', 'lin_only': 'Linearized only'}),
+        (req.rsft, 'RSFT is not computed',
+         {'spec_poly': 'Spectral sequence polynomials', 'rsft_algebra': 'Algebra', 'rsft_partition': 'Partition',
+          'rsft_h1_coefficients': 'H1 coefficients'}),
+        (req.ruling_rhos, 'ruling polynomials are not computed', {'ruling_rho': 'Values of rho'}),
+        (req.surgery, 'contact homology after surgery is not computed',
+         {'surgery_max_weight': 'Weight at most', 'surgery_degrees': 'Degrees'}),
+        (req.sh, 'symplectic homology is not computed',
+         {'sh_max_weight': 'Weight at most', 'sh_degrees': 'Degrees', 'sh_handle_model': '1-handle model',
+          'sh_loop_class': 'Loop class', 'sh_conjugacy_class': 'Conjugacy class'}),
+        (req.surgery or req.sh, 'no homology after surgery is computed',
+         {'simplify': 'Cancel pairs of generators first'}),
+    )
+    notes = []
+    for computed, reason, labels in groups:
+        # A box that is not ticked can still be in a URL, as spec_poly=false
+        given = [label for name, label in labels.items()
+                 if text_arg(args, name) is not None and getattr(req, name, None) is not False]
+        if given and not computed:
+            notes.append(f"Not used, since {reason}: {', '.join(given)}.")
+    return notes
 
 
 # --- Naming a request ---

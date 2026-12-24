@@ -310,6 +310,7 @@ The web app uses `window=2` for both `surgery_ch` and `sh` (see [What is compute
 - A bad argument (a crossing out of range, a number where a list is expected, an `orientation_flips` list of the wrong length) returns the form with the reason and the field marked (HTTP 400).
 - Lists of numbers take commas or spaces, with or without brackets: `1,1,1`, `1 1 1` and `[1,1,1]` are the same.
 - An unknown argument gets a note and is otherwise ignored.
+- So does a setting of something that is not computed, such as `surgery_max_weight` without `surgery_ch`.
 
 ### Limits, performance and configuration
 

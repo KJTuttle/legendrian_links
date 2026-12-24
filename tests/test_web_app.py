@@ -11,7 +11,7 @@ from unittest import mock
 from legendrian_links.surgery.assemble import SurgeryResult
 from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
-from legendrian_links.web.arguments import KNOWN_ARGS, parse_int_list
+from legendrian_links.web.arguments import KNOWN_ARGS, LinkRequest, parse_int_list, unused_settings
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
 
@@ -118,6 +118,38 @@ class TestWebInputChecks(unittest.TestCase):
 
     def test_unknown_auto_dgas(self):
         self.assert_bad('/?link=m3_1&auto_dgas=lhc', 'auto_dgas')
+
+    def test_unused_settings_get_a_note(self):
+        for query, notes in (
+                ('auto_dgas=lch&surgery_max_weight=99&sh_degrees=0-6&simplify=true', [
+                    'contact homology after surgery is not computed: Weight at most',
+                    'symplectic homology is not computed: Degrees',
+                    'no homology after surgery is computed: Cancel pairs of generators first']),
+                ('auto_dgas=lch&ruling_rho=0', ['ruling polynomials are not computed: Values of rho']),
+                ('auto_dgas=lch&spec_poly=true&rsft_algebra=cyclic',
+                 ['RSFT is not computed: Spectral sequence polynomials, Algebra']),
+                ('auto_dgas=rsft&coeff_mod=3', ['LCH is not computed: Coefficients mod p']),
+                ('lch_signs=true&aug_fill_na=0&lin_only=true',
+                 ['no augmentations are computed: Fill unset values with, Linearized only']),
+                # Used, or not given
+                ('auto_dgas=lch,rsft&aug_fill_na=0&lin_only=true&spec_poly=true&rulings=true&ruling_rho=1', []),
+                ('auto_dgas=lch&spec_poly=false&simplify=false&ruling_rho=&coeff_mod=3', [])):
+            with self.subTest(query=query):
+                status, html = self.get(f'/?link=m3_1&{query}')
+                self.assertEqual(status, 200)
+                self.assertEqual(re.findall(r'<p class="note">Not used, since (.*?)\.</p>', html), notes)
+
+    def test_notes_name_settings_as_the_form_does(self):
+        form = self.get('/form')[1].replace('<sub>1</sub>', '1')
+        names = [name for name in KNOWN_ARGS if name.startswith(('surgery_', 'sh_', 'rsft_')) and name != 'surgery_ch']
+        names += ['coeff_mod', 'aug_fill_na', 'lin_only', 'spec_poly', 'ruling_rho', 'simplify']
+        for name in names:
+            with self.subTest(name=name):
+                req = LinkRequest(n_strands=2, crossings=[], strands_per_handle=[])
+                setattr(req, name, 'given')
+                label = unused_settings({name: 'given'}, req)[0].partition(': ')[2].rstrip('.')
+                tag = re.search(rf'<label[^>]*>(?:(?!</label>).)*name="{name}".*?</label>', form, re.S)[0]
+                self.assertIn(label, tag)
 
     def test_unknown_argument_gets_a_note(self):
         status, html = self.get('/?n_strands=2&crossings=0&n_strand=4')
