@@ -320,12 +320,12 @@ def count_zeros(ring: PolynomialRing, equations: Sequence[Polynomial], n_free: i
 
 def _without_repeats(equations: Sequence[Polynomial]) -> list[Polynomial]:
     """The nonzero equations in their order, each once."""
-    seen: set[frozenset[tuple[int, int]]] = set()
-    kept = []
+    kept: list[Polynomial] = []
+    by_length: dict[int, list[Polynomial]] = {}
     for equation in equations:
-        terms = frozenset(equation.items())
-        if equation and terms not in seen:
-            seen.add(terms)
+        same_length = by_length.setdefault(len(equation), [])
+        if equation and equation not in same_length:
+            same_length.append(equation)
             kept.append(equation)
     return kept
 
