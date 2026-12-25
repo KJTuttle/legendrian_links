@@ -67,6 +67,8 @@ from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Any
 
+from legendrian_links.utils import parity_sign
+
 from .groups import (
     FreeAbelianGroup,
     FreeGroup,
@@ -95,10 +97,6 @@ def _presented_group(
     n_generators: int, relators: Sequence[tuple[int, ...]]
 ) -> FreeGroup | FreeAbelianGroup | SmallCancellationGroup:
     return presented_group(n_generators, relators)
-
-
-def _sign(exponent: int) -> int:
-    return -1 if exponent % 2 else 1
 
 
 @dataclass(frozen=True)
@@ -253,7 +251,7 @@ class LaurentDGA:
         degree_before = 0
         for i, c in enumerate(word):
             if c < len(self.generators):
-                sign = _sign(degree_before)
+                sign = parity_sign(degree_before)
                 for coeff, w in self.differential[c]:
                     out[self.reduce(word[:i] + w + word[i + 1:])] += sign * coeff
             degree_before += self.degree(c)
@@ -592,7 +590,7 @@ def _conjugated(ldga: LaurentDGA, c: int, p: tuple[int, ...], q: tuple[int, ...]
     for x in range(ldga.n_chords):
         terms = list(ldga.differential[x])
         if x == c:
-            terms = [(_sign(ldga.word_degree(p)) * v, ldga.reduce(p + w + q)) for v, w in terms]
+            terms = [(parity_sign(ldga.word_degree(p)) * v, ldga.reduce(p + w + q)) for v, w in terms]
         replaced: defaultdict[tuple[int, ...], int] = defaultdict(int)
         for v, w in terms:
             word = []
@@ -958,7 +956,7 @@ class LaurentHochschildComplex(FilteredComplex):
             m, u = word[0], word[1:]
             top = L.ends(m)[0]
             # rotation part
-            s = _sign(L.degree(m) * L.word_degree(u))
+            s = parity_sign(L.degree(m) * L.word_degree(u))
             for sign, w, t in ((s, L.reduce(u + (m,)), L.ends(u[0])[0] if u else top), (-1, L.reduce(word), top)):
                 e = self._check(w, t)
                 if e is not None:
@@ -974,14 +972,14 @@ class LaurentHochschildComplex(FilteredComplex):
                             # whose degree is that of (after) u since |du| counts as |u| = -|u^-1|
                             handle = L.inverse(letter)
                             assert handle is not None  # letter is an inverse handle letter
-                            sign = lam * _sign((L.word_degree(before) + L.degree(letter)) * rest)
+                            sign = lam * parity_sign((L.word_degree(before) + L.degree(letter)) * rest)
                             out[('h', (handle,) + L.reduce((letter,) + after + u + before + (letter,)))] += sign
                         else:
-                            sign = lam * _sign(L.word_degree(before) * (L.degree(letter) + rest))
+                            sign = lam * parity_sign(L.word_degree(before) * (L.degree(letter) + rest))
                             out[('h', (letter,) + L.reduce(after + u + before))] -= sign
             # m stays marked in front of d(u)
             if u:
-                sign = _sign(L.degree(m) + 1)
+                sign = parity_sign(L.degree(m) + 1)
                 for w, v in L.apply_differential(u).items():
                     out[('h', (m,) + w)] += sign * v
         return {e: v for e, v in out.items() if v}

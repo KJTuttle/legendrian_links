@@ -28,17 +28,14 @@ from collections.abc import Sequence
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
+from legendrian_links.utils import parity_sign
+
 from .sparse_rank import DEFAULT_CERTIFY_BELOW, DEFAULT_PRIMES, SparseMatrix, rank_q
 from .weights import action_weights
 
 if TYPE_CHECKING:
     from legendrian_links.surgery.quiver_dga import QuiverDGA
     from legendrian_links.surgery.sparse_rank import RankResult
-
-
-def _sign(exponent: int) -> int:
-    """(-1)^exponent as an integer, for any integer exponent."""
-    return -1 if exponent % 2 else 1
 
 
 class ConnesComplex:
@@ -124,16 +121,16 @@ class ConnesComplex:
         eps = [sum(s[:i + 1]) for i in range(n + 1)]   # eps[i] = s_0 + ... + s_i
         # internal differential
         for i in range(n + 1):
-            sign = 1 if i == 0 else -_sign(eps[i - 1])
+            sign = 1 if i == 0 else -parity_sign(eps[i - 1])
             for word, coeff in self.dga.apply_differential(chain[i]).items():
                 if i >= 1 and not word:
                     continue
                 out[chain[:i] + (word,) + chain[i + 1:]] += sign * coeff
         # Hochschild's b
         for i in range(n):
-            out[chain[:i] + (chain[i] + chain[i + 1],) + chain[i + 2:]] += _sign(eps[i])
+            out[chain[:i] + (chain[i] + chain[i + 1],) + chain[i + 2:]] += parity_sign(eps[i])
         if n >= 1:
-            out[(chain[n] + chain[0],) + chain[1:n]] -= _sign(s[n] * eps[n - 1])
+            out[(chain[n] + chain[0],) + chain[1:n]] -= parity_sign(s[n] * eps[n - 1])
         return {c: v for c, v in out.items() if v and (len(c) > 1 or c[0])}
 
     def connes_b(self, chain: Any) -> Any:
@@ -145,7 +142,7 @@ class ConnesComplex:
         x = [self.dga.word_degree(a) + 1 for a in chain]   # all entries suspended
         out: defaultdict[Any, int] = defaultdict(int)
         for i in range(n + 1):
-            sign = _sign(sum(x[:i]) * sum(x[i:]))
+            sign = parity_sign(sum(x[:i]) * sum(x[i:]))
             out[((),) + chain[i:] + chain[:i]] += sign
         return {c: v for c, v in out.items() if v}
 

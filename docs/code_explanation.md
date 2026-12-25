@@ -4786,7 +4786,7 @@ All paths are under `src/legendrian_links/`.
 | `differential_sweep.py` | The sweep of a front that gives the words of the LCH differential of a plat in $`\mathbb{R}^3`$ without its disks (`differential_words`), on plain integers (section 5.7). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
-| `utils.py` | Logging, a decorator that logs when the main steps start and end, and `SweepLimitError`, the error of the two sweeps of the front. |
+| `utils.py` | Logging, a decorator that logs when the main steps start and end, the checks of the Maslov shifts and of the $`t_j`$ given for the components of a link, the sign $`(-1)^n`$, and `SweepLimitError`, the error of the two sweeps of the front. |
 | `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
 | `web/arguments.py` | Checks the URL arguments (or the form) and turns them into a `LinkRequest`, with its label and the key it is saved under. |
 | `web/compute.py` | Builds the `PlatDiagram` of a request and renders the diagram and the tables, with the disk outlines for clickable disks, and the summary of the invariants that saved results, compare and export use. |

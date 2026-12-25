@@ -288,9 +288,8 @@ class LCHMixin:
         grading_mod.
 
         Raises ValueError with 1-handles, when a base point has nonzero degree |t_j| = -2 rot_j mod grading_mod, for
-        a wrong number of shifts, and over Z/coeff_mod with coeff_mod != 2 when two shifts differ by an odd number: the
-        disk signs are read from the orientations and the Leibniz signs from the gradings, so d^2 = 0 needs the
-        parities of _normalize_maslov_parity."""
+        a wrong number of shifts, and over Z/coeff_mod with coeff_mod != 2 when two shifts differ by an odd number
+        (utils.check_even_differences), since d^2 = 0 needs the parities of _normalize_maslov_parity."""
         if self.has_one_handles():
             raise ValueError("The augmentation category is built here for links in R^3, without 1-handles")
         for j, knot in enumerate(self.knots):
@@ -298,12 +297,8 @@ class LCHMixin:
             if (t_degree % grading_mod if grading_mod else t_degree) != 0:
                 raise ValueError(f"The base point of component {j} has degree -2 rot = {t_degree}, which must be 0 mod "
                                  f"grading_mod {grading_mod} here")
-        shifts = [0] * self.n_components if maslov_shifts is None else list(maslov_shifts)
-        if len(shifts) != self.n_components:
-            raise ValueError(f"maslov_shifts needs one entry per component ({self.n_components}), not {shifts}")
-        if coeff_mod != 2 and any((s - shifts[0]) % 2 for s in shifts):
-            raise ValueError(f"The differences of maslov_shifts {shifts} must be even over Z/{coeff_mod}: an odd one "
-                             "makes the signs of the gradings disagree with those of the disks")
+        shifts = utils.component_shifts(maslov_shifts, self.n_components)
+        utils.check_even_differences(shifts, coeff_mod)
         if self.lch_dga is None:
             raise ValueError("Build the LCH DGA (set_lch) first: its generators number the generators here")
         gradings = []
@@ -340,11 +335,7 @@ class LCHMixin:
             raise ValueError("Build the LCH DGA (set_lch) first")
         dga = self.lch_dga
         gradings = self._shifted_lch_gradings(dga.coeff_mod, grading_mod, maslov_shifts)
-        units = (-1,) * self.n_components if t_values is None else tuple(t_values)
-        if len(units) != self.n_components:
-            raise ValueError(f"t_values needs one value per component ({self.n_components}), not {units}")
-        if any(math.gcd(u, dga.coeff_mod) != 1 for u in units):
-            raise ValueError(f"t_values must be units of Z/{dga.coeff_mod}, not {units}")
+        units = utils.component_units(t_values, self.n_components, dga.coeff_mod)
         source = (self._sweep_source(dga.coeff_mod, grading_mod, units, maslov_shifts) if aug_method == 'sweep'
                   else None)
         return algebra.DGA(
@@ -450,13 +441,7 @@ class LCHMixin:
             return t_unit_choices(self.n_components, coeff_mod)
         if isinstance(t_values, str):
             raise ValueError(f"t_values must be None, a tuple of units or 'all', not {t_values!r}")
-        units = (-1,) * self.n_components if t_values is None else tuple(t_values)
-        if len(units) != self.n_components:
-            raise ValueError(f"t_values needs one value per component ({self.n_components}), not {units}")
-        if any(math.gcd(t, coeff_mod) != 1 for t in units):
-            ring = f"Z/{coeff_mod}" if coeff_mod else "Z"
-            raise ValueError(f"t_values must be units of {ring}, not {units}")
-        return [units]
+        return [utils.component_units(t_values, self.n_components, coeff_mod)]
 
     def _lch_terms_from_sweep(self, max_terms: int) -> dict[LCHGenerator, list[Expr]]:
         """The terms of the differential of each LCH generator, from the sweep of the front: the sign times the t
