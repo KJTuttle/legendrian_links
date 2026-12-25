@@ -10,7 +10,8 @@ The steps, in order: aug_data (the augmentation equations), augs (the augmentati
 --compressed), decompress (expand compressed augmentations, with --fill-na to pick a subset when there are too many)
 and bilin (all bilinearized Poincare polynomials). Without --resume the DGA is built first. Each step is followed by a
 pickle to --out (default --pickle), which stores the augmentations compressed; load the result with
-legendrian_links.DGA.from_pickle (decompress=True to expand them).
+legendrian_links.DGA.from_pickle. With decompress=True that also expands the augmentations, but it drops the
+polynomials of a run with --fill-na, since they are for only some of the augmentations.
 
 This replaces the earlier 10_146_*.py and m3_1_script.py scripts; their pickles load with --resume.
 """

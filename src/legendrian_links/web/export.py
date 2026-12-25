@@ -61,8 +61,9 @@ def to_csv(data: dict[str, Any]) -> str:
                 writer.writerow([section, key, '', table[key]])
         for row in table['rows']:
             if section == 'SH':
+                predicted = f", predicted: {row['predicted']}" if row['predicted'] is not None else ''
                 writer.writerow([section, f"rank SH^{row['sh_degree']}", row['j'],
-                                 f"{row['rank']} (stable: {row['stable']})"])
+                                 f"{row['rank']} (stable: {row['stable']}{predicted})"])
             else:
                 writer.writerow([section, 'dim CH_k', row['k'], f"{row['ch']} (stable: {row['ch_stable']})"])
         for warning in table['warnings']:

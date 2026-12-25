@@ -185,7 +185,8 @@ The export pages and `/similar` take the results page's URL arguments.
 - For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`), for a given `rsft_partition` and for `rsft_algebra=tensor`, where $d^2$ can fail.
 - With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: 2pqr + 2pq and 2pq count as equal. The page still shows both polynomials in full.
 - An entry's name says which options it was computed with, so results with different options are not compared.
-- Surgery and symplectic homology ranks are for reference only, since they are truncated.
+- Surgery and symplectic homology ranks are for reference only, since they are truncated. Where a table could not be computed, the page says why.
+- Diagrams with different numbers of 1-handles are links in different 3-manifolds, so they count as different.
 
 ### Examples
 
@@ -1376,7 +1377,7 @@ There are three models of the handles, chosen with `handle_model` (`sh_handle_mo
 When the cancelled DGA has one chord `x` with `d x = ±(A - B)` for words A, B in the handle letters, as for T\*T^2 and T\*Σ_g, `surgery/one_relator.py` predicts the answer from group theory.
 
 - When A B^-1 is not a proper power, Lyndon's identity theorem makes the DGA quasi-isomorphic to the group algebra of π_1(X), and a class γ has the group homology of its centralizer over $\mathbb{Q}$.
-- The result's `predicted` field and `table()` column hold this prediction, for a conjugacy class (or a loop class when π_1 is abelian), with a warning where the computed rank differs, for instance because the class lies above the cap.
+- The result's `predicted` field and the `predicted` column of `table()`, the web page and its exports hold this prediction, for a conjugacy class (or a loop class when π_1 is abelian), with a warning where the computed rank differs, for instance because the class lies above the cap.
 - For T\*Σ_2 the contractible class is predicted 1, 4, 1. `contractible_class_cycle(cx)`, where `cx` is a `LaurentHochschildComplex` (the Hochschild complex built with `handle_model='laurent'`), finds that degree-2 class directly, as an 8-term cycle of weight 22 built from the cyclic word x B^-1 x A^-1. `marked_chord_sum` is 0 on every boundary and nonzero on it, so its class is nonzero at every cap from 22 on (docs/code_explanation.md, section 11.8).
 
 ### Limits
