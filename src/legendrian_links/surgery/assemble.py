@@ -356,9 +356,8 @@ def growth_profile(
     certify_below: int = DEFAULT_CERTIFY_BELOW,
 ) -> dict[int, int]:
     """r(W) = sum over the given degrees k of rank(H_k(F_W) -> H_k(F_{factor * W})) for the cyclic complex LH^cyc,
-    for each cap W. This is the quantity whose growth in W McLean's growth rate measures (arXiv:1011.2542, for SH);
-    the weights are within constant factors of the true action, so the polynomial degree or exponential type of r is
-    meaningful, while the values themselves are not invariants.
+    for each cap W. McLean's growth rate (arXiv:1011.2542, for SH) measures how fast the ranks into the full homology
+    grow. The values here depend on the weights and are not invariants.
 
     :param degrees: the degrees to sum over; they must include every degree where the persistence rank is nonzero for
         the result to mean anything

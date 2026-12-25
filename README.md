@@ -1173,7 +1173,7 @@ Unlike LCH, the differential also counts disks with several positive corners, si
 **Options of `PlatDiagram`:**
 
 - `rsft_algebra`: `'commutative'` (the default), `'cyclic'` or `'tensor'`.
-  - `'tensor'` is experimental: $d^2 = 0$ fails there for `poly_double_trefoil` and the 2-copies of the Hopf link and the trefoil (see the [known issue](#features)), and whether it can hold is open. It holds in the commutative and cyclic quotients on every link we have tried.
+  - `'tensor'` is experimental: $d^2 = 0$ fails there for `poly_double_trefoil` and the 2-copies of the Hopf link and the trefoil (see the [known issue](#features)), and whether it can hold is open. It holds in the commutative and cyclic quotients on the links of the tests.
   - Bilinearized homology with two different augmentations depends on the order of factors, so the commutative and cyclic algebras compute only linearized homology.
 - `rsft_h1_coefficients`: coefficients in $\mathbb{Z}/2[H_1]$, one variable `T_j` per component, counting passes through the same base points as the `t_j` of LCH. Augmentations set `T_j = 1`.
 
@@ -1251,7 +1251,7 @@ In the web interface, add `surgery_ch=True`, as in `http://127.0.0.1:5000/?n_str
 ### Limits
 
 - The number of cyclic words grows exponentially with the cap, so caps above about 12 take minutes even for the trefoil.
-- For knots like the trefoil, `h_0` grows without bound with the cap, and low degrees stay unstable at any reachable cap. Read them as truncated.
+- For knots like the trefoil, `h_0` keeps growing at every cap we tried, so low degrees are not stable there. Read them as truncated.
 - Read only stable degrees as estimates of the true ranks, and even those are not proofs.
 
 ### Cancelling generators
@@ -1273,8 +1273,7 @@ Related tools:
   - `lift_certificate(dga, cancel(dga), certificate)` turns a certificate for the smaller DGA that `cancel` gives into one for `dga`. In the smaller DGA it is often a single generator.
   - `remove_components(dga, certificates)` removes the certified components, with every word that visits them. The Hochschild homology does not change ([proof](docs/code_explanation.md#acyclicity-certificates)).
 - `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). Its `likely()` says `'undecided'` when there are fewer than three caps with a nonzero rank, or when both fits are about as close.
-  - Weights and true actions are within constant factors of each other on every word. So for the rank into the full homology (McLean's growth rate), the type of growth does not depend on the weights.
-  - For the window W -> 2W used here, that is an expectation, not a proof, and these are estimates from a few caps.
+  - These are estimates from a few caps, not proofs. The values depend on the weights.
   - For the tb = -1 unknot, r(W) = W / 2, degree 1.
 
 ## Symplectic homology

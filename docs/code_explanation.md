@@ -2592,7 +2592,7 @@ way. At the end $`D_{01}`$ and $`D_{23}`$ must be $`-1 = 1`$, which leaves the 5
   crossing $`q`$ of strands $`k`$ and $`k + 1`$ are the partial disks that stop there. So $`D_{k,k+1}`$ is
   $`\varepsilon(\partial q)`$ up to a sign that depends only on $`q`$, and it must be 0. At a right cusp with chord
   $`c`$ there is one more disk, with value 1, so $`\varepsilon(\partial c) = 1 + D_{2i,2i+1}`$.
-- *One sign for each strand.* Multiply row $`i`$ of $`D`$ by 1 if strand $`i`$ points right and by $`-1`$ if it points
+- *One sign for each strand* (this step has not been verified by a person). Multiply row $`i`$ of $`D`$ by 1 if strand $`i`$ points right and by $`-1`$ if it points
   left. The new matrix $`M`$ has $`M^2 = 0`$, and a crossing changes it to $`B^{-1} M B`$ for an invertible $`B`$. $`D`$
   itself need not have $`D^2 = 0`$. The sweep works with $`D`$ and uses $`M`$ only in the next step.
 - *Dropping by rulings.* Each $`M`$ pairs the strands in one way, which the ranks of blocks of $`D`$ determine. For an
@@ -2896,7 +2896,7 @@ is a polynomial in $`q`$ with integer coefficients, and the inequality fails at 
   there.
 
 **Why `HOMOLOGY` and `PAIRS` hold.** Pan states the two theorems separately. Together they give both tests, because they
-are about the same map on augmentations. Let $`S`$ be a cobordism of genus $`g`$, and fix the field $`\mathbb{F}_p`$.
+are about the same map on augmentations. The steps below, which combine them, have not been verified by a person. Let $`S`$ be a cobordism of genus $`g`$, and fix the field $`\mathbb{F}_p`$.
 
 *Step 1, one map for all augmentations.* $`S`$ is orientable, so it is spin, and it induces a DGA map $`\phi`$ over
 $`\mathbb{F}_p`$ from the DGA of $`\Lambda_+`$ to that of $`\Lambda_-`$ (Pan, Section 2.2). This map depends on choices,
@@ -3473,7 +3473,7 @@ What is known:
 - In the tensor algebra $`\partial^2 \neq 0`$ for the 2-copy of the Hopf link, the 2-copy of the trefoil and the link
   `poly_double_trefoil` in `links.json` (a polyfillable link made of two trefoils, on 8 strands).
 - In each case the leftover terms are the same products in different orders, so they cancel when words commute.
-  $`\partial^2 = 0`$ holds in the commutative and cyclic algebras on every link tried so far.
+  $`\partial^2 = 0`$ holds in the commutative and cyclic algebras on the links of the tests.
 - About 20 different orderings of output words were tried without fixing the tensor algebra.
 
 The commutative algebra is the default so that augmentations and linearized homology are well defined in the
@@ -4102,8 +4102,8 @@ $`\mathcal{B}`$. This is for $`HH`$ only. The cyclic complex of section 11.3 lea
 
 In a stable degree the rank of $`H_k(F_W) \to H_k(F_{W'})`$ appears to have settled, and its value is the best
 estimate of $`\dim H_k`$ (stability is evidence, not proof, section 11.2). In unstable degrees (like degree 0 of the
-trefoil) the ranks keep growing with $`W`$, and *how fast* they grow is a meaningful quantity, the analogue of
-McLean's growth rate of symplectic homology. `growth_profile(dga, caps, degrees)` returns
+trefoil) the ranks keep growing with $`W`$ at the caps computed. McLean's growth rate measures how fast such ranks grow
+for symplectic homology. `growth_profile(dga, caps, degrees)` returns
 
 ```math
 r(W) = \sum_k \mathrm{rank}\bigl(H_k(F_W) \to H_k(F_{2W})\bigr)
@@ -4116,13 +4116,8 @@ truncated at weight $`W`$. The degrees should include every degree where the ran
 an exponential rate). It leaves out the caps where $`r(W) = 0`$. `likely()` names the kind of growth whose fit is at least
 three times closer. Otherwise it says `'undecided'`, as it always does for fewer than three caps with a nonzero rank.
 
-**Do the weights matter?** Actions and weights are both positive and additive on words, and there are finitely many
-chords, so $`m\,w \leq a \leq M\,w`$ on every word for some constants $`0 < m \leq M`$.
-
-- For the rank into the full homology (McLean's growth rate), this makes the polynomial degree, or the exponential
-  type, independent of the weights.
-- $`r(W)`$ uses the window $`W \to 2W`$ instead. That comparison is an expectation, not a proof, and the values of
-  $`r`$ are not invariants.
+The values of $`r`$ depend on the weights and are not invariants. McLean's growth rate uses the rank into the full
+homology instead of the window $`W \to 2W`$.
 
 For the standard unknot, $`r(W) = W/2`$, which grows like a polynomial of degree 1:
 
