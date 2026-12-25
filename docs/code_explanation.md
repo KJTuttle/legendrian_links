@@ -572,8 +572,8 @@ be chained.
    two given grids. Others can come from the argument `through`, or be found by the program (see below).
 4. Otherwise it is `'undecided'`. This does not mean that the knots are the same or hard to tell apart.
 
-Two knots of type $`9_{45}`$ with the same tb and rot are different (DS, Proposition 7.4), and DS prove that the
-symmetry group of $`9_{45}`$ is trivial (Proposition 6.1). The certificate holds the links and the size of the exchange
+Two knots of type $`9_{45}`$ with the same tb and rot are different (DS, Proposition 7.4), and the symmetry group of
+$`9_{45}`$ is trivial (Sakuma; see DS, Proposition 6.1). The certificate holds the links and the size of the exchange
 class of $`A`$:
 
 ```pycon

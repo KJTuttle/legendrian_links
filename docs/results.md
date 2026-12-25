@@ -96,7 +96,7 @@ separate two Legendrians of the same type.
 | Lipshitz–Ng, arXiv:2308.13482v2, Sections 2.2.1 and 2.3.1 | the linearized homology over Z of m(8_21) and Λ_1 to Λ_4, with Z/n for several n up to 10^30 | all groups agree | `TestPublishedHomology` |
 | Bourgeois–Connolly, arXiv:2510.22360v1, Example 4.1 | the bilinearized homology over Z of a pair of augmentations of the trefoil, Z + Z/n in degree 0, for several n up to 10^30 | agrees | `TestPublishedHomology` |
 | Ng, arXiv:1010.0451v2, table on pp. 31 and 32 | the augmentation numbers over F_3 of 10 pairs of transverse knots, from the 20 braids and again from the 20 grids | all agree | `test_transverse.py` |
-| arXiv:2103.03951, Prop. 4.1 | twist knots have q² − q + 1 augmentations over F_q | 5 twist knots (5 to 13 crossings), 20 cases agree | no |
+| arXiv:2103.03951, Prop. 4.1 | twist knots have q² − q + 1 augmentations over F_q, up to a power of q that depends on the diagram | 5 twist knots (5 to 13 crossings), 20 cases agree | no |
 | Henry–Rutherford | right trefoil: q² + 1 augmentations over F_q | agrees for q up to 13 | no |
 
 The torsion paper's list of differentials for Λ_k leaves out d a2; with it as printed d² ≠ 0, and d a2 = a4 a6 fixes

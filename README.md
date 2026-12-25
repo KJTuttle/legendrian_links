@@ -424,17 +424,19 @@ Section 5.7 of [docs/code_explanation.md](docs/code_explanation.md) explains the
 
 ### Setting up a `PlatDiagram`
 
-This sets up the 2-copy of the (2, 5) torus knot, then computes its augmentations and bilinearized homology step by step:
+This sets up the (2, 5) torus knot, then computes its augmentations and bilinearized homology step by step:
 
 ```pycon
 $ python
 >>> import legendrian_links as ll
 >>> front = [1 for _ in range(5)]
->>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=2, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
 >>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 >>> pd.lch_dga.set_augmentations()
 >>> pd.lch_dga.set_all_bilin()
 ```
+
+The bilinearized homology takes one computation for each ordered pair of augmentations: 21² = 441 here. The 2-copy of this knot (`n_copy=2`) has 61,356 augmentations, so about 3.8 billion pairs. For such links use `lin_only=True`, which computes one linearized homology for each augmentation (about 4 minutes here).
 
 For hard cases, `set_augmentations` has the options `batch_size` and `filtered` (section 6.3 of [docs/code_explanation.md](docs/code_explanation.md)).
 
@@ -444,7 +446,7 @@ The same computation in one step (augmentations and all bilinearized polynomials
 $ python
 >>> import legendrian_links as ll
 >>> front = [1 for _ in range(5)]
->>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=2, lazy_disks=False, lazy_lch=False, lazy_rsft=True)
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, lazy_disks=False, lazy_lch=False, lazy_rsft=True)
 ```
 
 **With 1-handles,** pass `num_one_handle` and `num_strands_per_handle` (see [1-handles](#1-handles)):
@@ -470,9 +472,10 @@ $ python
 
 ### Saving and loading DGAs
 
-To keep a DGA's results, pickle it (with `pd` as above):
+To keep a DGA's results, compute them and pickle it:
 
 ```pycon
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False, lazy_lch=False)
 >>> lch = pd.lch_dga
 >>> lch.pickle('my_favorite_dga.pk')
 ```
@@ -816,7 +819,7 @@ For $9_{42}$, SnapPy 3.3.2 gives five tetrahedra, which have an angle structure.
 
 **2. A published source.**
 
-- Dynnikov and Shastin prove that the group is trivial for $9_{42}$, $9_{43}$, $9_{44}$, $9_{45}$, $10_{128}$ and $10_{160}$ (Proposition 6.1).
+- The group is trivial for $9_{42}$, $9_{43}$, $9_{44}$, $9_{45}$, $10_{128}$ and $10_{160}$: Dynnikov and Shastin, Proposition 6.1, which gives the source for each (Sakuma, Boileau and Zimmermann, Lüdicke, Hartley).
 - [KnotInfo](https://knotinfo.org) lists full symmetry groups, which also count the symmetries that reverse an orientation. For a reversible chiral knot, the full group D1 (order 2) means that the group needed here is trivial. Its values [come from Knotscape](https://knotinfo.org/descriptions/full_symmetry_group.html), which uses SnapPea, so they are numerical.
 
 **3. SnapPy's symmetry group, for hyperbolic knots.** It also answers where the test stays `'undecided'`, but it is numerical and not a proof.
@@ -1287,8 +1290,8 @@ Details:
   - Each word closing into a loop, read from its first letter, gives a checked copy in degree |w| and a hatted copy (first letter marked) in degree |w| + 1.
   - The module docstring gives the differential and signs. They are Bourgeois, Ekholm and Eliashberg's (4-2) to (4-5) with two misprints corrected: (4-5) puts the second check on the last letter instead of the second, and the S term of (4-4) has the wrong sign. As printed they give $d^2 \neq 0$ ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)).
   - `check_d_squared` tests $d^2 = 0$, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
-- **A smaller complex.** `basis='classes'` computes with `RotationComplex` (`surgery/rotation_complex.py`), which has one plain and one marked cell for each rotation class of words, in place of one for each rotation. The default is `basis='words'`.
-  - `h`, `h_stable` and `h_ranks` are the same ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)). `word_counts` counts the cells, `conventions['complex']` names the complex, and `certified` can be true in more degrees.
+- **A smaller complex.** `basis='classes'` computes with `RotationComplex` (`surgery/rotation_complex.py`), which has one plain and one marked cell for each rotation class of words, in place of one for each rotation. The default is `basis='words'`. The proof that the ranks are the same has not been verified by a person.
+  - The tests give the same `h`, `h_stable` and `h_ranks` ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)). `word_counts` counts the cells, `conventions['complex']` names the complex, and `certified` can be true in more degrees.
   - Its ranks are right over $\mathbb{Q}$ and modulo odd primes, not modulo 2.
   - It works with `simplify=True` and with 1-handles for `handle_model='truncation'` and `'etgu-lekili'`. `handle_model='laurent'` refuses it.
 - **Degrees.** LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; $\mathbb{Q}$) when X = T\*Q. The unit of SH is in degree j = 2, and the `e_i` match H^2(X).
@@ -1531,7 +1534,6 @@ The browser version's download is a separate question. A later visit uses the br
 ### Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
-- Recheck with the fixed cylinder: runs made before December 2026 suggested that m4_1 and m6_1_2, which have linearized homology in negative degree, have no interesting higher augmentations on the cylinder.
 - Review relationships between data structures.
 
 ### Data sets

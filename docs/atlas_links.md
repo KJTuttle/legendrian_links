@@ -24,7 +24,8 @@ converted to plats and run through the code, with the checks made on each conver
 - Every diagram the atlas marks switchable, and whose LCH has graded augmentations, has a symmetric profile, as it
   must. L7a6 (which the atlas says LCH proves cannot be switched) has an asymmetric one, as the atlas says.
 - **L10n54**, which the atlas marks "✗?" (believed not switchable, checked by its program only on grids up to size
-  10), also has an asymmetric profile, so its two components cannot be exchanged by a Legendrian isotopy.
+  10), also has an asymmetric profile. So its two components cannot be exchanged by a Legendrian isotopy, assuming the
+  code's LCH.
 - Among diagrams of the same type with the same tb and rot, LCH separates 21 pairs (including the two L6a1
   links, which the atlas says LCH separates, and all four m(L11n140) diagrams from each other); 7 pairs have the
   same profile, so LCH does not separate them.
