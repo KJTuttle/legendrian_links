@@ -36,8 +36,10 @@ from legendrian_links.web.compute import (
     KNOT_COLORS,
     comparable_invariants,
     compute_results,
+    dga_data,
     diagram_dependent_values,
     generator_order,
+    get_dga_context,
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
@@ -1164,6 +1166,28 @@ class TestPages(unittest.TestCase):
                 self.assertFalse(any('*' in text for text in shown))
                 self.assertEqual([re.sub(r'[_\s]', '', text) for text in shown],
                                  [re.sub(r'[*_\s]', '', text) for text in exported])
+
+    def test_last_pages_that_are_zero_are_a_difference(self):
+        """Hand-made complexes on a, b with the pages X, X, 0 and X, X, X, as the RSFT DGA of a summary. The pair c, e,
+        with d(c) = e, adds one more page and no homology."""
+        data = compute_results(request_of('link=unknot&auto_dgas=rsft&spec_poly=true')).data
+        a, b, c, e = sympy.symbols('a b c e', commutative=False)
+
+        def summary(d_a, extra_page=False):
+            generators = {a: (1, 3, d_a), b: (0, 1, 0), **({c: (3, 4, e), e: (2, 4, 0)} if extra_page else {})}
+            dga = ll.algebra.DGA(
+                gradings={g: degree for g, (degree, _, _) in generators.items()},
+                filtration_levels={g: level for g, (_, level, _) in generators.items()},
+                differentials={g: ll.algebra.Differential(d) for g, (_, _, d) in generators.items()},
+                coeff_mod=2, spec_poly=True)
+            return {**data, 'dgas': [dga_data(get_dga_context(dga, 'RSFT'))]}
+
+        names = [f'RSFT over Z/2 (spec_poly): {kind} polynomials' for kind in ('linearized', 'bilinearized')]
+        for d_a, d_other in ((0, b), (b, 0), (0, 0), (b, b)):
+            for extra_page in (False, True):
+                with self.subTest(d_a=d_a, d_other=d_other, extra_page=extra_page):
+                    rows = compare_rows(summary(d_a), summary(d_other, extra_page))
+                    self.assertEqual([row['name'] for row in rows if row['differ']], names if d_a != d_other else [])
 
     def test_spec_poly_with_a_rotation_number(self):
         with app_config():

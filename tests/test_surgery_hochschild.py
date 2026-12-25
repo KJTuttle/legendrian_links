@@ -2,6 +2,7 @@
 import logging
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 import pytest
 
@@ -10,6 +11,7 @@ from legendrian_links.surgery import (
     HochschildComplex,
     QuiverDGA,
     acyclicity_certificate,
+    assemble,
     cancel,
     check_certificate,
     compute_surgery_ch,
@@ -419,6 +421,16 @@ class TestRemovedComponents(unittest.TestCase):
         self.assertIn('the search for an acyclicity certificate at components 0, 1, 2 stopped early', stopped.table())
         finished = compute_symplectic_homology(QuiverDGA.from_terms(*EXAMPLES['hopf']), range(3), 8, window=2)
         self.assertEqual((finished.search_stopped, finished.warnings), ((), ()))
+
+    def test_stopped_search_after_a_removal(self):
+        """Component 1 has a certificate and is removed. The search stops early on the others, which are components 0
+        and 1 of the DGA that is left. The result still numbers them as in the input, 0 and 2."""
+        dga = QuiverDGA.from_terms(
+            [('e', 1, 1, 1), ('a', 1, 0, 0), ('b', 0, 0, 0), ('c', 1, 2, 2), ('f', 0, 2, 2)], {'e': [(1, ())]})
+        with mock.patch.object(assemble, 'CERTIFICATE_MAX_WORDS', 3):
+            result = compute_symplectic_homology(dga, range(2), 3, window=1)
+        self.assertEqual([c.component for c in result.removed], [1])
+        self.assertEqual((result.search_stopped, result.to_dict()['search_stopped']), ((0, 2), [0, 2]))
 
     def test_second_round(self):
         """d(b) = 1 + y x, where x and y join the components and d(e) = 1 on component 0. Component 1 has the
