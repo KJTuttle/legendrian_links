@@ -176,6 +176,7 @@
       change({...state, crossings});
       return;
     }
+    if (state.n < 2) return change(null, 'A crossing needs two strands.');
     const point = svg.createSVGPoint();
     point.x = event.clientX;
     point.y = event.clientY;
