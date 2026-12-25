@@ -4896,6 +4896,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Augmentations and linearized homology with 1-handles | | `test_handle_augmentations.py` |
 | LCH of a sample of Petkova and Schwartz's atlas | the run over all 2,696 of its diagrams | `test_petkova_lch.py` |
 | The command-line tools and the web app | expected behavior; `test_web_features.py` also checks that the disks drawn for each LCH generator add up to its differential over $`\mathbb{Z}`$, and that the Python code box runs | `test_cli.py`, `test_web.py`, `test_web_app.py`, `test_web_features.py` |
+| The drawing on the result page: lines, orientation arrows, base points, circles around chords, outlines of disks and boxes of 1-handles | the plat asked for, and $`tb`$, the rotation numbers, the linking matrix and the terms of the differential, all read from the picture | `test_web_drawing.py` |
 | The scripts of the web pages: the plat editor, the marks in the drawing, and the page around the browser version | expected behavior, in Node on a small stand-in for a browser (skipped without Node) | `test_page_scripts.py` |
 | The fast bilinearized homology | the older `ChainComplex` path | `test_dga.py` |
 | This document | its own examples (see the top) | `test_docs.py` |
