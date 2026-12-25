@@ -4628,14 +4628,27 @@ class is the product of its labels, up to conjugacy, and the word of each whole 
   $`T^*T^2`$.
 - `SmallCancellationGroup` (the symmetrized relators satisfy $`C'(1/6)`$, as surface groups of genus $`\geq 2`$ do):
   Dehn's algorithm solves the word problem: a nontrivial word equal to 1 contains more than half of a relator
-  (Lyndon–Schupp, Theorem V.4.4). Two words with no more than half a relator, even cyclically, are conjugate exactly
-  when a *piece* (a common subword of two relators, or of one relator in two places) conjugates cyclic permutations
-  of them. By Lyndon–Schupp's Theorem V.5.4, their annular conjugacy diagram has a region that meets both
-  boundaries, and the conjugator can be read along that region's boundary. By Theorem V.5.5, every region then meets
-  both boundaries, so the diagram is one layer thick and its radial edges are interior edges, which are labeled by
-  pieces.
-  Where the boundaries of the diagram touch, no conjugator is needed. `is_conjugate` tries the empty word and every
-  piece. The tests compare it with a brute-force search over short conjugators.
+  (Lyndon–Schupp, Theorem V.4.4). For conjugacy, take two words with no more than half a relator, even cyclically. If
+  they are conjugate, a reduced annular diagram joins them (Theorem V.5.4). An edge between two regions of it is
+  labeled by a *piece*, a common subword of two relators, or of one relator in two places. There are three cases:
+  - *The boundaries touch.* Then cyclic permutations of the words are equal in the group, and no conjugator is needed.
+  - *Some region has an edge on both boundaries.* Then every region does (Theorem V.5.5), so the diagram is one layer
+    thick, and an edge between two neighbours conjugates cyclic permutations of the words by a piece.
+  - *No region has an edge on both.* Then every region has exactly four edges inside, and every inner vertex has degree
+    3 (Theorem V.5.3, as quoted by Logan, Theorem 6.4). So the diagram is two layers thick, with one ring of regions
+    along each boundary. The curve between the rings is a third word. It is conjugate to the first word across one ring
+    and, by a piece, to the second word across the other.
+
+  `is_conjugate` first tries the empty word and every piece as the conjugator. Then it builds every ring of regions that
+  fits along one of the words and tries the pieces again from the curve on its other side. Two layers need three
+  relators that meet around a vertex, and a relator with at least half its length in four pieces, so most groups skip
+  that step. In the usual presentation of a surface group an inner vertex has degree at least $`4g`$, so
+  $`T^*\Sigma_g`$ never needs it. The tests compare the answers with a brute-force search over short conjugators and
+  with random diagrams of two layers.
+
+  *Example.* With generators $`a, b, c, d`$ and the relators $`c^{-1} d c b^{-1} c b d^{-1} c^{-1}`$ and
+  $`a^{-1} d a b^{-1} d^{-1} d^{-1} b d`$, the words $`c^{-1} d c b^{-1}`$ and $`a^{-1} d a b^{-1}`$ are conjugate by
+  $`c d d`$, and by no piece. The curve between the rings is $`d b^{-1}`$.
 
 **Pruning.** A homomorphism onto a group of permutations (`FiniteQuotient`, found by a random search) prunes the word
 search: a partial word whose image cannot reach the target conjugacy class within the remaining weight is dropped.
@@ -5197,8 +5210,11 @@ section, but readers jumping between sections should watch for these.
 - C. Chen and M. Kerber, *Persistent homology computation with a twist*, Proceedings of the 27th European Workshop
   on Computational Geometry (EuroCG 2011), 197–200. The "clearing" used in section 11.3.
 - R. C. Lyndon and P. E. Schupp, *Combinatorial Group Theory*, Springer, 1977 (reprinted in Classics in Mathematics,
-  2001), Theorem V.4.4 (Dehn's algorithm), Theorem V.5.4 (the conjugacy problem) and Theorem V.5.5 (one-layer
-  annular diagrams). Small cancellation and conjugacy (section 11.8).
+  2001), Theorem V.4.4 (Dehn's algorithm), Theorem V.5.4 (the conjugacy problem), and Theorems V.5.3 and V.5.5
+  (annular diagrams with two layers and with one). Small cancellation and conjugacy (section 11.8).
+- A. D. Logan, *Every group is the outer automorphism group of an HNN-extension of a fixed triangle group*,
+  [arXiv:1709.06441](https://arxiv.org/abs/1709.06441); numbers as in v2. Theorem 6.4 quotes Lyndon and Schupp's
+  Theorem V.5.3 (section 11.8).
 - J. R. Stallings, *Topology of finite graphs*, Invent. Math. 71 (1983). Stallings folding (section 11.8).
 - P. Seidel, *A biased view of symplectic cohomology*, Current Developments in Mathematics 2006,
   [arXiv:0704.2055](https://arxiv.org/abs/0704.2055). The cohomological convention for $`SH`$ (section 11.6).
