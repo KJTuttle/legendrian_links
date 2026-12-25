@@ -123,5 +123,5 @@
 <text x="832.0" y="175.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">{5}</text>
 <text x="768.0" y="175.0" font-size="13" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">+{5}</text>
 <text x="685.0" y="275.5" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">The region cut off by {4} holds the vertex {2}.</text>
-<text x="685.0" y="293.5" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">Output words {1} and {2,4}: the term {1}{2,4} of ∂{2,5}</text>
+<text x="685.0" y="293.5" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">Output words {2,4} and {1}: the term {2,4}{1} of ∂{2,5}</text>
 </svg>

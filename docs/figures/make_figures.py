@@ -806,7 +806,7 @@ def fig_unknot3_inscription():
     # PD(w) for w = ({3}, {6}, {5}): a triangle whose edges are labeled by components.
     cx, cy, r = left + 170, 185, 105
     names = ['{3}', '{6}', '{5}']
-    angles = [-90, 30, 150]
+    angles = [-90, 150, 30]  # counterclockwise
     verts = [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in angles]
     body += text(cx, 20, 'PD(w) for w = {3,6,5}', size=14, weight='bold')
     edge_comp = [0, 1, 2]  # edge from k_i to k_(i+1) is labeled top(k_i)

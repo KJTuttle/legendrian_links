@@ -1076,7 +1076,7 @@ Example: the 2-component `polyfillable` link.
 | $\mathbb{Z}/5$ | `(-1, -1)` | 150 |
 | $\mathbb{Z}/5$ | `(1, 1)`, `(2, -2)`, `(-2, 2)` | 20 each |
 
-Leverson's paper on links (*Augmentations and rulings of Legendrian links in $\#^k(S^1\times S^2)$*, Pacific J. Math. 288 (2017), Theorem 1.1) explains this. Take a link with base points `t_1, ..., t_s`, numbered from 1 as in the paper. A ρ-graded augmentation with ρ even ($\mathbb{Z}$-graded included) only has to send `t_1 ... t_s` to `(-1)^s`. The counts fit: every choice of `t` with augmentations has `t_0 t_1 = 1`.
+Leverson's paper on links (*Augmentations and rulings of Legendrian links in $\#^k(S^1\times S^2)$*, Pacific J. Math. 288 (2017), Theorem 1.1) explains this. Take a link with base points `t_1, ..., t_s`, numbered from 1 as in the paper. Every ρ-graded augmentation with ρ even ($\mathbb{Z}$-graded included) sends `t_1 ... t_s` to `(-1)^s`. The counts fit: every choice of `t` with augmentations has `t_0 t_1 = 1`. A choice with that product can still have none.
 
 ### Mirrors
 
