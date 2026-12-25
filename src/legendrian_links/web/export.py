@@ -15,17 +15,15 @@ CREDIT_URL = 'https://kjtuttle.github.io/legendrian_links/'
 
 
 def to_json(data: dict[str, Any]) -> str:
-    """The summary of a computation (compute.results_data) as indented JSON, without what only the pages use."""
-    surgery = data.get('surgery')
-    if surgery:
-        data = {**data, 'surgery': {key: value for key, value in surgery.items() if key != 'unstable_ch'}}
+    """The summary of a computation (compute.results_data) as indented JSON."""
     return json.dumps(data, indent=2)
 
 
 def to_csv(data: dict[str, Any]) -> str:
     """The summary as one CSV table with columns section, name, degree, value: a row for each component, chord,
     generator (its differential), polynomial, augmentation count, ruling polynomial and row of the surgery and
-    symplectic homology tables."""
+    symplectic homology tables. What the page says about how far to trust a number is there too: the weight cap, whether
+    a rank is stable, every warning, d^2 != 0, and why something was not computed."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator='\n')
     writer.writerow(['section', 'name', 'degree', 'value'])
@@ -42,18 +40,33 @@ def to_csv(data: dict[str, Any]) -> str:
             if dga['n_augs_in_all'] is not None:
                 writer.writerow([f"{section} augmentations", 'count without aug_fill_na', '', dga['n_augs_in_all']])
             cut = f"degrees at most {dga['max_degree']}" if dga['max_degree'] is not None else ''
+            if dga['d_squared_failures']:
+                writer.writerow([f"{section} warning", 'd^2 != 0', '', f"for {dga['d_squared_failures']} pairs of "
+                                 "augmentations, whose polynomials are not the ranks of a homology"])
             for p in dga['lin_polys']:
                 writer.writerow([f"{section} linearized polynomial", '', cut, p])
             for p in dga['bilin_polys'] or []:
                 writer.writerow([f"{section} bilinearized polynomial", '', cut, p])
     for row in data.get('rulings') or []:
         writer.writerow(['ruling polynomial', f"rho {row['rho']}", '', row['polynomial'] or row['reason']])
-    surgery = data.get('surgery')
-    for row in (surgery or {}).get('rows', []):
-        writer.writerow(['surgery CH', 'dim CH_k', row['k'], row['ch']])
-    sh = data.get('sh')
-    for row in (sh or {}).get('rows', []):
-        writer.writerow(['SH', f"rank SH^{row['sh_degree']}", row['j'], f"{row['rank']} (stable: {row['stable']})"])
+    for section, table in (('surgery CH', data.get('surgery')), ('SH', data.get('sh'))):
+        if not table:
+            continue
+        if table.get('error'):
+            writer.writerow([section, 'not computed', '', table['error']])
+            continue
+        writer.writerow([section, 'action weight at most', '', table['max_weight']])
+        for key in ('handle_model', 'loop_class', 'conjugacy_class'):
+            if table.get(key) is not None:
+                writer.writerow([section, key, '', table[key]])
+        for row in table['rows']:
+            if section == 'SH':
+                writer.writerow([section, f"rank SH^{row['sh_degree']}", row['j'],
+                                 f"{row['rank']} (stable: {row['stable']})"])
+            else:
+                writer.writerow([section, 'dim CH_k', row['k'], f"{row['ch']} (stable: {row['ch_stable']})"])
+        for warning in table['warnings']:
+            writer.writerow([section, 'warning', '', warning])
     return out.getvalue()
 
 
@@ -119,6 +132,9 @@ def python_code(req: LinkRequest) -> str:
                   f"print('{label}:', pd.lch_dga.lin_poly_list)"]
     if req.rsft:
         lines += ["pd.set_rsft()", "print('RSFT linearized:', pd.rsft_dga.lin_poly_list)"]
+        if req.rsft_algebra == 'tensor':
+            lines += ["print('pairs of augmentations with d^2 != 0, whose polynomials are not ranks of a homology:',",
+                      "      len(pd.rsft_dga.bilin_d_squared_failures))"]
     for rho in req.ruling_rhos:
         lines.append(f"print('ruling polynomial, rho = {rho}:', pd.ruling_polynomial(rho={rho}))")
     if req.surgery or req.sh:
@@ -128,7 +144,7 @@ def python_code(req: LinkRequest) -> str:
         lines += [f"surgery = compute_surgery_ch(pd, degrees={req.surgery_degrees}, "
                   f"max_weight={req.surgery_max_weight}, window={SURGERY_WINDOW}"
                   f"{', simplify=True' if req.simplify else ''})",
-                  "print('dim CH_k after surgery (lower, upper):', surgery.ch_bounds)"]
+                  "print(surgery.table())"]
     if req.sh:
         options = [f"degrees={req.sh_degrees}", f"max_weight={req.sh_max_weight}", f"window={SH_WINDOW}"]
         if req.simplify:
@@ -139,7 +155,5 @@ def python_code(req: LinkRequest) -> str:
             options.append(f"loop_class={tuple(req.sh_loop_class)!r}")
         if req.sh_conjugacy_class is not None:
             options.append(f"conjugacy_class={req.sh_conjugacy_class!r}")
-        lines += [f"sh = compute_symplectic_homology(pd, {', '.join(options)})",
-                  "print('SH ranks by degree:', {j: sh.h[j] for j in sh.degrees})",
-                  "print('stable:', {j: sh.h_stable[j] for j in sh.degrees})"]
+        lines += [f"sh = compute_symplectic_homology(pd, {', '.join(options)})", "print(sh.table())"]
     return '\n'.join(lines) + '\n'

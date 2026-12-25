@@ -572,8 +572,8 @@ be chained.
    two given grids. Others can come from the argument `through`, or be found by the program (see below).
 4. Otherwise it is `'undecided'`. This does not mean that the knots are the same or hard to tell apart.
 
-Two knots of type $`9_{45}`$ with the same tb and rot are different (DS, Proposition 7.4), and DS prove that the
-symmetry group of $`9_{45}`$ is trivial (Proposition 6.1). The certificate holds the links and the size of the exchange
+Two knots of type $`9_{45}`$ with the same tb and rot are different (DS, Proposition 7.4), and the symmetry group of
+$`9_{45}`$ is trivial (Sakuma; see DS, Proposition 6.1). The certificate holds the links and the size of the exchange
 class of $`A`$:
 
 ```pycon
@@ -3600,7 +3600,8 @@ So
 The code computes pages up to the length of the filtration, so the coefficient of the last power of $`r`$ is the
 homology of the whole complex, even when the pages stopped changing earlier. The length of the filtration depends on
 the diagram, so two diagrams of one link can give polynomials that differ in how often the last page repeats.
-`algebra.trim_repeated_pages` removes the repeats, and `/compare` and `/similar` compare the result. (Here the
+`algebra.trim_repeated_pages` removes the repeats. `/compare` and `/similar` compare the result, with a note when the
+last pages are 0, which the polynomial does not show (`algebra.pages_key`). (Here the
 exponent $`d`$ of $`q`$ is the total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
 
 **A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex. The README's
@@ -4009,6 +4010,8 @@ generator of degree 1 with zero differential, the DGA of the standard unknot at 
 **Weights after cancelling.** Substituting $`\mp v`$ for $`b`$ can make a word heavier than before, so the action
 weights of the original DGA might no longer decrease along the new differential. `carry_weights` starts from the
 original weights and raises them only where needed, and `cancelled.weights_kept` says whether any changed.
+If a letter of $`v`$ leads back to $`b`$ through the differential, the smaller DGA can have no action weights at all.
+Then `cancel` leaves that pair in place and tries the next one. Removing fewer pairs is always allowed.
 
 **Using it.** `compute_surgery_ch(..., simplify=True)` and `compute_symplectic_homology(..., simplify=True)` cancel
 first and list the cancelled pairs in their result. Ranks at a finite cap can differ from the unsimplified ones until
@@ -4039,6 +4042,15 @@ because it leaves out the empty word: for the example below, `compute_surgery_ch
 **In code.** `acyclicity_certificate(dga, max_weight)` looks for such an $`x`$ among the degree 1 loops of weight at
 most `max_weight`, by solving a linear system exactly over $`\mathbb{Q}`$. `check_certificate` recomputes
 $`\partial x`$. A certificate is a proof; finding none proves nothing.
+
+After `cancel` (section 11.4) a certificate is often a single generator, where the DGA itself needs a long sum of words.
+`lift_certificate` turns one into the other. For one cancelled pair, let $`B = \partial a = \pm b + v`$. A certificate
+$`x'`$ of the smaller DGA has $`\partial x' = e_i + z`$ in the larger one, where every word of the cycle $`z`$ contains
+$`a`$ or $`B`$. Let $`h`$ look at the first of these letters in a word: it replaces $`B`$ by $`a`$, with the sign
+$`(-1)^{\vert u \vert}`$ for the letters $`u`$ before it, and it is 0 on a word where that letter is $`a`$. Then
+$`\partial h + h \partial`$ is the identity plus words with a lighter $`u`$. So $`z - \partial h z`$ is again such a
+cycle, with lighter $`u`$, and after finitely many steps $`z = \partial y`$. The certificate is $`x = x' - y`$, and
+`check_certificate` can check it without this argument.
 
 For the unknot stabilized twice ($`tb = -3`$, $`\mathrm{rot} = 0`$) the certificate is $`x = -\{1\}`$:
 
@@ -4258,8 +4270,8 @@ lower is 0.
   With `basis='classes'` (below), degrees 0 to 6 take 2 minutes and 120 MB at cap 30 with window 6, and degrees 0 to 8
   are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB).
 
-**Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight and removes
-the components that have one (section 11.5). It repeats this until no certificate is found, since removing one component
+**Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight, in the DGA
+and in the smaller one that `cancel` gives, and removes the components that have one (section 11.5). It repeats this until no certificate is found, since removing one component
 can make another's certificate lighter. The result names the removed components. For example, let one component pass
 twice through a 1-handle, beside a standard unknot. Only the first has a certificate, and without it the ranks are those
 of $`T^*S^2`$:

@@ -3,12 +3,14 @@ import random
 import tempfile
 import unittest
 from collections import Counter
+from unittest import mock
 
 import sympy
 
 import legendrian_links as ll
 from helpers import apply_differential, at_t, comparable_list_of_dicts as comparable, mod_2, term_degree
-from legendrian_links import algebra
+from legendrian_links import algebra, polynomials
+from legendrian_links.algebra import dga as dga_module
 from legendrian_links.data import LINKS
 
 
@@ -402,6 +404,57 @@ class TestDGA(unittest.TestCase):
             loaded = algebra.DGA.from_pickle(path, decompress=True)
         self.assertEqual(loaded.n_augs, 6)
         self.assertFalse(loaded.bilin_polys)
+
+    def test_pickle_with_polynomials_of_an_older_list(self):
+        """Before format 2, polynomials of an older list stayed in the pickle when a shorter list replaced it. Their
+        number is then right and some of them are wrong, so they are dropped."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 2, 1])
+        pd.set_lch()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'dga.pk')
+            for pickle_format, kept in ((0, False), (1, False), (2, True)):
+                with self.subTest(pickle_format), mock.patch.object(dga_module, 'PICKLE_FORMAT', pickle_format):
+                    pd.lch_dga.pickle(path)
+                    loaded = algebra.DGA.from_pickle(path, decompress=True)
+                    self.assertEqual((loaded.n_augs, bool(loaded.bilin_polys)), (6, kept))
+                    self.assertEqual(loaded.lin_poly_list, pd.lch_dga.lin_poly_list if kept else None)
+                    # Not assertLogs: some test modules switch logging off for the whole run
+                    with mock.patch.object(dga_module.LOG, 'warning') as warning:
+                        algebra.DGA.from_pickle(path)
+                    self.assertEqual(warning.called, not kept)
+
+    def test_pickle_says_when_the_polynomials_are_partial(self):
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 2, 1])
+        pd.set_lch()
+        dga = pd.lch_dga
+        self.assertTrue(dga.has_all_polynomials())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'dga.pk')
+            dga.pickle(path)
+            self.assertTrue(algebra.DGA.from_pickle(path).has_all_polynomials())
+            dga.decompress_augmentations(fill_na=1)
+            self.assertFalse(dga.has_all_polynomials())      # not computed yet
+            dga.set_all_bilin()
+            dga.pickle(path)
+            with mock.patch.object(dga_module.LOG, 'warning') as warning:
+                loaded = algebra.DGA.from_pickle(path)
+            self.assertIn(f'only {dga.n_augs} of the 6 augmentations', warning.call_args[0][0])
+            self.assertEqual(loaded.lin_poly_list, dga.lin_poly_list)
+            self.assertFalse(loaded.has_all_polynomials())
+
+    def test_aug_fill_na_does_not_depend_on_groebner_bases(self):
+        """Groebner bases need timers, which other threads, Windows and browsers do not have, and time. Without them the
+        search can leave other generators free, so aug_fill_na must not use them."""
+        def lists(aug_fill_na):
+            pd = ll.PlatDiagram(6, [1, 3, 0, 3, 2, 3, 1], aug_fill_na=aug_fill_na)
+            pd.set_lch()
+            return comparable(pd.lch_dga.augmentations), pd.lch_dga.lin_poly_list
+
+        for aug_fill_na in (None, 0, 1):
+            with self.subTest(aug_fill_na):
+                here = lists(aug_fill_na)
+                with mock.patch.object(polynomials, 'in_main_thread', return_value=False):
+                    self.assertEqual(lists(aug_fill_na), here)
 
     def test_bilinearization_needs_signs(self):
         """With an odd grading_mod the signs (-1)^|x| make sense only mod 2. On this knot graded mod 1 the linearized

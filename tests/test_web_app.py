@@ -526,9 +526,10 @@ class TestWebInvariants(unittest.TestCase):
                 degrees=(3,), max_weight=8, window=2, h={2: 1, 3: 0}, h_stable={2: stable, 3: True}, h_ranks={},
                 certified={}, c={2: 0, 3: 1, 4: 0}, ch_bounds={3: (0, 1)}, word_counts={}, weights={},
                 conventions={}, necklace=None)
-        for stable, unstable in ((True, []), (False, [3])):
+        for stable, expected in ((True, 'yes'), (False, 'no')):
             with mock.patch.object(compute, 'compute_surgery_ch', return_value=result(stable)):
-                self.assertEqual(compute.get_surgery_context(None, 8, [3])['unstable_ch'], unstable)
+                self.assertEqual([row['ch_stable'] for row in compute.get_surgery_context(None, 8, [3])['rows']],
+                                 [expected])
 
     def test_proven_zeros_are_not_called_evidence(self):
         """This stabilized unknot has SH = 0 with a proof, so its ranks are proven, not just stable."""

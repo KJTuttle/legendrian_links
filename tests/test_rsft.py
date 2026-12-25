@@ -445,6 +445,16 @@ def test_polyfillable_in_quotient_algebras(rsft_algebra):
         assert sympy.expand(poly - 2 * (1 + r) * p * (1 + q)) == 0
 
 
+def test_spectral_sequence_needs_a_z_grading():
+    """The error says what grades the DGA mod 2, and what to do about it."""
+    arguments = {'n_strands': 4, 'front_crossings': [0, 1], 'spec_poly': True, 'lazy_disks': False}
+    with pytest.raises(ValueError, match=r'rotation numbers -1 grade it mod 2.*rsft_h1_coefficients'):
+        ll.PlatDiagram(**arguments).set_rsft()
+    pd = ll.PlatDiagram(**arguments, rsft_h1_coefficients=True)
+    pd.set_rsft()
+    assert pd.rsft_dga.grading_mod == 0
+
+
 # --- F[H1] coefficients ----------------------------------------------------------------------------------------------
 
 def t_differentials(pd):

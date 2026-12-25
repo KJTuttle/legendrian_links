@@ -279,6 +279,9 @@ class TestHomologyGroups(unittest.TestCase):
     def test_refusals(self):
         with self.assertRaisesRegex(ValueError, 'square'):
             homology_groups({0: 2, 1: 1, 2: 0}, {0: {1: 2}, 1: {2: 3}})
+        for columns in ({0: {5: 1}}, {5: {0: 1}}):
+            with self.assertRaisesRegex(ValueError, 'Generator 5 is in the differential but has no degree'):
+                homology_groups({0: 1, 1: 0}, columns)
         for target in (0, 1, 2):    # degrees 2, 1 and -1, from degree 1
             with self.assertRaisesRegex(ValueError, 'degree'):
                 homology_groups({0: 2, 1: 1, 2: -1, 3: 1}, {3: {target: 1}})

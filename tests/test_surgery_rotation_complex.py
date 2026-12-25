@@ -15,7 +15,6 @@ from legendrian_links.surgery import (
     CyclicComplex,
     HochschildComplex,
     InvalidDGA,
-    NotActionDecreasing,
     QuiverDGA,
     RotationComplex,
     cancel,
@@ -71,10 +70,9 @@ def random_diagram(rng, handles):
 
 @functools.cache
 def random_cases(count=50):
-    """(cases, counter): `count` random DGAs in R^3 and `count` with 1-handles, each also after cancel() when that
-    cancels something. The seeds are fixed. cancel() raises NotActionDecreasing on some DGAs with 1-handles; then only
-    the DGA itself is tested."""
-    cases, counts = [], Counter()
+    """`count` random DGAs in R^3 and `count` with 1-handles, each also after cancel() when that
+    cancels something. The seeds are fixed."""
+    cases = []
     for handles in (False, True):
         rng, found = random.Random(2026 + handles), 0
         while found < count:
@@ -89,15 +87,10 @@ def random_cases(count=50):
             found += 1
             label = f"{pd.n_strands} {pd.front_crossings} {pd.num_strands_per_handle} levels {levels}"
             cases.append(make_case(label, dga, handles=handles))
-            try:
-                smaller = cancel(dga)
-            except NotActionDecreasing:
-                counts['cancel raised'] += 1
-                continue
-            counts['cancel worked'] += 1
+            smaller = cancel(dga)
             if smaller.pairs:
                 cases.append(make_case(label + ' cancelled', smaller.dga, smaller.weights, handles))
-    return tuple(cases), counts
+    return tuple(cases)
 
 
 @functools.cache
@@ -258,7 +251,7 @@ class TestDefinition(unittest.TestCase):
         """The identities of step 1 on every element: D0 h + h D0 = 1 - i p, p i = 1, and D0 i, p D0, h i, p h, h h and
         h D1 h are 0."""
         checked = 0
-        for case in example_cases() + random_cases()[0][::2]:
+        for case in example_cases() + random_cases()[::2]:
             f, cx = LiteralMaps(case.dga, case.weights), RotationComplex(case.dga, case.weights)
             for k in case.degrees:
                 for e in f.hh.basis(k, case.cap):
@@ -278,7 +271,7 @@ class TestDefinition(unittest.TestCase):
         """compute_boundary is p D1 i - p D1 h D1 i on every cell, the check part is the cyclic differential, every term
         is lighter and one degree lower, and d^2 = 0."""
         seen = Counter()
-        for case in example_cases() + random_cases()[0]:
+        for case in example_cases() + random_cases():
             f, cx = LiteralMaps(case.dga, case.weights), RotationComplex(case.dga, case.weights)
             cyclic = CyclicComplex(case.dga, case.weights)
             for k in case.degrees:
@@ -304,8 +297,7 @@ class TestDefinition(unittest.TestCase):
 
     def test_random_cases_cover(self):
         """What the random DGAs of this file contain."""
-        cases, counts = random_cases()
-        self.assertGreater(counts['cancel worked'], 9 * counts['cancel raised'])
+        cases = random_cases()
         self.assertGreater(sum('cancelled' in case.label for case in cases), 35)
         self.assertGreater(sum(case.dga.n_components > 1 for case in cases), 60)
         self.assertGreater(sum(case.handles for case in cases), 60)
@@ -331,14 +323,14 @@ class TestRanks(unittest.TestCase):
         return nonzero
 
     def test_over_q(self):
-        self.assertGreater(sum(map(self.compare, example_cases() + random_cases()[0])), 1000)
+        self.assertGreater(sum(map(self.compare, example_cases() + random_cases())), 1000)
 
     def test_modulo_3(self):
-        cases = example_cases() + random_cases()[0][::4]
+        cases = example_cases() + random_cases()[::4]
         self.assertGreater(sum(self.compare(case, primes=(3,), certify_below=0) for case in cases), 200)
 
     def test_without_empty_loops(self):
-        cases = example_cases() + random_cases()[0][::4]
+        cases = example_cases() + random_cases()[::4]
         self.assertGreater(sum(self.compare(case, include_tau=False) for case in cases), 200)
 
     def test_hopf_modulo_3(self):

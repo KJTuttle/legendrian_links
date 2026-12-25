@@ -26,7 +26,8 @@ if TYPE_CHECKING:
 
 LOG = utils.get_logger(__name__)
 # How long (in seconds) before we abandon computing a Groebner basis and go on splitting into cases instead. A tuning
-# choice: it changes speed, never which augmentations are found.
+# choice: it changes speed, never which augmentations are found. It can change which variables are left free
+# (UNSET_VAR), so DGA uses 'never' when aug_fill_na picks some of the zeros by filling these.
 GROEBNER_TIMEOUT_DEFAULT = .1
 # Where the augmentation search computes Groebner bases (also a speed choice that never changes the zeros found):
 # 'root' only at the first node of each search, 'every' at every node (the behaviour before Dec 19, 2026), 'never'.

@@ -169,8 +169,11 @@ def invariant_factors(matrix: SparseMatrix) -> tuple[int, ...]:
 # ---- the homology of a complex ----
 
 def _check_complex(gradings: Mapping[int, int], columns: Mapping[int, Mapping[int, int]]) -> None:
-    """Raise ValueError unless d lowers the degree by 1 and d^2 = 0."""
+    """Raise ValueError unless every generator has a degree, d lowers the degree by 1 and d^2 = 0."""
     for g, column in columns.items():
+        for x in (g, *column):
+            if x not in gradings:
+                raise ValueError(f"Generator {x} is in the differential but has no degree")
         square: dict[int, int] = {}
         for x, c in column.items():
             if c and gradings[x] != gradings[g] - 1:
@@ -189,7 +192,7 @@ def homology_groups(gradings: dict[int, int], columns: Mapping[int, Mapping[int,
     :param gradings: {generator: degree}
     :param columns: the differential {g: {x: coefficient of x in d(g)}}. Generators that are missing are sent to 0.
 
-    ValueError unless d lowers the degree by 1 and d^2 = 0.
+    ValueError unless every generator in columns has a degree, d lowers the degree by 1 and d^2 = 0.
 
     >>> homology_groups({0: 0, 1: 1, 2: 2}, {2: {1: 2}})    # the projective plane, with one cell in each degree
     {1: Z/2, 0: Z}

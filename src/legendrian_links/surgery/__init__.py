@@ -31,6 +31,7 @@ from .cancel import (
     cancel,
     carry_weights,
     check_certificate,
+    lift_certificate,
     remove_components,
 )
 from .cyclic_complex import CyclicComplex
@@ -79,6 +80,7 @@ __all__ = [
     'contractible_class_cycle',
     'fit_growth',
     'growth_profile',
+    'lift_certificate',
     'loop_classes',
     'marked_chord_sum',
     'necklace_series',

@@ -13,7 +13,16 @@ from typing import Any
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.rsft import RSFT_ONE_HANDLES_MESSAGE
 from legendrian_links.surgery import parse_degrees
-from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, entry_called, find_names, has_words, plain_form
+from legendrian_links.web.names import (
+    LINK_NAMES,
+    NAMING_NOTE,
+    ORIENTATION,
+    Found,
+    entry_called,
+    find_names,
+    has_words,
+    plain_form,
+)
 
 # What a bare / shows, as URL arguments
 HOME_ARGS = {'link': 'm3_1', 'auto_dgas': 'lch'}
@@ -291,6 +300,9 @@ def unused_name(name: str) -> BadRequest:
     same = [item for item in found if item.same]
     if same:
         return BadRequest(f"{len(same)} links here are called {name!r}. Choose one", 'link', choices=same)
+    if found and ORIENTATION.search(name):
+        return BadRequest(f"No link here is called {name!r}: the names here do not say which orientation a link has. "
+                          "These may be it, its mirror, or either with another orientation", 'link', choices=found)
     if found:
         near = 'its mirror' if all(item.mirror for item in found) else 'links that may be its mirror'
         return BadRequest(f"No link here is called {name!r}, only {near}", 'link', choices=found)
@@ -579,9 +591,43 @@ def reversed_note(req: LinkRequest) -> str:
     return f"knot{'s' if len(knots) > 1 else ''} {', '.join(knots)} reversed" if knots else ''
 
 
+def changed_options(req: LinkRequest) -> list[str]:
+    """The options that change what a request computes and are not at their defaults, as URL arguments such as
+    aug_fill_na=1 (the name alone for a switch). Only options that this request uses, and that request_label does not
+    name in another way."""
+    def comma_list(numbers: Iterable[int]) -> str:
+        return ','.join(map(str, numbers))
+
+    switches = [('lin_only', req.lin_only and (req.lch or req.rsft)),
+                ('spec_poly', req.spec_poly and (req.lch or req.rsft)),
+                ('rsft_h1_coefficients', req.rsft_h1_coefficients and req.rsft),
+                ('simplify', req.simplify and (req.surgery or req.sh))]
+    options = [name for name, on in switches if on]
+    if req.aug_fill_na is not None and (req.lch or req.rsft):
+        options.append(f'aug_fill_na={req.aug_fill_na}')
+    if req.rsft_partition and req.rsft:
+        options.append(f"rsft_partition={'|'.join(map(comma_list, req.rsft_partition))}")
+    if req.ruling_rhos and comma_list(req.ruling_rhos) != DEFAULT_RULING_RHOS:
+        options.append(f'ruling_rho={comma_list(req.ruling_rhos)}')
+    if req.surgery and req.surgery_max_weight != SURGERY_DEFAULT_MAX_WEIGHT:
+        options.append(f'surgery_max_weight={req.surgery_max_weight}')
+    if req.surgery and req.surgery_degrees != parse_degrees(SURGERY_DEFAULT_DEGREES):
+        options.append(f'surgery_degrees={comma_list(req.surgery_degrees)}')
+    if req.sh and req.sh_max_weight != SH_DEFAULT_MAX_WEIGHT:
+        options.append(f'sh_max_weight={req.sh_max_weight}')
+    if req.sh and req.sh_degrees != parse_degrees(SH_DEFAULT_DEGREES):
+        options.append(f'sh_degrees={comma_list(req.sh_degrees)}')
+    if req.sh and req.sh_loop_class is not None:
+        options.append(f'sh_loop_class={comma_list(req.sh_loop_class)}')
+    if req.sh and req.sh_conjugacy_class is not None:
+        options.append(f'sh_conjugacy_class={req.sh_conjugacy_class}')
+    return options
+
+
 def request_label(req: LinkRequest, export: bool = False) -> str:
-    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. The exports keep their own
-    form, without the reversed components; see also diagram_name."""
+    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings', with the options that are not
+    at their defaults (changed_options). The exports keep their own form, without these and the reversed components;
+    see also diagram_name."""
     parts = [diagram_name(req, export=export)]
     if req.n_copy > 1:
         parts.append(f"{req.n_copy}-copy")
@@ -603,6 +649,8 @@ def request_label(req: LinkRequest, export: bool = False) -> str:
         parts.append('surgery CH')
     if req.sh:
         parts.append('SH' if not req.strands_per_handle else f"SH {req.sh_handle_model}")
+    if not export:
+        parts += changed_options(req)
     return ' · '.join(parts)
 
 

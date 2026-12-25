@@ -136,11 +136,12 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 - **Searching:** the menu lists links with a name, or a word in their name or description, that starts with what you type. So `double trefoil` finds `poly_double_trefoil`, but `3_1` does not find `L6a3_1`. Numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
 - **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
 - **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
+- **Orientations:** LinkInfo writes one in braces, as in `L9n1{0}`. The names here do not say which orientation a link has, so this only suggests the `L9n1` links and their mirrors.
 - **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
 
 ### What the results page shows
 
-- **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that can still change with the weight cap is marked "not stable" (see [Conventions and checks](#conventions-and-checks)).
+- **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that changed when the weight cap was last raised is marked "not stable". One without that mark can still be wrong (see [Conventions and checks](#conventions-and-checks)).
 - **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), the address of the result to copy, and the Python code for the same result, which runs with no time limit.
 - **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
 - **Links to the sections** (3), which stay in view. The differentials and the polynomials link to the parts of this README that explain them.
@@ -165,8 +166,8 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 
 | Page | What it does |
 |---|---|
-| `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. The LaTeX opens with a comment that credits this project. |
-| `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). |
+| `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. JSON and CSV also hold the warnings of the page: which ranks are not stable, a $d^2$ that is not 0, and why something was not computed. The LaTeX opens with a comment that credits this project. |
+| `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). It reads the 200 most recently used ones with the same tb and absolute value of rot, and says so when there are more. |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/editor` | Draw a plat by tapping the front projection, then open it in the form to choose what to compute. Starts from `n_strands` and `crossings`, or `link`. The form keeps what the result you came from computes; otherwise LCH is ticked. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
 | `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and Stop lead to it. |
@@ -180,8 +181,8 @@ The export pages and `/similar` take the results page's URL arguments.
 - A side that gives only a link computes what the other side computes, without the options that belong to one link (`aug_fill_na`, `rsft_partition`, `sh_loop_class` and `sh_conjugacy_class`). If neither side asks for anything, both compute LCH and rulings mod 2 with `ruling_rho` 0 and 1 (`auto_dgas=lch&rulings=true`).
 - When the two agree on everything, the page links to the same comparison with ruling polynomials, RSFT or LCH mod 3.
 - In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
-- Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot the polynomials and rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
-- For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`) and for a given `rsft_partition`.
+- Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot whether it has augmentations, the polynomials and the rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
+- For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`), for a given `rsft_partition` and for `rsft_algebra=tensor`, where $d^2$ can fail.
 - With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: 2pqr + 2pq and 2pq count as equal. The page still shows both polynomials in full.
 - An entry's name says which options it was computed with, so results with different options are not compared.
 - Surgery and symplectic homology ranks are for reference only, since they are truncated.
@@ -268,7 +269,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 | `auto_dgas` | `lch`, `rsft`, or both (`lch,rsft`, or the argument twice) | Which DGAs to analyze; `rsft` is the PDA. |
 | `lch_signs` | True/false | Compute the LCH DGA over the integers and show its differentials (Python's `set_lch(coeff_mod=0)`; `coeff_mod=0` in a URL is the same). No augmentations: `auto_dgas` and `coeff_mod` are ignored, with a note. `rulings`, `surgery_ch` and `sh` still run. |
 | `lazy_disks` | True/false | Only draw the diagram, without computing disks or DGAs (see [Drawing without computing](#drawing-without-computing)). |
-| `spec_poly` | True/false | With `auto_dgas=rsft`, compute the spectral sequence polynomials of bilinearizations, as in [the article](https://arxiv.org/abs/2205.13031). |
+| `spec_poly` | True/false | With `auto_dgas=rsft`, compute the spectral sequence polynomials of bilinearizations, as in [the article](https://arxiv.org/abs/2205.13031). Needs rotation number 0 for every component, or `rsft_h1_coefficients`. |
 | `lin_only` | True/false | Compute only linearized Poincaré polynomials, not bilinearized ones: for n augmentations, n complexes instead of n². Much faster with many augmentations. |
 | `rulings` | True/false | Add a table of ruling polynomials (see [Ruling polynomials](#ruling-polynomials)). |
 | `surgery_ch` | True/false | Add bounds on the contact homology after Legendrian surgery (see [Surgery contact homology](#surgery-contact-homology)). |
@@ -359,7 +360,7 @@ Each computation runs in a separate process, so the [Groebner timeout](#threadin
 
 ### The browser version
 
-[kjtuttle.github.io/legendrian_links](https://kjtuttle.github.io/legendrian_links/) is this web app with no server: [Pyodide](https://pyodide.org) runs the Python code on the visitor's device. It has every page of the web app and gives the same results. The differences are:
+[kjtuttle.github.io/legendrian_links](https://kjtuttle.github.io/legendrian_links/) is this web app with no server: [Pyodide](https://pyodide.org) runs the Python code on the visitor's device. It has every page of the web app and gives the same results, though it can number the augmentations in another order. The differences are:
 
 - **Download:** about 28 MB on the first visit. Browsers usually keep it for later visits.
 - **Speed:** slower than the installed code. In our tests, longer computations took 1.5 to 3 times as long, after 4 to 5 seconds for Python to start.
@@ -423,17 +424,19 @@ Section 5.7 of [docs/code_explanation.md](docs/code_explanation.md) explains the
 
 ### Setting up a `PlatDiagram`
 
-This sets up the 2-copy of the (2, 5) torus knot, then computes its augmentations and bilinearized homology step by step:
+This sets up the (2, 5) torus knot, then computes its augmentations and bilinearized homology step by step:
 
 ```pycon
 $ python
 >>> import legendrian_links as ll
 >>> front = [1 for _ in range(5)]
->>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=2, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
 >>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 >>> pd.lch_dga.set_augmentations()
 >>> pd.lch_dga.set_all_bilin()
 ```
+
+The bilinearized homology takes one computation for each ordered pair of augmentations: 21² = 441 here. The 2-copy of this knot (`n_copy=2`) has 61,356 augmentations, so about 3.8 billion pairs. For such links use `lin_only=True`, which computes one linearized homology for each augmentation (about 4 minutes here).
 
 For hard cases, `set_augmentations` has the options `batch_size` and `filtered` (section 6.3 of [docs/code_explanation.md](docs/code_explanation.md)).
 
@@ -443,7 +446,7 @@ The same computation in one step (augmentations and all bilinearized polynomials
 $ python
 >>> import legendrian_links as ll
 >>> front = [1 for _ in range(5)]
->>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=2, lazy_disks=False, lazy_lch=False, lazy_rsft=True)
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, lazy_disks=False, lazy_lch=False, lazy_rsft=True)
 ```
 
 **With 1-handles,** pass `num_one_handle` and `num_strands_per_handle` (see [1-handles](#1-handles)):
@@ -469,9 +472,10 @@ $ python
 
 ### Saving and loading DGAs
 
-To keep a DGA's results, pickle it (with `pd` as above):
+To keep a DGA's results, compute them and pickle it:
 
 ```pycon
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=False, lazy_lch=False)
 >>> lch = pd.lch_dga
 >>> lch.pickle('my_favorite_dga.pk')
 ```
@@ -513,7 +517,7 @@ $ python
 >>> pd.lch_dga.decompress_augmentations()
 ```
 
-Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. `DGA.homotopy_cardinality`, `rulings.nrss_check` and `rulings.nrss_check_link` need every augmentation, so they then refuse with a `ValueError`. Here `fill_na` keeps 8 of the 21:
+Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. `DGA.homotopy_cardinality`, `rulings.nrss_check` and `rulings.nrss_check_link` need every augmentation, so they then refuse with a `ValueError`. After loading a pickle, `has_all_polynomials()` says whether its polynomials are for every augmentation. Which ones `fill_na` keeps depends on the variables that the search left free, and that can differ between platforms. Set `aug_fill_na` before the search for a subset that is the same everywhere. Here `fill_na` keeps 8 of the 21:
 
 ```pycon
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
@@ -815,7 +819,7 @@ For $9_{42}$, SnapPy 3.3.2 gives five tetrahedra, which have an angle structure.
 
 **2. A published source.**
 
-- Dynnikov and Shastin prove that the group is trivial for $9_{42}$, $9_{43}$, $9_{44}$, $9_{45}$, $10_{128}$ and $10_{160}$ (Proposition 6.1).
+- The group is trivial for $9_{42}$, $9_{43}$, $9_{44}$, $9_{45}$, $10_{128}$ and $10_{160}$: Dynnikov and Shastin, Proposition 6.1, which gives the source for each (Sakuma, Boileau and Zimmermann, Lüdicke, Hartley).
 - [KnotInfo](https://knotinfo.org) lists full symmetry groups, which also count the symmetries that reverse an orientation. For a reversible chiral knot, the full group D1 (order 2) means that the group needed here is trivial. Its values [come from Knotscape](https://knotinfo.org/descriptions/full_symmetry_group.html), which uses SnapPea, so they are numerical.
 
 **3. SnapPy's symmetry group, for hyperbolic knots.** It also answers where the test stays `'undecided'`, but it is numerical and not a proof.
@@ -931,6 +935,8 @@ It is for knots, not links, and not for diagrams with 1-handles. The [code expla
 ### Poincaré polynomials and spectral sequences
 
 `ChainComplex` and `SpectralSequence` have `poincare_poly()` methods, which `DGA` uses for (bi)linearized homologies. For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly` instead, which finds the same ranks by sparse integer elimination rather than sympy matrices.
+
+With `coeff_mod=0`, both count dimensions over $\mathbb{Q}$ with exact arithmetic. `ChainComplex` takes fractions as coefficients. `SpectralSequence` takes only integers, and raises `ValueError` for others.
 
 **Chain complexes:**
 
@@ -1251,7 +1257,7 @@ In the web interface, add `surgery_ch=True`, as in `http://127.0.0.1:5000/?n_str
 
 `legendrian_links.surgery.cancel(dga)` shrinks a `QuiverDGA` without changing its homology.
 
-- **Rule.** When a generator `a` has `d a = ±b + v`, with `v` containing neither `a` nor `b` and `d b` not containing `a`, the pair is removed: `a` is set to 0 and `b` replaced by `∓v` everywhere (Chekanov's destabilization). The result is quasi-isomorphic, so the homology of LH^cyc is unchanged.
+- **Rule.** When a generator `a` has `d a = ±b + v`, with `v` containing neither `a` nor `b` and `d b` not containing `a`, the pair is removed: `a` is set to 0 and `b` replaced by `∓v` everywhere (Chekanov's destabilization). The result is quasi-isomorphic, so the homology of LH^cyc is unchanged. A pair stays when the DGA without it would have no action weights.
 - **Order.** Heaviest pairs first, then by name, so the output is deterministic.
 - **Weights.** Substituting can make words heavier, so weights are carried over from the original DGA and raised where needed. `weights_kept` says whether they changed.
 - **Warning.** Do not use the cancelled DGA for augmentations or bilinearized homology.
@@ -1263,6 +1269,7 @@ Related tools:
   - A certificate proves that every homology class of the DGA at that component is zero, as for a stabilized knot. Finding none proves nothing.
   - With a certificate at every component the DGA is acyclic, so its Hochschild homology (symplectic homology, below) vanishes. LH^cyc need not vanish, since it leaves out the empty word (the twice stabilized unknot still has h_1 = h_3 = 1).
   - `check_certificate` recomputes `d x`.
+  - `lift_certificate(dga, cancel(dga), certificate)` turns a certificate for the smaller DGA that `cancel` gives into one for `dga`. In the smaller DGA it is often a single generator.
   - `remove_components(dga, certificates)` removes the certified components, with every word that visits them. The Hochschild homology does not change ([proof](docs/code_explanation.md#acyclicity-certificates)).
 - `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate).
   - Weights and true actions are within constant factors of each other on every word. So for the rank into the full homology (McLean's growth rate), the type of growth does not depend on the weights.
@@ -1283,8 +1290,8 @@ Details:
   - Each word closing into a loop, read from its first letter, gives a checked copy in degree |w| and a hatted copy (first letter marked) in degree |w| + 1.
   - The module docstring gives the differential and signs. They are Bourgeois, Ekholm and Eliashberg's (4-2) to (4-5) with two misprints corrected: (4-5) puts the second check on the last letter instead of the second, and the S term of (4-4) has the wrong sign. As printed they give $d^2 \neq 0$ ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)).
   - `check_d_squared` tests $d^2 = 0$, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
-- **A smaller complex.** `basis='classes'` computes with `RotationComplex` (`surgery/rotation_complex.py`), which has one plain and one marked cell for each rotation class of words, in place of one for each rotation. The default is `basis='words'`.
-  - `h`, `h_stable` and `h_ranks` are the same ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)). `word_counts` counts the cells, `conventions['complex']` names the complex, and `certified` can be true in more degrees.
+- **A smaller complex.** `basis='classes'` computes with `RotationComplex` (`surgery/rotation_complex.py`), which has one plain and one marked cell for each rotation class of words, in place of one for each rotation. The default is `basis='words'`. The proof that the ranks are the same has not been verified by a person.
+  - The tests give the same `h`, `h_stable` and `h_ranks` ([code explanation, section 11.6](docs/code_explanation.md#116-symplectic-homology)). `word_counts` counts the cells, `conventions['complex']` names the complex, and `certified` can be true in more degrees.
   - Its ranks are right over $\mathbb{Q}$ and modulo odd primes, not modulo 2.
   - It works with `simplify=True` and with 1-handles for `handle_model='truncation'` and `'etgu-lekili'`. `handle_model='laurent'` refuses it.
 - **Degrees.** LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; $\mathbb{Q}$) when X = T\*Q. The unit of SH is in degree j = 2, and the `e_i` match H^2(X).
@@ -1296,11 +1303,13 @@ Details:
   - A stabilized unknot gives 0.
   - The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree j >= 0). With `basis='classes'`, degrees 0 to 8 are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB; December 2026).
   - Stability is not proof, and a stable rank can be too low: at cap 8 with window 2, the Hopf link reports degrees 3 and 4 as 0 and stable, though the true rank is 2.
+  - Nothing is marked stable with `window=0` or `window >= max_weight`, since there is then nothing to compare with.
   - A stable rank can also be too high. One component passing twice through a 1-handle (`PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])`) has SH = 0, but at cap 8 with window 2 the ranks in degrees 0 and 1 are 1 and stable. Windows 3 and 4 give 0.
-- **Removed components.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8, and only while there are few words). It removes the components that have one, which does not change SH, and computes the ranks from the others.
+- **Removed components.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8), in the DGA and in the smaller one that `cancel` gives. It removes the components that have one, which does not change SH, and computes the ranks from the others.
   - A line under the table names the removed components, and `result.removed` holds their certificates.
   - The ranks then settle earlier. With a component that passes twice through a 1-handle beside an unknot (`PlatDiagram(n_strands=4, front_crossings=[0], num_strands_per_handle=[2])`), cap 8 and window 2 give the right rank 1 in degrees 0 to 4. With both components, degrees 0 and 1 show a stable 2.
   - With `loop_class` or `conjugacy_class` (Laurent model) nothing is removed, unless every component is. A warning names the components that have a certificate.
+  - Each search stops after 1,000 words. `result.search_stopped` lists the components where that happened before `certificate_weight`, and a warning says so when a stable rank is not 0, since the search may have missed a certificate.
   - `certificate_weight=0` skips all this.
 - **Proven zeros.** If no component is left, SH = 0: the table shows `proven` in place of `stable`, and `result.acyclic` holds the certificates. The first example of a rank that is too high, above, is one. To get dim H_j(F_W) from `window=0` for such a DGA, set `certificate_weight=0`.
 
@@ -1483,7 +1492,10 @@ For anyone with old pickles or results:
 - **December 2026: `t_j = -1`.** Augmentations, bilinearized homology and cylinders used `t_j = 1` until December 2026, and now use `t_j = -1` (see [Values of t](#values-of-t-used-for-augmentations)). Mod 2 the two are the same.
 - **December 2026: cylinder fixed.** Until December 2026, `d(xL)` and `d(xR)` in the [Baues–Lemaire cylinder](#baueslemaire-cylinder) were wrong: each monomial was added once per factor, so even-length monomials dropped out mod 2. Redo results computed with the cylinder before then. The cylinder is not pickled, so pickles need no redoing for this.
 - **December 2026: `handle_model='laurent'`.** Until December 22, 2026, a sign was missing in the Laurent model when a handle's $u$ has odd degree, and a few diagrams with such a handle stopped with `d^2 != 0`.
-- **December 2026: polynomials after a change of augmentations.** Until December 22, 2026, `decompress_augmentations(fill_na=...)` followed by `set_all_bilin()` kept polynomials of the old list when the new one was shorter, also in `scripts/pickled_run.py --resume --steps decompress,bilin` on a pickle that already had polynomials. Redo such lists of polynomials.
+- **December 2026: polynomials after a change of augmentations.** Until December 22, 2026, `decompress_augmentations(fill_na=...)` followed by `set_all_bilin()` kept polynomials of the old list when the new one was shorter, also in `scripts/pickled_run.py --resume --steps decompress,bilin` on a pickle that already had polynomials. Redo such lists of polynomials. `DGA.from_pickle` drops the polynomials of pickles from before then (format 0 or 1) when it expands the augmentations, and otherwise warns.
+- **December 2026: `aug_fill_na`.** Until December 25, 2026, the augmentations kept by `aug_fill_na` could depend on the platform and on the speed of the computer. The search now does without Gröbner bases when `aug_fill_na` is set, so an older list can differ from a new one.
+- **December 2026: complexes over $\mathbb{Q}$ entered by hand.** Until December 25, 2026, `ChainComplex` and `Matrix` with `coeff_mod=0` cut fractions to integers, and their numbers could overflow, so that ranks of matrices with more than about 30 rows, and determinants, could be wrong. `SpectralSequence` cut fractions too, and dropped terms that are not linear. The polynomials of a DGA never used this.
+- **December 2026: gradings of links.** Until December 8, 2026, the LCH DGA of a link with two or more components, or with a nonzero rotation number, was graded mod 2. The pickles keep that grading, so their polynomials are for it.
 - **December 2026: `set_augmentations(decompress=False)` on a DGA that already had a list.** Until December 22, 2026, the old list stayed, with its polynomials and homotopy classes, while `n_augs` became the full count. For a list made with `fill_na` the two did not match. The old list is now cleared.
 - **Telling a pickle's side.** Pickles saved from December 21, 2026 on carry a format number, which `DGA.from_pickle` sets as `dga.pickle_format` (3 now, where the stored augmentations can be the table of [a sweep](#listing-augmentations-by-a-sweep), which code from before format 3 cannot open; 2 before that; 1 for pickles that do not store `spec_poly`, `n_augs` and `bilin_d_squared_failures`; 0 for an older pickle). For older pickles, a DGA's `coefficient_subs` shows which `t` values it used: `{}` before December 10, 2026 (no `t` variables, in effect `t = 1`), `{t_j: 1}` from December 10 to 14, and `{t_j: -1}` from December 14 on.
 
@@ -1522,7 +1534,6 @@ The browser version's download is a separate question. A later visit uses the br
 ### Cleanup, performance, and testing
 
 - dga.py test cases needed for more polynomials.
-- Recheck with the fixed cylinder: runs made before December 2026 suggested that m4_1 and m6_1_2, which have linearized homology in negative degree, have no interesting higher augmentations on the cylinder.
 - Review relationships between data structures.
 
 ### Data sets

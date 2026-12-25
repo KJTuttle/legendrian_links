@@ -90,6 +90,17 @@ class TestLinkNames(unittest.TestCase):
             for name in same_and_near(text)[0] if asked else []:
                 self.assertEqual(read_table_name(name).mirror, asked.mirror, text)
 
+    def test_orientations_of_linkinfo(self):
+        """L9n1{0} is L9n1 with an orientation, and not L9n10. The entries do not say theirs, so they are suggested."""
+        for text in ('L9n1{0}', 'L9n1{1}', 'l9n1 {0}'):
+            self.assertEqual(same_and_near(text), ([], ['L9n1_1', 'm(L9n1)_1', 'm(L9n1)_2']), text)
+        self.assertEqual(same_and_near('m(L9n1{1})'), ([], ['L9n1_1', 'm(L9n1)_1', 'm(L9n1)_2']))
+        self.assertEqual(same_and_near('L2a1{1}'), ([], ['L2a1_1']))
+        for text in ('L11n14{0}', 'm(L11n14{0})', 'L6a4{1,0}'):    # links without an entry
+            self.assertEqual(find_names(text), [], text)
+        # The braces of LaTeX still hold a subscript
+        self.assertEqual([entry_called(text) for text in ('$m(3_{1})$', '$L5a1_{1}$')], ['m3_1', 'L5a1_1'])
+
     def test_other_text(self):
         for text in ('', 'nope', '8_19', 'm3', 'L5a1_9', '3_1_7', 'q + 2', 'tb -1'):
             self.assertEqual(find_names(text), [], text)

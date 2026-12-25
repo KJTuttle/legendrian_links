@@ -561,7 +561,7 @@ def compare_legendrian_knots(
         they have links of both types and different exchange classes, and they are the same Legendrian knot. There are
         three ways to find out, and the README has the details. symmetry_test.trivial_symmetry_test can prove it for a
         knot that is known to be hyperbolic, for example by angle_structures.angle_structure. A published source can
-        have it: DS, Proposition 6.1, proves it for 9_42, 9_43, 9_44, 9_45, 10_128 and 10_160. Other programs compute
+        have it: DS, Proposition 6.1, gives one for 9_42, 9_43, 9_44, 9_45, 10_128 and 10_160. Other programs compute
         the group of a hyperbolic knot, as a rule numerically, which is not a proof.
     :param max_stabilizations: The number of stabilizations of the larger of two grids in a link; the smaller one gets
         as many more as the sizes differ. Links with fewer are tried first.

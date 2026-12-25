@@ -1,6 +1,7 @@
 """The web app's background jobs, memory limit, saved results, search, exports, compare and similar pages, plat
 editor, drawing and disk outlines."""
 import contextlib
+import copy
 import csv
 import io
 import json
@@ -14,6 +15,7 @@ import time
 import unittest
 from html import unescape
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, unquote, urlencode
 
 import sympy
@@ -21,7 +23,7 @@ from werkzeug.datastructures import MultiDict
 
 import legendrian_links as ll
 from legendrian_links.web import jobs
-from legendrian_links.web.app import APP, computing_state, side_args
+from legendrian_links.web.app import APP, compare_rows, computing_state, side_args
 from legendrian_links.web.arguments import (
     LINK_NAMES,
     LinkRequest,
@@ -33,7 +35,11 @@ from legendrian_links.web.arguments import (
 from legendrian_links.web.compute import (
     KNOT_COLORS,
     comparable_invariants,
+    compute_results,
+    dga_data,
+    diagram_dependent_values,
     generator_order,
+    get_dga_context,
     get_disks_context,
     looks_like_polynomial,
     polynomial_key,
@@ -42,7 +48,7 @@ from legendrian_links.web.compute import (
     show_subscripts,
     tex_symbol_name,
 )
-from legendrian_links.web.export import python_code
+from legendrian_links.web.export import python_code, to_csv
 from legendrian_links.web.store import ResultStore
 
 MB = 1024 * 1024
@@ -245,6 +251,24 @@ class TestArguments(unittest.TestCase):
                                                                           'link=m3_1'), 'code'))
         self.assertNotEqual(request_key(req, 'code'), request_key(req, 'other code'))
         self.assertNotEqual(request_key(req, 'code'), request_key(request_of('link=m3_1&auto_dgas=lch'), 'code'))
+
+    def test_labels_name_the_options(self):
+        """Two saved results that differ in one option have different labels, and defaults are not named."""
+        trefoil = 'link=m3_1&auto_dgas=lch,rsft'
+        surgery = 'link=m3_1&surgery_ch=true&sh=true'
+        torus = 'n_strands=4&num_strands_per_handle=2,2&crossings=1&sh=true&sh_handle_model=laurent'
+        for query, option in (
+                (trefoil, 'aug_fill_na=0'), (trefoil, 'aug_fill_na=1'), (trefoil, 'lin_only'), (trefoil, 'spec_poly'),
+                (trefoil, 'rsft_partition=0'), (trefoil, 'rsft_h1_coefficients'),
+                (trefoil + '&rulings=true', 'ruling_rho=0,1,2'), (surgery, 'simplify'),
+                (surgery, 'surgery_max_weight=5'), (surgery, 'sh_max_weight=5'), (surgery, 'surgery_degrees=0,1'),
+                (surgery, 'sh_degrees=0,1'), (torus, 'sh_loop_class=1,0'), (torus, 'sh_conjugacy_class=u0')):
+            with self.subTest(option):
+                plain = request_label(request_of(query))
+                changed = request_of(f'{query}&{option}' + ('' if '=' in option else '=true'))
+                self.assertEqual(request_label(changed), f'{plain} · {option}')
+        self.assertEqual(request_label(request_of(surgery + '&surgery_max_weight=8&sh_degrees=0-4')),
+                         'm3_1 · surgery CH · SH')
 
     def test_reversed_components_are_named(self):
         for flips, note in (('false,true', 'knot 1 reversed'), ('true,true', 'knots 0, 1 reversed'),
@@ -519,9 +543,44 @@ class TestPages(unittest.TestCase):
             response = self.client.get('/export.json?n_strands=4&crossings=9')
             self.assertEqual(response.status_code, 400)
 
+    def test_csv_keeps_the_warnings(self):
+        """What the page says about how far to trust a number is in the CSV file too."""
+        def rows(query):
+            with app_config():
+                text = self.client.get('/export.csv?' + query).get_data(as_text=True)
+            return list(csv.reader(io.StringIO(text)))
+
+        found = rows('link=m3_1&surgery_ch=true&surgery_max_weight=4&surgery_degrees=0-1&sh=true&sh_max_weight=4')
+        self.assertIn(['surgery CH', 'dim CH_k', '0', '37 (stable: no)'], found)
+        self.assertIn(['surgery CH', 'dim CH_k', '1', '0 (stable: yes)'], found)
+        self.assertIn(['surgery CH', 'action weight at most', '', '4'], found)
+        for section in ('surgery CH', 'SH'):
+            self.assertTrue(any(row[:2] == [section, 'warning'] and 'truncation-limited' in row[3] for row in found))
+        # The reason why something was not computed: the surgery code needs rot = 0
+        found = rows('n_strands=2&crossings=0&surgery_ch=true&sh=true')
+        for section in ('surgery CH', 'SH'):
+            self.assertTrue(any(row[:2] == [section, 'not computed'] and 'rot' in row[3] for row in found))
+        # The ranks for one loop class only
+        torus = '3,4,2,3,1,2,0,1,1,3,2,4,3,5,4,6,5,1,3,4,1,0,2,1,3,2,4,3,0,2,1'
+        found = rows(f'n_strands=8&num_strands_per_handle=2,2&crossings={torus}&sh=true&sh_max_weight=3'
+                     '&sh_degrees=0&sh_handle_model=laurent&sh_loop_class=1,0')
+        self.assertIn(['SH', 'loop_class', '', '[1, 0]'], found)
+
+    def test_csv_says_when_d_squared_is_not_zero(self):
+        data = {'diagram': {'components': []}, 'chords': [], 'dgas': [{
+            'name': 'RSFT', 'coeff_mod': 2, 'generators': [], 'n_augs': 2, 'n_augs_in_all': None, 'max_degree': None,
+            'lin_polys': ['q'], 'bilin_polys': [], 'd_squared_failures': 3}]}
+        self.assertIn('RSFT warning,d^2 != 0,,"for 3 pairs of augmentations, whose polynomials', to_csv(data))
+        data['dgas'][0]['d_squared_failures'] = 0
+        self.assertNotIn('warning', to_csv(data))
+
     def test_python_code_runs(self):
         for query, expected in (('link=m3_1&auto_dgas=lch&rulings=true', 'linearized: [q + 2]'),
-                                ('link=m3_1&lch_signs=true', '{4} -> 1 + {1}/t_0')):
+                                ('link=m3_1&lch_signs=true', '{4} -> 1 + {1}/t_0'),
+                                # With the stability of each rank and the warnings
+                                ('link=m3_1&surgery_ch=true&surgery_max_weight=4&surgery_degrees=0-1',
+                                 'those values and the bounds that use them are truncation-limited.'),
+                                ('link=unknot&auto_dgas=rsft&rsft_algebra=tensor', 'pairs of augmentations with d^2')):
             code = python_code(request_of(query))
             done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=300,
                                   env={'PYTHONPATH': str(Path(__file__).parents[1] / 'src')})
@@ -552,12 +611,12 @@ class TestPages(unittest.TestCase):
         with app_config():
             for sides in ({'a': a, 'b': 'm5_2_1'}, {'a': 'm5_2_1', 'b': a}):
                 _, html = self.get('/compare?' + urlencode(sides))
-                self.assertIn('m5_2_1 · LCH mod 3 · surgery CH</a>', html)
+                self.assertIn('m5_2_1 · LCH mod 3 · surgery CH · surgery_max_weight=4</a>', html)
                 self.assertEqual(html.count('Computed with the options of the other side'), 1)
                 self.assertNotIn('not computed', html)
             # What the side says itself stays, and what belongs to one link is not taken over
             _, html = self.get('/compare?' + urlencode({'a': a, 'b': 'm5_2_1&coeff_mod=2'}))
-            self.assertIn('m5_2_1 · LCH · surgery CH</a>', html)
+            self.assertIn('m5_2_1 · LCH · surgery CH · surgery_max_weight=4</a>', html)
             _, html = self.get('/compare?' + urlencode({
                 'a': 'polyfillable&auto_dgas=rsft&rsft_partition=0,1&orientation_flips=true,false', 'b': 'm3_1'}))
             self.assertIn('m3_1 · RSFT</a>', html)
@@ -697,6 +756,8 @@ class TestPages(unittest.TestCase):
             # Not the links that only have these characters in their names, such as L6a3_1
             self.assertEqual([item['name'] for item in found['links']], ['m3_1'])
         self.assertIn('only links that may be its mirror: K9_46 from lch.sage', self.error_of('link=9_46')[0])
+        self.assertIn("No link here is called 'L9n1{0}': the names here do not say which orientation",
+                      self.error_of('link=L9n1{0}')[0])
         self.assertEqual(json.loads(self.client.get('/api/search?q=trefoil').data)['about'], '')
         # A saved result says it too
         with app_config():
@@ -732,6 +793,24 @@ class TestPages(unittest.TestCase):
                 '', '', 1.0, code='older code')
             _, html = self.get('/similar?link=m3_1&auto_dgas=lch')
         self.assertNotIn('<li>', html[html.index('</h1>'):])
+
+    def test_similar_needs_every_shared_invariant(self):
+        """m5_2_1 and m3_1 have the same tb and rot, but other polynomials."""
+        with app_config():
+            self.get('/?link=m3_1&auto_dgas=lch')
+            _, html = self.get('/similar?link=m5_2_1&auto_dgas=lch')
+            self.assertIn('saved results agrees', html)
+            self.assertNotIn('<li>', html[html.index('</h1>'):])
+            _, html = self.get('/compare?a=m3_1&b=m5_2_1')
+            self.assertIn('tb 1, |rot| 0', html)
+
+    def test_similar_says_how_many_results_it_read(self):
+        with app_config(), mock.patch('legendrian_links.web.app.MAX_SIMILAR', 1):
+            self.get('/?link=m3_1&auto_dgas=lch')
+            self.assertNotIn('were compared', self.get('/similar?link=m3_1&auto_dgas=lch')[1])
+            self.get('/?link=m5_2_1&auto_dgas=lch')
+            _, html = self.get('/similar?link=m5_2_1&auto_dgas=lch')
+        self.assertIn('2 saved results have the same tb and |rot|. Only the 1 most recently', html)
 
     def test_drawing_and_editor(self):
         response = self.client.get('/draw.svg?link=m3_1')
@@ -988,6 +1067,37 @@ class TestPages(unittest.TestCase):
             with self.subTest(a=a, options=options):
                 self.assertNotIn('not Legendrian isotopic', self.compared(a, options))
 
+    def test_compare_sees_that_one_side_has_no_augmentations(self):
+        """The unknot has one augmentation and m(10_132) none, over Z/2. Each side lists its answer."""
+        for option in ('', '&spec_poly=true', '&lin_only=true', '&aug_fill_na=1'):
+            for other in ('m10_132_v', 'm10_132_nv'):
+                with self.subTest(option=option, other=other), app_config():
+                    _, html = self.get('/compare?' + urlencode({'a': f'link=unknot&auto_dgas=lch{option}',
+                                                                'b': f'link={other}&auto_dgas=lch'}))
+                    self.assertIn('not Legendrian isotopic', html)
+                    row = html[html.index('<td>LCH over Z/2: has augmentations'):].split('</tr>')[0]
+                    self.assertEqual(re.findall('>(yes|no)<', row), ['yes', 'no'])
+
+    def test_short_lists_of_augmentations_are_no_invariants(self):
+        """aug_fill_na lists only some of the augmentations of this knot, and another diagram of it can list others. So
+        with aug_fill_na on both sides, polynomials that differ prove nothing."""
+        data = compute_results(request_of('link=m8_21&auto_dgas=lch&aug_fill_na=1')).data
+        self.assertLess(data['dgas'][0]['n_augs'], data['dgas'][0]['n_augs_in_all'])
+        self.assertEqual(comparable_invariants(data)['LCH over Z/2: has augmentations'], 'yes')
+        self.assertFalse([name for name in comparable_invariants(data) if 'polynomial' in name])
+        other = copy.deepcopy(data)
+        other['dgas'][0]['lin_polys'] = ['2*q + 2']
+        self.assertFalse(any(row['differ'] for row in compare_rows(data, other)))
+        self.assertIn('LCH over Z/2 (aug_fill_na=1): linearized polynomials', diagram_dependent_values(data))
+
+    def test_the_tensor_algebra_gives_no_invariants(self):
+        """d^2 = 0 can fail in the RSFT tensor algebra, so its values are for reference only."""
+        for link in ('poly_double_trefoil', 'm3_1'):
+            data = compute_results(request_of(f'link={link}&auto_dgas=rsft&rsft_algebra=tensor')).data
+            self.assertEqual(data['dgas'][0]['d_squared_failures'] > 0, link == 'poly_double_trefoil')
+            self.assertFalse([name for name in comparable_invariants(data) if 'RSFT' in name])
+            self.assertTrue([name for name in diagram_dependent_values(data) if 'linearized' in name])
+
     def test_compare_shows_dependent_values_for_reference(self):
         html = self.compared('n_strands=6&crossings=3,2,1,1,4,3,3&auto_dgas=lch', 'reverse_front=true')
         self.assertIn('for reference', html)
@@ -1056,6 +1166,34 @@ class TestPages(unittest.TestCase):
                 self.assertFalse(any('*' in text for text in shown))
                 self.assertEqual([re.sub(r'[_\s]', '', text) for text in shown],
                                  [re.sub(r'[*_\s]', '', text) for text in exported])
+
+    def test_last_pages_that_are_zero_are_a_difference(self):
+        """Hand-made complexes on a, b with the pages X, X, 0 and X, X, X, as the RSFT DGA of a summary. The pair c, e,
+        with d(c) = e, adds one more page and no homology."""
+        data = compute_results(request_of('link=unknot&auto_dgas=rsft&spec_poly=true')).data
+        a, b, c, e = sympy.symbols('a b c e', commutative=False)
+
+        def summary(d_a, extra_page=False):
+            generators = {a: (1, 3, d_a), b: (0, 1, 0), **({c: (3, 4, e), e: (2, 4, 0)} if extra_page else {})}
+            dga = ll.algebra.DGA(
+                gradings={g: degree for g, (degree, _, _) in generators.items()},
+                filtration_levels={g: level for g, (_, level, _) in generators.items()},
+                differentials={g: ll.algebra.Differential(d) for g, (_, _, d) in generators.items()},
+                coeff_mod=2, spec_poly=True)
+            return {**data, 'dgas': [dga_data(get_dga_context(dga, 'RSFT'))]}
+
+        names = [f'RSFT over Z/2 (spec_poly): {kind} polynomials' for kind in ('linearized', 'bilinearized')]
+        for d_a, d_other in ((0, b), (b, 0), (0, 0), (b, b)):
+            for extra_page in (False, True):
+                with self.subTest(d_a=d_a, d_other=d_other, extra_page=extra_page):
+                    rows = compare_rows(summary(d_a), summary(d_other, extra_page))
+                    self.assertEqual([row['name'] for row in rows if row['differ']], names if d_a != d_other else [])
+
+    def test_spec_poly_with_a_rotation_number(self):
+        with app_config():
+            status, html = self.get('/?n_strands=4&crossings=0,1&auto_dgas=lch,rsft&spec_poly=true')
+        self.assertEqual(status, 400)
+        self.assertIn('spec_poly needs a Z-graded RSFT DGA, but the rotation numbers -1 grade it mod 2', html)
 
     def test_repeated_pages_are_not_a_difference(self):
         """spec_poly gives 2pq and 2pqr + 2pq for these two plats of one link: the second repeats its last page."""

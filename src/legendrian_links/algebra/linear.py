@@ -11,7 +11,7 @@ import sympy
 from .. import polynomials
 
 if TYPE_CHECKING:
-    from numpy import float64, int64, ndarray
+    from numpy import int64, ndarray
     from sympy.core.expr import Expr
     from sympy.core.symbol import Symbol
 
@@ -74,6 +74,16 @@ def _rational_array(a: ndarray) -> ndarray:
     out = np.empty(a.shape, dtype=object)
     for index, value in np.ndenumerate(a):
         out[index] = sympy.Rational(value)
+    return out
+
+
+def _exact_array(a: ndarray) -> ndarray:
+    """An object array with the values of a as Python integers, and as sympy Rationals where they are not whole. Unlike
+    those of an int64 array, the entries can grow without limit."""
+    out = np.empty(a.shape, dtype=object)
+    for index, value in np.ndenumerate(a):
+        exact = sympy.Rational(value)
+        out[index] = int(exact) if exact.is_Integer else exact
     return out
 
 
@@ -158,14 +168,21 @@ class Matrix:
     ref_q: Matrix such that ref_q * ref = self
     ref_q_inv: Inverse of ref_q
     ref_form: Is the matrix REF (row echelon form) or RREF (reduced row echeleon form)?
+
+    With coeff_mod=0 the computations are exact, with Python integers and rationals, so that no entry can overflow.
     """
     REF = 'REF'
     RREF = 'RREF'
+    # From this modulus on, a product of two residues could pass the limits of int64 and float64 arrays
+    LARGE_MODULUS = 2 ** 20
 
     def __init__(self, values: Sequence[ndarray | list[int]] | ndarray, coeff_mod: int = 0) -> None:
-        self.values = np.array(values)
+        self._exact = coeff_mod == 0 or coeff_mod >= self.LARGE_MODULUS
+        self.values = np.array(values, dtype=object if self._exact else None)
         if self.values.ndim != 2:
             raise ValueError(f'Matrix has unfriendly shape {self.values.shape}')
+        if self._exact:
+            self.values = _exact_array(self.values)
         self.n_rows, self.n_cols = self.values.shape
         self.coeff_mod = coeff_mod
         self._weird_shape = False
@@ -273,9 +290,8 @@ class Matrix:
         ref = self.values.copy()
         ref_q = np.identity(self.n_rows)
         ref_q_inv = np.identity(self.n_rows)
-        if ref.dtype == object:
-            # exact rationals (from a kernel over Q): keep the change of basis exact too
-            ref, ref_q, ref_q_inv = (_rational_array(a) for a in (ref, ref_q, ref_q_inv))
+        if self._exact or ref.dtype == object:
+            ref, ref_q, ref_q_inv = (_exact_array(a) for a in (ref, ref_q, ref_q_inv))
         self._n_swaps = 0
         row_num = 0
         col_num = 0
@@ -344,7 +360,7 @@ class Matrix:
         pivot_indices = sorted(self.ref_pivot_indices, key=lambda t: t[0], reverse=True)
         for i in self.ref_free_indices:
             free_column = self.ref.values[:, i].copy()
-            v = np.zeros(self.n_cols, dtype=object if self.coeff_mod == 0 else float)
+            v = np.zeros(self.n_cols, dtype=object if self._exact else float)
             v[i] = 1
             relevant_pivots = [[r, c] for r, c in pivot_indices if c < i]
             for r, c in relevant_pivots:
@@ -361,8 +377,8 @@ class Matrix:
         """Return True or False for if the matrix is square"""
         return self.n_rows == self.n_cols
 
-    def det(self) -> float64:
-        """Return determinant of matrix as element of Z/coeff_mod"""
+    def det(self) -> Any:
+        """Return determinant of matrix as element of Z/coeff_mod, exactly over Q when coeff_mod is 0"""
         if not self.is_square():
             raise ValueError("Trying to compute det of non-square matrix")
         if self._det is None:
@@ -530,15 +546,18 @@ class LinearMap:
         self.domain_symbols = sorted(self.coeff_dict.keys(), key=str)
 
     def _set_matrix(self) -> None:
-        """Column i holds the coefficients of the image of domain_symbols[i], one row per range symbol.
-        The expressions should be linear in the range symbols; any other terms are ignored."""
-        # The integer dtype avoids float arithmetic errors
-        values = np.zeros((len(self.range_symbols), len(self.domain_symbols)), dtype=np.int64)
+        """Column i holds the coefficients of the image of domain_symbols[i], one row per range symbol: exact rational
+        numbers over Q, and residues mod coeff_mod. The expressions should be linear in the range symbols; any other
+        terms are ignored."""
+        # Python integers and rationals, so that nothing is rounded or cut off
+        values = np.zeros((len(self.range_symbols), len(self.domain_symbols)), dtype=object)
         row_index = {s: j for j, s in enumerate(self.range_symbols)}
         for i, symbol in enumerate(self.domain_symbols):
             coeffs = sympy.expand(sympy.sympify(self.coeff_dict[symbol])).as_coefficients_dict()
             for monom, coeff in coeffs.items():
                 j = row_index.get(monom)
                 if j is not None:
-                    values[j][i] = int(coeff)
+                    values[j][i] = residue(coeff, self.coeff_mod) if self.coeff_mod else sympy.Rational(coeff)
+        if self.coeff_mod:
+            values = values.astype(np.int64 if self.coeff_mod < Matrix.LARGE_MODULUS else object)
         self.matrix = Matrix(values=values, coeff_mod=self.coeff_mod)

@@ -1,3 +1,4 @@
+import random
 import unittest
 
 import numpy as np
@@ -442,6 +443,15 @@ class TestSparseSpectralSequence(unittest.TestCase):
         ):
             self.assertEqual(sympy.expand(algebra.trim_repeated_pages(polynomial) - expected), 0, polynomial)
 
+    def test_last_pages_that_are_zero(self):
+        """X, X, 0 is not X on every page, but it is X, X, 0, 0."""
+        p, r = algebra.FILTRATION_VAR, algebra.PAGE_VAR
+        key = algebra.pages_key
+        self.assertEqual(len({key(p + p * r, 3), key(p + p * r, 4)}), 1)
+        self.assertEqual(len({key(p, 1), key(p + p * r, 2), key(p + p * r + p * r ** 2, 3)}), 1)
+        self.assertEqual(len({key(p, 1), key(p, 2), key(p + p * r, 3)}), 3)
+        self.assertEqual((key(sympy.Integer(0), 1), key(sympy.Integer(0), 5)), ('0', '0'))
+
     def test_pages_of_two_diagrams_of_one_link(self):
         """The number of pages is the number of filtration levels, which here is 1 on one plat of an isotopy class and
         2 on another. The polynomials agree without the repeated last page."""
@@ -478,6 +488,65 @@ class TestMatrixKernel(unittest.TestCase):
                 for v in kernel:
                     image = [sum(int(values[i, j]) * v[j] for j in range(n_cols)) for i in range(n_rows)]
                     self.assertTrue(all((x % p if p else x) == 0 for x in image), (p, values, v))
+
+
+class TestExactArithmetic(unittest.TestCase):
+    """Over Z and Q, and modulo large primes, no entry may be rounded, cut off or overflow."""
+
+    @staticmethod
+    def product(n, inner):
+        """An n x n matrix of rank at most inner."""
+        rng = random.Random(0)
+        a = [[rng.randint(-1, 1) for _ in range(inner)] for _ in range(n)]
+        b = [[rng.randint(-1, 1) for _ in range(n)] for _ in range(inner)]
+        return [[sum(x * y for x, y in zip(row, column, strict=True)) for column in zip(*b, strict=True)]
+                for row in a]
+
+    def test_rank_with_large_entries_on_the_way(self):
+        """The entries of the matrix are small, but those of its row reduction pass 2^63."""
+        values = self.product(33, 31)
+        self.assertLess(max(abs(x) for row in values for x in row), 20)
+        self.assertEqual(algebra.Matrix(values, coeff_mod=0).rank_im(), 31)
+        x = [sympy.Symbol(f'x{i}', commutative=False) for i in range(33)]
+        y = [sympy.Symbol(f'y{i}', commutative=False) for i in range(33)]
+        d = {x[j]: algebra.Differential(sum(values[i][j] * y[i] for i in range(33)), coeff_mod=0) for j in range(33)}
+        d.update({s: algebra.Differential(0, coeff_mod=0) for s in y})
+        chain = algebra.ChainComplex({**dict.fromkeys(x, 1), **dict.fromkeys(y, 0)}, d)
+        self.assertTrue(poly_equal(chain.poincare_poly(), 2 * algebra.DEGREE_VAR + 2))
+
+    def test_determinant(self):
+        rng = random.Random(1)
+        values = [[rng.randint(-9, 9) for _ in range(20)] for _ in range(20)]
+        exact = sympy.Matrix(values).det()
+        self.assertGreater(abs(exact), 2 ** 63)
+        self.assertEqual(algebra.Matrix(values, coeff_mod=0).det(), exact)
+        self.assertEqual(algebra.Matrix([[2 ** 40, 1], [1, 2 ** 40]], coeff_mod=0).det(), 2 ** 80 - 1)
+
+    def test_large_prime(self):
+        p = 2 ** 61 - 1
+        matrix = algebra.Matrix([[p - 1, 2], [3, p - 5]], coeff_mod=p)
+        self.assertEqual(matrix.det(), (5 - 6) % p)
+        self.assertEqual(algebra.Matrix([[p - 1, 2], [1, p - 2]], coeff_mod=p).rank_im(), 1)
+
+    def complex_with(self, kind, expression, **options):
+        a, b, c = sympy.symbols('a b c', commutative=False)
+        d = {a: expression(b, c), b: 0, c: 0}
+        return kind({a: 1, b: 0, c: 0}, {g: algebra.Differential(x, coeff_mod=0) for g, x in d.items()}, **options)
+
+    def test_fractions(self):
+        """d(a) = b/2 is not 0: ChainComplex counts it, and SpectralSequence, which works over Z, refuses it."""
+        def half(b, c):
+            return b / 2
+        self.assertEqual(self.complex_with(algebra.ChainComplex, half).poincare_poly(), 1)
+        with self.assertRaisesRegex(ValueError, 'coefficient 1/2, which is not an integer'):
+            self.complex_with(algebra.SpectralSequence, half, coeff_mod=0, filtration_levels=dict.fromkeys(
+                sympy.symbols('a b c', commutative=False), 1))
+
+    def test_terms_that_are_not_linear(self):
+        for expression in (lambda b, c: b * c, lambda b, c: b + 1):
+            with self.assertRaisesRegex(ValueError, 'not a multiple of a generator'):
+                self.complex_with(algebra.SpectralSequence, expression, coeff_mod=0, filtration_levels=dict.fromkeys(
+                    sympy.symbols('a b c', commutative=False), 1))
 
 
 def _reduce_rows(vectors, p):
