@@ -204,8 +204,8 @@ class ResultStore:
         return [SavedResult(*row) for row in rows]
 
     def with_classical(self, classical: str, limit: int = 200, code: str | None = None) -> list[SavedResult]:
-        """Saved results with the given classical invariants (see compute.classical_invariants), with their data.
-        With code, only results that code computed."""
+        """Saved results with the given classical invariants (see compute.classical_invariants), with their data: the
+        most recently used ones, at most limit. With code, only results that code computed."""
         if self.path is None:
             return []
         where, params = ('classical = ? AND code = ?', [classical, code]) if code is not None else \
@@ -221,11 +221,12 @@ class ResultStore:
             results.append(result)
         return results
 
-    def count(self, code: str | None = None) -> int:
-        """How many results are saved (with code, how many that code computed)."""
+    def count(self, code: str | None = None, classical: str | None = None) -> int:
+        """How many results are saved; with code, how many that code computed, and with classical, how many have these
+        classical invariants."""
         if self.path is None:
             return 0
+        given = {name: value for name, value in (('code', code), ('classical', classical)) if value is not None}
+        where = ' AND '.join(f'{name} = ?' for name in given) or '1'
         with self._connect() as db:
-            if code is None:
-                return int(db.execute('SELECT COUNT(*) FROM results').fetchone()[0])
-            return int(db.execute('SELECT COUNT(*) FROM results WHERE code = ?', (code,)).fetchone()[0])
+            return int(db.execute(f'SELECT COUNT(*) FROM results WHERE {where}', [*given.values()]).fetchone()[0])

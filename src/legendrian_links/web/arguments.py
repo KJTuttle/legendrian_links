@@ -579,9 +579,43 @@ def reversed_note(req: LinkRequest) -> str:
     return f"knot{'s' if len(knots) > 1 else ''} {', '.join(knots)} reversed" if knots else ''
 
 
+def changed_options(req: LinkRequest) -> list[str]:
+    """The options that change what a request computes and are not at their defaults, as URL arguments such as
+    aug_fill_na=1 (the name alone for a switch). Only options that this request uses, and that request_label does not
+    name in another way."""
+    def comma_list(numbers: Iterable[int]) -> str:
+        return ','.join(map(str, numbers))
+
+    switches = [('lin_only', req.lin_only and (req.lch or req.rsft)),
+                ('spec_poly', req.spec_poly and (req.lch or req.rsft)),
+                ('rsft_h1_coefficients', req.rsft_h1_coefficients and req.rsft),
+                ('simplify', req.simplify and (req.surgery or req.sh))]
+    options = [name for name, on in switches if on]
+    if req.aug_fill_na is not None and (req.lch or req.rsft):
+        options.append(f'aug_fill_na={req.aug_fill_na}')
+    if req.rsft_partition and req.rsft:
+        options.append(f"rsft_partition={'|'.join(map(comma_list, req.rsft_partition))}")
+    if req.ruling_rhos and comma_list(req.ruling_rhos) != DEFAULT_RULING_RHOS:
+        options.append(f'ruling_rho={comma_list(req.ruling_rhos)}')
+    if req.surgery and req.surgery_max_weight != SURGERY_DEFAULT_MAX_WEIGHT:
+        options.append(f'surgery_max_weight={req.surgery_max_weight}')
+    if req.surgery and req.surgery_degrees != parse_degrees(SURGERY_DEFAULT_DEGREES):
+        options.append(f'surgery_degrees={comma_list(req.surgery_degrees)}')
+    if req.sh and req.sh_max_weight != SH_DEFAULT_MAX_WEIGHT:
+        options.append(f'sh_max_weight={req.sh_max_weight}')
+    if req.sh and req.sh_degrees != parse_degrees(SH_DEFAULT_DEGREES):
+        options.append(f'sh_degrees={comma_list(req.sh_degrees)}')
+    if req.sh and req.sh_loop_class is not None:
+        options.append(f'sh_loop_class={comma_list(req.sh_loop_class)}')
+    if req.sh and req.sh_conjugacy_class is not None:
+        options.append(f'sh_conjugacy_class={req.sh_conjugacy_class}')
+    return options
+
+
 def request_label(req: LinkRequest, export: bool = False) -> str:
-    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings'. The exports keep their own
-    form, without the reversed components; see also diagram_name."""
+    """What a request computes, for menus and lists, such as 'm3_1 · LCH mod 3 · rulings', with the options that are not
+    at their defaults (changed_options). The exports keep their own form, without these and the reversed components;
+    see also diagram_name."""
     parts = [diagram_name(req, export=export)]
     if req.n_copy > 1:
         parts.append(f"{req.n_copy}-copy")
@@ -603,6 +637,8 @@ def request_label(req: LinkRequest, export: bool = False) -> str:
         parts.append('surgery CH')
     if req.sh:
         parts.append('SH' if not req.strands_per_handle else f"SH {req.sh_handle_model}")
+    if not export:
+        parts += changed_options(req)
     return ' · '.join(parts)
 
 

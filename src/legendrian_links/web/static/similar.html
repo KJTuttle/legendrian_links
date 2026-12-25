@@ -19,7 +19,11 @@
   {% endfor %}
 </ul>
 {% else %}
-<p>{% if n_saved == 1 %}No other result is saved yet.{% else %}None of the {{ n_saved }} saved results agrees with it on every invariant both computed.{% endif %}</p>
+<p>{% if n_saved == 1 %}No other result is saved yet.{% else %}{% if n_searched < n_same_classical %}None of the {{ n_searched }} results compared{% else %}None of the {{ n_saved }} saved results{% endif %} agrees with it on every invariant both computed.{% endif %}</p>
+{% endif %}
+{% if n_searched < n_same_classical %}
+<p class="note">{{ n_same_classical }} saved results have the same tb and |rot|. Only the {{ n_searched }} most recently
+  used ones were compared, so others may agree too.</p>
 {% endif %}
 <details>
   <summary>The invariants compared</summary>

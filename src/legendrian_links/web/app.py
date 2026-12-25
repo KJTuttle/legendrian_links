@@ -631,6 +631,10 @@ def compare() -> Response:
     return make_response(page, status)
 
 
+# How many saved results with the same tb and |rot| /similar reads, the most recently used first
+MAX_SIMILAR = 200
+
+
 @APP.route('/similar')
 def similar() -> Response:
     """Saved results that agree with the result of the URL arguments on every invariant both have (and have the same
@@ -651,7 +655,9 @@ def similar() -> Response:
     mine, my_keys = comparable_invariants(result.data), comparison_keys(result.data)
     own_key = request_key(req, APP.config['CODE_FINGERPRINT'])
     matches = []
-    for item in store.with_classical(classical_invariants(result.data), code=APP.config['CODE_FINGERPRINT']):
+    code, classical = APP.config['CODE_FINGERPRINT'], classical_invariants(result.data)
+    candidates = store.with_classical(classical, limit=MAX_SIMILAR, code=code)
+    for item in candidates:
         if item.key == own_key or item.data is None:
             continue
         their_keys = comparison_keys(item.data)
@@ -660,7 +666,8 @@ def similar() -> Response:
             matches.append({'label': item.label, 'query': item.query, 'shared': shared})
     matches.sort(key=lambda m: -len(m['shared']))
     page = SIMILAR_TEMPLATE.render(label=request_label(req), query=query, matches=matches, mine=mine,
-                                   n_saved=store.count(APP.config['CODE_FINGERPRINT']), store_enabled=store.enabled)
+                                   n_saved=store.count(code), store_enabled=store.enabled,
+                                   n_searched=len(candidates), n_same_classical=store.count(code, classical))
     return make_response(page, 200)
 
 

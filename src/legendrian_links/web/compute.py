@@ -339,11 +339,10 @@ def get_surgery_context(pd: ll.PlatDiagram, max_weight: int, degrees: list[int],
             "stable": "yes" if result.h_stable[k] else "no",
             "c": result.c[k],
             "ch": str(upper) if lower == upper else f"{lower} to {upper}",
+            # Whether every h that the bounds use is stable: h_k, and h_(k - 1) when c_k is not 0
+            "ch_stable": "yes" if result.h_stable[k] and (result.c[k] == 0 or result.h_stable[k - 1]) else "no",
         })
     output["rows"] = rows
-    # The degrees whose bounds on dim CH_k(X) use an h that is not stable: h_k, and h_(k - 1) when c_k is not 0
-    output["unstable_ch"] = [k for k in result.degrees
-                             if not (result.h_stable[k] and (result.c[k] == 0 or result.h_stable[k - 1]))]
     output["warnings"] = result.warnings
     return output
 
@@ -509,13 +508,14 @@ class InvariantEntry(NamedTuple):
 
 
 def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
-    """The components, the (bi)linearized polynomials of each DGA and the ruling polynomials of a summary. An entry is
-    not an invariant of the unoriented Legendrian link when it depends on
+    """The components, whether each DGA has augmentations, its (bi)linearized polynomials, and the ruling polynomials
+    of a summary. An entry is not an invariant of the unoriented Legendrian link when it depends on
 
     - the relative Maslov potentials of the components of a link, which the code reads off the diagram: the LCH
-      polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho other than 1;
+      augmentations and their polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho
+      other than 1;
     - which augmentations are listed (aug_fill_na);
-    - complexes with d^2 != 0 (rsft_algebra=tensor), whose polynomials are not homology."""
+    - the RSFT tensor algebra (rsft_algebra=tensor), where d^2 = 0 can fail, so that it need not be a DGA."""
     request, pairs = data['request'], _tb_and_abs_rot(data)
     is_link = len(pairs) > 1
     entries: list[InvariantEntry] = []
@@ -535,20 +535,22 @@ def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
         options = [f"rsft_algebra={algebra}"] if algebra != 'commutative' else []
         options += ['rsft_h1_coefficients'] if rsft and request.get('rsft_h1_coefficients') else []
         options += [f"rsft_partition={'|'.join(','.join(map(str, block)) for block in partition)}"] if partition else []
+        ring = f"{dga['name']} over Z/{dga['coeff_mod']}" if dga['coeff_mod'] else f"{dga['name']} over Z"
+        invariant = not (partition or algebra == 'tensor' or (is_link and not rsft))
+        # Both answers are listed, or a link with augmentations and one without would have nothing to compare. The
+        # options below only change the polynomials, or how many augmentations are listed, so they are not in the name
+        where = f"{ring} ({', '.join(options)})" if options else ring
+        add(f"{where}: has augmentations", 'yes' if dga['n_augs'] else 'no', invariant)
+        partial = dga['n_augs_in_all'] is not None
         options += ['spec_poly'] if request.get('spec_poly') else []
         options += [f"degrees at most {dga['max_degree']}"] if dga['max_degree'] is not None else []
-        partial = dga['n_augs_in_all'] is not None
         options += [f"aug_fill_na={request.get('aug_fill_na')}"] if partial else []
-        where = f"{dga['name']} over Z/{dga['coeff_mod']}" if dga['coeff_mod'] else f"{dga['name']} over Z"
-        where += f" ({', '.join(options)})" if options else ''
-        invariant = not (partial or partition or dga['d_squared_failures'] or (is_link and not rsft))
-        if dga['n_augs'] == 0:
-            add(f"{where}: has augmentations", 'no', invariant)
-            continue
+        where = f"{ring} ({', '.join(options)})" if options else ring
+        invariant = invariant and not (partial or dga['d_squared_failures'])
         for key, kind in (('lin_polys', 'linearized'), ('bilin_polys', 'bilinearized')):
-            if dga[key]:
-                add(f"{where}: {kind} polynomials", ', '.join(sorted(dga[key])), invariant,
-                    ', '.join(sorted(dga.get(f'{key}_trimmed') or dga[key])))
+            if dga[key] or (dga[key] is not None and not dga['n_augs']):
+                add(f"{where}: {kind} polynomials", ', '.join(sorted(dga[key])) or 'none', invariant,
+                    ', '.join(sorted(dga.get(f'{key}_trimmed') or dga[key])) or 'none')
     for row in data.get('rulings') or []:
         add(f"ruling polynomial, rho = {row['rho']}", row['polynomial'] or row['reason'],
             not is_link or row['rho'] == 1)
@@ -573,8 +575,8 @@ def diagram_dependent_values(data: dict[str, Any]) -> dict[str, Any]:
     return {entry.name: entry.value for entry in _invariant_entries(data) if not entry.invariant}
 
 
-# What /compare calls the stable column of the symplectic homology table
-SH_STABILITY = {'yes': 'stable', 'no': 'not stable', 'proven': 'proven'}
+# What /compare calls the stable column of the surgery and symplectic homology tables
+STABILITY = {'yes': 'stable', 'no': 'not stable', 'proven': 'proven'}
 
 
 def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
@@ -584,13 +586,13 @@ def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
     output: dict[str, Any] = {}
     surgery = data.get('surgery') or {}
     for row in surgery.get('rows', []):
-        stable = 'not stable' if row['k'] in surgery['unstable_ch'] else 'stable'
-        output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = f"{row['ch']} ({stable})"
+        output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = (
+            f"{row['ch']} ({STABILITY[row['ch_stable']]})")
     sh = data.get('sh') or {}
     where = ', '.join(f"{key} {sh[key]}" for key in ('handle_model', 'loop_class', 'conjugacy_class') if sh.get(key))
     for row in sh.get('rows', []):
         output[f"rank SH^{row['sh_degree']} (weight at most {sh['max_weight']}{', ' + where if where else ''})"] = (
-            f"{row['rank']} ({SH_STABILITY[row['stable']]})")
+            f"{row['rank']} ({STABILITY[row['stable']]})")
     return output
 
 
