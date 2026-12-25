@@ -3,7 +3,8 @@
 
 Names follow the Knot Atlas: the Rolfsen table for knots, where 3_1 is the left-handed trefoil and m3_1 or m(3_1) its
 mirror, and the Thistlethwaite table for links. The K names of the examples come from lch.sage, which does not say which
-mirror image each one is. A link is never found as its mirror: the mirror is only suggested, and labeled."""
+mirror image each one is. A link is never found as its mirror: the mirror is only suggested, and labeled. For a name of
+LinkInfo with an orientation, as in L9n1{0}, everything found is only suggested."""
 from __future__ import annotations
 
 import re
@@ -63,10 +64,15 @@ class TableName(NamedTuple):
     entry: str             # what tells entries with the same name apart, such as 1 or nv, else ''
 
 
+# LinkInfo writes which components are reversed in braces after the name of a link: L9n1{0}, L6a4{1,0}
+ORIENTATION = re.compile(r'(l\d+[an]\d+)\s*(\{[01](?:\s*,\s*[01])*\})', re.IGNORECASE)
+
+
 def plain_form(text: str) -> str:
-    """A name without its capitals, spaces and parentheses, or the $ and braces of LaTeX, and with subscript digits
-    written after _: M(3_1), $m(3_{1})$ and m3 with a subscript 1 are all m3_1."""
-    lowered = re.sub(r'[\u2080-\u2089]+', lambda digits: '_' + unicodedata.normalize('NFKC', digits[0]), text)
+    """A name without its capitals, spaces and parentheses, the $ and braces of LaTeX or the orientation of LinkInfo,
+    and with subscript digits written after _: M(3_1), $m(3_{1})$ and m3 with a subscript 1 are all m3_1."""
+    lowered = re.sub(r'[\u2080-\u2089]+', lambda digits: '_' + unicodedata.normalize('NFKC', digits[0]),
+                     ORIENTATION.sub(r'\1', text))
     return re.sub(r'[\s(){}$]', '', lowered).lower()
 
 
@@ -116,11 +122,13 @@ def mirror_note(name: str) -> str:
 
 def find_names(text: str) -> list[Found]:
     """The entries with this name, which can be an entry's own, one of a table or a common one, then those that may be
-    suggested instead: its mirrors, and entries that may be."""
+    suggested instead: its mirrors, and entries that may be. The entries do not say which orientation of LinkInfo they
+    have, so for a name with one they are all only suggested."""
     own = ENTRIES.get(plain_form(text))
     asked = [parts for name in COMMON_NAMES.get(common_form(text), (text,)) if (parts := read_table_name(name))]
     if not asked:
         return [Found(own, LINK_NAMES[own]['note'], same=True, mirror=False)] if own else []
+    oriented = ORIENTATION.search(text) is not None
     found = []
     for name, (table, mirror, entry) in TABLE_NAMES.items():
         if table != asked[0].table or asked[0].entry not in ('', entry):
@@ -128,10 +136,10 @@ def find_names(text: str) -> list[Found]:
         same = name == own if own else table in OWN_MIRRORS or mirror in [parts.mirror for parts in asked]
         note = LINK_NAMES[name]['note']
         if same and not (mirror and len(asked) > 1):
-            found.append(Found(name, note, same, mirror=False))
+            found.append(Found(name, note, not oriented, mirror=False))
         else:
-            found.append(Found(name, f'{mirror_note(name)}; {note}' if same else mirror_note(name), same,
-                               mirror=mirror is not None))
+            found.append(Found(name, f'{mirror_note(name)}; {note}' if same else mirror_note(name),
+                               same and not oriented, mirror=mirror is not None))
     return sorted(found, key=lambda item: not item.same)
 
 

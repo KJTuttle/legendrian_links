@@ -136,6 +136,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 - **Searching:** the menu lists links with a name, or a word in their name or description, that starts with what you type. So `double trefoil` finds `poly_double_trefoil`, but `3_1` does not find `L6a3_1`. Numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
 - **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
 - **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
+- **Orientations:** LinkInfo writes one in braces, as in `L9n1{0}`. The names here do not say which orientation a link has, so this only suggests the `L9n1` links and their mirrors.
 - **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
 
 ### What the results page shows

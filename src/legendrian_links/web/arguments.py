@@ -13,7 +13,16 @@ from typing import Any
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.rsft import RSFT_ONE_HANDLES_MESSAGE
 from legendrian_links.surgery import parse_degrees
-from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, entry_called, find_names, has_words, plain_form
+from legendrian_links.web.names import (
+    LINK_NAMES,
+    NAMING_NOTE,
+    ORIENTATION,
+    Found,
+    entry_called,
+    find_names,
+    has_words,
+    plain_form,
+)
 
 # What a bare / shows, as URL arguments
 HOME_ARGS = {'link': 'm3_1', 'auto_dgas': 'lch'}
@@ -291,6 +300,9 @@ def unused_name(name: str) -> BadRequest:
     same = [item for item in found if item.same]
     if same:
         return BadRequest(f"{len(same)} links here are called {name!r}. Choose one", 'link', choices=same)
+    if found and ORIENTATION.search(name):
+        return BadRequest(f"No link here is called {name!r}: the names here do not say which orientation a link has. "
+                          "These may be it, its mirror, or either with another orientation", 'link', choices=found)
     if found:
         near = 'its mirror' if all(item.mirror for item in found) else 'links that may be its mirror'
         return BadRequest(f"No link here is called {name!r}, only {near}", 'link', choices=found)
