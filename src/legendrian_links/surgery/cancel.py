@@ -97,15 +97,15 @@ def _find_pairs(names: Iterable[str], degrees: dict[str, int], weights: dict[str
             yield a, b, coeff, rest
 
 
-def _substitute(terms: list[tuple[int, tuple[str, ...]]], b: str,
-                replacement: list[tuple[int, tuple[str, ...]]]) -> list[tuple[int, tuple[str, ...]]]:
-    """Apply the algebra map b -> replacement (a list of (coefficient, word)) to a list of (coefficient, word). No sign
-    is needed, since the replacement is homogeneous of the degree of b."""
+def _substitute(terms: list[tuple[Any, tuple[str, ...]]], b: str,
+                replacement: Sequence[tuple[int, tuple[str, ...]]]) -> list[tuple[Any, tuple[str, ...]]]:
+    """Apply the algebra map b -> replacement (a list of (coefficient, word)) to a list of (coefficient, word), with
+    integers or fractions. No sign is needed, since the replacement is homogeneous of the degree of b."""
     if not any(b in word for _, word in terms):
         return terms
-    out: defaultdict[tuple[str, ...], int] = defaultdict(int)
+    out: defaultdict[tuple[str, ...], Any] = defaultdict(int)
     for coeff, word in terms:
-        partial: list[tuple[int, tuple[str, ...]]] = [(coeff, ())]
+        partial: list[tuple[Any, tuple[str, ...]]] = [(coeff, ())]
         for letter in word:
             if letter == b:
                 partial = [(c1 * c2, w1 + w2) for c1, w1 in partial for c2, w2 in replacement]
@@ -186,7 +186,7 @@ class AcyclicityCertificate:
     Then every class of H(A) that starts or ends at component i is zero (z = e_i z = d(x z) for a cycle z)."""
     component: int
     x: tuple                  # ((Fraction coefficient, word of names), ...), with d x = e_i
-    max_weight: int           # the weight cap within which x was found
+    max_weight: int           # the weight cap within which x was found (in the smaller DGA, for lift_certificate)
 
 
 def _loop_words(dga: QuiverDGA, weights: Sequence[int], component: int, degree: int,
@@ -216,6 +216,11 @@ def _loop_words(dga: QuiverDGA, weights: Sequence[int], component: int, degree: 
         if gens[first].top == component and weights[first] <= max_weight:
             extend((first,), weights[first], gens[first].degree)
     return None if max_words is not None and n_words > max_words else found
+
+
+def too_many_loop_words(dga: QuiverDGA, component: int, max_weight: int, max_words: int) -> bool:
+    """Whether acyclicity_certificate(dga, max_weight, component=component, max_words=max_words) stops at max_words."""
+    return _loop_words(dga, action_weights(dga), component, 1, max_weight, max_words) is None
 
 
 def _solve(columns: list[dict[Any, int]], target: dict[Any, int]) -> dict[int, Fraction] | None:
@@ -310,6 +315,88 @@ def check_certificate(dga: QuiverDGA, certificate: AcyclicityCertificate) -> boo
         for w, v in dga.apply_differential(word).items():
             total[w] += coeff * v
     return {w: v for w, v in total.items() if v} == {(): Fraction(1)}
+
+
+# A sum of words of names, as {word: coefficient}
+_Chain = dict[tuple[str, ...], Fraction]
+
+
+def lift_certificate(dga: QuiverDGA, cancellation: CancellationResult,
+                     certificate: AcyclicityCertificate) -> AcyclicityCertificate:
+    """The certificate for dga that comes from one for the smaller DGA cancellation.dga, where cancellation is
+    cancel(dga): x' with d'x' = e_i gives x with d x = e_i in dga itself. check_certificate can check it.
+
+    The pairs are put back one at a time, the last one first. In the DGA with the pair (a, b), let B = d a = lam b + v,
+    and write b as lam B + pi(b). The words without a and B are those of the smaller DGA, so z = d x' - e_i is a cycle
+    in which every word contains a or B. On such words let h replace the first of these letters by a if it is B, as in
+    h(u B w) = (-1)^|u| u a w, and give 0 if it is a. Then d h + h d is the identity plus words in which the letters
+    before the first a or B weigh less. So z - d(h z) is again such a cycle, with less weight before the first a or B,
+    and after finitely many steps nothing is left: z = d y, and x = x' - y.
+
+    :raises ValueError: when certificate is not one for cancellation.dga
+    """
+    degrees = {g.name: g.degree for g in dga.generators}
+    names = [g.name for g in dga.generators]
+    diff = {g.name: [(coeff, tuple(names[c] for c in word)) for coeff, word in terms]
+            for g, terms in zip(dga.generators, dga.differential, strict=True)}
+    stages = []
+    for pair in cancellation.pairs:
+        stages.append((pair, diff))
+        diff = {x: [(c, w) for c, w in _substitute(terms, pair.b, pair.substitution) if pair.a not in w]
+                for x, terms in diff.items() if x not in (pair.a, pair.b)}
+    x: _Chain = {word: Fraction(coeff) for coeff, word in certificate.x}
+    for pair, before in reversed(stages):
+        x = _lift_through_pair(x, pair, before, degrees)
+    terms = tuple((x[word], word) for word in sorted(x, key=lambda word: (len(word), word)))
+    return AcyclicityCertificate(certificate.component, terms, certificate.max_weight)
+
+
+def _lift_through_pair(x: _Chain, pair: CancelledPair, diff: dict[str, list[tuple[int, tuple[str, ...]]]],
+                       degrees: dict[str, int]) -> _Chain:
+    """One step of lift_certificate: from x' without the pair to x with it. diff is the differential with the pair."""
+    a, b = pair.a, pair.b
+    boundary = 'd ' + a        # the letter B; no generator has this name, since names contain no space
+    to_boundary = [(pair.sign, (boundary,)), *pair.substitution]
+    new_diff = {c: _substitute(terms, b, to_boundary) for c, terms in diff.items() if c not in (a, b)}
+    new_diff |= {a: [(1, (boundary,))], boundary: []}
+    degrees = {**degrees, boundary: degrees[b]}
+
+    def d(chain: _Chain) -> _Chain:
+        out: defaultdict[tuple[str, ...], Fraction] = defaultdict(Fraction)
+        for word, value in chain.items():
+            sign = 1
+            for i, letter in enumerate(word):
+                for coeff, w in new_diff[letter]:
+                    out[word[:i] + w + word[i + 1:]] += sign * coeff * value
+                if degrees[letter] % 2:
+                    sign = -sign
+        return {w: v for w, v in out.items() if v}
+
+    out = dict(x)
+    rest = d(x)
+    if rest.pop((), 0) != 1:
+        raise ValueError(f"not a certificate of the DGA without {a} and {b}")
+    while rest:
+        y: _Chain = {}
+        for word, value in rest.items():
+            first = next((i for i, letter in enumerate(word) if letter in (a, boundary)), None)
+            if first is None:
+                raise ValueError(f"not a certificate of the DGA without {a} and {b}")
+            if word[first] == boundary:
+                odd = sum(degrees[letter] for letter in word[:first]) % 2
+                y[word[:first] + (a,) + word[first + 1:]] = -value if odd else value
+        rest = _difference(rest, d(y))
+        out = _difference(out, y)
+    # Back from B to b, with B = lam b - lam pi(b)
+    from_boundary = [(pair.sign, (b,)), *((-pair.sign * c, w) for c, w in pair.substitution)]
+    return {w: v for v, w in _substitute([(v, w) for w, v in out.items()], boundary, from_boundary)}
+
+
+def _difference(chain: _Chain, other: _Chain) -> _Chain:
+    out = dict(chain)
+    for word, value in other.items():
+        out[word] = out.get(word, Fraction(0)) - value
+    return {w: v for w, v in out.items() if v}
 
 
 def remove_components(dga: QuiverDGA, certificates: Iterable[AcyclicityCertificate]) -> QuiverDGA:

@@ -140,7 +140,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 
 ### What the results page shows
 
-- **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that can still change with the weight cap is marked "not stable" (see [Conventions and checks](#conventions-and-checks)).
+- **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that changed when the weight cap was last raised is marked "not stable". One without that mark can still be wrong (see [Conventions and checks](#conventions-and-checks)).
 - **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), the address of the result to copy, and the Python code for the same result, which runs with no time limit.
 - **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
 - **Links to the sections** (3), which stay in view. The differentials and the polynomials link to the parts of this README that explain them.
@@ -1263,6 +1263,7 @@ Related tools:
   - A certificate proves that every homology class of the DGA at that component is zero, as for a stabilized knot. Finding none proves nothing.
   - With a certificate at every component the DGA is acyclic, so its Hochschild homology (symplectic homology, below) vanishes. LH^cyc need not vanish, since it leaves out the empty word (the twice stabilized unknot still has h_1 = h_3 = 1).
   - `check_certificate` recomputes `d x`.
+  - `lift_certificate(dga, cancel(dga), certificate)` turns a certificate for the smaller DGA that `cancel` gives into one for `dga`. In the smaller DGA it is often a single generator.
   - `remove_components(dga, certificates)` removes the certified components, with every word that visits them. The Hochschild homology does not change ([proof](docs/code_explanation.md#acyclicity-certificates)).
 - `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate).
   - Weights and true actions are within constant factors of each other on every word. So for the rank into the full homology (McLean's growth rate), the type of growth does not depend on the weights.
@@ -1296,11 +1297,13 @@ Details:
   - A stabilized unknot gives 0.
   - The Hopf link (the A_2 Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree j >= 0). With `basis='classes'`, degrees 0 to 8 are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB; December 2026).
   - Stability is not proof, and a stable rank can be too low: at cap 8 with window 2, the Hopf link reports degrees 3 and 4 as 0 and stable, though the true rank is 2.
+  - Nothing is marked stable with `window=0` or `window >= max_weight`, since there is then nothing to compare with.
   - A stable rank can also be too high. One component passing twice through a 1-handle (`PlatDiagram(n_strands=2, front_crossings=[0], num_strands_per_handle=[2])`) has SH = 0, but at cap 8 with window 2 the ranks in degrees 0 and 1 are 1 and stable. Windows 3 and 4 give 0.
-- **Removed components.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8, and only while there are few words). It removes the components that have one, which does not change SH, and computes the ranks from the others.
+- **Removed components.** `compute_symplectic_homology` first looks for an acyclicity certificate at every component, among words of weight at most `certificate_weight` (default 8), in the DGA and in the smaller one that `cancel` gives. It removes the components that have one, which does not change SH, and computes the ranks from the others.
   - A line under the table names the removed components, and `result.removed` holds their certificates.
   - The ranks then settle earlier. With a component that passes twice through a 1-handle beside an unknot (`PlatDiagram(n_strands=4, front_crossings=[0], num_strands_per_handle=[2])`), cap 8 and window 2 give the right rank 1 in degrees 0 to 4. With both components, degrees 0 and 1 show a stable 2.
   - With `loop_class` or `conjugacy_class` (Laurent model) nothing is removed, unless every component is. A warning names the components that have a certificate.
+  - Each search stops after 1,000 words. `result.search_stopped` lists the components where that happened before `certificate_weight`, and a warning says so when a stable rank is not 0, since the search may have missed a certificate.
   - `certificate_weight=0` skips all this.
 - **Proven zeros.** If no component is left, SH = 0: the table shows `proven` in place of `stable`, and `result.acyclic` holds the certificates. The first example of a rank that is too high, above, is one. To get dim H_j(F_W) from `window=0` for such a DGA, set `certificate_weight=0`.
 

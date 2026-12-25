@@ -1,9 +1,12 @@
 """Cancelling pairs of generators (surgery/cancel.py), the acyclicity certificate and growth estimates."""
+import random
 import unittest
+from dataclasses import replace
 from fractions import Fraction
 
 import legendrian_links as ll
 from legendrian_links.surgery import (
+    InvalidDGA,
     NotActionDecreasing,
     QuiverDGA,
     acyclicity_certificate,
@@ -14,6 +17,7 @@ from legendrian_links.surgery import (
     compute_symplectic_homology,
     fit_growth,
     growth_profile,
+    lift_certificate,
 )
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
 from legendrian_links.surgery.sparse_rank import FilteredRanks
@@ -166,6 +170,52 @@ class TestPairsThatLeaveNoWeights(unittest.TestCase):
                                    {'a': [(1, ('b', 'x'))], 'b': [(1, ('a', 'y'))]}, validate=False)
         with self.assertRaises(NotActionDecreasing):
             cancel(dga, weights=(1, 1, 1, 1))
+
+
+class TestLiftCertificate(unittest.TestCase):
+
+    def test_by_hand(self):
+        """d a = b + u, d c = 1 + b: cancelling (a, b) gives d c = 1 - u, and with d e = u the certificate c + e. In the
+        larger DGA d(c + e) = 1 + b + u, so a is taken away."""
+        dga = QuiverDGA.from_terms(
+            [('b', 0, 0, 0), ('u', 0, 0, 0), ('a', 1, 0, 0), ('c', 1, 0, 0), ('e', 1, 0, 0)],
+            {'a': [(1, ('b',)), (1, ('u',))], 'c': [(1, ()), (1, ('b',))], 'e': [(1, ('u',))]})
+        cancellation = cancel(dga, max_pairs=1)
+        self.assertEqual([(p.a, p.b) for p in cancellation.pairs], [('a', 'b')])
+        small = acyclicity_certificate(cancellation.dga, 2)[0]
+        self.assertEqual({word: c for c, word in small.x}, {('c',): 1, ('e',): 1})
+        self.assertFalse(check_certificate(dga, small))
+        lifted = lift_certificate(dga, cancellation, small)
+        self.assertEqual({word: c for c, word in lifted.x}, {('a',): -1, ('c',): 1, ('e',): 1})
+        self.assertTrue(check_certificate(dga, lifted))
+        with self.assertRaisesRegex(ValueError, 'not a certificate'):
+            lift_certificate(dga, cancellation, replace(small, x=small.x[:1]))
+
+    def test_random_plats(self):
+        """Every certificate of the smaller DGA lifts, also where the DGA itself shows none at the same weights."""
+        rng = random.Random(2026)
+        lifted = only_smaller = longest = 0
+        while lifted < 150:
+            handle = rng.choice([1, 2, 3])
+            n = handle + rng.choice([0, 2])
+            if n < 2:
+                continue
+            pd = ll.PlatDiagram(n, [rng.randrange(n - 1) for _ in range(rng.randrange(7))],
+                                num_strands_per_handle=[handle], lazy_lch=True)
+            try:
+                dga = QuiverDGA.from_plat_diagram(pd, handle_levels=1)
+            except InvalidDGA:      # a component with rotation number != 0
+                continue
+            cancellation = cancel(dga)
+            for i, small in acyclicity_certificate(cancellation.dga, 3, max_words=1000).items():
+                if small is not None:
+                    certificate = lift_certificate(dga, cancellation, small)
+                    self.assertTrue(check_certificate(dga, certificate), pd)
+                    lifted += 1
+                    longest = max(longest, len(certificate.x))
+                    only_smaller += acyclicity_certificate(dga, 3, component=i, max_words=1000)[i] is None
+        self.assertGreater(only_smaller, 20)
+        self.assertGreater(longest, 5)
 
 
 class TestCarryWeights(unittest.TestCase):

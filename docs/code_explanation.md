@@ -4042,6 +4042,15 @@ because it leaves out the empty word: for the example below, `compute_surgery_ch
 most `max_weight`, by solving a linear system exactly over $`\mathbb{Q}`$. `check_certificate` recomputes
 $`\partial x`$. A certificate is a proof; finding none proves nothing.
 
+After `cancel` (section 11.4) a certificate is often a single generator, where the DGA itself needs a long sum of words.
+`lift_certificate` turns one into the other. For one cancelled pair, let $`B = \partial a = \pm b + v`$. A certificate
+$`x'`$ of the smaller DGA has $`\partial x' = e_i + z`$ in the larger one, where every word of the cycle $`z`$ contains
+$`a`$ or $`B`$. Let $`h`$ look at the first of these letters in a word: it replaces $`B`$ by $`a`$, with the sign
+$`(-1)^{\vert u \vert}`$ for the letters $`u`$ before it, and it is 0 on a word where that letter is $`a`$. Then
+$`\partial h + h \partial`$ is the identity plus words with a lighter $`u`$. So $`z - \partial h z`$ is again such a
+cycle, with lighter $`u`$, and after finitely many steps $`z = \partial y`$. The certificate is $`x = x' - y`$, and
+`check_certificate` can check it without this argument.
+
 For the unknot stabilized twice ($`tb = -3`$, $`\mathrm{rot} = 0`$) the certificate is $`x = -\{1\}`$:
 
 ```pycon
@@ -4260,8 +4269,8 @@ lower is 0.
   With `basis='classes'` (below), degrees 0 to 6 take 2 minutes and 120 MB at cap 30 with window 6, and degrees 0 to 8
   are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB).
 
-**Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight and removes
-the components that have one (section 11.5). It repeats this until no certificate is found, since removing one component
+**Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight, in the DGA
+and in the smaller one that `cancel` gives, and removes the components that have one (section 11.5). It repeats this until no certificate is found, since removing one component
 can make another's certificate lighter. The result names the removed components. For example, let one component pass
 twice through a 1-handle, beside a standard unknot. Only the first has a certificate, and without it the ranks are those
 of $`T^*S^2`$:

@@ -315,6 +315,25 @@ def sublink_plat(pd, removed):
     return ll.PlatDiagram(n_strands=sum(label not in removed for label in labels), front_crossings=crossings)
 
 
+class TestStability(unittest.TestCase):
+
+    def test_window_as_large_as_the_cap(self):
+        """No words are left one window lower, so nothing is called stable. The unknot has rank 1 in degrees 3 to 5."""
+        unknot = QuiverDGA.from_terms(*EXAMPLES['unknot'])
+        for cap, window in ((1, 8), (4, 4)):
+            for result in (compute_symplectic_homology(unknot, range(3, 6), cap, window=window),
+                           compute_surgery_ch(unknot, range(3, 6), cap, window=window)):
+                self.assertFalse(any(result.h_stable.values()))
+                self.assertIn('stability was not checked', result.table())
+                self.assertNotIn('yes', result.table())
+        self.assertTrue(all(compute_symplectic_homology(unknot, range(3), 5, window=4).h_stable.values()))
+
+    def test_unknown_handle_model(self):
+        """It is refused also without 1-handles."""
+        with self.assertRaisesRegex(ValueError, "unknown handle_model 'other'"):
+            compute_symplectic_homology(handle_plat(2, [], []), range(2), 4, handle_model='other')
+
+
 class TestRemovedComponents(unittest.TestCase):
     """Components whose empty loop is a boundary are removed before the ranks are computed."""
 
@@ -361,19 +380,45 @@ class TestRemovedComponents(unittest.TestCase):
         for name in ('unknot', 'trefoil', 'hopf'):
             result = compute_symplectic_homology(QuiverDGA.from_terms(*EXAMPLES[name]), range(3), 5)
             self.assertEqual(result.removed, (), name)
-        # Here only component 0 has one, at weight 3
+        # Here only component 0 has one, at weight 3, or at weight 1 in the smaller DGA that cancel() gives
         pd = handle_plat(4, [0], [2])
         dga = QuiverDGA.from_plat_diagram(pd, handle_levels=1)
-        self.assertEqual(compute_symplectic_homology(pd, range(3), 4, certificate_weight=2).removed, ())
-        result = compute_symplectic_homology(pd, range(3), 4, certificate_weight=3)
-        self.assertEqual([c.component for c in result.removed], [0])
-        self.assertTrue(check_certificate(dga, result.removed[0]))
+        self.assertIsNone(acyclicity_certificate(dga, 2)[0])
+        self.assertEqual(compute_symplectic_homology(pd, range(3), 4, certificate_weight=0).removed, ())
+        for weight in (1, 3):
+            result = compute_symplectic_homology(pd, range(3), 4, certificate_weight=weight)
+            self.assertEqual([c.component for c in result.removed], [0])
+            self.assertTrue(check_certificate(dga, result.removed[0]))
         # A certificate for one component is refused for another, and so is an x with another boundary
         certificate = result.removed[0]
         for wrong in (replace(certificate, component=1), replace(certificate, x=certificate.x[:1]),
                       replace(certificate, x=()), replace(certificate, x=((1, ('{3}',)),), component=1)):
             with self.assertRaisesRegex(ValueError, 'not an acyclicity certificate'):
                 remove_components(dga, [wrong])
+
+    def test_certificate_after_cancelling(self):
+        """The certificate {4} of the smaller DGA (d {4} = 1) proves SH = 0, with and without simplify. In the DGA
+        itself it has weight 6, where there are too many words to look at. Without it the rank in degree 2 is 1 and
+        stable."""
+        pd = handle_plat(5, [2, 0, 3, 1, 2], [3])
+        for simplify in (False, True):
+            wrong = compute_symplectic_homology(pd, range(5), 8, window=2, simplify=True, certificate_weight=0)
+            self.assertEqual((wrong.h[2], wrong.h_stable[2]), (1, True))
+            for model in ('truncation', 'etgu-lekili', 'laurent'):
+                result = compute_symplectic_homology(pd, range(5), 8, window=2, simplify=simplify, handle_model=model)
+                self.assertEqual((set(result.h.values()), len(result.acyclic)), ({0}, 1), model)
+                dga = QuiverDGA.from_plat_diagram(pd, handle_levels=1)
+                self.assertTrue(check_certificate(dga, result.acyclic[0]), model)
+
+    def test_search_that_stops_early(self):
+        """The result says where the search for a certificate stopped, and warns when a stable rank is not 0."""
+        stopped = compute_symplectic_homology(handle_plat(3, [0, 0], [3]), range(3), 6, window=2,
+                                              handle_model='etgu-lekili')
+        self.assertTrue(any(stopped.h[j] and stopped.h_stable[j] for j in range(3)))
+        self.assertEqual((stopped.search_stopped, stopped.to_dict()['search_stopped']), ((0, 1, 2), [0, 1, 2]))
+        self.assertIn('the search for an acyclicity certificate at components 0, 1, 2 stopped early', stopped.table())
+        finished = compute_symplectic_homology(QuiverDGA.from_terms(*EXAMPLES['hopf']), range(3), 8, window=2)
+        self.assertEqual((finished.search_stopped, finished.warnings), ((), ()))
 
     def test_second_round(self):
         """d(b) = 1 + y x, where x and y join the components and d(e) = 1 on component 0. Component 1 has the

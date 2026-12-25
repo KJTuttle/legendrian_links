@@ -21,7 +21,14 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from .cancel import AcyclicityCertificate, acyclicity_certificate, cancel, remove_components
+from .cancel import (
+    AcyclicityCertificate,
+    acyclicity_certificate,
+    cancel,
+    lift_certificate,
+    remove_components,
+    too_many_loop_words,
+)
 from .cyclic_complex import CyclicComplex
 from .groups import FreeAbelianGroup
 from .hochschild import HochschildComplex
@@ -39,7 +46,7 @@ if TYPE_CHECKING:
 WORD_RULE = 'c1 c2 is composable when bottom(c1) == top(c2)'
 # compute_symplectic_homology looks for acyclicity certificates of components among words of at most this weight,
 # and at each weight only while there are at most CERTIFICATE_MAX_WORDS words to look at. This keeps the search under
-# about a second; acyclicity_certificate has no such limit.
+# about a second; acyclicity_certificate has no such limit. The result says where a search stopped at the limit.
 DEFAULT_CERTIFICATE_WEIGHT = 8
 CERTIFICATE_MAX_WORDS = 1000
 # The values of the argument basis of compute_symplectic_homology, with the complex that each one uses
@@ -71,7 +78,7 @@ class SurgeryResult:
     h: dict                   # {k: rank of H_k(F_max_weight) -> H_k(F_max_weight + window)}, also for each k - 1
     h_stable: dict            # {k: h[k] equals the persistence rank one window lower}
     h_ranks: dict             # {k: (dim H_k(F_max_weight), rank of H_k(F_{max_weight - window}) -> H_k(F_max_weight),
-                              #      h[k])}; with window = 0 the middle one is None
+                              #      h[k])}; the middle one is None when stability was not checked
     certified: dict           # {k: every rank behind h[k] was checked exactly over Q}
     c: dict                   # {k: dim CH_k(B^4)}
     ch_bounds: dict           # {k: (lower, upper)} on dim CH_k(X), for the requested degrees
@@ -90,14 +97,16 @@ class SurgeryResult:
     def table(self) -> str:
         """One row per requested degree: h_k, whether it looks stable, c_k and the bounds on dim CH_k(X)."""
         header = f"{'k':>3}  {'h_k':>5}  {'stable':>6}  {'c_k':>3}  {'dim CH_k(X)':>11}"
+        checked = _stability_is_checked(self.max_weight, self.window)
         lines = [f"Cyclic words of action weight <= {self.max_weight}"
-                 + (f" (h_k from weight {self.max_weight} to {self.max_weight + self.window}, stability checked "
-                    f"against {self.max_weight - self.window} to {self.max_weight})" if self.window else ""),
+                 + (f" (h_k from weight {self.max_weight} to {self.max_weight + self.window}"
+                    + (f", stability checked against {self.max_weight - self.window} to {self.max_weight}"
+                       if checked else '') + ')' if self.window else ""),
                  header, '-' * len(header)]
         for k in self.degrees:
             lower, upper = self.ch_bounds[k]
             ch = str(upper) if lower == upper else f"{lower}..{upper}"
-            stable = ('yes' if self.h_stable[k] else 'no') if self.window else '-'
+            stable = ('yes' if self.h_stable[k] else 'no') if checked else '-'
             lines.append(f"{k:>3}  {self.h[k]:>5}  {stable:>6}  {self.c[k]:>3}  {ch:>11}")
         lines += self.warnings
         return '\n'.join(lines)
@@ -160,6 +169,19 @@ def _checked_degrees(degrees: Iterable[int], max_weight: int, window: int) -> tu
     return degrees
 
 
+def _stability_is_checked(max_weight: int, window: int) -> bool:
+    """Whether a rank is compared with the same rank one window lower. With window >= max_weight, no word would be left
+    there to compare with."""
+    return 0 < window < max_weight
+
+
+def _stability_warning(max_weight: int, window: int) -> list[str]:
+    """A warning when window > 0 and stability was not checked."""
+    if not window or _stability_is_checked(max_weight, window):
+        return []
+    return ["window >= max_weight: stability was not checked, since no words are left one window lower."]
+
+
 def _persistence_ranks(
     cx: HochschildComplex | RotationComplex | CyclicComplex | LaurentHochschildComplex,
     ranks: FilteredRanks,
@@ -188,10 +210,10 @@ def _persistence_ranks(
     word_counts: dict[Any, Any] = {}
     for k in needed:
         at_cap = ranks.homology(k, max_weight)
-        if window:
-            # h_k is the persistence rank: the classes born by max_weight that survive to max_weight + window. The
-            # rank of H_k(F_max_weight) alone overcounts, since classes near the cap are killed by heavier words.
-            persistent = ranks.persistence(k, max_weight, big)
+        # h_k is the persistence rank: the classes born by max_weight that survive to max_weight + window. The rank of
+        # H_k(F_max_weight) alone overcounts, since classes near the cap are killed by heavier words.
+        persistent = ranks.persistence(k, max_weight, big) if window else at_cap
+        if _stability_is_checked(max_weight, window):
             # The same rank one window lower. dim H_k at either cap is not compared, since it overcounts for the same
             # reason and would mark almost every degree of a real knot unstable.
             previous = ranks.persistence(k, max_weight - window, max_weight)
@@ -199,10 +221,9 @@ def _persistence_ranks(
             certified[k] = at_cap.certified and persistent.certified and previous.certified
             h_ranks[k] = (at_cap.value, previous.value, persistent.value)
         else:
-            persistent = at_cap
             h_stable[k] = False
-            certified[k] = at_cap.certified
-            h_ranks[k] = (at_cap.value, None, at_cap.value)
+            certified[k] = at_cap.certified and persistent.certified
+            h_ranks[k] = (at_cap.value, None, persistent.value)
         h[k] = persistent.value
         for cap in sorted({max_weight} | ({big} if k in reported else set())):
             word_counts[(k, cap)] = len(cx.basis(k, cap))
@@ -246,7 +267,7 @@ def compute_surgery_ch(
     :param window: h_k is the rank of H_k(F_max_weight) -> H_k(F_max_weight + window), where F_W is spanned by the
         words of weight <= W (with window = 0, dim H_k(F_max_weight)). A degree is marked stable when h_k equals the
         same persistence rank one window lower, H_k(F_{max_weight - window}) -> H_k(F_max_weight): evidence that the
-        rank has settled, not a proof. With window = 0 no degree is marked stable.
+        rank has settled, not a proof. With window = 0 or window >= max_weight no degree is marked stable.
     :param primes: ranks are computed modulo these primes, and the largest is taken
     :param certify_below: matrices with at most this many columns have their rank checked exactly over Q
     :param simplify: first cancel pairs of generators (cancel.py). The homology of LH^cyc is unchanged, but the words
@@ -273,15 +294,16 @@ def compute_surgery_ch(
         necklace = {k: counts.get(k, 0) for k in degrees}
 
     warnings = []
-    if window:
+    if _stability_is_checked(max_weight, window):
         unstable = [k for k in needed if not h_stable[k]]
         if unstable:
             warnings.append(f"h_k differs from its value one window lower (weight {max_weight - window} to "
                             f"{max_weight}) in degrees "
                             f"{', '.join(map(str, unstable))}; those values and the bounds that use them are "
                             "truncation-limited.")
-    else:
+    elif not window:
         warnings.append("window = 0: stability was not checked.")
+    warnings += _stability_warning(max_weight, window)
     warnings += _uncertified_warning(needed, certified, primes)
     if any(lower != upper for lower, upper in bounds.values()):
         warnings.append("delta is bounded, not computed, so dim CH_k(X) is an interval where it could be nonzero.")
@@ -382,7 +404,7 @@ class SymplecticResult:
     window: int
     h: dict                   # {j: rank of H_j(F_max_weight) -> H_j(F_max_weight + window)}
     h_stable: dict            # {j: h[j] equals the persistence rank one window lower}
-    h_ranks: dict             # {j: (dim H_j(F_max_weight), rank one window lower or None, h[j])}
+    h_ranks: dict             # {j: (dim H_j(F_max_weight), rank one window lower or None if not checked, h[j])}
     certified: dict           # {j: every rank behind h[j] was checked exactly over Q}
     sh_degree: dict           # {j: 2 - j}, the cohomological degree of SH^*(X) that LH^Ho_j computes
     word_counts: dict         # {(j, cap): number of basis elements}
@@ -399,6 +421,9 @@ class SymplecticResult:
     # component numbers of the input. Each holds in the DGA that is left after the earlier rounds of removals.
     removed: tuple = ()
     acyclic: tuple = ()  # the same as removed when no component is left, which proves that every rank is 0
+    # The components, numbered as in the input, where the search for a certificate stopped before certificate_weight
+    # because there were too many words, so that it can have missed one
+    search_stopped: tuple = ()
 
     def table(self) -> str:
         """One row per requested degree: j, the SH degree 2 - j, the rank, whether it looks stable, and the predicted
@@ -408,12 +433,14 @@ class SymplecticResult:
             rows = [f"{j:>3}  {self.sh_degree[j]:>4}  {self.h[j]:>5}  {'proven':>6}" for j in self.degrees]
             return '\n'.join(['Symplectic homology of an acyclic DGA', header, '-' * len(header), *rows,
                               *self.warnings])
+        checked = _stability_is_checked(self.max_weight, self.window)
         lines = [f"Hochschild complex, action weight <= {self.max_weight}"
-                 + (f" (rank from weight {self.max_weight} to {self.max_weight + self.window}, stability checked "
-                    f"against {self.max_weight - self.window} to {self.max_weight})" if self.window else ""),
+                 + (f" (rank from weight {self.max_weight} to {self.max_weight + self.window}"
+                    + (f", stability checked against {self.max_weight - self.window} to {self.max_weight}"
+                       if checked else '') + ')' if self.window else ""),
                  header, '-' * len(header)]
         for j in self.degrees:
-            stable = ('yes' if self.h_stable[j] else 'no') if self.window else '-'
+            stable = ('yes' if self.h_stable[j] else 'no') if checked else '-'
             lines.append(f"{j:>3}  {self.sh_degree[j]:>4}  {self.h[j]:>5}  {stable:>6}"
                          + (f"  {self.predicted[j]:>9}" if self.predicted else ''))
         lines += self.warnings
@@ -440,52 +467,80 @@ class SymplecticResult:
             'loop_class': list(self.loop_class) if self.loop_class is not None else None,
             'conjugacy_class': self.conjugacy_class,
             'predicted': {str(k): v for k, v in sorted(self.predicted.items())} if self.predicted else None,
+            'search_stopped': list(self.search_stopped),
             **{key: [{'component': c.component, 'x': [[str(v), list(word)] for v, word in c.x]} for c in certificates]
                for key, certificates in (('removed', self.removed), ('acyclic', self.acyclic))},
         }
 
 
-def _certificates(dga: QuiverDGA, certificate_weight: int) -> list[AcyclicityCertificate]:
-    """A certificate for each component that has one among words of weight at most certificate_weight, trying small
-    weights first."""
-    out = []
+def _lightest_certificate(dga: QuiverDGA, component: int, certificate_weight: int) -> AcyclicityCertificate | None:
+    """A certificate for the component among words of weight at most certificate_weight, trying small weights first."""
+    found = (acyclicity_certificate(dga, w, component=component, max_words=CERTIFICATE_MAX_WORDS)[component]
+             for w in range(1, certificate_weight + 1))
+    return next((c for c in found if c is not None), None)
+
+
+def _certificates(dga: QuiverDGA, certificate_weight: int) -> tuple[list[AcyclicityCertificate], list[int]]:
+    """(certificates, stopped): a certificate for each component where one is found, first in dga itself and then in
+    the smaller DGA that cancel() gives, where it is often a single generator; and the components without one where the
+    second search stopped at CERTIFICATE_MAX_WORDS words. Every certificate is one for dga (lift_certificate)."""
+    if certificate_weight < 1:
+        return [], []
+    found, stopped = [], []
+    smaller = cancel(dga)
     for i in range(dga.n_components):
-        found = (acyclicity_certificate(dga, w, component=i, max_words=CERTIFICATE_MAX_WORDS)[i]
-                 for w in range(1, certificate_weight + 1))
-        certificate = next((c for c in found if c is not None), None)
+        certificate = _lightest_certificate(dga, i, certificate_weight)
+        if certificate is None and smaller.pairs:
+            certificate = _lightest_certificate(smaller.dga, i, certificate_weight)
+            if certificate is not None:
+                certificate = lift_certificate(dga, smaller, certificate)
         if certificate is not None:
-            out.append(certificate)
-    return out
+            found.append(certificate)
+        elif too_many_loop_words(smaller.dga, i, certificate_weight, CERTIFICATE_MAX_WORDS):
+            stopped.append(i)
+    return found, stopped
 
 
 def _without_certified_components(
     dga: QuiverDGA, certificate_weight: int
-) -> tuple[QuiverDGA, tuple[AcyclicityCertificate, ...]]:
+) -> tuple[QuiverDGA, tuple[AcyclicityCertificate, ...], tuple[int, ...]]:
     """Remove the components with a certificate, and repeat until no component has one, since removing one can make
-    another's certificate lighter. Returns the DGA that is left, with the same HH, and the certificates in the order of
-    removal, with the component numbers of the input. For a diagram with 1-handles, dga may be a truncation of the
-    whole DGA: it is a sub-DGA, so d x = e_i holds in the whole DGA too."""
+    another's certificate lighter. Returns the DGA that is left, with the same HH, the certificates in the order of
+    removal, and the components that are left where the last search stopped early (_certificates), all with the
+    component numbers of the input. For a diagram with 1-handles, dga may be a truncation of the whole DGA: it is a
+    sub-DGA, so d x = e_i holds in the whole DGA too."""
     numbers = list(range(dga.n_components))
     removed: list[AcyclicityCertificate] = []
-    while found := _certificates(dga, certificate_weight):
+    while True:
+        found, stopped = _certificates(dga, certificate_weight)
+        if not found:
+            return dga, tuple(removed), tuple(numbers[i] for i in stopped)
         dga = remove_components(dga, found)
         removed += [replace(c, component=numbers[c.component]) for c in found]
         gone = {c.component for c in found}
         numbers = [i for k, i in enumerate(numbers) if k not in gone]
-    return dga, tuple(removed)
 
 
-def _component_list(certificates: Iterable[AcyclicityCertificate]) -> str:
+def _component_list(components: Iterable[int]) -> str:
     """'component 0' or 'components 0, 2', for a warning."""
-    numbers = sorted(c.component for c in certificates)
+    numbers = sorted(components)
     return f"component{'s' if len(numbers) > 1 else ''} {', '.join(map(str, numbers))}"
+
+
+def _stopped_search_warning(stopped: Sequence[int], h: dict[int, int], h_stable: dict[int, bool]) -> list[str]:
+    """A warning about the components in stopped (SymplecticResult.search_stopped), when a rank depends on it: one that
+    is stable and not 0, which could still be 0."""
+    if not stopped or not any(h[j] and h_stable[j] for j in h):
+        return []
+    return [f"the search for an acyclicity certificate at {_component_list(stopped)} stopped early, because there "
+            "were too many words. One that it missed could make a stable nonzero rank wrong."]
 
 
 def _removed_warning(removed: Sequence[AcyclicityCertificate]) -> list[str]:
     if not removed:
         return []
-    return [f"removed {_component_list(removed)}: the empty loop there is a boundary, so SH does not change. The ranks "
-            "are computed from the other components."]
+    return [f"removed {_component_list(c.component for c in removed)}: the empty loop there is a boundary, so SH does "
+            "not change. The ranks are computed from the other components."]
 
 
 def _acyclic_result(
@@ -536,8 +591,9 @@ def compute_symplectic_homology(
     :param max_weight: use basis elements of action weight <= max_weight
     :param window: h_j is the rank of H_j(F_max_weight) -> H_j(F_max_weight + window); a degree is marked stable when
         it equals the same rank one window lower. This is evidence and not a proof, and a stable rank can be too low
-        or too high. With window = 0, h_j is dim H_j(F_max_weight), which overcounts near the cap, and nothing is
-        marked stable. The exception for every window: when certificates prove SH = 0 (certificate_weight), h_j is 0
+        or too high. With window = 0, h_j is dim H_j(F_max_weight), which overcounts near the cap. Nothing is marked
+        stable with window = 0 or window >= max_weight. The exception for every window: when certificates prove SH = 0
+        (certificate_weight), h_j is 0
     :param simplify: first cancel pairs of generators (cancel.py). HH is unchanged, since the cancelled DGA is
         quasi-isomorphic to the original, but ranks at a finite cap can differ until both settle
     :param handle_model: for a PlatDiagram with 1-handles (X = (natural sum of S^1 x B^3) with 2-handles, still
@@ -560,11 +616,13 @@ def compute_symplectic_homology(
         holds infinitely many conjugacy classes. pi_1(X) needs a conjugacy algorithm (free, free abelian, or C'(1/6)
         small cancellation, see groups.py)
     :param certificate_weight: first remove the components whose empty loop is a boundary, with a certificate among
-        words of weight at most this (acyclicity_certificate, remove_components). This does not change SH, and makes
-        the ranks settle earlier. The result names the removed components (removed, and a line of the table). If none
-        is left, every rank is 0 and nothing else is computed. 0 skips all this. With loop_class or conjugacy_class
-        nothing is removed unless everything is, and a warning names the certified components. A LaurentDGA given as
-        source is not looked at
+        words of weight at most this (acyclicity_certificate, remove_components). It is looked for in the DGA and in
+        the smaller one that cancel gives, whatever simplify is, and each search stops at CERTIFICATE_MAX_WORDS words.
+        This does not change SH, and makes the ranks settle earlier. The result names the removed components (removed,
+        and a line of the table) and those where the search stopped early (search_stopped, and a warning when a stable
+        rank is not 0). If none is left, every rank is 0 and nothing else is computed. 0 skips all this. With
+        loop_class or conjugacy_class nothing is removed unless everything is, and a warning names the certified
+        components. A LaurentDGA given as source is not looked at
     :param basis: the complex to compute with. 'words' is HochschildComplex, with a plain and a marked element for every
         closed word. 'classes' is RotationComplex, with one of each for every rotation class: the same ranks over Q and
         modulo odd primes, and so the same h, h_stable and h_ranks, from a much smaller complex. word_counts then counts
@@ -580,6 +638,8 @@ def compute_symplectic_homology(
         raise ValueError("basis='classes' cannot be used with handle_model='laurent': its complex needs rotations to "
                          "keep the weight of a word, and a rotation can shorten a word with invertible letters")
     degrees = _checked_degrees(degrees, max_weight, window)
+    if handle_model not in ('truncation', 'etgu-lekili', 'laurent'):
+        raise ValueError(f"unknown handle_model {handle_model!r}; use 'truncation', 'etgu-lekili' or 'laurent'")
     if handle_model == 'laurent':
         return _laurent_symplectic_homology(source, degrees, max_weight, window, primes, certify_below, t_value,
                                             loop_class, conjugacy_class, certificate_weight)
@@ -590,19 +650,13 @@ def compute_symplectic_homology(
         dga = source
     else:
         if source.has_one_handles():
-            if handle_model == 'truncation':
-                handle_levels = max(1, -(-(max_weight + window + 1) // 2))
-            elif handle_model == 'etgu-lekili':
-                handle_levels = 1
-            else:
-                raise ValueError(f"unknown handle_model {handle_model!r}; use 'truncation', 'etgu-lekili' or "
-                                 "'laurent'")
+            handle_levels = max(1, -(-(max_weight + window + 1) // 2)) if handle_model == 'truncation' else 1
         dga = QuiverDGA.from_plat_diagram(source, t_value=t_value, handle_levels=handle_levels)
         if handle_levels is not None and handle_model == 'truncation':
             _check_handle_weights(dga, handle_levels, max_weight + window)
     model = handle_model if handle_levels is not None else None
     whole = dga
-    dga, removed = _without_certified_components(whole, certificate_weight)
+    dga, removed, stopped = _without_certified_components(whole, certificate_weight)
     if not dga.n_components:
         return replace(_acyclic_result(whole, removed, degrees, max_weight, window, model), handle_levels=handle_levels)
     if removed and handle_levels is not None and handle_model == 'truncation':
@@ -621,16 +675,17 @@ def compute_symplectic_homology(
         cx, FilteredRanks(cx, primes, certify_below), degrees, degrees, max_weight, window)
 
     warnings = _removed_warning(removed)
-    if window:
+    if _stability_is_checked(max_weight, window):
         unstable = [j for j in degrees if not h_stable[j]]
         if unstable:
             warnings.append(f"the rank differs from its value one window lower (weight {max_weight - window} to "
                             f"{max_weight}) in degrees {', '.join(map(str, unstable))}; those values are "
                             "truncation-limited.")
-    else:
+    elif not window:
         warnings.append("window = 0: ranks are dim H_j(F_W), which overcounts near the cap, and stability was not "
                         "checked.")
-    warnings += _uncertified_warning(degrees, certified, primes)
+    warnings += _stability_warning(max_weight, window)
+    warnings += _uncertified_warning(degrees, certified, primes) + _stopped_search_warning(stopped, h, h_stable)
 
     conventions = {
         't': t_value if not isinstance(source, QuiverDGA) else 'as given',
@@ -644,7 +699,8 @@ def compute_symplectic_homology(
         degrees=degrees, max_weight=max_weight, window=window, h=h, h_stable=h_stable, h_ranks=h_ranks,
         certified=certified, sh_degree={j: 2 - j for j in degrees}, word_counts=word_counts,
         weights={g.name: w for g, w in zip(dga.generators, cx.weights, strict=True)}, conventions=conventions,
-        warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels, handle_model=model, removed=removed)
+        warnings=tuple(warnings), cancelled=cancelled, handle_levels=handle_levels, handle_model=model, removed=removed,
+        search_stopped=stopped)
 
 
 def _laurent_symplectic_homology(
@@ -674,34 +730,36 @@ def _laurent_symplectic_homology(
                                             split_classes=loop_class is not None or conjugacy_class is not None)
         dga = QuiverDGA.from_plat_diagram(source, t_value=t_value, handle_levels=1) if certificate_weight else None
     removed: tuple[AcyclicityCertificate, ...] = ()
+    stopped: tuple[int, ...] = ()
     warnings = []
     if dga is not None:
-        rest, removed = _without_certified_components(dga, certificate_weight)
+        rest, removed, stopped = _without_certified_components(dga, certificate_weight)
         if not rest.n_components:
             return _acyclic_result(dga, removed, degrees, max_weight, window, 'laurent', loop_class, conjugacy_class)
         if removed and loop_class is None and conjugacy_class is None:
             ldga = LaurentDGA.from_quiver_dga(rest)
             warnings = _removed_warning(removed)
         elif removed:
-            warnings = [f"{_component_list(removed)} could be removed, since the empty loop there is a boundary, but "
-                        "this is not done with loop_class or conjugacy_class. The ranks are for all components, and a "
-                        "stable rank can be too high."]
+            warnings = [f"{_component_list(c.component for c in removed)} could be removed, since the empty loop there "
+                        "is a boundary, but this is not done with loop_class or conjugacy_class. The ranks are for all "
+                        "components, and a stable rank can be too high."]
             removed = ()
     ldga, pairs = cancel_units(ldga)
     degrees = _checked_degrees(degrees, max_weight, window)
     cx = LaurentHochschildComplex(ldga, loop_class=loop_class, conjugacy_class=conjugacy_class)
     h, h_stable, h_ranks, certified, word_counts = _persistence_ranks(
         cx, FilteredRanks(cx, primes, certify_below), degrees, degrees, max_weight, window)
-    if window:
+    if _stability_is_checked(max_weight, window):
         unstable = [j for j in degrees if not h_stable[j]]
         if unstable:
             warnings.append(f"the rank differs from its value one window lower (weight {max_weight - window} to "
                             f"{max_weight}) in degrees {', '.join(map(str, unstable))}; those values are "
                             "truncation-limited.")
-    else:
+    elif not window:
         warnings.append("window = 0: ranks are dim H_j(F_W), which overcounts near the cap, and stability was not "
                         "checked.")
-    warnings += _uncertified_warning(degrees, certified, primes)
+    warnings += _stability_warning(max_weight, window)
+    warnings += _uncertified_warning(degrees, certified, primes) + _stopped_search_warning(stopped, h, h_stable)
     predicted = _one_relator_prediction(ldga, cx, degrees)
     warnings += _prediction_warning(degrees, h, h_stable, predicted)
     conventions = {
@@ -722,7 +780,7 @@ def _laurent_symplectic_homology(
         weights=dict(zip(names, cx.weights, strict=True)), conventions=conventions, warnings=tuple(warnings),
         cancelled=tuple((pair.a, pair.b) for pair in pairs), handle_model='laurent',
         loop_class=cx.loop_class, conjugacy_class=(' '.join(ldga.name(c) for c in cx.target_word) or '1')
-        if cx.target is not None else None, predicted=predicted, removed=removed)
+        if cx.target is not None else None, predicted=predicted, removed=removed, search_stopped=stopped)
 
 
 def _one_relator_prediction(
