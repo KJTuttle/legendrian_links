@@ -500,9 +500,14 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         method = method or self.rsft_method
         rsft_algebra = rsft_algebra or self.rsft_algebra
         h1_coefficients = self.rsft_h1_coefficients if h1_coefficients is None else h1_coefficients
+        self._set_rsft_grading_mod(h1_coefficients=h1_coefficients)
+        if self.spec_poly and self.rsft_grading_mod:
+            raise ValueError("spec_poly needs a Z-graded RSFT DGA, but the rotation numbers "
+                             f"{', '.join(str(knot['rot']) for knot in self.knots)} grade it mod "
+                             f"{self.rsft_grading_mod}. Leave spec_poly out, or use rsft_h1_coefficients, which gives "
+                             "it a Z-grading")
         if not getattr(self, 'composable_admissible_words', None):
             self._set_composable_admissible_words()
-        self._set_rsft_grading_mod(h1_coefficients=h1_coefficients)
         self._set_rsft_generators()
         self._set_rsft_dga(lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, method=method, rsft_algebra=rsft_algebra,
                            h1_coefficients=h1_coefficients)

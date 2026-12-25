@@ -1165,6 +1165,12 @@ class TestPages(unittest.TestCase):
                 self.assertEqual([re.sub(r'[_\s]', '', text) for text in shown],
                                  [re.sub(r'[*_\s]', '', text) for text in exported])
 
+    def test_spec_poly_with_a_rotation_number(self):
+        with app_config():
+            status, html = self.get('/?n_strands=4&crossings=0,1&auto_dgas=lch,rsft&spec_poly=true')
+        self.assertEqual(status, 400)
+        self.assertIn('spec_poly needs a Z-graded RSFT DGA, but the rotation numbers -1 grade it mod 2', html)
+
     def test_repeated_pages_are_not_a_difference(self):
         """spec_poly gives 2pq and 2pqr + 2pq for these two plats of one link: the second repeats its last page."""
         first = 'n_strands=6&crossings=3&auto_dgas=rsft&spec_poly=true'

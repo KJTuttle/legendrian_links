@@ -443,6 +443,15 @@ class TestSparseSpectralSequence(unittest.TestCase):
         ):
             self.assertEqual(sympy.expand(algebra.trim_repeated_pages(polynomial) - expected), 0, polynomial)
 
+    def test_last_pages_that_are_zero(self):
+        """X, X, 0 is not X on every page, but it is X, X, 0, 0."""
+        p, r = algebra.FILTRATION_VAR, algebra.PAGE_VAR
+        key = algebra.pages_key
+        self.assertEqual(len({key(p + p * r, 3), key(p + p * r, 4)}), 1)
+        self.assertEqual(len({key(p, 1), key(p + p * r, 2), key(p + p * r + p * r ** 2, 3)}), 1)
+        self.assertEqual(len({key(p, 1), key(p, 2), key(p + p * r, 3)}), 3)
+        self.assertEqual((key(sympy.Integer(0), 1), key(sympy.Integer(0), 5)), ('0', '0'))
+
     def test_pages_of_two_diagrams_of_one_link(self):
         """The number of pages is the number of filtration levels, which here is 1 on one plat of an isotopy class and
         2 on another. The polynomials agree without the repeated last page."""

@@ -6,6 +6,7 @@ from .complexes import (
     ChainComplex,
     DGBase,
     SpectralSequence,
+    pages_key,
     trim_repeated_pages,
 )
 from .dga import DGA
@@ -22,5 +23,6 @@ __all__ = [
     'LinearMap',
     'Matrix',
     'SpectralSequence',
+    'pages_key',
     'trim_repeated_pages',
 ]

@@ -3600,7 +3600,8 @@ So
 The code computes pages up to the length of the filtration, so the coefficient of the last power of $`r`$ is the
 homology of the whole complex, even when the pages stopped changing earlier. The length of the filtration depends on
 the diagram, so two diagrams of one link can give polynomials that differ in how often the last page repeats.
-`algebra.trim_repeated_pages` removes the repeats, and `/compare` and `/similar` compare the result. (Here the
+`algebra.trim_repeated_pages` removes the repeats. `/compare` and `/similar` compare the result, with a note when the
+last pages are 0, which the polynomial does not show (`algebra.pages_key`). (Here the
 exponent $`d`$ of $`q`$ is the total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
 
 **A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex. The README's

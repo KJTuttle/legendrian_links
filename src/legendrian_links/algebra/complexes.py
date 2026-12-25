@@ -255,6 +255,16 @@ def trim_repeated_pages(polynomial: Expr) -> Expr:
     return sympy.Add(*(dims * PAGE_VAR ** page for page, dims in pages.items()))
 
 
+def pages_key(polynomial: Expr, n_pages: int) -> str:
+    """The pages of a spectral sequence Poincare polynomial with n_pages pages, as text that is the same however often
+    the last page repeats. It is trim_repeated_pages, which cannot show that the last pages are 0, with a note when they
+    are: with 3 pages, 2*p*q*r + 2*p*q gives '2*p*q*r + 2*p*q, then 0'."""
+    polynomial = sympy.expand(polynomial)
+    if polynomial != 0 and sympy.degree(polynomial, PAGE_VAR) < n_pages - 1:
+        return f'{polynomial}, then 0'
+    return str(trim_repeated_pages(polynomial))
+
+
 class SparseFilteredLayout:
     """The generators of a filtered, Z-graded vector space sorted by degree and then filtration level, so that the
     spectral sequence Poincare polynomial of many differentials on the same generators (as for the bilinearized

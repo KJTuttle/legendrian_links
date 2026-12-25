@@ -276,6 +276,7 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
             output["augs"] = []
         output["bilin_polys"] = dga.bilin_polys or {}
         output["spec_poly"] = dga.spec_poly
+        output["n_pages"] = dga.max_filtration
         # With 1-handles the polynomials leave out the degrees above this (None: no degree is left out)
         output["max_degree"] = dga.homology_max_degree
         # aug_fill_na can keep only some of the augmentations; None when they are all listed
@@ -457,7 +458,7 @@ def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
             # What /compare and /similar compare: the number of pages in the polynomials depends on the diagram
             for key in ('lin_polys', 'bilin_polys'):
                 if output[key] is not None:
-                    output[f'{key}_trimmed'] = [str(ll.algebra.trim_repeated_pages(p))
+                    output[f'{key}_trimmed'] = [ll.algebra.pages_key(p, ctx['n_pages'])
                                                 for p in ctx[key.replace('polys', 'poly_list')] or []]
     return jsonable(output)  # type: ignore[no-any-return]
 
