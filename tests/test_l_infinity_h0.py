@@ -187,6 +187,32 @@ class TestCheckMap(unittest.TestCase):
                                          back_relations=True, back_after_map=False, map_after_back=False))
         self.assertFalse(check.is_poisson_map or check.is_isomorphism)
 
+    def test_inverse_on_one_side(self):
+        """Q[t_1^{+-1}] -> H_0 of the trefoil -> Q[t_1^{+-1}] is the identity, but the other composition sends q_2 to 0.
+        The images of q_1, q_2, q_3 are an augmentation: 1 + q_1 + q_3 + q_1 q_2 q_3 goes to 0."""
+        unknot, there = h0(2, []), {"t_1": "t_1"}
+        back = {"q_1": "-1", "q_2": "0", "q_3": "0", "t_1": "t_1"}
+        check = check_map(unknot, trefoil(), there, back)
+        self.assertEqual((check.back_after_map, check.map_after_back), (True, False))
+        self.assertFalse(check.is_isomorphism)
+        check = check_map(trefoil(), unknot, back, there)
+        self.assertEqual((check.back_after_map, check.map_after_back), (False, True))
+        self.assertFalse(check.is_isomorphism)
+
+    def test_every_relation_counts(self):
+        """Algebraic test data: the quotients of Q[q_1, q_2, t_1^{+-1}] by q_1 and q_2, and by q_1 alone. The map that
+        keeps every letter is defined only from the second to the first, as q_2 is not 0 in the second."""
+        chords = "b_1 a_1^+ a_1^- a_2^+ a_2^- a_3^+ a_3^-"
+        both = h0_of_data([f"{chords} a_4^+ a_4^-"], [0, 0, 1, 1], [(1, "p_3 q_1"), (1, "p_4 q_2")])
+        first = h0_of_data([chords], [0, 0, 1], [(1, "p_3 q_1")])
+        self.assertEqual([[h.algebra.to_string(x) for x in h.relations] for h in (both, first)],
+                         [["q_1", "q_2"], ["q_1"]])
+        same = {"q_1": "q_1", "q_2": "q_2", "t_1": "t_1"}
+        for check, defined in ((check_map(both, first, same, same), (False, True)),
+                               (check_map(first, both, same, same), (True, False))):
+            self.assertEqual((check.relations, check.back_relations), defined)
+            self.assertFalse(check.is_isomorphism)
+
     def test_ring_map_that_is_not_poisson(self):
         """The reflection q_1 <-> q_3 of the trefoil keeps the relation 1 + q_1 + q_3 + q_1 q_2 q_3 and changes the sign
         of {q_1, q_3} and of {q_1, q_2} against {q_2, q_3}."""
@@ -226,6 +252,8 @@ class TestCheckMap(unittest.TestCase):
         not_a_unit = {**same, "t_1": "q_1"}
         self.assertEqual(check_map(h, h, not_a_unit, same), MapCheck(False, False, False, True, True, False, False))
         self.assertEqual(check_map(h, h, same, not_a_unit), MapCheck(True, True, True, False, False, False, False))
+        # The map back would have to be applied to t_1^-1, where it is not defined
+        self.assertEqual(check_map(h, h, {**same, "t_1": "t_2^-1"}, not_a_unit).back_after_map, False)
 
     def test_units_without_groebner_basis(self):
         h = h0(4, [1, 1], [True, False])

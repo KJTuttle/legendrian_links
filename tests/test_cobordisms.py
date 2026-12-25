@@ -59,6 +59,9 @@ class TestRefusals(unittest.TestCase):
         self.check(ValueError, '2 components', ll.PlatDiagram(4, [1, 1], lazy_disks=True))
         self.check(ValueError, '1-handles', ll.PlatDiagram(2, [], num_strands_per_handle=[2], lazy_disks=True))
         self.check(ValueError, 'rotation number -1', ll.PlatDiagram(4, [0, 1], lazy_disks=True))
+        even = ll.PlatDiagram(4, [0, 1, 2], lazy_disks=True)
+        self.assertEqual(abs(even.knots[0]['rot']), 2)
+        self.check(ValueError, f"rotation number {even.knots[0]['rot']}", even)
 
 
     def test_primes(self):
