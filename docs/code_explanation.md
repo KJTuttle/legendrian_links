@@ -4107,7 +4107,8 @@ for each cap $`W`$, summed over the given degrees, with $`F_W`$ the cyclic compl
 truncated at weight $`W`$. The degrees should include every degree where the rank is not 0.
 
 `fit_growth` fits $`\log r`$ against $`\log W`$ (the slope is a polynomial degree) and against $`W`$ (the slope is
-an exponential rate).
+an exponential rate). It leaves out the caps where $`r(W) = 0`$. `likely()` names the kind of growth whose fit is at least
+three times closer. Otherwise it says `'undecided'`, as it always does for fewer than three caps with a nonzero rank.
 
 **Do the weights matter?** Actions and weights are both positive and additive on words, and there are finitely many
 chords, so $`m\,w \leq a \leq M\,w`$ on every word for some constants $`0 < m \leq M`$.

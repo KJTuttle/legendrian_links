@@ -1271,7 +1271,7 @@ Related tools:
   - `check_certificate` recomputes `d x`.
   - `lift_certificate(dga, cancel(dga), certificate)` turns a certificate for the smaller DGA that `cancel` gives into one for `dga`. In the smaller DGA it is often a single generator.
   - `remove_components(dga, certificates)` removes the certified components, with every word that visits them. The Hochschild homology does not change ([proof](docs/code_explanation.md#acyclicity-certificates)).
-- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate).
+- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). Its `likely()` says `'undecided'` when there are fewer than three caps with a nonzero rank, or when both fits are about as close.
   - Weights and true actions are within constant factors of each other on every word. So for the rank into the full homology (McLean's growth rate), the type of growth does not depend on the weights.
   - For the window W -> 2W used here, that is an expectation, not a proof, and these are estimates from a few caps.
   - For the tb = -1 unknot, r(W) = W / 2, degree 1.

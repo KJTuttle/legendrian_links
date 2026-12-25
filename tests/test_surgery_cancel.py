@@ -267,6 +267,21 @@ class TestGrowth(unittest.TestCase):
         with self.assertRaises(ValueError):
             fit_growth({4: 0, 8: 3})
 
+    def test_likely(self):
+        for ranks, answer in (
+                ({4: 16, 6: 64}, 'undecided'),  # two caps
+                ({4: 2, 6: 3}, 'undecided'),
+                ({2: 0, 4: 1, 6: 2}, 'undecided'),  # two caps with a nonzero rank
+                ({2: 3, 3: 7, 4: 11, 5: 19, 6: 29}, 'undecided'),  # cyclic words in 2 letters at small caps
+                ({4: 11, 6: 29, 8: 85, 10: 275}, 'exponential'),  # and at larger ones
+                ({2: 4, 4: 16, 6: 64}, 'exponential'),
+                ({2: 0, 4: 1, 6: 2, 8: 3, 10: 4}, 'polynomial'),
+                ({2: 3, 4: 3, 6: 3}, 'polynomial')):
+            with self.subTest(ranks=ranks):
+                fit = fit_growth(ranks)
+                self.assertEqual(fit.likely(), answer)
+                self.assertEqual(fit.caps, tuple(cap for cap, rank in ranks.items() if rank))
+
 
 class TestPlats(unittest.TestCase):
     """Cancellation on DGAs computed from plat diagrams."""

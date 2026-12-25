@@ -335,8 +335,14 @@ class GrowthFit:
     exp_residual: float       # root mean square residual of the log-linear fit
 
     def likely(self) -> str:
-        """'polynomial' or 'exponential', whichever fit has the smaller residual."""
-        return 'polynomial' if self.poly_residual <= self.exp_residual else 'exponential'
+        """'polynomial' or 'exponential', when the residual of that fit is less than a third of the other's, and
+        'undecided' otherwise. With one or two caps in the fit it is always 'undecided', since two points lie on a
+        curve of both kinds. Equal ranks are 'polynomial', of degree 0."""
+        if len(self.caps) < 3:
+            return 'undecided'
+        if len(set(self.ranks)) == 1 or 3 * self.poly_residual < self.exp_residual:
+            return 'polynomial'
+        return 'exponential' if 3 * self.exp_residual < self.poly_residual else 'undecided'
 
 
 def growth_profile(
@@ -384,7 +390,8 @@ def _least_squares(xs: list[int | float], ys: list[float]) -> tuple[float, float
 
 
 def fit_growth(profile: dict[int, int]) -> GrowthFit:
-    """Fit a growth_profile {W: r(W)}. Needs at least two caps with r(W) > 0."""
+    """Fit a growth_profile {W: r(W)}. The caps with r(W) = 0 are left out, since log 0 is not defined, and at least two
+    others are needed. The caps of the result are those that were used."""
     points = [(cap, r) for cap, r in sorted(profile.items()) if r > 0]
     if len(points) < 2:
         raise ValueError("need at least two caps with a nonzero rank")
