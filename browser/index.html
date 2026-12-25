@@ -164,6 +164,14 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
 
+  // A file of the page that shows. It leaves the status line, the Stop button and the address to the page that Python may
+  // be computing
+  async function save(url) {
+    const answer = await ask(url);
+    if (answer.filename) saveFile(answer);
+    else if (!clock) showPage(answer.text);
+  }
+
   async function load(url) {
     current += 1;
     const mine = current;
@@ -195,7 +203,8 @@
   window.shell = {
     ask,
     open(url) {
-      if (url.startsWith('/export.') || `#${url}` === location.hash) load(url);
+      if (url.startsWith('/export.')) save(url);
+      else if (`#${url}` === location.hash) load(url);
       else location.hash = url;
     },
     address: (url) => `${location.origin}${location.pathname}#${url}`,

@@ -21,6 +21,7 @@ import sympy
 from . import algebra
 from .grid_diagrams import GridDiagram, trace_plat
 from .plat_diagram import PlatDiagram
+from .utils import check_even_differences
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'atlas_two_component_links.json')) as f:
     ATLAS_LINKS = {e['name']: e for e in json.load(f)}
@@ -69,8 +70,7 @@ def lin_polys_by_mixed_shift(
 
     Returns {s: (number of augmentations, sorted list of linearized polynomials as strings)}. pd must have had
     set_lch called (lazy_augs=True is enough). ValueError for a coeff_mod other than the DGA's prime, and for an odd
-    shift over an odd prime: the disk signs are read from the orientations and the Leibniz signs from the gradings, and
-    an odd shift makes the two disagree."""
+    shift over an odd prime (utils.check_even_differences)."""
     dga = pd.lch_dga
     if dga is None:
         raise ValueError("Build the LCH DGA (set_lch) first")
@@ -81,9 +81,7 @@ def lin_polys_by_mixed_shift(
                          f"build it with set_lch(coeff_mod={coeff_mod}) or set_lch(coeff_mod=0, lazy_augs=True, "
                          "lazy_bilin=True)")
     shifts = list(shifts)
-    if coeff_mod != 2 and any(s % 2 for s in shifts):
-        raise ValueError(f"The shifts must be even over Z/{coeff_mod}: an odd one makes the signs of the gradings "
-                         "disagree with those of the disks")
+    check_even_differences([0, *shifts], coeff_mod)  # the other components have shift 0
     out = {}
     for s in shifts:
         gradings = {}

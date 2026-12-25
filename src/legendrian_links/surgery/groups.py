@@ -13,17 +13,26 @@ picks one of three cases and refuses the rest:
   * Dehn's algorithm solves the word problem: a freely reduced word w is trivial if and only if it contains more than
     half of a symmetrized relator r = s t, and replacing s by t^-1 shortens it (Lyndon-Schupp, Combinatorial Group
     Theory, Theorem V.4.4);
-  * two cyclically reduced words u, v that contain no more than half of a symmetrized relator even cyclically, and are
-    conjugate, are conjugate by a piece after cyclic permutations: the reduced annular diagram joining them has a
-    region meeting both boundaries (Lyndon-Schupp, Theorem V.5.4), hence a single layer of regions, each meeting both
-    boundaries (Theorem V.5.5), so the radial edges between regions are interior edges, labelled by pieces, and one of
-    them joins a cyclic permutation of u to one of v. Where the boundaries touch, no conjugator is needed.
-    is_conjugate tries the empty word and every piece.
+  * let u, v be cyclically reduced words that contain no more than half of a symmetrized relator even cyclically. If
+    they are conjugate, a reduced annular diagram joins them (Theorem V.5.4), which has one or two layers of regions or
+    boundaries that touch. An edge between two regions is labelled by a piece.
+    - Where the boundaries touch, no conjugator is needed.
+    - If some region has an edge on both boundaries, every region does (Theorem V.5.5), so there is one layer. Then a
+      piece joins a cyclic permutation of u to one of v.
+    - Otherwise every region has an edge on one boundary, exactly four edges inside, and every inner vertex has degree 3
+      (Theorem V.5.3, quoted as Theorem 6.4 in Logan, arXiv:1709.06441v2). So there are two layers, a ring of regions
+      along u and one along v. A region shares two of its inner edges with its neighbours in the ring. The other two lie
+      on the middle curve, where the edges to u and to v alternate. The word of the middle curve is conjugate to v, and
+      a piece joins a cyclic permutation of it to one of u.
+    is_conjugate tries the empty word and every piece, and then the same with each middle word that a ring of regions
+    along v can have (_middle_words). An inner vertex of degree 3 needs three relators that meet two by two in inverse
+    letters (_can_have_two_layers), which no surface group has.
 
   The tests compare is_conjugate with a brute-force search over short conjugators on short words.
 """
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from itertools import combinations
@@ -174,9 +183,12 @@ class SmallCancellationGroup:
             for k in range(len(r) // 2 + 1, len(r) + 1):
                 self._half.setdefault(r[:k], invert(r[k:]))
         self._half_lengths = sorted({len(s) for s in self._half}, reverse=True)
-        # radial edges of a one-layer annular diagram are interior edges, so pieces; the empty word is for a diagram
-        # whose boundaries touch, as for a^2 and a^-2 in <a | a^4>
-        self._conjugators = sorted({r[:k] for r in self.symmetrized for k in range(self.max_piece() + 1)})
+        prefixes = Counter(r[:k] for r in self.symmetrized for k in range(1, self.max_piece() + 1))
+        self._pieces = {p for p, count in prefixes.items() if count > 1}
+        # The empty word is for an annular diagram whose boundaries touch, as for a^2 and a^-2 in <a | a^4>
+        self._conjugators = [(), *sorted(self._pieces)]
+        self._two_layers = self._can_have_two_layers()
+        self._rings = lru_cache(maxsize=1000)(self._middle_words)
         self._conjugate = lru_cache(maxsize=200000)(self._conjugate_uncached)
 
     def __repr__(self) -> str:
@@ -196,6 +208,54 @@ class SmallCancellationGroup:
         """Whether every piece is shorter than `lam` times each symmetrized relator (condition C'(lam))."""
         piece = self.max_piece()
         return all(piece < lam * len(r) for r in self.symmetrized)
+
+    def _can_have_two_layers(self) -> bool:
+        """Whether an annular diagram with two layers of regions is possible (False is certain). Its inner vertices have
+        degree 3. Three regions around a vertex are relators that start with letters x, y, z and end with y^-1, z^-1,
+        x^-1. And the four inner pieces of a region are at least half of it."""
+        if all(8 * self.max_piece() < len(r) for r in self.relators):
+            return False
+        joined = {(r[0], -r[-1]) for r in self.symmetrized}
+        return any((z, x) in joined for x, y in joined for z in {b for a, b in joined if a == y})
+
+    def _middle_words(self, u: tuple[int, ...]) -> set[tuple[int, ...]]:
+        """The words along the inner side of the rings of regions that have the cyclic word u along their outer side,
+        where every region has two pieces on the inner side and shares a piece with each neighbour. They are conjugate
+        to u, across the ring.
+
+        A region is a symmetrized relator e s m^-1 t^-1: e is its part of u, t and s are the pieces from the outer to
+        the inner side before and after e, and m is its part of the inner side."""
+        found = set()
+        longest = self.max_piece()
+        for word in set(rotations(u)):
+            # The part of word that is used, the piece t of the next region, t of the first one, the inner side so far
+            rings: list[tuple[int, tuple[int, ...] | None, tuple[int, ...] | None, tuple[int, ...]]] = [
+                (0, None, None, ())]
+            while rings:
+                used, t, first, middle = rings.pop()
+                if used == len(word):
+                    if t == first:
+                        found.add(middle)
+                    continue
+                for r in self.symmetrized:
+                    # At most half of a relator is in u, and the four pieces make up the rest
+                    for k in range(max(1, len(r) - 4 * longest), min(len(r) // 2, len(word) - used) + 1):
+                        if r[:k] != word[used:used + k]:
+                            break
+                        starts = [t] if t is not None else [
+                            invert(r[-n:]) for n in range(1, longest + 1) if r[-n:] in self._pieces]
+                        for t0 in starts:
+                            if r[-len(t0):] != invert(t0):
+                                continue
+                            inside = r[k:-len(t0)]
+                            for n in range(1, min(longest, len(inside) - 2) + 1):
+                                s, m = inside[:n], invert(inside[n:])
+                                if s in self._pieces and self._is_two_pieces(m):
+                                    rings.append((used + k, s, first or t0, middle + m))
+        return found
+
+    def _is_two_pieces(self, word: tuple[int, ...]) -> bool:
+        return any(word[:n] in self._pieces and word[n:] in self._pieces for n in range(1, len(word)))
 
     def dehn_reduce(self, word: tuple[int, ...]) -> tuple[int, ...]:
         """Dehn's algorithm: a word equal to `word`, shortened while it contains more than half of a relator."""
@@ -250,22 +310,22 @@ class SmallCancellationGroup:
         return least_rotation(self.cyclic_dehn_reduce(word))
 
     def is_conjugate(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
-        """Whether `u` and `v` are conjugate, by trying the empty word and every piece as a conjugator (see the
-        module docstring)."""
+        """Whether `u` and `v` are conjugate, by looking for an annular diagram with one or two layers of regions (see
+        the module docstring)."""
         return self._conjugate(self.conjugacy_key(u), self.conjugacy_key(v))
 
     def _conjugate_uncached(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
         if not u or not v:
             return u == v
+        return self._conjugate_by_a_piece(u, v) or (
+            self._two_layers and any(self._conjugate_by_a_piece(u, w) for w in self._rings(v)))
+
+    def _conjugate_by_a_piece(self, u: tuple[int, ...], v: tuple[int, ...]) -> bool:
+        """Whether the empty word or a piece conjugates a cyclic permutation of u to one of v."""
         if least_rotation(u) == least_rotation(v):
             return True
-        for a in rotations(u):
-            for b in rotations(v):
-                b_inv = invert(b)
-                for z in self._conjugators:
-                    if self.is_trivial(z + a + invert(z) + b_inv):
-                        return True
-        return False
+        return any(self.is_trivial(z + a + invert(z) + invert(b))
+                   for a in rotations(u) for b in rotations(v) for z in self._conjugators)
 
 
 def _is_commutator(r: tuple[int, ...]) -> tuple[int, ...] | None:

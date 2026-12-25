@@ -2,6 +2,7 @@
 import itertools
 import random
 import unittest
+from collections import Counter, defaultdict
 
 from legendrian_links.surgery.groups import (
     FreeAbelianGroup,
@@ -37,6 +38,14 @@ class TestPresentations(unittest.TestCase):
         self.assertIsInstance(presented_group(4, [GENUS_2]), SmallCancellationGroup)
         with self.assertRaises(NotImplementedError):
             presented_group(2, [(1, 1, 2, 2)])
+
+    def test_refusals(self):
+        """Presentations that are close to one of the three kinds. pi_1 of the torus as a hexagon has pieces of exactly
+        a sixth of the relator. One commutator does not make three generators commute. The Klein bottle's relator is
+        not a commutator."""
+        for n, relator in ((3, (1, 2, 3, -1, -2, -3)), (3, (1, 2, -1, -2)), (2, (1, 2, -1, 2))):
+            with self.subTest(relator=relator), self.assertRaises(NotImplementedError):
+                presented_group(n, [relator])
 
     def test_reductions(self):
         self.assertEqual(free_reduce((1, 2, -2, -1, 3)), (3,))
@@ -95,6 +104,89 @@ class TestSurfaceGroup(unittest.TestCase):
             if exponent_sums(u, 4) != exponent_sums(v, 4) or G.is_conjugate(u, v):
                 continue
             self.assertFalse(any(G.is_trivial(z + u + invert(z) + invert(v)) for z in conjugators), (u, v))
+
+    def test_no_two_layers(self):
+        """In the usual presentation of a surface group no three relators can meet around a vertex."""
+        for genus in (2, 3):
+            relator = tuple(x for i in range(1, 2 * genus, 2) for x in (i, i + 1, -i, -i - 1))
+            self.assertFalse(presented_group(2 * genus, [relator])._two_layers, genus)
+
+
+class TestTwoLayers(unittest.TestCase):
+    """Conjugate words whose annular diagram has two layers of regions, so that no piece conjugates them."""
+
+    R1, R2 = (-3, 4, 3, -2, 3, 2, -4, -3), (-1, 4, 1, -2, -4, -4, 2, 4)
+
+    def test_example(self):
+        G = presented_group(4, [self.R1, self.R2])
+        self.assertEqual(G.max_piece(), 1)
+        u, v, w, z = self.R1[:4], self.R2[:4], (4, -2), (3, 4, 4)
+        self.assertTrue(G.equal(u, free_reduce(z + v + invert(z))))
+        self.assertTrue(G.is_conjugate(u, w))  # by a piece
+        self.assertTrue(G.is_conjugate(w, v))  # by a piece
+        self.assertTrue(G.is_conjugate(u, v))
+        self.assertTrue(G.is_conjugate(v, u))
+        self.assertTrue(G.is_conjugate(u + u, v + v))
+        self.assertFalse(G.is_conjugate(u + u, v))
+        self.assertFalse(G.is_conjugate(u, (3, 4, -2)))
+
+    def test_random_rings(self):
+        """Relators read from the regions of random diagrams with one to three regions in each layer, so that the
+        outer and the inner boundary are conjugate in the group."""
+        rng = random.Random(2)
+
+        def word(n, length):
+            return tuple(rng.choice((1, -1)) * rng.randint(1, n) for _ in range(length))
+
+        new, sizes = 0, Counter()
+        for _ in range(4000):
+            k = rng.choice((1, 1, 2, 2, 3))
+            n = rng.randint(2, 6)
+            n_generators = n + 12 * k  # the last 12 k are used once or not at all
+            fresh = iter(range(n + 1, n_generators + 1))
+            if k == 1:
+                arcs = [word(n, rng.randint(2, 6)) for _ in range(2)]
+            else:  # new letters keep the pieces short
+                arcs = [tuple(next(fresh) if rng.random() < 0.75 else word(n, 1)[0] for _ in range(rng.randint(3, 6)))
+                        for _ in range(2 * k)]
+
+            middle, outer_sides, inner_sides = word(n, 2 * k), word(n, k), word(n, k)
+            outer, inner, relators = (), (), []
+            for i in range(k):
+                j = (i + 1) % k
+                e, f = arcs[2 * i], arcs[2 * i + 1]
+                outer, inner = outer + e, inner + f
+                # Edges to the outer and to the inner layer alternate on the middle curve
+                m = (middle[2 * i], middle[2 * i + 1])
+                m_shifted = (middle[2 * i + 1], middle[2 * j])
+                relators.append(e + (outer_sides[j],) + invert(m) + (-outer_sides[i],))
+                relators.append(f + (inner_sides[j],) + invert(m_shifted) + (-inner_sides[i],))
+            if any(cyclic_reduce(r) != r for r in relators) or not cyclic_reduce(outer) or not cyclic_reduce(inner):
+                continue
+            try:
+                G = presented_group(n_generators, relators)
+            except NotImplementedError:
+                continue
+            sizes[k] += 1
+            self.assertTrue(G.is_conjugate(outer, inner), (relators, outer, inner))
+            self.assertTrue(G.is_conjugate(inner, outer), (relators, outer, inner))
+            new += not G._conjugate_by_a_piece(G.conjugacy_key(outer), G.conjugacy_key(inner))
+        self.assertGreater(new, 10)  # so the case with two layers is really used
+        self.assertEqual(set(sizes), {1, 2, 3}, sizes)
+
+    def test_matches_brute_force(self):
+        """Short words of one H_1 class that is_conjugate separates have no conjugator of length <= 3."""
+        G = presented_group(4, [self.R1, self.R2])
+        by_class = defaultdict(set)
+        for w in reduced_words(3) + [self.R1[:4], self.R2[:4]]:
+            by_class[exponent_sums(w, 4)].add(G.conjugacy_key(w))
+        conjugators = reduced_words(3)
+        rng = random.Random(5)
+        pairs = [p for keys in by_class.values() for p in itertools.combinations(sorted(keys), 2)]
+        for u, v in rng.sample(pairs, min(len(pairs), 60)):
+            found = any(G.is_trivial(z + u + invert(z) + invert(v)) for z in conjugators)
+            if found:
+                self.assertTrue(G.is_conjugate(u, v), (u, v))
 
 
 if __name__ == '__main__':

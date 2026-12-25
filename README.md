@@ -185,7 +185,8 @@ The export pages and `/similar` take the results page's URL arguments.
 - For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`), for a given `rsft_partition` and for `rsft_algebra=tensor`, where $d^2$ can fail.
 - With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: 2pqr + 2pq and 2pq count as equal. The page still shows both polynomials in full.
 - An entry's name says which options it was computed with, so results with different options are not compared.
-- Surgery and symplectic homology ranks are for reference only, since they are truncated.
+- Surgery and symplectic homology ranks are for reference only, since they are truncated. Where a table could not be computed, the page says why.
+- Diagrams with different numbers of 1-handles are links in different 3-manifolds, so they count as different.
 
 ### Examples
 
@@ -1075,7 +1076,7 @@ Example: the 2-component `polyfillable` link.
 | $\mathbb{Z}/5$ | `(-1, -1)` | 150 |
 | $\mathbb{Z}/5$ | `(1, 1)`, `(2, -2)`, `(-2, 2)` | 20 each |
 
-Leverson's paper on links (*Augmentations and rulings of Legendrian links in $\#^k(S^1\times S^2)$*, Pacific J. Math. 288 (2017), Theorem 1.1) explains this. Take a link with base points `t_1, ..., t_s`, numbered from 1 as in the paper. A ρ-graded augmentation with ρ even ($\mathbb{Z}$-graded included) only has to send `t_1 ... t_s` to `(-1)^s`. The counts fit: every choice of `t` with augmentations has `t_0 t_1 = 1`.
+Leverson's paper on links (*Augmentations and rulings of Legendrian links in $\#^k(S^1\times S^2)$*, Pacific J. Math. 288 (2017), Theorem 1.1) explains this. Take a link with base points `t_1, ..., t_s`, numbered from 1 as in the paper. Every ρ-graded augmentation with ρ even ($\mathbb{Z}$-graded included) sends `t_1 ... t_s` to `(-1)^s`. The counts fit: every choice of `t` with augmentations has `t_0 t_1 = 1`. A choice with that product can still have none.
 
 ### Mirrors
 
@@ -1172,7 +1173,7 @@ Unlike LCH, the differential also counts disks with several positive corners, si
 **Options of `PlatDiagram`:**
 
 - `rsft_algebra`: `'commutative'` (the default), `'cyclic'` or `'tensor'`.
-  - `'tensor'` is experimental: $d^2 = 0$ fails there for `poly_double_trefoil` and the 2-copies of the Hopf link and the trefoil (see the [known issue](#features)), and whether it can hold is open. It holds in the commutative and cyclic quotients on every link we have tried.
+  - `'tensor'` is experimental: $d^2 = 0$ fails there for `poly_double_trefoil` and the 2-copies of the Hopf link and the trefoil (see the [known issue](#features)), and whether it can hold is open. It holds in the commutative and cyclic quotients on the links of the tests.
   - Bilinearized homology with two different augmentations depends on the order of factors, so the commutative and cyclic algebras compute only linearized homology.
 - `rsft_h1_coefficients`: coefficients in $\mathbb{Z}/2[H_1]$, one variable `T_j` per component, counting passes through the same base points as the `t_j` of LCH. Augmentations set `T_j = 1`.
 
@@ -1250,7 +1251,7 @@ In the web interface, add `surgery_ch=True`, as in `http://127.0.0.1:5000/?n_str
 ### Limits
 
 - The number of cyclic words grows exponentially with the cap, so caps above about 12 take minutes even for the trefoil.
-- For knots like the trefoil, `h_0` grows without bound with the cap, and low degrees stay unstable at any reachable cap. Read them as truncated.
+- For knots like the trefoil, `h_0` keeps growing at every cap we tried, so low degrees are not stable there. Read them as truncated.
 - Read only stable degrees as estimates of the true ranks, and even those are not proofs.
 
 ### Cancelling generators
@@ -1271,9 +1272,8 @@ Related tools:
   - `check_certificate` recomputes `d x`.
   - `lift_certificate(dga, cancel(dga), certificate)` turns a certificate for the smaller DGA that `cancel` gives into one for `dga`. In the smaller DGA it is often a single generator.
   - `remove_components(dga, certificates)` removes the certified components, with every word that visits them. The Hochschild homology does not change ([proof](docs/code_explanation.md#acyclicity-certificates)).
-- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate).
-  - Weights and true actions are within constant factors of each other on every word. So for the rank into the full homology (McLean's growth rate), the type of growth does not depend on the weights.
-  - For the window W -> 2W used here, that is an expectation, not a proof, and these are estimates from a few caps.
+- `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). Its `likely()` says `'undecided'` when there are fewer than three caps with a nonzero rank, or when both fits are about as close.
+  - These are estimates from a few caps, not proofs. The values depend on the weights.
   - For the tb = -1 unknot, r(W) = W / 2, degree 1.
 
 ## Symplectic homology
@@ -1368,7 +1368,7 @@ There are three models of the handles, chosen with `handle_model` (`sh_handle_mo
 
 `conjugacy_class='u0 u1^-1'` (a word in the handle letters of the cancelled DGA; `'1'` for contractible loops) computes one free homotopy class of loops in X, a conjugacy class of π_1(X). This refines `loop_class`: for T\*Σ_g with g ≥ 2 each H_1 class holds infinitely many conjugacy classes, so its ranks never settle.
 
-- **How.** Each letter is labeled by a word in the free group on the handles (walking each component, `loop_words`), and each component's word is a relator. surgery/groups.py decides conjugacy in the resulting group when it is free, free abelian, or C'(1/6) small cancellation, which covers surface groups. For small cancellation it uses Dehn's algorithm (Lyndon–Schupp, Theorem V.4.4), and conjugate words are joined by a piece after cyclic permutation (Theorems V.5.4 and V.5.5). A finite permutation quotient of π_1 prunes the search.
+- **How.** Each letter is labeled by a word in the free group on the handles (walking each component, `loop_words`), and each component's word is a relator. surgery/groups.py decides conjugacy in the resulting group when it is free, free abelian, or C'(1/6) small cancellation, which covers surface groups. For small cancellation it uses Dehn's algorithm (Lyndon–Schupp, Theorem V.4.4), and it looks for the annular diagram that joins two conjugate words, which has one or two layers of regions (Theorems V.5.3 to V.5.5). A finite permutation quotient of π_1 prunes the search.
 - **Example.** On the genus-2 plat of Etgü–Lekili §4.1, the contractible class gives 1 and 2g = 4 in degrees 0 and 1. The classes of `u0` and `u0 u1` give 1, 1. All are stable by cap 6. The degree-2 class of the contractible loops is born at weight 18 to 22, above what the full search reaches (it finds no degree-2 cycle up to weight 17).
 
 #### One-relator predictions
@@ -1376,7 +1376,7 @@ There are three models of the handles, chosen with `handle_model` (`sh_handle_mo
 When the cancelled DGA has one chord `x` with `d x = ±(A - B)` for words A, B in the handle letters, as for T\*T^2 and T\*Σ_g, `surgery/one_relator.py` predicts the answer from group theory.
 
 - When A B^-1 is not a proper power, Lyndon's identity theorem makes the DGA quasi-isomorphic to the group algebra of π_1(X), and a class γ has the group homology of its centralizer over $\mathbb{Q}$.
-- The result's `predicted` field and `table()` column hold this prediction, for a conjugacy class (or a loop class when π_1 is abelian), with a warning where the computed rank differs, for instance because the class lies above the cap.
+- The result's `predicted` field and the `predicted` column of `table()`, the web page and its exports hold this prediction, for a conjugacy class (or a loop class when π_1 is abelian), with a warning where the computed rank differs, for instance because the class lies above the cap.
 - For T\*Σ_2 the contractible class is predicted 1, 4, 1. `contractible_class_cycle(cx)`, where `cx` is a `LaurentHochschildComplex` (the Hochschild complex built with `handle_model='laurent'`), finds that degree-2 class directly, as an 8-term cycle of weight 22 built from the cyclic word x B^-1 x A^-1. `marked_chord_sum` is 0 on every boundary and nonzero on it, so its class is nonzero at every cap from 22 on (docs/code_explanation.md, section 11.8).
 
 ### Limits
@@ -1493,7 +1493,9 @@ For anyone with old pickles or results:
 - **December 2026: cylinder fixed.** Until December 2026, `d(xL)` and `d(xR)` in the [Baues–Lemaire cylinder](#baueslemaire-cylinder) were wrong: each monomial was added once per factor, so even-length monomials dropped out mod 2. Redo results computed with the cylinder before then. The cylinder is not pickled, so pickles need no redoing for this.
 - **December 2026: `handle_model='laurent'`.** Until December 22, 2026, a sign was missing in the Laurent model when a handle's $u$ has odd degree, and a few diagrams with such a handle stopped with `d^2 != 0`.
 - **December 2026: polynomials after a change of augmentations.** Until December 22, 2026, `decompress_augmentations(fill_na=...)` followed by `set_all_bilin()` kept polynomials of the old list when the new one was shorter, also in `scripts/pickled_run.py --resume --steps decompress,bilin` on a pickle that already had polynomials. Redo such lists of polynomials. `DGA.from_pickle` drops the polynomials of pickles from before then (format 0 or 1) when it expands the augmentations, and otherwise warns.
-- **December 2026: `aug_fill_na`.** Until December 25, 2026, the augmentations kept by `aug_fill_na` could depend on the platform and on the speed of the computer. The search now does without Gröbner bases when `aug_fill_na` is set, so an older list can differ from a new one.
+- **December 2026: `aug_fill_na`.** Until December 25, 2026, the augmentations kept by `aug_fill_na` could depend on the platform and on the speed of the computer. The search now does without Gröbner bases when `aug_fill_na` is set, so an older list can differ from a new one. With `filtered=True` or `batch_size` it could also differ from one run to the next.
+- **December 2026: `conjugacy_class`.** Until December 25, 2026, the ranks of symplectic homology in one conjugacy class could be too small when $\pi_1(X)$ is a $C'(1/6)$ small cancellation group other than a surface group in its usual presentation, since some conjugate words were not recognized. For a plat this needs at least 14 strands through 1-handles.
+- **December 2026: `fit_growth(...).likely()`.** Until December 25, 2026, it always named a kind of growth, also from two caps. It can now say `'undecided'`.
 - **December 2026: complexes over $\mathbb{Q}$ entered by hand.** Until December 25, 2026, `ChainComplex` and `Matrix` with `coeff_mod=0` cut fractions to integers, and their numbers could overflow, so that ranks of matrices with more than about 30 rows, and determinants, could be wrong. `SpectralSequence` cut fractions too, and dropped terms that are not linear. The polynomials of a DGA never used this.
 - **December 2026: gradings of links.** Until December 8, 2026, the LCH DGA of a link with two or more components, or with a nonzero rotation number, was graded mod 2. The pickles keep that grading, so their polynomials are for it.
 - **December 2026: `set_augmentations(decompress=False)` on a DGA that already had a list.** Until December 22, 2026, the old list stayed, with its polynomials and homotopy classes, while `n_augs` became the full count. For a list made with `fill_na` the two did not match. The old list is now cleared.
@@ -1515,7 +1517,7 @@ For anyone with old pickles or results:
 - RSFT with a partition coarser than the finest: the grading uses the Maslov potentials of the components as they are, and `rsft_method='legacy'` does not take partitions.
 - Compute differentials for twisted 2-copies.
   - Known issue: in the tensor algebra (`rsft_algebra='tensor'`) the RSFT DGA of `PlatDiagram(n_strands=4, front_crossings=[1, 1], n_copy=2)` has `d^2 != 0`, on the 4 rotations of `{6,11,10,12}`; so do the 2-copy of the trefoil and `poly_double_trefoil` (`d^2{4,11} = {4,8}{1}{3}{2} + {4,8}{3}{2}{1}`).
-  - The leftover terms cancel in the commutative quotient. About 20 orderings of output words have been tried without fixing it. The failures are pinned by tests in `tests/test_rsft.py`.
+  - The leftover terms cancel in the commutative quotient. The failures are pinned by tests in `tests/test_rsft.py`.
   - `DGA.set_all_bilin` checks `d^2 = 0` for each (bi)linearized complex and logs a warning when it fails, listing the pairs in `bilin_d_squared_failures`; the results page says how many pairs fail: on `poly_double_trefoil` in the tensor algebra, about half of the bilinearized polynomials of pairs of augmentations are not homology (docs/code_explanation.md, section 9.5). The polynomials are still computed.
 
 ### Saving and opening results in the web interface

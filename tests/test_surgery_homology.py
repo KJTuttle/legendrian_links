@@ -150,6 +150,37 @@ class TestComputeSurgeryCH(unittest.TestCase):
         self.assertEqual(large.h, small.h)
         self.assertTrue(any('not certified over Q' in w for w in large.warnings))
 
+    def test_certified_degrees_by_matrix_size(self):
+        """Degree k is certified exactly when d_k up to the cap and d_(k+1) up to cap + window are zero or have at most
+        certify_below columns. The limits tried include every size that occurs."""
+        for name, cap, window in (('hopf', 4, 2), ('trefoil', 4, 1)):
+            dga = converted(name)[1]
+            cx = CyclicComplex(dga)
+
+            def columns(k, weight):
+                basis = cx.basis(k, weight)
+                return len(basis) if any(cx.boundary(w) for w in basis) else 0
+
+            needed = {k: max(columns(k, cap), columns(k + 1, cap + window)) for k in range(-1, 4)}
+            for limit in sorted({size + e for size in needed.values() for e in (-1, 0)} - {-1}):
+                result = compute_surgery_ch(dga, range(4), cap, window=window, certify_below=limit)
+                with self.subTest(name, limit=limit):
+                    self.assertEqual(result.certified, {k: size <= limit for k, size in needed.items()})
+
+    def test_warnings_name_the_degree_below(self):
+        """The bounds in degree k use h_(k-1), so the warnings name k - 1 also when only degree k was asked for."""
+        def warnings(degree, certify_below):
+            return ' '.join(compute_surgery_ch(converted('trefoil')[1], [degree], 4, window=1,
+                                               certify_below=certify_below).warnings)
+        self.assertIn('(weight 3 to 4) in degrees 0;', warnings(1, 2000))
+        self.assertNotIn('certified', warnings(1, 2000))
+        self.assertIn('ranks in degrees 1 are modulo', warnings(2, 1))
+
+    def test_degrees_below_zero(self):
+        """One chord of degree -1 and d = 0: the words of odd length are left, in degrees -1 and -3 up to weight 4."""
+        result = compute_surgery_ch(QuiverDGA.from_terms([('a', -1, 0, 0)], {}), [-3, -1], 4, window=1)
+        self.assertEqual(result.h, {-4: 0, -3: 1, -2: 0, -1: 1})
+
     def test_hand_trefoil_agrees_with_plat_trefoil(self):
         """Etnyre-Ng's trefoil and the plat trefoil differ by x -> -x on the degree-0 chords, an isomorphism."""
         a = compute_surgery_ch(QuiverDGA.from_terms(*TREFOIL), degrees=range(4), max_weight=8, window=2)

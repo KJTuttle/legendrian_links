@@ -101,6 +101,15 @@ class TestRanks(unittest.TestCase):
         self.assertEqual(rank_mod_p(m, q), 2)
         self.assertEqual(rank_q(m, certify_below=0).value, 2)
 
+    def test_largest_rank_over_the_primes(self):
+        """The unknot's Hochschild differential has entries 2, which vanish mod 2. With the primes 2 and 2^31 - 1 the
+        larger rank counts, also when nothing is computed over Q."""
+        cx = HochschildComplex(converted('unknot')[1])
+        both, two, exact = (FilteredRanks(cx, primes, certify_below=0) for primes in ((2, 2**31 - 1), (2,), ()))
+        got = [[ranks.rank_d(k, 6).value for k in range(5)] for ranks in (both, two, exact)]
+        self.assertEqual(got[0], got[2])
+        self.assertLess(sum(got[1]), sum(got[0]))
+
     def test_persistence_equals_rank_at_equal_caps(self):
         """With big_cap == cap the persistence rank is dim Z_k - dim B_k of the truncated complex."""
         cx = CyclicComplex(converted('figure_eight')[1])

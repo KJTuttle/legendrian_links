@@ -276,9 +276,9 @@ becomes a smooth turn, and the right cusp becomes a loop with one crossing, the 
 The figures in this document draw each line segment as a smooth curve, so that they look like the usual pictures.
 The code only needs the endpoints.
 
-**One extra kind of disk.** The loop adds disks that the front does not show. The inside of the loop is a disk
-whose only corner is the loop's crossing, at the disk's left end. The disk just to the left of that crossing also
-has its only corner there, at its right end. So each right cusp chord gets two constant terms, as in the unknot's
+**One extra kind of disk.** The loop adds a disk that the front does not show. The inside of the loop is a disk
+whose only corner is the loop's crossing, at the disk's left end. So each right cusp chord gets the constant term 1.
+A disk on the other side of the crossing can give a second one when it has no negative corners, as in the unknot's
 $`\partial a = 1 + t^{-1}`$ (section 5.3).
 
 For the Hopf link (the right half of the figure in section 2.2), the two front crossings are chords 1 and 2, and the
@@ -1019,7 +1019,8 @@ assigns an integer to each strand of the front, away from the cusps, so that at 
 potential one more than the lower branch. Walking once around a component along its orientation, the potential comes
 back changed by $`-2\,\mathrm{rot}`$, so for a component with $`\mathrm{rot} = 0`$ the potential is well defined.
 
-**Capping paths.** Etnyre and Ng's survey (section 3.2) gives the definition and its relation to capping paths. A
+**Capping paths.** Etnyre and Ng's survey defines the grading with paths along the link (section 3.1) and relates it to
+the Maslov potential (Remark 3.4). A
 *capping path* of a pure chord is a path along the link from one end of the chord to the other. The usual definition
 of the grading counts how far the tangent line turns along it, and for a front this gives the same answer as the
 difference of Maslov potentials. The code keeps capping paths as `CappingPath` objects, and the tests use them to
@@ -1145,7 +1146,8 @@ the second. This defines a directed graph, the `DiskSegmentGraph` (in `disks.py`
 - a vertex is **initial** when a disk can start there (in column 0, or at an `'l'` corner), and **terminal** when a
   disk can end there (in the last column, or at an `'r'` corner).
 
-**Every disk is a path in this graph from an initial vertex to a terminal vertex, and every such path is a disk.**
+**Every disk is a path in this graph from an initial vertex to a terminal vertex, with no other terminal vertex on it,
+and every such path is a disk.**
 A path meets each column in one strip, so it traces an embedded polygon with convex corners. By the Riemann mapping
 theorem such a polygon is the image of exactly one holomorphic disk. Avdek's index formula (Theorem 6.6 of the
 paper cited in section 2.2, for left-right-simple diagrams) shows that it is rigid, whether it has one positive
@@ -1632,11 +1634,11 @@ $`-(i + 1)`$:
 - *The differential.* The LCH disks whose positive corner is a front crossing of strands $`k`$ and $`k + 1`$ are the
   partial disks with these ends, which stop there. Read counterclockwise from that corner, their words are those of the
   partial disks. The corner has the sign $`s_d`$. A right cusp has one more disk, its loop, which gives the 1.
-- *No like terms.* A word determines the left cusp and the turns, and so the partial disk. So every coefficient is
-  $`\pm 1`$, and an entry is a plain list of signed words.
-- *Order.* The disks are listed by left cusp from the top. For the same left cusp, at the first crossing where two disks
-  differ, the one that passes comes before the one that turns. The words show this as long as the $`z_i`$ are in place,
-  so the sweep sorts the terms before the base points are put in.
+- *No like terms* (this step has not been verified by a person). A word determines the left cusp and the turns, and so
+  the partial disk. So every coefficient is $`\pm 1`$, and an entry is a plain list of signed words.
+- *Order* (this step has not been verified by a person). The disks are listed by left cusp from the top. For the same
+  left cusp, at the first crossing where two disks differ, the one that passes comes before the one that turns. The
+  words show this as long as the $`z_i`$ are in place, so the sweep sorts the terms before the base points are put in.
 
 Unlike in section 6.8, $`D_{k,k+1}`$ need not be 0 before a crossing, and nothing is dropped.
 
@@ -1664,7 +1666,7 @@ bordered algebra ([arXiv:1004.4929v2](https://arxiv.org/abs/1004.4929v2), Theore
 ### 6.1 What an augmentation is
 
 An *augmentation* of a DGA $`(\mathcal{A}, \partial)`$ to a field $`\mathbb{F}`$ is an algebra map $`\varepsilon \colon \mathcal{A} \to \mathbb{F}`$ with $`\varepsilon \circ \partial = 0`$ that sends every
-generator of nonzero degree to 0 (Etnyre and Ng, section 5). The code works with $`\mathbb{F} = \mathbb{Z}/p`$.
+generator of nonzero degree to 0 (Etnyre and Ng, section 4.1). The code works with $`\mathbb{F} = \mathbb{Z}/p`$.
 Section 7.5 is about augmentations to $`\mathbb{Z}`$.
 
 This turns the search for augmentations into polynomial equations.
@@ -1702,8 +1704,9 @@ $`\mathbb{Z}`$-graded.
 - An augmentation of a link may send each $`t_j`$ to any nonzero value
   ([Henry and Rutherford](https://arxiv.org/abs/1308.4662), Definition 3.1).
 - Leverson's later paper on links (*Augmentations and rulings of Legendrian links in* $`\#^k(S^1 \times S^2)`$,
-  Theorem 1.1) shows that an even graded augmentation of a link with base points $`t_1, \dots, t_s`$ only has to
-  satisfy $`\varepsilon(t_1 \cdots t_s) = (-1)^s`$.
+  Theorem 1.1) shows that every even graded augmentation of a link with base points $`t_1, \dots, t_s`$ satisfies
+  $`\varepsilon(t_1 \cdots t_s) = (-1)^s`$. Values of the $`t_j`$ with this product need not have an augmentation: the
+  Hopf link has none over $`\mathbb{F}_3`$ at $`(1, 1)`$.
 - Her Example 2.10 has an augmentation with $`\varepsilon(t_2)`$ any nonzero value and
   $`\varepsilon(t_3) = \varepsilon(t_2)^{-1}`$.
 
@@ -1762,7 +1765,8 @@ does the following.
    - *Groebner basis.* At the first node of a search (`groebner_mode='root'`, the default), replace the polynomials
      by a Groebner basis of the ideal they generate, if that basis has no more polynomials. The computation is given 0.1
      seconds (`GROEBNER_TIMEOUT_DEFAULT`); if it takes longer it is abandoned. `groebner_mode='every'` tries a
-     Groebner basis at every node, and `'never'` skips it.
+     Groebner basis at every node, and `'never'` skips it. With `aug_fill_na` a DGA uses `'never'`, so that the same
+     augmentations are kept everywhere.
    - *Linear reduction.* At every node, and at the first when the Groebner basis changes nothing,
      `linear_reduce_polys` row reduces the polynomials as vectors of coefficients, eliminating the monomials of
      highest degree first. Any combination of the polynomials with constant coefficients that is affine then shows
@@ -2588,7 +2592,7 @@ way. At the end $`D_{01}`$ and $`D_{23}`$ must be $`-1 = 1`$, which leaves the 5
   crossing $`q`$ of strands $`k`$ and $`k + 1`$ are the partial disks that stop there. So $`D_{k,k+1}`$ is
   $`\varepsilon(\partial q)`$ up to a sign that depends only on $`q`$, and it must be 0. At a right cusp with chord
   $`c`$ there is one more disk, with value 1, so $`\varepsilon(\partial c) = 1 + D_{2i,2i+1}`$.
-- *One sign for each strand.* Multiply row $`i`$ of $`D`$ by 1 if strand $`i`$ points right and by $`-1`$ if it points
+- *One sign for each strand* (this step has not been verified by a person). Multiply row $`i`$ of $`D`$ by 1 if strand $`i`$ points right and by $`-1`$ if it points
   left. The new matrix $`M`$ has $`M^2 = 0`$, and a crossing changes it to $`B^{-1} M B`$ for an invertible $`B`$. $`D`$
   itself need not have $`D^2 = 0`$. The sweep works with $`D`$ and uses $`M`$ only in the next step.
 - *Dropping by rulings.* Each $`M`$ pairs the strands in one way, which the ranks of blocks of $`D`$ determine. For an
@@ -2892,7 +2896,7 @@ is a polynomial in $`q`$ with integer coefficients, and the inequality fails at 
   there.
 
 **Why `HOMOLOGY` and `PAIRS` hold.** Pan states the two theorems separately. Together they give both tests, because they
-are about the same map on augmentations. Let $`S`$ be a cobordism of genus $`g`$, and fix the field $`\mathbb{F}_p`$.
+are about the same map on augmentations. The steps below, which combine them, have not been verified by a person. Let $`S`$ be a cobordism of genus $`g`$, and fix the field $`\mathbb{F}_p`$.
 
 *Step 1, one map for all augmentations.* $`S`$ is orientable, so it is spin, and it induces a DGA map $`\phi`$ over
 $`\mathbb{F}_p`$ from the DGA of $`\Lambda_+`$ to that of $`\Lambda_-`$ (Pan, Section 2.2). This map depends on choices,
@@ -3134,7 +3138,7 @@ What changes in the mathematics:
     `C0_0_1_0` is $`c^0_{01}`$ of handle 0. (Ekholm and Ng, and Etgü and Lekili in section 11.7, number them from 1,
     so their $`c^0_{12}`$ is the code's `C0_0_1_h`.)
   - *Differentials.* The $`c^0`$ generators appear in the differentials of chords, and all of the internal
-    generators have their own differentials, given by explicit formulas in Ekholm and Ng's section 2.4 (copied in
+    generators have their own differentials, given by explicit formulas in Ekholm and Ng's section 2.3 (copied in
     the README).
   - *Degrees.* $`\vert c^p_{ij;l} \vert = 2p - 1 + \mu(i) - \mu(j)`$, so each degree has finitely many of them.
 - **Truncation.** Since there are infinitely many internal generators in all, the code keeps the levels
@@ -3326,9 +3330,9 @@ counterclockwise, starting at a positive corner:
 
 The letters of $`w`$ need not all be positive corners. In the polyfillable link of section 9.6, the disk with one
 positive corner at `{5}` and negative corners at `{4}` and `{1}` inscribes into `{2,5}`, where `{4}` skips the vertex
-`{2}`. This gives the term $`\{1\}\{2,4\}`$ of $`\partial\{2,5\}`$.
+`{2}`. This gives the term $`\{2,4\}\{1\}`$ of $`\partial\{2,5\}`$.
 
-![Left: the polyfillable link's resolved diagram, components 0 in blue and 1 in orange, with the disk shaded that has its positive corner at {5} and negative corners at {1} and {4}. Right: PD({2,5}), a two-gon with vertices {2} and {5}, its upper edge labeled 1 and its lower edge labeled 0. The cut of {1} takes a small region with no vertex off edge 1, and the cut of {4} runs from edge 1 to edge 0 and takes off the region holding the vertex {2}. The output words are {1} and {2,4}, the term {1}{2,4} of the differential of {2,5}](figures/polyfillable_inscription.svg)
+![Left: the polyfillable link's resolved diagram, components 0 in blue and 1 in orange, with the disk shaded that has its positive corner at {5} and negative corners at {1} and {4}. Right: PD({2,5}), a two-gon with vertices {2} and {5}, its upper edge labeled 1 and its lower edge labeled 0. The cut of {1} takes a small region with no vertex off edge 1, and the cut of {4} runs from edge 1 to edge 0 and takes off the region holding the vertex {2}. The output words are {2,4} and {1}, the term {2,4}{1} of the differential of {2,5}](figures/polyfillable_inscription.svg)
 
 *Left: the disk on the diagram. Right: its inscription into $`PD(\{2,5\})`$. The region cut off by `{4}` holds the
 vertex `{2}`, which is a letter of the word but not a corner of the disk, so its output word is `{2,4}`. The region
@@ -3469,8 +3473,7 @@ What is known:
 - In the tensor algebra $`\partial^2 \neq 0`$ for the 2-copy of the Hopf link, the 2-copy of the trefoil and the link
   `poly_double_trefoil` in `links.json` (a polyfillable link made of two trefoils, on 8 strands).
 - In each case the leftover terms are the same products in different orders, so they cancel when words commute.
-  $`\partial^2 = 0`$ holds in the commutative and cyclic algebras on every link tried so far.
-- About 20 different orderings of output words were tried without fixing the tensor algebra.
+  $`\partial^2 = 0`$ holds in the commutative and cyclic algebras on the links of the tests.
 
 The commutative algebra is the default so that augmentations and linearized homology are well defined in the
 meantime:
@@ -3604,7 +3607,8 @@ the diagram, so two diagrams of one link can give polynomials that differ in how
 last pages are 0, which the polynomial does not show (`algebra.pages_key`). (Here the
 exponent $`d`$ of $`q`$ is the total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
 
-**A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex. The README's
+**A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex whose
+differential has integer coefficients. The README's
 example is the Morse complex of a heart-shaped sphere, filtered by height, with
 
 - two maxima $`w`$ and $`x`$ of degree 2,
@@ -3682,9 +3686,10 @@ The (bi)linearized differentials of the PDA never raise the filtration (section 
 1. Reduce the columns of each degree in order of level, each against the earlier columns with the same leading row.
 2. Keep track of the combination $`V_g`$ of columns behind each reduced column (`reduce_with_chains` in
    `surgery/sparse_rank.py`). $`V_g`$ is $`g`$ plus generators of level at most that of $`g`$.
-3. If $`d V_g`$ is not zero, its leading row is a generator $`h`$ of the degree below. Then $`V_g`$ and $`V_h`$
-   represent classes on the pages before page $`\mathrm{level}(g) - \mathrm{level}(h) + 1`$, where $`d`$ of that page
-   takes one to the other.
+3. If $`d V_g`$ is not zero, its leading row is a generator $`h`$ of the degree below. Let
+   $`s = \mathrm{level}(g) - \mathrm{level}(h)`$. Then $`V_g`$ and $`V_h`$ represent classes on the pages
+   $`E_1, \dots, E_s`$, and $`d_s`$ on page $`E_s`$ takes one to the other. So both are gone from $`E_{s+1}`$ on (from
+   the start when $`s = 0`$).
 4. A cycle $`V_g`$ that is no column's leading row represents a class on every page.
 
 This is the reduction $`D V`$ of the boundary matrix $`D`$, as in persistent homology. The tests check, with dense
@@ -4096,8 +4101,8 @@ $`\mathcal{B}`$. This is for $`HH`$ only. The cyclic complex of section 11.3 lea
 
 In a stable degree the rank of $`H_k(F_W) \to H_k(F_{W'})`$ appears to have settled, and its value is the best
 estimate of $`\dim H_k`$ (stability is evidence, not proof, section 11.2). In unstable degrees (like degree 0 of the
-trefoil) the ranks keep growing with $`W`$, and *how fast* they grow is a meaningful quantity, the analogue of
-McLean's growth rate of symplectic homology. `growth_profile(dga, caps, degrees)` returns
+trefoil) the ranks keep growing with $`W`$ at the caps computed. McLean's growth rate measures how fast such ranks grow
+for symplectic homology. `growth_profile(dga, caps, degrees)` returns
 
 ```math
 r(W) = \sum_k \mathrm{rank}\bigl(H_k(F_W) \to H_k(F_{2W})\bigr)
@@ -4107,15 +4112,11 @@ for each cap $`W`$, summed over the given degrees, with $`F_W`$ the cyclic compl
 truncated at weight $`W`$. The degrees should include every degree where the rank is not 0.
 
 `fit_growth` fits $`\log r`$ against $`\log W`$ (the slope is a polynomial degree) and against $`W`$ (the slope is
-an exponential rate).
+an exponential rate). It leaves out the caps where $`r(W) = 0`$. `likely()` names the kind of growth whose fit is at least
+three times closer. Otherwise it says `'undecided'`, as it always does for fewer than three caps with a nonzero rank.
 
-**Do the weights matter?** Actions and weights are both positive and additive on words, and there are finitely many
-chords, so $`m\,w \leq a \leq M\,w`$ on every word for some constants $`0 < m \leq M`$.
-
-- For the rank into the full homology (McLean's growth rate), this makes the polynomial degree, or the exponential
-  type, independent of the weights.
-- $`r(W)`$ uses the window $`W \to 2W`$ instead. That comparison is an expectation, not a proof, and the values of
-  $`r`$ are not invariants.
+The values of $`r`$ depend on the weights and are not invariants. McLean's growth rate uses the rank into the full
+homology instead of the window $`W \to 2W`$.
 
 For the standard unknot, $`r(W) = W/2`$, which grows like a polynomial of degree 1:
 
@@ -4628,14 +4629,27 @@ class is the product of its labels, up to conjugacy, and the word of each whole 
   $`T^*T^2`$.
 - `SmallCancellationGroup` (the symmetrized relators satisfy $`C'(1/6)`$, as surface groups of genus $`\geq 2`$ do):
   Dehn's algorithm solves the word problem: a nontrivial word equal to 1 contains more than half of a relator
-  (Lyndon–Schupp, Theorem V.4.4). Two words with no more than half a relator, even cyclically, are conjugate exactly
-  when a *piece* (a common subword of two relators, or of one relator in two places) conjugates cyclic permutations
-  of them. By Lyndon–Schupp's Theorem V.5.4, their annular conjugacy diagram has a region that meets both
-  boundaries, and the conjugator can be read along that region's boundary. By Theorem V.5.5, every region then meets
-  both boundaries, so the diagram is one layer thick and its radial edges are interior edges, which are labeled by
-  pieces.
-  Where the boundaries of the diagram touch, no conjugator is needed. `is_conjugate` tries the empty word and every
-  piece. The tests compare it with a brute-force search over short conjugators.
+  (Lyndon–Schupp, Theorem V.4.4). For conjugacy, take two words with no more than half a relator, even cyclically. If
+  they are conjugate, a reduced annular diagram joins them (Theorem V.5.4). An edge between two regions of it is
+  labeled by a *piece*, a common subword of two relators, or of one relator in two places. There are three cases:
+  - *The boundaries touch.* Then cyclic permutations of the words are equal in the group, and no conjugator is needed.
+  - *Some region has an edge on both boundaries.* Then every region does (Theorem V.5.5), so the diagram is one layer
+    thick, and an edge between two neighbours conjugates cyclic permutations of the words by a piece.
+  - *No region has an edge on both.* Then every region has exactly four edges inside, and every inner vertex has degree
+    3 (Theorem V.5.3, as quoted by Logan, Theorem 6.4). So the diagram is two layers thick, with one ring of regions
+    along each boundary. The curve between the rings is a third word. It is conjugate to the first word across one ring
+    and, by a piece, to the second word across the other.
+
+  `is_conjugate` first tries the empty word and every piece as the conjugator. Then it builds every ring of regions that
+  fits along one of the words and tries the pieces again from the curve on its other side. Two layers need three
+  relators that meet around a vertex, and a relator with at least half its length in four pieces, so most groups skip
+  that step. In the usual presentation of a surface group an inner vertex has degree at least $`4g`$, so
+  $`T^*\Sigma_g`$ never needs it. The tests compare the answers with a brute-force search over short conjugators and
+  with random diagrams of two layers.
+
+  *Example.* With generators $`a, b, c, d`$ and the relators $`c^{-1} d c b^{-1} c b d^{-1} c^{-1}`$ and
+  $`a^{-1} d a b^{-1} d^{-1} d^{-1} b d`$, the words $`c^{-1} d c b^{-1}`$ and $`a^{-1} d a b^{-1}`$ are conjugate by
+  $`c d d`$, and by no piece. The curve between the rings is $`d b^{-1}`$.
 
 **Pruning.** A homomorphism onto a group of permutations (`FiniteQuotient`, found by a random search) prunes the word
 search: a partial word whose image cannot reach the target conjugacy class within the remaining weight is dropped.
@@ -4766,10 +4780,11 @@ All paths are under `src/legendrian_links/`.
 | `differential_sweep.py` | The sweep of a front that gives the words of the LCH differential of a plat in $`\mathbb{R}^3`$ without its disks (`differential_words`), on plain integers (section 5.7). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
-| `utils.py` | Logging, a decorator that logs when the main steps start and end, and `SweepLimitError`, the error of the two sweeps of the front. |
+| `utils.py` | Logging, a decorator that logs when the main steps start and end, the checks of the Maslov shifts and of the $`t_j`$ given for the components of a link, the sign $`(-1)^n`$, and `SweepLimitError`, the error of the two sweeps of the front. |
 | `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
 | `web/arguments.py` | Checks the URL arguments (or the form) and turns them into a `LinkRequest`, with its label and the key it is saved under. |
 | `web/compute.py` | Builds the `PlatDiagram` of a request and renders the diagram and the tables, with the disk outlines for clickable disks, and the summary of the invariants that saved results, compare and export use. |
+| `web/names.py` | The names of links that the web app has, and finding them by the ways people write a name. |
 | `web/jobs.py` | Runs computations in background threads, each in a separate process with a time limit and a memory limit. In a browser, which has neither threads nor processes, it runs them directly. |
 | `web/store.py` | The saved results, in an SQLite file. |
 | `web/export.py` | The JSON, CSV and LaTeX exports and the Python code box. |
@@ -4883,6 +4898,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Augmentations and linearized homology with 1-handles | | `test_handle_augmentations.py` |
 | LCH of a sample of Petkova and Schwartz's atlas | the run over all 2,696 of its diagrams | `test_petkova_lch.py` |
 | The command-line tools and the web app | expected behavior; `test_web_features.py` also checks that the disks drawn for each LCH generator add up to its differential over $`\mathbb{Z}`$, and that the Python code box runs | `test_cli.py`, `test_web.py`, `test_web_app.py`, `test_web_features.py` |
+| The drawing on the result page: lines, orientation arrows, base points, circles around chords, outlines of disks and boxes of 1-handles | the plat asked for, and $`tb`$, the rotation numbers, the linking matrix and the terms of the differential, all read from the picture | `test_web_drawing.py` |
+| The scripts of the web pages: the plat editor, the marks in the drawing, and the page around the browser version | expected behavior, in Node on a small stand-in for a browser (skipped without Node) | `test_page_scripts.py` |
 | The fast bilinearized homology | the older `ChainComplex` path | `test_dga.py` |
 | This document | its own examples (see the top) | `test_docs.py` |
 
@@ -4919,7 +4936,7 @@ long computation spends its time.
 | Chord sign | $`+1`$ if the two strands point the same way (both left to right or both right to left), $`-1`$ otherwise. |
 | Maslov potential | Even on strands oriented left to right, odd on strands oriented right to left. |
 | Grading of a chord | `μ(top_line_segment) - μ(bottom_line_segment)`. |
-| Base points | One per component, on its topmost segment in column 0, at the right end (`x = 1`). Only disks that start at a left cusp pass one. |
+| Base points | One per component, on its topmost segment in column 0, at the right end (`x = 1`). Only disks that start at a left cusp, or at a 1-handle on the left, pass one. |
 | $`t_j`$ | Counted when a disk's counterclockwise boundary passes the base point: `+1` with the orientation, `-1` against it. $`\vert t_j \vert = -2\,\mathrm{rot}_j`$. |
 | Disk words | Negative corners in counterclockwise order, starting after the positive corner. |
 | Disk signs (over $`\mathbb{Z}`$) | Product of orientation signs of the corners, as in Etnyre and Ng. |
@@ -5197,8 +5214,11 @@ section, but readers jumping between sections should watch for these.
 - C. Chen and M. Kerber, *Persistent homology computation with a twist*, Proceedings of the 27th European Workshop
   on Computational Geometry (EuroCG 2011), 197–200. The "clearing" used in section 11.3.
 - R. C. Lyndon and P. E. Schupp, *Combinatorial Group Theory*, Springer, 1977 (reprinted in Classics in Mathematics,
-  2001), Theorem V.4.4 (Dehn's algorithm), Theorem V.5.4 (the conjugacy problem) and Theorem V.5.5 (one-layer
-  annular diagrams). Small cancellation and conjugacy (section 11.8).
+  2001), Theorem V.4.4 (Dehn's algorithm), Theorem V.5.4 (the conjugacy problem), and Theorems V.5.3 and V.5.5
+  (annular diagrams with two layers and with one). Small cancellation and conjugacy (section 11.8).
+- A. D. Logan, *Every group is the outer automorphism group of an HNN-extension of a fixed triangle group*,
+  [arXiv:1709.06441](https://arxiv.org/abs/1709.06441); numbers as in v2. Theorem 6.4 quotes Lyndon and Schupp's
+  Theorem V.5.3 (section 11.8).
 - J. R. Stallings, *Topology of finite graphs*, Invent. Math. 71 (1983). Stallings folding (section 11.8).
 - P. Seidel, *A biased view of symplectic cohomology*, Current Developments in Mathematics 2006,
   [arXiv:0704.2055](https://arxiv.org/abs/0704.2055). The cohomological convention for $`SH`$ (section 11.6).

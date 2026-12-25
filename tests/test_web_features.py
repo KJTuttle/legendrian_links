@@ -229,6 +229,35 @@ class TestStore(unittest.TestCase):
         self.put(store, 'k1', 'm3_1')
         self.assertEqual(store.count(''), 1)
 
+    def test_file_that_cannot_be_written(self):
+        """A store that becomes full or read-only while the server runs still gives what it holds."""
+        store = ResultStore(self.path)
+        self.put(store, 'k1', 'm3_1')
+        connect = sqlite3.connect
+        for pragma in ('query_only = ON', 'max_page_count = 1'):
+            def limited(*args, pragma=pragma, **kwargs):
+                db = connect(*args, **kwargs)
+                db.execute(f'PRAGMA {pragma}')
+                return db
+            with self.subTest(pragma=pragma), mock.patch.object(sqlite3, 'connect', limited):
+                self.assertEqual(store.get('k1').label, 'm3_1')
+                self.assertEqual([r.label for r in store.search([])], ['m3_1'])
+                self.put(store, 'k2', 'm4_1', html=''.join(map(chr, range(500, 20000))))
+                self.assertIsNone(store.get('k2'))
+        self.put(store, 'k2', 'm4_1')
+        self.assertEqual(store.count(), 2)
+
+    def test_file_that_cannot_be_read(self):
+        store = ResultStore(self.path)
+        self.put(store, 'k1', 'm3_1')
+        self.path.write_bytes(b'no database' * 1000)
+        self.assertIsNone(store.get('k1'))
+        self.put(store, 'k2', 'm4_1')
+        self.assertEqual((store.search([]), store.with_classical('[[1, 0]]'), store.count()), ([], [], 0))
+        with app_config(STORE=store):
+            response = APP.test_client().get('/?link=m3_1&auto_dgas=lch')
+        self.assertEqual(response.status_code, 200)
+
     def test_disabled_store(self):
         for store in (ResultStore(None), ResultStore('/proc/no/such/folder/results.sqlite3')):
             self.assertFalse(store.enabled)
@@ -684,6 +713,41 @@ class TestPages(unittest.TestCase):
         for text in ('dim CH<sub>0</sub> after surgery', 'rank SH<sup>-2</sup> (weight'):
             self.assertIn(text, html)
         self.assertNotRegex(html, r'CH_\d|SH\^')
+
+    def test_compare_gives_the_reason_without_a_table(self):
+        """A table after surgery needs rot = 0."""
+        options = '&surgery_ch=true&surgery_max_weight=4&sh=true&sh_max_weight=4'
+        html = self.compared('n_strands=4&crossings=1,1,0,0,2,1' + options, 'reverse_front=true')
+        for theory in ('contact', 'symplectic'):
+            self.assertRegex(html, rf'<td>{theory} homology after surgery</td><td>not computed: [^<]*rot')
+
+    def test_compare_links_in_different_manifolds(self):
+        with app_config():
+            for a, b, handles in (('m3_1', 'n_strands=2&num_strands_per_handle=2&crossings=0', 1),
+                                  ('n_strands=4&num_strands_per_handle=2&crossings=1,1',
+                                   'n_strands=4&num_strands_per_handle=2,2&crossings=1,1', 2)):
+                status, html = self.get('/compare?' + urlencode({'a': a, 'b': b}))
+                self.assertEqual(status, 200)
+                self.assertIn('not Legendrian isotopic:</b> they differ in 1-handles of the 3-manifold', html)
+                self.assertIn(f'<td class="formula">{handles}</td>', html)
+            for a in ('m3_1', 'n_strands=4&num_strands_per_handle=2&crossings=1,1'):
+                self.assertNotIn('1-handles of the 3-manifold', self.compared(a, 'reverse_front=true'))
+
+    def test_compare_one_request_twice_that_fails(self):
+        """The page of a computation that hit its limit does not start it again, which would load the page forever."""
+        slow = 'link=polyfillable&n_copy=2&auto_dgas=lch,rsft'     # takes minutes
+        url = '/compare?' + urlencode({'a': slow, 'b': slow})
+        with app_config(COMPUTE_WAIT=0, COMPUTE_TIMEOUT=1):
+            status, html = self.get(url)
+            self.assertEqual(status, 202)
+            for _ in range(200):
+                if not json.loads(self.client.get('/api/progress?' + slow).data)['computing']:
+                    break
+                time.sleep(0.1)
+            status, html = self.get(url)
+        self.assertEqual(status, 503)
+        self.assertEqual(html.count('The computation was stopped after 1 second'), 2)
+        self.assertNotIn('data-progress', html)
 
     def test_compare_bare_names_and_stray_arguments(self):
         with app_config():

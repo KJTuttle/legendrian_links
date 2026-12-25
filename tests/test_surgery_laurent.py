@@ -396,6 +396,13 @@ class TestConjugacyClasses(unittest.TestCase):
             self.assertEqual(by_class.h, by_h1.h, word)
             self.assertEqual(by_class.conjugacy_class, word)
 
+    def test_contractible_class_from_another_word(self):
+        """On T*T^2 the commutator of the two letters is contractible, so it gives the ranks of the class '1'."""
+        found = [compute_symplectic_homology(t_star_t2(), range(3), 4, window=2, handle_model='laurent',
+                                             conjugacy_class=word).h for word in ('1', 'u0 u1 u0^-1 u1^-1')]
+        self.assertEqual(found[0], found[1])
+        self.assertEqual(found[0][0], 1)
+
     def test_genus_2_labels(self):
         """The labels of the T*Sigma_2 plat give the surface group, and the differential respects them."""
         ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))
@@ -466,6 +473,14 @@ class TestRefusals(unittest.TestCase):
     def test_loop_class_needs_laurent(self):
         with self.assertRaisesRegex(ValueError, 'laurent'):
             compute_symplectic_homology(QuiverDGA.from_terms(*UNKNOT), range(3), 4, loop_class=(0,))
+
+    def test_component_with_a_loop_class(self):
+        """A knot that runs twice through the 1-handle has loop class 2, so loop classes do not split the complex."""
+        pd = ll.PlatDiagram(n_strands=2, front_crossings=[0], num_one_handle=1, num_strands_per_handle=[2],
+                            lazy_lch=True)
+        with self.assertRaisesRegex(InvalidDGA, r'component 0 has the loop class \(2,\)'):
+            compute_symplectic_homology(pd, range(3), 4, handle_model='laurent', loop_class=(0,),
+                                        certificate_weight=0)
 
     def test_loop_class_needs_classes(self):
         with self.assertRaises(ValueError):

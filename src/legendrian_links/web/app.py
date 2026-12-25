@@ -72,6 +72,7 @@ from legendrian_links.web.compute import (
     diagram_dependent_values,
     draw_svg,
     looks_like_polynomial,
+    n_one_handles,
     polynomial_key,
     search_text,
     truncated_invariants,
@@ -538,9 +539,12 @@ def shared_args(args: MultiDict[str, str]) -> MultiDict[str, str]:
     return MultiDict([(name, value) for name, value in args.items(multi=True) if computes and name in SHARED_ARGS])
 
 
-def side_of(text: str, other_text: str) -> dict[str, Any]:
+def side_of(text: str, other_text: str, results: dict[str, PageResult]) -> dict[str, Any]:
     """One side of the compare page: its request, label and result, or why it has none. A side that asks for nothing
-    computes what the other one does, or else LCH and rulings, since tb and rot alone say little."""
+    computes what the other one does, or else LCH and rulings, since tb and rot alone say little.
+
+    results holds those of the sides so far, by request_key. Two sides with the same request share one: a second call
+    of get_result would start a computation that has just failed again, and the page would never stop loading."""
     args = side_args(text)
     side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
                             'added': '', 'stopped': False, 'choices': [], 'naming_note': ''}
@@ -558,7 +562,10 @@ def side_of(text: str, other_text: str) -> dict[str, Any]:
                     choices=[{'name': item.name, 'note': item.note, 'side': query_with(args, link=item.name)}
                              for item in e.choices])
         return side
-    result = get_result(req, side['query'])
+    key = request_key(req, APP.config['CODE_FINGERPRINT'])
+    if key not in results:
+        results[key] = get_result(req, side['query'])
+    result = results[key]
     side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
                 stopped=result.error == STOPPED_NOTE,
                 computing=computing_state(result.job, request_label(req)) if result.job is not None else None)
@@ -573,6 +580,9 @@ def compare_rows(a: dict[str, Any], b: dict[str, Any]) -> list[dict[str, Any]]:
     for row in rows:
         if row['differ'] and keys_a[row['name']] == keys_b[row['name']]:
             row.update(differ=False, repeated_pages=True)
+    handles_a, handles_b = n_one_handles(a), n_one_handles(b)
+    if handles_a != handles_b:
+        rows.insert(0, {'name': '1-handles of the 3-manifold', 'a': handles_a, 'b': handles_b, 'differ': True})
     return rows
 
 
@@ -607,7 +617,8 @@ def compare() -> Response:
     """Two links side by side: their drawings and a table of their invariants, with the ones that differ marked.
     Each side (a and b) is the URL arguments of a page, a page's URL, or a link name."""
     a_text, b_text = request.args.get('a', ''), request.args.get('b', '')
-    sides = [side_of(text, other_text) if text.strip() else None
+    results: dict[str, PageResult] = {}
+    sides = [side_of(text, other_text, results) if text.strip() else None
              for text, other_text in ((a_text, b_text), (b_text, a_text))]
     for name, side in zip('ab', sides, strict=True):
         for choice in side['choices'] if side is not None else []:
@@ -658,7 +669,7 @@ def similar() -> Response:
     code, classical = APP.config['CODE_FINGERPRINT'], classical_invariants(result.data)
     candidates = store.with_classical(classical, limit=MAX_SIMILAR, code=code)
     for item in candidates:
-        if item.key == own_key or item.data is None:
+        if item.key == own_key or item.data is None or n_one_handles(item.data) != n_one_handles(result.data):
             continue
         their_keys = comparison_keys(item.data)
         shared = [name for name in my_keys if name in their_keys]

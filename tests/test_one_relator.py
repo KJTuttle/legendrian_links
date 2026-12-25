@@ -84,6 +84,15 @@ class TestShape(unittest.TestCase):
         self.assertFalse(one_relator_shape(broken).labels_match)
         self.assertIsNone(one_relator_prediction(broken))
 
+    def test_relators_must_match(self):
+        """d x = u0 u1 u0 u1^-1 - 1, where the presentation of pi_1(X) has the relator a: no prediction."""
+        labels = ((), (1,), (-1,), (2,), (-2,))
+        ldga = replace(one_chord([(1, (1, 3, 1, 4)), (-1, ())], n_handles=2), labels=labels, n_handle_generators=2)
+        own = replace(ldga, relators=((1, 2, 1, -2),))
+        self.assertTrue(one_relator_shape(own).labels_match)
+        self.assertEqual(one_relator_prediction(own), {0: 1, 1: 1, 2: 0})
+        self.assertIsNone(one_relator_prediction(replace(ldga, relators=((1,),))))
+
     def test_generates_free_group(self):
         self.assertTrue(generates_free_group([(1,), (1, 2, -1)], 2))
         self.assertTrue(generates_free_group([(1,), (1, 1, 2)], 2))
@@ -106,6 +115,9 @@ class TestShape(unittest.TestCase):
             'trivial relator': one_chord([(1, (1,)), (-1, (1,))]),
             'chord degree 2': one_chord([(1, (1,)), (-1, ())], chord_degree=2),
             'handle degree 1': one_chord([(1, (1,)), (-1, ())], handle_degree=1),
+            'handle degrees 2 and -2': LaurentDGA(
+                (Generator('x', 1, 0, 0),), (((1, (1, 3)), (-1, (3, 1))),),
+                (HandleLetter('u0', 0, 0, 'C0_0_1_0', 2), HandleLetter('u1', 0, 0, 'C0_0_1_1', -2)), 1),
             'three terms': one_chord([(1, (1,)), (-1, ()), (1, (2,))]),
             'no handles': LaurentDGA.from_quiver_dga(QuiverDGA.from_terms(*HOPF)),
         }
@@ -191,6 +203,22 @@ class TestAgainstComputation(unittest.TestCase):
                 self.assertEqual(result.to_dict()['predicted'], {str(j): v for j, v in expected.items()})
                 differs = [w for w in result.warnings if 'one-relator prediction' in w]
                 self.assertEqual(bool(differs), word == '1')
+
+    def test_loop_class_of_a_nonabelian_group(self):
+        """A loop class of T*Sigma_2 holds many conjugacy classes, so it has no prediction."""
+        result = compute_symplectic_homology(surface_plat(2), range(3), 2, window=1, handle_model='laurent',
+                                             loop_class=(0, 0, 0, 0))
+        self.assertIsNone(result.predicted)
+
+    def test_ranks_below_the_prediction(self):
+        """T*T^2, class u0: at cap 4 degree 2 is still 0, and the warning says that 1 is predicted. With a small limit
+        for the exact ranks another warning names the degrees that are not certified."""
+        def warnings(**options):
+            return ' '.join(compute_symplectic_homology(t_star_t2(), range(3), 4, window=2, handle_model='laurent',
+                                                        conjugacy_class='u0', **options).warnings)
+        self.assertIn('degree 2 (computed 0, predicted 1, stable)', warnings())
+        self.assertNotIn('certified', warnings())
+        self.assertIn('ranks in degrees 0, 1 are modulo 2 primes, not certified', warnings(certify_below=1))
 
     def test_t_star_t2_loop_class(self):
         """pi_1(T*T^2) is abelian, so a loop class is a conjugacy class and gets a prediction; all classes together

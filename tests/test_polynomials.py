@@ -1,6 +1,9 @@
 import itertools
+import os
 import random
 import signal
+import subprocess
+import sys
 import time
 import unittest
 from contextlib import contextmanager
@@ -225,6 +228,36 @@ class TestGroebnerTimeoutEscape(unittest.TestCase):
 
 
 class TestZeroSetBruteForce(unittest.TestCase):
+
+    def test_constants(self):
+        """A constant is a condition mod p, with and without variables."""
+        x = sympy.Symbol('x')
+        for symbols in ([], [x]):
+            for constant, p in itertools.product((-3, -1, 0, 1, 2, 3, 6), (2, 3)):
+                for value in (constant, sympy.Integer(constant)):
+                    found = (polynomials.zero_set([value], symbols, p),
+                             polynomials.batch_zero_set([value], symbols, p),
+                             polynomials.filtered_zero_set([value], symbols, dict.fromkeys(symbols, 0), p))
+                    for zeros in found:
+                        self.assertEqual(len(zeros), constant % p == 0, (constant, p, symbols))
+
+    def test_hash_seeds(self):
+        """With aug_fill_na, each search keeps the same augmentations in processes with different hash seeds."""
+        code = """if True:
+            import legendrian_links as ll
+            for n, crossings in ((6, [1, 0, 2, 3, 2, 2, 1]), (4, [1, 1, 1, 2, 2]), (6, [3, 1, 2, 2, 3, 1, 2])):
+                pd = ll.PlatDiagram(n, crossings, aug_fill_na=1, lazy_lch=True)
+                pd.set_lch(lazy_augs=True, lazy_bilin=True)
+                for search in ({}, {'filtered': True}, {'batch_size': 1}, {'batch_size': 3}):
+                    pd.lch_dga.set_augmentations(**search)
+                    print([[(str(g), v) for g, v in aug.items()] for aug in pd.lch_dga.augmentations])"""
+        processes = [subprocess.Popen(
+            [sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            env={**os.environ, 'PYTHONHASHSEED': seed, 'PYTHONPATH': os.pathsep.join(sys.path)})
+            for seed in ('0', '1', '2', '5')]
+        outputs = [process.communicate()[0] for process in processes]
+        self.assertEqual(outputs[0].count('\n'), 12)
+        self.assertEqual(outputs, outputs[:1] * 4)
 
     def test_random_systems(self):
         """zero_set, batch_zero_set and filtered_zero_set find exactly the points that a check of every point of

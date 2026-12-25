@@ -382,9 +382,9 @@ class SparseFilteredLayout:
 
         They come from the column elimination of poincare_poly, done one degree at a time with the generators sorted
         by level (reduce_with_chains): the chain V_g of a generator g is g plus earlier generators of level <= level(g).
-        When V_g is not a cycle, its boundary leads with a row generator h, and the pair kills each other on page
-        level(g) - level(h) + 1: both V_g and V_h represent classes on the pages before it (none when the levels are
-        equal). A cycle V_g that leads no boundary represents a class on every page."""
+        When V_g is not a cycle, its boundary leads with a row generator h. With s = level(g) - level(h), d_s on page
+        E_s takes V_g to V_h, so both represent classes on the pages E_1, ..., E_s and none later (none at all when
+        s = 0). A cycle V_g that leads no boundary represents a class on every page."""
         top = self.max_filtration
         chains: dict[Any, dict[Any, Any]] = {}
         lifetime: dict[Any, int | None] = {}

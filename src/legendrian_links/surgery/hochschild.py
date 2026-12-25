@@ -39,15 +39,13 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
+from legendrian_links.utils import parity_sign
+
 from .sparse_rank import FilteredComplex
 from .weights import action_weights, word_weight
 
 if TYPE_CHECKING:
     from legendrian_links.surgery.quiver_dga import QuiverDGA
-
-
-def _sign(exponent: int) -> int:
-    return -1 if exponent % 2 else 1
 
 
 class ClosedWordComplex(FilteredComplex):
@@ -161,7 +159,7 @@ class HochschildComplex(ClosedWordComplex):
     def rot(self, word: tuple[int, ...], i: int) -> Any:
         """The graded rotation moving letter i (counted from 1) to the front, as (sign, word)."""
         before, after = word[:i - 1], word[i - 1:]
-        return _sign(self.dga.word_degree(before) * self.dga.word_degree(after)), after + before
+        return parity_sign(self.dga.word_degree(before) * self.dga.word_degree(after)), after + before
 
     def compute_boundary(self, element: Any) -> Any:
         """d(element) as {element: nonzero integer coefficient}, not cached (boundary() caches it)."""
@@ -194,7 +192,7 @@ class HochschildComplex(ClosedWordComplex):
                     out[('h', w)] -= lam * s
             # c stays marked in front of d(u)
             if u:
-                sign = _sign(dga.generators[c].degree + 1)
+                sign = parity_sign(dga.generators[c].degree + 1)
                 for w, v in dga.apply_differential(u).items():
                     out[('h', (c,) + w)] += sign * v
         return {e: v for e, v in out.items() if v}

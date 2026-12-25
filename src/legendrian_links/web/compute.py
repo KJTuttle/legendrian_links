@@ -364,7 +364,9 @@ def get_sh_context(pd: ll.PlatDiagram, req: LinkRequest) -> dict[str, Any]:
         return output
     output["rows"] = [
         {"j": j, "sh_degree": result.sh_degree[j], "rank": result.h[j],
-         "stable": "proven" if result.acyclic else "yes" if result.h_stable[j] else "no"}
+         "stable": "proven" if result.acyclic else "yes" if result.h_stable[j] else "no",
+         # From group homology, for a one-relator DGA with handle_model=laurent (surgery/one_relator.py)
+         "predicted": result.predicted[j] if result.predicted else None}
         for j in result.degrees]
     output["acyclic"] = bool(result.acyclic)
     output["warnings"] = result.warnings
@@ -558,6 +560,11 @@ def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
     return entries
 
 
+def n_one_handles(data: dict[str, Any]) -> int:
+    """How many 1-handles the diagram of a summary has. Links with different numbers are in different 3-manifolds."""
+    return len(data['request']['strands_per_handle'] or [])
+
+
 def comparable_invariants(data: dict[str, Any]) -> dict[str, Any]:
     """The invariants of the unoriented Legendrian link in a summary, by name: two diagrams of the same link agree on
     every one they both have, up to the number of pages of spec_poly polynomials (see comparison_keys). Augmentation
@@ -583,13 +590,17 @@ STABILITY = {'yes': 'stable', 'no': 'not stable', 'proven': 'proven'}
 def truncated_invariants(data: dict[str, Any]) -> dict[str, Any]:
     """The surgery and symplectic homology tables by degree. They come from words of bounded action weight, and the
     bound cuts different diagrams of the same link differently, so they are shown side by side but never taken as
-    proof that two links differ."""
+    proof that two links differ. A table that could not be computed gives the reason."""
     output: dict[str, Any] = {}
     surgery = data.get('surgery') or {}
+    if surgery.get('error'):
+        output['contact homology after surgery'] = f"not computed: {surgery['error']}"
     for row in surgery.get('rows', []):
         output[f"dim CH_{row['k']} after surgery (weight at most {surgery['max_weight']})"] = (
             f"{row['ch']} ({STABILITY[row['ch_stable']]})")
     sh = data.get('sh') or {}
+    if sh.get('error'):
+        output['symplectic homology after surgery'] = f"not computed: {sh['error']}"
     where = ', '.join(f"{key} {sh[key]}" for key in ('handle_model', 'loop_class', 'conjugacy_class') if sh.get(key))
     for row in sh.get('rows', []):
         output[f"rank SH^{row['sh_degree']} (weight at most {sh['max_weight']}{', ' + where if where else ''})"] = (

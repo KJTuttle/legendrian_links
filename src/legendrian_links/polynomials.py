@@ -239,10 +239,8 @@ def reduce_mod(expr: Expr, modulus: int) -> Expr:
 
 
 def polys_have_nonzero_const(polys: list[Any], modulus: int = 2) -> bool:
-    """Is a nonzero constant (an int in 1, ..., modulus - 1) one of polys? Then the system has no zeros."""
-    ff_elements = finite_field_elements(modulus)
-    ff_elements.remove(0)
-    return any(i in polys for i in ff_elements)
+    """Is a constant that is not 0 mod modulus one of polys? Then the system has no zeros."""
+    return any((isinstance(p, int) or p.is_Integer) and p % modulus != 0 for p in polys)
 
 
 @utils.log_start_stop
@@ -371,34 +369,21 @@ def filtered_zero_set(
         return []
     if len(symbols) == 0:
         return [{}]
-    f_level_values = sorted(unique_elements(list(filtration_levels.values())))
-    f_to_sym = {
-        f: {sym for sym in symbols if filtration_levels[sym] == f}
-        for f in f_level_values
-    }
-    cum_sym = set()
-    f_to_sym_cum = {}
-    for f in f_level_values:
-        cum_sym.update(f_to_sym[f])
-        f_to_sym_cum[f] = cum_sym.copy()
     poly_to_symbols = {p: poly_symbols(p) for p in polys}
-    f_to_poly = {
-        f: {k for k, v in poly_to_symbols.items() if v.issubset(f_to_sym_cum[f])}
-        for f in f_level_values
-    }
     subs_dicts: list[dict[Any, Any]] = [{}]
-    running_symbols = set()
     analyzed_polys = set()
-    for f in f_level_values:
-        running_symbols.update(f_to_sym[f])
-        new_polys = [p for p in f_to_poly[f] if p not in analyzed_polys]
+    for f in sorted(set(filtration_levels.values())):
+        # Lists in the order of symbols and polys, not sets: the symbols that the search leaves free depend on the order
+        running_symbols = [sym for sym in symbols if filtration_levels[sym] <= f]
+        new_polys = [p for p, syms in poly_to_symbols.items()
+                     if p not in analyzed_polys and syms.issubset(running_symbols)]
         analyzed_polys.update(new_polys)
         LOG.info(f"At filtration level={f}: {len(subs_dicts)} prior augmentations")
         # As in batch_zero_set: a symbol left free (UNSET_VAR) at a lower level is unknown again here. Substituting
         # UNSET_VAR (None) into the polys, as this code used to, raised a SympifyError.
         subs_dicts = zero_set(
             polys=new_polys,
-            symbols=list(running_symbols),
+            symbols=running_symbols,
             modulus=modulus,
             subs_dicts=[_resolve_subs(sd, modulus) for sd in subs_dicts],
             groebner_timeout=groebner_timeout,
@@ -485,7 +470,7 @@ def batch_zero_set(
         # A symbol left free (UNSET_VAR) by an earlier batch may appear in the new polys, so it is unknown again.
         subs_dicts = zero_set(
             polys=new_polys,
-            symbols=list(analyzed_symbols),
+            symbols=[sym for sym in symbols if sym in analyzed_symbols],  # in one order in every process
             modulus=modulus,
             subs_dicts=[_resolve_subs(sd, modulus) for sd in subs_dicts],
             groebner_timeout=groebner_timeout,

@@ -227,6 +227,7 @@ pairs of generators{% endif %}.</p>
 {% if sh["error"] %}
 <p>Not computed: {{ sh["error"] }}</p>
 {% else %}
+{% set predicted = sh["rows"] | rejectattr("predicted", "none") | list %}
 <div class="scroll">
 <table>
   <tr>
@@ -234,6 +235,7 @@ pairs of generators{% endif %}.</p>
     <th>SH degree 2 &minus; j</th>
     <th>rank</th>
     <th>stable</th>
+    {% if predicted %}<th>predicted</th>{% endif %}
   </tr>
   {% for row in sh["rows"] %}
   <tr>
@@ -241,10 +243,14 @@ pairs of generators{% endif %}.</p>
     <td>{{ row["sh_degree"] }}</td>
     <td>{{ truncated(row["rank"], row["stable"] != "no") }}</td>
     <td>{{ row["stable"] }}</td>
+    {% if predicted %}<td>{{ row["predicted"] }}</td>{% endif %}
   </tr>
   {% endfor %}
 </table>
 </div>
+{% if predicted %}
+<p class="aside">Predicted is the rank that group homology gives for this DGA {{ guide("one-relator-predictions", "from its relator") }}.</p>
+{% endif %}
 {% if not sh["acyclic"] %}
 <p class="aside">Stable means that the rank did not change from one window of weights to the next. That is evidence, not
   proof: a stable rank can be too low or too high.</p>

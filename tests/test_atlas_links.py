@@ -261,6 +261,12 @@ class TestLinearizedHomology(unittest.TestCase):
         pd.set_lch(lazy_augs=True, lazy_bilin=True, coeff_mod=2)
         return atlas.lin_polys_by_mixed_shift(pd, 1, shifts)
 
+    def test_translations_need_three_offsets(self):
+        """A translation counts only when at least three offsets are compared, which a constant profile shows."""
+        constant = dict.fromkeys(range(4), (1, ['q']))
+        self.assertEqual(atlas.same_up_to_translation(constant, constant), [-1, 0, 1])
+        self.assertEqual(atlas.same_up_to_translation({0: (1, ['q']), 1: (1, ['q'])}, constant), [])
+
     def test_hopf_link(self):
         """The Hopf link of the atlas against [1, 1] (test_hand_computations.test_hopf_link). The hand DGA has
         d{3} = -{1}{2}, d{4} = -{2}{1} at t = -1, so at the plat code's offset LCH has Poincare polynomial

@@ -2,6 +2,7 @@
 escaped, big or slow requests are stopped, and the page offers the form, the link menu, mod p coefficients,
 rulings, symplectic homology and simplify."""
 import contextlib
+import json
 import re
 import time
 import unittest
@@ -482,6 +483,7 @@ class TestWebInvariants(unittest.TestCase):
         section = html[html.index('id="sh"'):]
         self.assertIn('Symplectic homology', section)
         self.assertIn('<th>SH degree 2 &minus; j</th>', section)
+        self.assertNotIn('predicted', section)
         self.assertEqual(self.client.get('/?link=m3_1&sh=true&sh_max_weight=99').status_code, 400)
         self.assertEqual(self.client.get('/?link=m3_1&sh=true&sh_handle_model=other').status_code, 400)
         # The loop and conjugacy classes need the laurent model
@@ -490,13 +492,19 @@ class TestWebInvariants(unittest.TestCase):
     def test_symplectic_homology_by_conjugacy_class(self):
         """T*T^2 as a plat with two 1-handles (Etgu-Lekili 1703.04515 Fig 9), in the class of the handle u0."""
         crossings = '3,4,2,3,1,2,0,1,1,3,2,4,3,5,4,6,5,1,3,4,1,0,2,1,3,2,4,3,0,2,1'
-        html = self.client.get(f'/?n_strands=8&crossings={crossings}&num_strands_per_handle=2,2&sh=true'
-                               f'&sh_handle_model=laurent&sh_max_weight=4&sh_conjugacy_class=u0').get_data(as_text=True)
+        query = (f'n_strands=8&crossings={crossings}&num_strands_per_handle=2,2&sh=true&sh_degrees=0-2'
+                 f'&sh_handle_model=laurent&sh_max_weight=4&sh_conjugacy_class=u0')
+        html = self.client.get(f'/?{query}').get_data(as_text=True)
         section = html[html.index('id="sh"'):]
         self.assertIn('conjugacy class of', section)
         self.assertNotIn('Not computed', section)
-        # SH^2 in the class of u0 has rank 1, stable by weight 4
-        self.assertRegex(section, r'<td>0</td>\s*<td>2</td>\s*<td>1</td>\s*<td>yes</td>')
+        # SH^2 in the class of u0 has rank 1, stable by weight 4. The torus predicts 1, 2, 1
+        self.assertRegex(section, r'<td>0</td>\s*<td>2</td>\s*<td>1</td>\s*<td>yes</td>\s*<td>1</td>')
+        self.assertEqual(section.count('<th>predicted</th>'), 1)
+        rows = json.loads(self.client.get(f'/export.json?{query}').data)['sh']['rows']
+        self.assertEqual([row['predicted'] for row in rows], [1, 2, 1])
+        table = self.client.get(f'/export.csv?{query}').get_data(as_text=True)
+        self.assertEqual(re.findall(r'SH,rank SH\^.*predicted: (\d)', table), ['1', '2', '1'])
 
     def test_unstable_values_say_so(self):
         """Every number that is not stable is marked beside it, in the summary, the tables and /compare."""

@@ -43,6 +43,7 @@ import sympy
 from .algebra import aug_category
 from .algebra.homotopy import Cardinality
 from .aug_invariants import augmentations_by_unit
+from .utils import component_shifts
 
 if TYPE_CHECKING:
     from sympy.core.expr import Expr
@@ -50,14 +51,6 @@ if TYPE_CHECKING:
     from .algebra.dga import DGA
     from .front import LineSegment
     from .plat_diagram import PlatDiagram
-
-
-def _component_shifts(pd: PlatDiagram, maslov_shifts: Sequence[int] | None) -> list[int]:
-    """maslov_shifts as a list with one entry per component, all 0 when it is None."""
-    shifts = list(maslov_shifts) if maslov_shifts is not None else [0] * pd.n_components
-    if len(shifts) != pd.n_components:
-        raise ValueError(f"maslov_shifts needs one entry per component ({pd.n_components})")
-    return shifts
 
 
 def _shifted_potential(ls: LineSegment, shifts: Sequence[int]) -> int:
@@ -71,7 +64,7 @@ def crossing_degrees(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None
     """Degree of each front crossing, in the order of pd.front_crossings: Maslov potential of the top strand minus
     that of the bottom strand just left of the crossing, which is the LCH grading of its chord. maslov_shifts[j] is
     added to the potential of component j, which changes only the degrees of crossings between components."""
-    shifts = _component_shifts(pd, maslov_shifts)
+    shifts = component_shifts(maslov_shifts, pd.n_components)
     degrees: list[int] = []
     for k in range(len(pd.front_crossings)):
         chord = pd.get_chord_from_x(k + 1)
@@ -83,7 +76,7 @@ def crossing_degrees(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None
 def handle_strand_potentials(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None) -> list[int]:
     """Maslov potential of each 1-handle strand at the left end (x = 0), from the top, shifted as in crossing_degrees.
     The potential is the same at both ends of a handle (Leverson, arXiv:1510.06071, Section 2.5 (1))."""
-    shifts = _component_shifts(pd, maslov_shifts)
+    shifts = component_shifts(maslov_shifts, pd.n_components)
     return [_shifted_potential(pd.get_line_segment_by_left_xy(x=0, y=y), shifts)
             for y in range(sum(pd.num_strands_per_handle))]
 

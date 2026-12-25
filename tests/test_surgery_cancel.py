@@ -20,7 +20,7 @@ from legendrian_links.surgery import (
     lift_certificate,
 )
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
-from legendrian_links.surgery.sparse_rank import FilteredRanks
+from legendrian_links.surgery.sparse_rank import FilteredRanks, persistence_rank
 from surgery_examples import EXAMPLES, HOPF, TREFOIL, UNKNOT
 from test_surgery_dga import by_name, converted
 
@@ -263,9 +263,34 @@ class TestGrowth(unittest.TestCase):
         self.assertAlmostEqual(fit.poly_degree, 1.0)
         self.assertEqual(fit.likely(), 'polynomial')
 
+    def test_profile_against_its_definition(self):
+        """r(W) sums the ranks of H_k(F_W) -> H_k(F_2W), not dim H_k(F_W): on the trefoil the two differ."""
+        dga = QuiverDGA.from_terms(*TREFOIL)
+        caps, degrees = [2, 3, 4], range(5)
+        cx = CyclicComplex(dga)
+        ranks = {cap: sum(persistence_rank(cx, k, cap, 2 * cap).value for k in degrees) for cap in caps}
+        whole = {cap: sum(persistence_rank(cx, k, cap, cap).value for k in degrees) for cap in caps}
+        self.assertNotEqual(ranks, whole)
+        self.assertEqual(growth_profile(dga, caps, degrees), ranks)
+
     def test_needs_two_points(self):
         with self.assertRaises(ValueError):
             fit_growth({4: 0, 8: 3})
+
+    def test_likely(self):
+        for ranks, answer in (
+                ({4: 16, 6: 64}, 'undecided'),  # two caps
+                ({4: 2, 6: 3}, 'undecided'),
+                ({2: 0, 4: 1, 6: 2}, 'undecided'),  # two caps with a nonzero rank
+                ({2: 3, 3: 7, 4: 11, 5: 19, 6: 29}, 'undecided'),  # cyclic words in 2 letters at small caps
+                ({4: 11, 6: 29, 8: 85, 10: 275}, 'exponential'),  # and at larger ones
+                ({2: 4, 4: 16, 6: 64}, 'exponential'),
+                ({2: 0, 4: 1, 6: 2, 8: 3, 10: 4}, 'polynomial'),
+                ({2: 3, 4: 3, 6: 3}, 'polynomial')):
+            with self.subTest(ranks=ranks):
+                fit = fit_growth(ranks)
+                self.assertEqual(fit.likely(), answer)
+                self.assertEqual(fit.caps, tuple(cap for cap, rank in ranks.items() if rank))
 
 
 class TestPlats(unittest.TestCase):

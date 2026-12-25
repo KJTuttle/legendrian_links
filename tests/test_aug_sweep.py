@@ -641,9 +641,9 @@ class TestPlatFront(unittest.TestCase):
             (stabilized, {'p': 2}, 'does not divide 2 rot.*Choose'),
             (stabilized, {'p': 2, 'grading_mod': 3}, 'does not divide 2 rot'),
             (hopf, {'p': 2, 'maslov_shifts': [1]}, 'maslov_shifts needs one entry per component'),
-            (hopf, {'p': 3, 'maslov_shifts': [1, 0]}, 'must be even over F_3.*p = 2'),
+            (hopf, {'p': 3, 'maslov_shifts': [1, 0]}, 'must be even over Z/3.*Z/2'),
             (hopf, {'p': 3, 't_values': [1]}, 't_values needs one value per component'),
-            (hopf, {'p': 3, 't_values': [1, 3]}, 'units mod 3'), (hopf, {'p': 3, 't_values': [0, 1]}, 'units mod 3'),
+            (hopf, {'p': 3, 't_values': [1, 3]}, 'units of Z/3'), (hopf, {'p': 3, 't_values': [0, 1]}, 'units of Z/3'),
         ]:
             for function in (plat_front, plat_count, aug_sweep.plat_augmentations):
                 with self.assertRaisesRegex(ValueError, message):

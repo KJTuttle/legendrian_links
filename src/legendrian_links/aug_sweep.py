@@ -87,8 +87,8 @@ import numpy as np
 
 from .algebra.aug_table import AugTable
 from .disks import CORNER_SIGNS
-from .rulings import _component_shifts, _is_graded, _shifted_potential
-from .utils import SweepLimitError
+from .rulings import _is_graded, _shifted_potential
+from .utils import SweepLimitError, check_even_differences, component_shifts, component_units
 
 if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
@@ -534,16 +534,6 @@ def list_augmentations(front: FrontData, *, max_rows: int = MAX_ROWS, max_matric
     return AugmentationList(values, front.n_free_cusps)
 
 
-def _unit_values(pd: PlatDiagram, p: int, t_values: Sequence[int] | None) -> list[int]:
-    """The value of each t_j mod p, -1 for all of them when t_values is None."""
-    units = [-1] * pd.n_components if t_values is None else list(t_values)
-    if len(units) != pd.n_components:
-        raise ValueError(f"t_values needs one value per component ({pd.n_components}), not {len(units)}: {units}")
-    if any(u % p == 0 for u in units):
-        raise ValueError(f"t_values must be units mod {p}, not {units}: give each t_j a value that {p} does not divide")
-    return [u % p for u in units]
-
-
 def _check_grading_mod(pd: PlatDiagram, grading_mod: int) -> None:
     """Raise ValueError unless every base point has degree -2 rot = 0 mod grading_mod."""
     if grading_mod < 0:
@@ -584,11 +574,9 @@ def plat_front(pd: PlatDiagram, p: int, grading_mod: int = 0, t_values: Sequence
                          "1-handles use set_lch, which solves the equations of its DGA")
     _check_prime(p)
     _check_grading_mod(pd, grading_mod)
-    shifts = _component_shifts(pd, maslov_shifts)
-    if p != 2 and any((shift - shifts[0]) % 2 for shift in shifts):
-        raise ValueError(f"The differences of maslov_shifts {shifts} must be even over F_{p}: an odd one makes the "
-                         "signs of the gradings disagree with those of the disks. Use even differences, or p = 2")
-    units = _unit_values(pd, p, t_values)
+    shifts = component_shifts(maslov_shifts, pd.n_components)
+    check_even_differences(shifts, p)
+    units = component_units(t_values, pd.n_components, p)
     strands = [pd.get_line_segment_by_left_xy(x=1, y=y) for y in range(pd.n_strands)]
     return FrontData(
         n_strands=pd.n_strands, front_crossings=tuple(pd.front_crossings),

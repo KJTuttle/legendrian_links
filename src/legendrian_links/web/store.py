@@ -17,9 +17,10 @@ import os
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
 from typing import Any
 
@@ -106,9 +107,25 @@ def _unpack(blob: bytes) -> str:
     return gzip.decompress(blob).decode()
 
 
+def _nothing_saved_on_error[**P, T](nothing: Callable[[], Any]) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """For a method of ResultStore: when SQLite cannot use the file (full disk, removed or read-only folder, damaged
+    file), log it and return nothing(), as if no result were saved. The page then computes the result."""
+    def decorate(method: Callable[P, T]) -> Callable[P, T]:
+        @wraps(method)
+        def call(*args: P.args, **kwargs: P.kwargs) -> T:
+            try:
+                return method(*args, **kwargs)
+            except sqlite3.Error as e:
+                LOG.warning(f"The file with the saved results cannot be used ({e})")
+                return nothing()  # type: ignore[no-any-return]
+        return call
+    return decorate
+
+
 class ResultStore:
     """Saved results in an SQLite file at path; with path None nothing is kept (every lookup misses). Safe to use
-    from several threads and processes: each call opens its own connection."""
+    from several threads and processes: each call opens its own connection. When the file cannot be used, calls
+    behave as if nothing were saved."""
 
     def __init__(self, path: str | Path | None, max_bytes: int = DEFAULT_STORE_MB * 1024 * 1024) -> None:
         self.path = Path(path) if path is not None else None
@@ -143,6 +160,7 @@ class ResultStore:
         finally:
             db.close()
 
+    @_nothing_saved_on_error(lambda: None)
     def put(self, key: str, label: str, query: str, html: str, data: dict[str, Any], classical: str,
             search_text: str, seconds: float, code: str = '') -> None:
         """Save a result, replacing any under the same key, then remove the oldest results past max_bytes. code is
@@ -171,6 +189,7 @@ class ResultStore:
             db.execute('DELETE FROM results WHERE key = ?', (key,))
             total -= size
 
+    @_nothing_saved_on_error(lambda: None)
     def get(self, key: str) -> SavedResult | None:
         """The saved result under key, with its page and data, or None."""
         if self.path is None:
@@ -180,12 +199,15 @@ class ResultStore:
                              (key,)).fetchone()
             if row is None:
                 return None
-            db.execute('UPDATE results SET last_used = ? WHERE key = ?', (time.time(), key))
+            # The result is good even when the disk is full or the file can only be read
+            with suppress(sqlite3.OperationalError):
+                db.execute('UPDATE results SET last_used = ? WHERE key = ?', (time.time(), key))
         result = SavedResult(*row[:6])
         result.html = _unpack(row[6])
         result.data = json.loads(_unpack(row[7]))
         return result
 
+    @_nothing_saved_on_error(list)
     def search(self, words: list[str], limit: int = 20, code: str | None = None) -> list[SavedResult]:
         """Saved results whose label or invariants contain every word (any case), most recently used first; with no
         words, the most recently used. With code, only results that code computed."""
@@ -203,6 +225,7 @@ class ResultStore:
                 f'ORDER BY last_used DESC LIMIT ?', [*params, limit]).fetchall()
         return [SavedResult(*row) for row in rows]
 
+    @_nothing_saved_on_error(list)
     def with_classical(self, classical: str, limit: int = 200, code: str | None = None) -> list[SavedResult]:
         """Saved results with the given classical invariants (see compute.classical_invariants), with their data: the
         most recently used ones, at most limit. With code, only results that code computed."""
@@ -221,6 +244,7 @@ class ResultStore:
             results.append(result)
         return results
 
+    @_nothing_saved_on_error(int)
     def count(self, code: str | None = None, classical: str | None = None) -> int:
         """How many results are saved; with code, how many that code computed, and with classical, how many have these
         classical invariants."""

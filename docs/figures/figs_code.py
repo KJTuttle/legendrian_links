@@ -756,14 +756,14 @@ def fig_bilinearized_pipeline():
 def fig_polyfillable_inscription():
     """polyfillable_inscription.svg (section 9.3): the polyfillable link's disk with positive corner {5} and negative
     corners {1} and {4}, and its inscription into the two-gon PD({2,5}). The region cut off by {4} contains the vertex
-    {2}, which is a letter of the word but not a corner of the disk. The output words are {1} and {2,4}, the term
-    {1}{2,4} of the differential of {2,5}, which the code computes."""
-    poly = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3])
+    {2}, which is a letter of the word but not a corner of the disk. The output words are {2,4} and {1}, the term
+    {2,4}{1} of the differential of {2,5}, which the code computes."""
+    poly = ll.PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3], rsft_algebra='tensor')
     disk = next(d for d in poly.disks
                 if [(dc.corner, dc.chord.x) for dc in d.disk_corners] == [('d', 1), ('d', 4), ('r', 5)])
     poly.set_rsft()
     diff = next(d for g, d in poly.rsft_dga.differentials.items() if str(g) == '{2,5}')
-    assert '{1}*{2,4}' in str(diff), diff
+    assert '{2,4}*{1}' in str(diff), diff
     chords = {c.x: c for c in poly.chords}
     top = {x: chords[x].top_line_segment.knot_label for x in (1, 2, 4, 5)}
     bottom = {x: chords[x].bottom_line_segment.knot_label for x in (1, 2, 4, 5)}
@@ -837,7 +837,7 @@ def fig_polyfillable_inscription():
         body += text(x + dx, y, name, size=14, weight='bold')
     body += text(R[0] - 42, cy, '+{5}', size=13, weight='bold')
     body += text(cx, cy + bulge / 2 + 48, 'The region cut off by {4} holds the vertex {2}.', size=12)
-    body += text(cx, cy + bulge / 2 + 66, 'Output words {1} and {2,4}: the term {1}{2,4} of ∂{2,5}', size=12,
+    body += text(cx, cy + bulge / 2 + 66, 'Output words {2,4} and {1}: the term {2,4}{1} of ∂{2,5}', size=12,
                  fill=MUTED)
     assert bottom[5] == top[2] and bottom[2] == top[5]
     write('polyfillable_inscription.svg', svg_document(cx + half + 50, ly + 22, body))
