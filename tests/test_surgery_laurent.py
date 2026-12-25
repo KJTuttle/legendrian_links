@@ -396,6 +396,13 @@ class TestConjugacyClasses(unittest.TestCase):
             self.assertEqual(by_class.h, by_h1.h, word)
             self.assertEqual(by_class.conjugacy_class, word)
 
+    def test_contractible_class_from_another_word(self):
+        """On T*T^2 the commutator of the two letters is contractible, so it gives the ranks of the class '1'."""
+        found = [compute_symplectic_homology(t_star_t2(), range(3), 4, window=2, handle_model='laurent',
+                                             conjugacy_class=word).h for word in ('1', 'u0 u1 u0^-1 u1^-1')]
+        self.assertEqual(found[0], found[1])
+        self.assertEqual(found[0][0], 1)
+
     def test_genus_2_labels(self):
         """The labels of the T*Sigma_2 plat give the surface group, and the differential respects them."""
         ldga, _ = cancel_units(LaurentDGA.from_plat_diagram(surface_plat(2)))

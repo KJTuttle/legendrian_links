@@ -281,7 +281,12 @@ class TestRulingPolynomial(unittest.TestCase):
         self.assertIsNone(stabilized.ruling_polynomial(0))
         self.assertEqual(stabilized.ruling_polynomial(1), {})
         self.assertEqual(stabilized.ruling_polynomial(2), {})
-        self.assertIsNone(stabilized.ruling_polynomial(3))
+        for rho in (3, 4, 6):  # these do not divide 2
+            self.assertIsNone(stabilized.ruling_polynomial(rho), rho)
+        # With rot -2, rho has to divide 4
+        twice = plat(6, [3, 1, 4, 0])
+        self.assertEqual(twice.knots[0]['rot'], -2)
+        self.assertEqual([rho for rho in range(7) if twice.ruling_polynomial(rho) is not None], [1, 2, 4])
         # Hopf link H_0: z^2 + 1 ungraded (Capovilla-Searle-Pan, arXiv:2608.18255); its Z-graded polynomial depends
         # on the Maslov potentials of the two components, which set the degrees of the two crossings
         hopf = plat(4, [1, 1])

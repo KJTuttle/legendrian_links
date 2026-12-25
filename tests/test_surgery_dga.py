@@ -68,6 +68,7 @@ class TestQuiverDGA(unittest.TestCase):
             'wrong ends': ([('x', 0, 0, 1), ('z', 1, 0, 0)], {'z': [(1, ('x',))]}),
             'wrong degree': ([('a', 1, 0, 0), ('b', 1, 0, 0)], {'b': [(1, ('a',))]}),
             'constant on a mixed chord': ([('x', 1, 0, 1)], {'x': [(1, ())]}),
+            'd^2 = 2': ([('a', 2, 0, 0), ('b', 1, 0, 0)], {'a': [(1, ('b',))], 'b': [(2, ())]}),
             'd^2 != 0': ([('a', 0, 0, 0), ('b', 1, 0, 0), ('c', 2, 0, 0)], {'b': [(1, ('a',))], 'c': [(1, ('b',))]}),
         }
         for name, (gens, diff) in cases.items():
@@ -125,6 +126,10 @@ class TestConverter(unittest.TestCase):
         pd = plat(2, ())
         self.assertEqual(QuiverDGA.from_plat_diagram(pd, t_value=-1).differential, ((),))
         self.assertEqual(QuiverDGA.from_plat_diagram(pd, t_value=1).differential, (((2, ()),),))
+        # The same for both t_0 and t_1 of the Hopf link
+        for t_value, constant in ((-1, 0), (1, 2)):
+            terms = by_name(QuiverDGA.from_plat_diagram(plat(4, (1, 1)), t_value=t_value))
+            self.assertEqual([terms[name].get((), 0) for name in ('{3}', '{4}')], [constant, constant])
 
     def test_rot_nonzero_raises(self):
         pd = plat(2, (0,))
