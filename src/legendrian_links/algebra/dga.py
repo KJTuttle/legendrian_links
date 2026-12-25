@@ -322,14 +322,15 @@ class DGA(DGBase):
 
     @classmethod
     def from_pickle(cls, file_name: str, decompress: bool = False) -> DGA:
-        """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is
-        recomputed; with decompress, the augmentations are expanded from the compressed ones when they were not
-        stored. The stored polynomials are then kept only when they are for that same list, and not when they were
-        computed for some of the augmentations (fill_na). dga.pickle_format is the file's format (PICKLE_FORMAT when it
-        was saved by this code, 0 when it is older than the format key). Pickles before format 2 do not say whether
-        spec_poly was set or which pairs had d^2 != 0. The DGA has no aug_source: it keeps the stored list, and calling
-        set_augmentations on it runs the solver. Python's pickle can run code from the file it opens, so load
-        only files you trust."""
+        """Load a DGA saved with pickle (also from before the package moved to legendrian_links). Nothing is recomputed;
+        with decompress, the augmentations are expanded from the compressed ones when they were not stored. The stored
+        polynomials are then kept only when they are for that same list, and not when they were computed for some of the
+        augmentations (fill_na), nor from pickles before format 2, where some can belong to an older list. A warning
+        says when the polynomials that are kept come from only some of the augmentations (has_all_polynomials), or from
+        a pickle before format 2. dga.pickle_format is the file's format (PICKLE_FORMAT when it was saved by this code,
+        0 when it is older than the format key). Pickles before format 2 do not say whether spec_poly was set or which
+        pairs had d^2 != 0. The DGA has no aug_source: it keeps the stored list, and calling set_augmentations on it
+        runs the solver. Python's pickle can run code from the file it opens, so load only files you trust."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
         dga = DGA(
@@ -369,10 +370,18 @@ class DGA(DGBase):
                                   dga.bilin_d_squared_failures)
             dga.decompress_augmentations()
             assert dga.augmentations is not None
-            # A list made with fill_na is shorter than the full one unless no generator is free, when the two are equal
-            if {i for i, _ in polynomials_stored[0] or {}} == set(range(len(dga.augmentations))):
+            # A list made with fill_na is shorter than the full one unless no generator is free, when the two are equal.
+            # Before format 2, polynomials of an older list could stay when a shorter list replaced it
+            if (dga.pickle_format >= 2
+                    and {i for i, _ in polynomials_stored[0] or {}} == set(range(len(dga.augmentations)))):
                 (dga.bilin_polys, dga.lin_poly_list, dga.bilin_poly_list,
                  dga.bilin_d_squared_failures) = polynomials_stored
+        if dga.bilin_polys and dga.pickle_format < 2:
+            LOG.warning(f"{file_name} is an old pickle (format {dga.pickle_format}): if fill_na was used after its "
+                        "polynomials were computed, some of them belong to other augmentations. Compute them again")
+        elif dga.bilin_polys and dga.augmentations_compressed is not None and not dga.has_all_polynomials():
+            LOG.warning(f"The polynomials in {file_name} come from only {len({i for i, _ in dga.bilin_polys})} of the "
+                        f"{dga._count_augs_from_compressed()} augmentations (fill_na)")
         return dga
 
     def get_verbose_subs_from_aug(self, aug: dict[Symbol, Expr]) -> dict[Symbol, Expr | int]:
@@ -844,11 +853,15 @@ class DGA(DGBase):
         return self._solve_for_augmentations(batch_size, filtered)
 
     def _solve_for_augmentations(self, batch_size: int | None, filtered: bool) -> list[dict[Symbol, Any]]:
-        """The compressed solutions of self.aug_polys."""
+        """The compressed solutions of self.aug_polys. With aug_fill_na set, the search does without Groebner bases:
+        whether one is found depends on the platform, the thread and the speed of the computer, and with it which
+        generators are left free, and so which augmentations aug_fill_na keeps."""
         comm_symbols = list(self.aug_symbols_to_comm_symbols.values())
+        groebner_mode = polynomials.GROEBNER_MODE_DEFAULT if self.aug_fill_na is None else 'never'
         if batch_size is not None:
             return polynomials.batch_zero_set(
-                polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod, batch_size=batch_size)
+                polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod, batch_size=batch_size,
+                groebner_mode=groebner_mode)
         if filtered:
             comm_filtration_levels = {
                 v: self.filtration_levels[k]
@@ -856,8 +869,9 @@ class DGA(DGBase):
             }
             return polynomials.filtered_zero_set(
                 polys=self.aug_polys, symbols=comm_symbols,
-                filtration_levels=comm_filtration_levels, modulus=self.coeff_mod)
-        return polynomials.zero_set(polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod)
+                filtration_levels=comm_filtration_levels, modulus=self.coeff_mod, groebner_mode=groebner_mode)
+        return polynomials.zero_set(polys=self.aug_polys, symbols=comm_symbols, modulus=self.coeff_mod,
+                                    groebner_mode=groebner_mode)
 
     def _store_compressed(self, found: Sequence[dict[Symbol, Any]]) -> None:
         """Set self.augmentations_compressed and self.n_augs_compressed."""
@@ -909,7 +923,11 @@ class DGA(DGBase):
     @utils.log_start_stop
     def decompress_augmentations(self, fill_na: int | None = None) -> None:
         """Set self.augmentations and self.n_augs from all the compressed augmentations. This clears the (bi)linearized
-        polynomials and the homotopy classes, which are numbered by the old list."""
+        polynomials and the homotopy classes, which are numbered by the old list.
+
+        Which augmentations a fill_na keeps depends on the generators that the compressed list leaves free, and those
+        can differ from one platform to another. They are the same everywhere when self.aug_fill_na was already set
+        when that list was found."""
         # comm_augs will be a list of dicts whose keys are the commutative symbols.
         # We need to switch them back!
         if fill_na is None:
@@ -936,6 +954,12 @@ class DGA(DGBase):
     def _set_n_augs_from_compressed(self) -> None:
         """Set self.n_augs to the full count, without expanding the augmentations."""
         self.n_augs = self._count_augs_from_compressed()
+
+    def has_all_polynomials(self) -> bool:
+        """Whether bilin_polys, lin_poly_list and bilin_poly_list are for every augmentation, and not only for some of
+        them (fill_na) or not computed. It also works for a DGA from a pickle, whose augmentations may not be expanded.
+        ValueError when the compressed augmentations are missing."""
+        return bool(self.bilin_polys) and len({i for i, _ in self.bilin_polys}) == self._count_augs_from_compressed()
 
     def has_all_augmentations(self) -> bool:
         """Whether self.augmentations lists every augmentation. It does not when aug_fill_na, or the fill_na of
