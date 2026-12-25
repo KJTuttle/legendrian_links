@@ -1634,11 +1634,11 @@ $`-(i + 1)`$:
 - *The differential.* The LCH disks whose positive corner is a front crossing of strands $`k`$ and $`k + 1`$ are the
   partial disks with these ends, which stop there. Read counterclockwise from that corner, their words are those of the
   partial disks. The corner has the sign $`s_d`$. A right cusp has one more disk, its loop, which gives the 1.
-- *No like terms.* A word determines the left cusp and the turns, and so the partial disk. So every coefficient is
-  $`\pm 1`$, and an entry is a plain list of signed words.
-- *Order.* The disks are listed by left cusp from the top. For the same left cusp, at the first crossing where two disks
-  differ, the one that passes comes before the one that turns. The words show this as long as the $`z_i`$ are in place,
-  so the sweep sorts the terms before the base points are put in.
+- *No like terms* (this step has not been verified by a person). A word determines the left cusp and the turns, and so
+  the partial disk. So every coefficient is $`\pm 1`$, and an entry is a plain list of signed words.
+- *Order* (this step has not been verified by a person). The disks are listed by left cusp from the top. For the same
+  left cusp, at the first crossing where two disks differ, the one that passes comes before the one that turns. The
+  words show this as long as the $`z_i`$ are in place, so the sweep sorts the terms before the base points are put in.
 
 Unlike in section 6.8, $`D_{k,k+1}`$ need not be 0 before a crossing, and nothing is dropped.
 
@@ -3474,7 +3474,6 @@ What is known:
   `poly_double_trefoil` in `links.json` (a polyfillable link made of two trefoils, on 8 strands).
 - In each case the leftover terms are the same products in different orders, so they cancel when words commute.
   $`\partial^2 = 0`$ holds in the commutative and cyclic algebras on the links of the tests.
-- About 20 different orderings of output words were tried without fixing the tensor algebra.
 
 The commutative algebra is the default so that augmentations and linearized homology are well defined in the
 meantime:

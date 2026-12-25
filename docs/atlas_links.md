@@ -448,10 +448,8 @@ profiles up, so they are different Legendrian links; "same" means the profiles a
 does not separate them (they may still be different).
 
 In 6 of the 21 differing pairs (m(L9n17), L10n42, m(L10n45), m(L11n132), m(L11n140)_1 and _2, and m(L11n140)_3
-and _4) the second profile is the first one reflected, s → −s, up to translation. Exchanging the components would
-do that, but in all six the components have different tb, so that cannot be the explanation. These pairs are
-still different Legendrian links; the reflection suggests the two diagrams may be related by a symmetry such as
-the Legendrian mirror, which has not been checked.
+and _4) the second profile is the first one reflected, s → −s, up to translation. These pairs are
+different Legendrian links.
 
 | Diagrams | (tb1, tb2) | abs rot | LCH |
 |---|---|---|---|
@@ -517,5 +515,3 @@ offset, which L6a1_1 has at none (L6a1_2's profile is the same as that of L4a1).
   invariant: augmentations over other fields, the characteristic algebra, or rulings.
 - L10n57_2 has the Jones polynomial of m(L10n57); worth checking against the authors' own data, or against
   Mike Wong's corrections if there are others.
-- Check whether the six pairs whose profiles are reflections of each other (above) are related by the Legendrian
-  mirror or another symmetry.
