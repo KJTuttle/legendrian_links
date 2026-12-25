@@ -283,6 +283,12 @@ class TestHandlesWithMoreStrands(unittest.TestCase):
         self.assertEqual(result['laurent'], {-1: 0, 0: 4, 1: 4})
         self.assertEqual(result['laurent'], result['etgu-lekili'])
 
+    def test_pairs_that_leave_no_weights(self):
+        """cancel_units leaves a pair in place when the DGA without it has no action weights."""
+        ranks = compute_symplectic_homology(ll.PlatDiagram(5, [0, 0, 1], num_strands_per_handle=[3]), range(3), 4,
+                                            window=2, handle_model='laurent', certificate_weight=0)
+        self.assertEqual(ranks.cancelled, (('{6}', 'C0_0_2_0'), ('{3}', 'C0_1_2_0'), ('{1}', 'C0_0_1_0')))
+
     def test_settles_earlier(self):
         """One 3-strand handle: the recomputed weights give 1, 1 in degrees 0, 1 at cap 7, where 'etgu-lekili' still
         shows 2 in degree 0 (stable over a window of 3) and needs cap 12, window 6, to get there. All this is

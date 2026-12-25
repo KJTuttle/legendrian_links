@@ -2,13 +2,16 @@
 import unittest
 from fractions import Fraction
 
+import legendrian_links as ll
 from legendrian_links.surgery import (
+    NotActionDecreasing,
     QuiverDGA,
     acyclicity_certificate,
     cancel,
     carry_weights,
     check_certificate,
     compute_surgery_ch,
+    compute_symplectic_homology,
     fit_growth,
     growth_profile,
 )
@@ -122,6 +125,47 @@ class TestCancelHandExamples(unittest.TestCase):
         self.assertEqual(plain.ch_bounds, simple.ch_bounds)
         self.assertLess(sum(simple.word_counts.values()), sum(plain.word_counts.values()))
         self.assertEqual(simple.to_dict()['cancelled'], [['e', 'f']])
+
+
+class TestPairsThatLeaveNoWeights(unittest.TestCase):
+    """cancel() leaves a pair in place when the DGA without it has no action weights."""
+
+    def test_by_hand(self):
+        """d y = b p, d x = b p q, d a = b + x - y q. Cancelling (a, b) would give d y = -x p + y q p, with y in its own
+        differential. So (a, x) is cancelled, with x -> -b + y q."""
+        dga = QuiverDGA.from_terms(
+            [('p', 0, 0, 1), ('q', -1, 1, 0), ('b', 1, 0, 0), ('y', 2, 0, 1), ('x', 1, 0, 0), ('a', 2, 0, 0)],
+            {'y': [(1, ('b', 'p'))], 'x': [(1, ('b', 'p', 'q'))],
+             'a': [(1, ('b',)), (1, ('x',)), (-1, ('y', 'q'))]}, n_components=2)
+        result = cancel(dga)
+        self.assertEqual([(p.a, p.b, p.sign) for p in result.pairs], [('a', 'x', 1)])
+        self.assertEqual({w: c for c, w in result.pairs[0].substitution}, {('b',): -1, ('y', 'q'): 1})
+        self.assertEqual(by_name(result.dga), {'p': {}, 'q': {}, 'b': {}, 'y': {('b', 'p'): 1}})
+        self.assertEqual((result.weights, result.weights_kept), ((1, 1, 1, 3), True))
+
+    def test_plat_in_r3(self):
+        """A diagram without 1-handles where the first choice of a pair leaves no weights."""
+        pd = ll.PlatDiagram(4, [1, 0, 0, 1, 1, 2, 1])
+        result = cancel(QuiverDGA.from_plat_diagram(pd))
+        self.assertEqual([(p.a, p.b) for p in result.pairs], [('{8}', '{6}'), ('{2}', '{1}'), ('{4}', '{3}')])
+        self.assertEqual(result.weights_by_name, {'{5}': 1, '{7}': 4, '{9}': 1})
+        for simplify in (False, True):
+            ranks = compute_surgery_ch(pd, range(1, 4), 5, window=1, simplify=simplify)
+            self.assertEqual(ranks.h, {0: 0, 1: 1, 2: 0, 3: 1})
+            self.assertTrue(all(ranks.h_stable.values()))
+
+    def test_plat_with_a_handle(self):
+        ranks = compute_symplectic_homology(
+            ll.PlatDiagram(3, [0, 0, 0, 1], num_strands_per_handle=[3]), range(3), 4, window=2, simplify=True,
+            handle_model='etgu-lekili', certificate_weight=0)
+        self.assertEqual(ranks.cancelled, (('{1}', 'C0_0_1_0'), ('{7}', 'C0_1_2_0'), ('{6}', 'C0_0_2_0')))
+
+    def test_input_without_weights(self):
+        """d a = b x and d b = a y, with |x| = |y| = 0 (d^2 = 0 is not checked here)."""
+        dga = QuiverDGA.from_terms([('x', 0, 0, 0), ('y', 0, 0, 0), ('a', 1, 0, 0), ('b', 1, 0, 0)],
+                                   {'a': [(1, ('b', 'x'))], 'b': [(1, ('a', 'y'))]}, validate=False)
+        with self.assertRaises(NotActionDecreasing):
+            cancel(dga, weights=(1, 1, 1, 1))
 
 
 class TestCarryWeights(unittest.TestCase):

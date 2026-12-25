@@ -4009,6 +4009,8 @@ generator of degree 1 with zero differential, the DGA of the standard unknot at 
 **Weights after cancelling.** Substituting $`\mp v`$ for $`b`$ can make a word heavier than before, so the action
 weights of the original DGA might no longer decrease along the new differential. `carry_weights` starts from the
 original weights and raises them only where needed, and `cancelled.weights_kept` says whether any changed.
+If a letter of $`v`$ leads back to $`b`$ through the differential, the smaller DGA can have no action weights at all.
+Then `cancel` leaves that pair in place and tries the next one. Removing fewer pairs is always allowed.
 
 **Using it.** `compute_surgery_ch(..., simplify=True)` and `compute_symplectic_homology(..., simplify=True)` cancel
 first and list the cancelled pairs in their result. Ranks at a finite cap can differ from the unsimplified ones until

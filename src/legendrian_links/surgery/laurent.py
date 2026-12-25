@@ -62,7 +62,7 @@ from __future__ import annotations
 import contextlib
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Any
@@ -524,28 +524,33 @@ def cancel_units(ldga: LaurentDGA) -> tuple[LaurentDGA, tuple[UnitPair, ...]]:
     The conditions are those of cancel.py: v contains neither a nor b, and d b does not contain a. Since p and q are
     invertible, b' = lam p b q + v is an invertible change of variables with d a = b', and the pair (a, b') is removed
     by the algebra map a -> 0, b -> -lam p^-1 v q^-1, a quasi-isomorphism. Candidates a are scanned heaviest first
-    (least weights, recomputed after each pair), then by name.
+    (least weights, recomputed after each pair), then by name. As in cancel.py, a pair is skipped when the DGA without
+    it has no action weights, and tried again after another pair is cancelled.
 
     :return: (cancelled LaurentDGA, tuple of UnitPair)
+    :raises NotActionDecreasing: when ldga itself has no action weights
     """
-    n = ldga.n_chords
-    alive = list(range(n))
-    diff = {c: list(ldga.differential[c]) for c in range(n)}
-    pairs = []
+    alive = list(range(ldga.n_chords))
+    diff = {c: list(ldga.differential[c]) for c in alive}
+    weights = ldga.least_weights()
+    pairs: list[UnitPair] = []
     while True:
-        found = _find_unit_pair(ldga, alive, diff)
-        if found is None:
+        for a, b, lam, p, q, rest in _find_unit_pairs(ldga, alive, diff, weights):
+            p_inv, q_inv = ldga.invert_word(p), ldga.invert_word(q)
+            replacement = [(-lam * coeff, ldga.reduce(p_inv + w + q_inv)) for coeff, w in rest]
+            left = [x for x in alive if x not in (a, b)]
+            new_diff = {x: _substitute(ldga, diff[x], a, b, replacement) for x in left}
+            try:
+                new_weights = _rebuild(ldga, left, new_diff, validate=False).least_weights()
+            except NotActionDecreasing:
+                continue
+            pairs.append(UnitPair(
+                a=ldga.name(a), b=ldga.name(b), sign=lam, left=ldga.show(p), right=ldga.show(q),
+                substitution=tuple((coeff, tuple(ldga.name(x) for x in w)) for coeff, w in replacement)))
+            alive, diff, weights = left, new_diff, new_weights
             break
-        a, b, lam, p, q, rest = found
-        p_inv, q_inv = ldga.invert_word(p), ldga.invert_word(q)
-        replacement = [(-lam * coeff, ldga.reduce(p_inv + w + q_inv)) for coeff, w in rest]
-        pairs.append(UnitPair(a=ldga.name(a), b=ldga.name(b), sign=lam, left=ldga.show(p), right=ldga.show(q),
-                              substitution=tuple((coeff, tuple(ldga.name(x) for x in w)) for coeff, w in replacement)))
-        alive = [x for x in alive if x not in (a, b)]
-        del diff[a], diff[b]
-        for x in alive:
-            diff[x] = _substitute(ldga, diff[x], a, b, replacement)
-    return _lighten(_rebuild(ldga, alive, diff)), tuple(pairs)
+        else:
+            return _lighten(_rebuild(ldga, alive, diff)), tuple(pairs)
 
 
 def _lighten(ldga: LaurentDGA) -> LaurentDGA:
@@ -621,11 +626,11 @@ def _has_constant_problem(ldga: LaurentDGA, c: int) -> bool:
     return any(not w and g.top != g.bottom for _, w in ldga.differential[c])
 
 
-def _find_unit_pair(ldga: LaurentDGA, alive: list[int],
-                    diff: dict[int, list[tuple[int, tuple[int, ...]]]]) -> Any:
-    sub = _rebuild(ldga, alive, diff, validate=False)
-    weights = sub.least_weights()
-    order = sorted(range(len(alive)), key=lambda k: (-weights[k], sub.generators[k].name))
+def _find_unit_pairs(ldga: LaurentDGA, alive: list[int], diff: dict[int, list[tuple[int, tuple[int, ...]]]],
+                     weights: Sequence[int]) -> Iterator[tuple[Any, ...]]:
+    """The pairs (a, b, lam, p, q, rest) that satisfy the conditions of cancel_units, in its order. weights are the
+    least weights of the chords in alive."""
+    order = sorted(range(len(alive)), key=lambda k: (-weights[k], ldga.generators[alive[k]].name))
     for k in order:
         a = alive[k]
         terms = diff[a]
@@ -644,8 +649,7 @@ def _find_unit_pair(ldga: LaurentDGA, alive: list[int],
                 continue
             if any(a in w for _, w in diff[b]):
                 continue
-            return a, b, coeff, word[:pos], word[pos + 1:], rest
-    return None
+            yield a, b, coeff, word[:pos], word[pos + 1:], rest
 
 
 def _substitute(

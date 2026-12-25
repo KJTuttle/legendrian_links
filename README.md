@@ -1251,7 +1251,7 @@ In the web interface, add `surgery_ch=True`, as in `http://127.0.0.1:5000/?n_str
 
 `legendrian_links.surgery.cancel(dga)` shrinks a `QuiverDGA` without changing its homology.
 
-- **Rule.** When a generator `a` has `d a = ±b + v`, with `v` containing neither `a` nor `b` and `d b` not containing `a`, the pair is removed: `a` is set to 0 and `b` replaced by `∓v` everywhere (Chekanov's destabilization). The result is quasi-isomorphic, so the homology of LH^cyc is unchanged.
+- **Rule.** When a generator `a` has `d a = ±b + v`, with `v` containing neither `a` nor `b` and `d b` not containing `a`, the pair is removed: `a` is set to 0 and `b` replaced by `∓v` everywhere (Chekanov's destabilization). The result is quasi-isomorphic, so the homology of LH^cyc is unchanged. A pair stays when the DGA without it would have no action weights.
 - **Order.** Heaviest pairs first, then by name, so the output is deterministic.
 - **Weights.** Substituting can make words heavier, so weights are carried over from the original DGA and raised where needed. `weights_kept` says whether they changed.
 - **Warning.** Do not use the cancelled DGA for augmentations or bilinearized homology.
