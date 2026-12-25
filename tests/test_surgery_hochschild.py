@@ -422,6 +422,17 @@ class TestRemovedComponents(unittest.TestCase):
         finished = compute_symplectic_homology(QuiverDGA.from_terms(*EXAMPLES['hopf']), range(3), 8, window=2)
         self.assertEqual((finished.search_stopped, finished.warnings), ((), ()))
 
+    def test_stopped_search_matters_for_stable_ranks_only(self):
+        """The warning about the stopped search is for a stable rank that is not 0, as in degree 0 at cap 4. The rank
+        in degree 1 is not stable there, and the rank in degree 2 is 0."""
+        for degree, rank, stable in ((0, 3, True), (1, 1, False), (2, 0, True)):
+            result = compute_symplectic_homology(handle_plat(3, [0, 0], [3]), [degree], 4, window=2,
+                                                 handle_model='etgu-lekili')
+            with self.subTest(degree=degree):
+                self.assertEqual((result.h[degree], result.h_stable[degree], result.search_stopped),
+                                 (rank, stable, (0, 1, 2)))
+                self.assertEqual(any('stopped early' in w for w in result.warnings), degree == 0)
+
     def test_stopped_search_after_a_removal(self):
         """Component 1 has a certificate and is removed. The search stops early on the others, which are components 0
         and 1 of the DGA that is left. The result still numbers them as in the input, 0 and 2."""

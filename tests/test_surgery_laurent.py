@@ -474,6 +474,14 @@ class TestRefusals(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'laurent'):
             compute_symplectic_homology(QuiverDGA.from_terms(*UNKNOT), range(3), 4, loop_class=(0,))
 
+    def test_component_with_a_loop_class(self):
+        """A knot that runs twice through the 1-handle has loop class 2, so loop classes do not split the complex."""
+        pd = ll.PlatDiagram(n_strands=2, front_crossings=[0], num_one_handle=1, num_strands_per_handle=[2],
+                            lazy_lch=True)
+        with self.assertRaisesRegex(InvalidDGA, r'component 0 has the loop class \(2,\)'):
+            compute_symplectic_homology(pd, range(3), 4, handle_model='laurent', loop_class=(0,),
+                                        certificate_weight=0)
+
     def test_loop_class_needs_classes(self):
         with self.assertRaises(ValueError):
             LaurentHochschildComplex(LaurentDGA.from_quiver_dga(QuiverDGA.from_terms(*UNKNOT)), loop_class=(0,))

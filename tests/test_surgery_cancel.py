@@ -20,7 +20,7 @@ from legendrian_links.surgery import (
     lift_certificate,
 )
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
-from legendrian_links.surgery.sparse_rank import FilteredRanks
+from legendrian_links.surgery.sparse_rank import FilteredRanks, persistence_rank
 from surgery_examples import EXAMPLES, HOPF, TREFOIL, UNKNOT
 from test_surgery_dga import by_name, converted
 
@@ -262,6 +262,16 @@ class TestGrowth(unittest.TestCase):
         fit = fit_growth(profile)
         self.assertAlmostEqual(fit.poly_degree, 1.0)
         self.assertEqual(fit.likely(), 'polynomial')
+
+    def test_profile_against_its_definition(self):
+        """r(W) sums the ranks of H_k(F_W) -> H_k(F_2W), not dim H_k(F_W): on the trefoil the two differ."""
+        dga = QuiverDGA.from_terms(*TREFOIL)
+        caps, degrees = [2, 3, 4], range(5)
+        cx = CyclicComplex(dga)
+        ranks = {cap: sum(persistence_rank(cx, k, cap, 2 * cap).value for k in degrees) for cap in caps}
+        whole = {cap: sum(persistence_rank(cx, k, cap, cap).value for k in degrees) for cap in caps}
+        self.assertNotEqual(ranks, whole)
+        self.assertEqual(growth_profile(dga, caps, degrees), ranks)
 
     def test_needs_two_points(self):
         with self.assertRaises(ValueError):

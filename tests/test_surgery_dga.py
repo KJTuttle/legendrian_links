@@ -131,6 +131,12 @@ class TestConverter(unittest.TestCase):
             terms = by_name(QuiverDGA.from_plat_diagram(plat(4, (1, 1)), t_value=t_value))
             self.assertEqual([terms[name].get((), 0) for name in ('{3}', '{4}')], [constant, constant])
 
+    def test_diagram_with_a_dga_mod_2(self):
+        """A diagram whose LCH DGA was computed mod 2 gives the DGA over Z, signs included."""
+        pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_lch=True)
+        pd.set_lch(coeff_mod=2)
+        self.assertEqual(QuiverDGA.from_plat_diagram(pd).differential, converted('trefoil')[1].differential)
+
     def test_rot_nonzero_raises(self):
         pd = plat(2, (0,))
         self.assertEqual(pd.knots[0]['rot'], -1)
@@ -169,6 +175,12 @@ class TestActionWeights(unittest.TestCase):
                 broken = lower[c] < 1 or any(
                     word_weight(lower, word) >= lower[d] for d in range(len(w)) for _, word in dga.differential[d])
                 self.assertTrue(broken, (name, c))
+
+    def test_long_chain(self):
+        """d c0 = c1, d c1 = c2, ..., d c4 = c5 has the least weights 6, 5, ..., 1 (d^2 = 0 is not checked here)."""
+        dga = QuiverDGA.from_terms([(f'c{i}', 1, 0, 0) for i in range(6)],
+                                   {f'c{i}': [(1, (f'c{i + 1}',))] for i in range(5)}, validate=False)
+        self.assertEqual(action_weights(dga), (6, 5, 4, 3, 2, 1))
 
     def test_cycle_raises(self):
         """d a = b x and d b = a y, with |x| = |y| = 0, is not action-decreasing (d^2 = 0 is not checked here)."""
