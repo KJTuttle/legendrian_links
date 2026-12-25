@@ -442,16 +442,26 @@ class SpectralSequence(DGBase):
             grading_mod=grading_mod
         )
         self._verify_z_grading()
+        self._sparse_columns = self._columns()
         self._poincare_poly: Expr | None = None
 
     def _columns(self) -> dict[Symbol, dict[Any, int]]:
-        """The differential as sparse integer columns ({generator: coefficient})."""
+        """The differential as sparse integer columns ({generator: coefficient}). ValueError for a term that is not a
+        multiple of one generator, and for a coefficient that is not an integer."""
         columns = {}
         for g, d in self.differentials.items():
             column = {}
             for term, c in sympy.expand(sympy.sympify(d.expression)).as_coefficients_dict().items():
+                if not c:
+                    continue
+                if term not in self.gradings:
+                    raise ValueError(f"The differential of {g} has the term {c * term}, which is not a multiple of a "
+                                     "generator, so it is not that of a chain complex")
+                if not c.is_Integer:
+                    raise ValueError(f"The differential of {g} has the coefficient {c}, which is not an integer. "
+                                     f"Replace {g} by a multiple of it to clear the denominators")
                 value = int(c) % self.coeff_mod if self.coeff_mod else int(c)
-                if value and term != 1:
+                if value:
                     column[term] = value
             columns[g] = column
         return columns
@@ -465,14 +475,14 @@ class SpectralSequence(DGBase):
         """The polynomial sum over pages k >= 0 of dim E_{k+1}^{f, d} r^k p^f q^d, computed by
         SparseFilteredLayout."""
         if self._poincare_poly is None:
-            self._poincare_poly = self._layout().poincare_poly(self._columns())
+            self._poincare_poly = self._layout().poincare_poly(self._sparse_columns)
         return self._poincare_poly
 
     def representatives(self) -> dict[tuple[int, int, int], list[dict[Any, Any]]]:
         """Chains whose classes form a basis of each page: the value at (k, f, d) is a basis of E_{k+1}^{f, d}, one
         chain ({generator: coefficient}) for each unit of the coefficient of r^k p^f q^d in poincare_poly. See
         SparseFilteredLayout.representatives."""
-        return self._layout().representatives(self._columns())
+        return self._layout().representatives(self._sparse_columns)
 
     def _verify_z_grading(self) -> None:
         if self.grading_mod != 0:
