@@ -935,7 +935,7 @@ It is for knots, not links, and not for diagrams with 1-handles. The [code expla
 
 ### Poincaré polynomials and spectral sequences
 
-`ChainComplex` and `SpectralSequence` have `poincare_poly()` methods, which `DGA` uses for (bi)linearized homologies. For a plain chain complex, `DGA.set_all_bilin` uses `DGA.bilin_poincare_poly` instead, which finds the same ranks by sparse integer elimination rather than sympy matrices.
+`ChainComplex` and `SpectralSequence` have `poincare_poly()` methods, which `DGA` uses for (bi)linearized homologies. For a plain chain complex, `DGA` finds the same ranks without sympy matrices: `DGA.bilin_poincare_poly` for one pair of augmentations, by sparse integer elimination, and `DGA.set_all_bilin` for all pairs, many at a time with NumPy (`algebra/bilinearized.py`).
 
 With `coeff_mod=0`, both count dimensions over $\mathbb{Q}$ with exact arithmetic. `ChainComplex` takes fractions as coefficients. `SpectralSequence` takes only integers, and raises `ValueError` for others.
 
@@ -1432,7 +1432,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/cobordisms.py` | Published reasons why there is no exact Lagrangian cobordism between two Legendrian knots (see [Lagrangian cobordisms between Legendrian knots](#lagrangian-cobordisms-between-legendrian-knots)). |
 | `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, and their augmentation numbers (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
-| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
+| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |

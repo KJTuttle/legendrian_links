@@ -2748,15 +2748,15 @@ complexes instead of 25:
 
 ```
 
-**Implementation note.** A DGA can have thousands of augmentations, and then millions of ordered pairs, so this step
-is written to do as little as possible for each pair. The steps are in `algebra/dga.py`, `algebra/complexes.py` and
-`surgery/sparse_rank.py`.
+**Implementation note.** A DGA can have thousands of augmentations, and then millions of ordered pairs, so
+`set_all_bilin` handles many pairs at a time with numpy. Steps 1 and 2 are in `algebra/dga.py`, steps 3 and 4 in
+`algebra/bilinearized.py`.
 
-![Four boxes in a row. 1, slots, once per DGA: 1 run, 10 places where a word can contribute. 2, factors, once per augmentation: 5 runs, the left and right factor of each slot. 3, differentials, once per pair: 25 runs, sums of the left factor of e1 times the right factor of e2. 4, ranks, per pair and degree: 25 runs, the sparse rank of each matrix, here only from degree 1 to 0. Below, one slot: the word {1}{2}{3} of the differential of {4} with {2} kept, e1 applied to {1} on its left and e2 to {3} on its right, adding 1 times e1({1}) times e2({3}) to the coefficient of {2}. The results are lin_poly_list [q + 2] and bilin_poly_list [1, q + 2]](figures/bilinearized_pipeline.svg)
+![Four boxes in a row. 1, slots, once per DGA: 1 run, 10 places where a word can contribute. 2, factors, once per augmentation: 5 runs, the left and right factor of each slot. 3, differentials, once per block of pairs: 1 run, sums of the left factor of e1 times the right factor of e2. 4, ranks, per block and degree: 1 run, 25 ranks at once, here only from degree 1 to 0. Below, one slot: the word {1}{2}{3} of the differential of {4} with {2} kept, e1 applied to {1} on its left and e2 to {3} on its right, adding 1 times e1({1}) times e2({3}) to the coefficient of {2}. The results are lin_poly_list [q + 2] and bilin_poly_list [1, q + 2]](figures/bilinearized_pipeline.svg)
 
 *The four steps below, with how often each runs for the trefoil over $`\mathbb{Z}/2`$: its differentials have 10
-slots, it has 5 augmentations and so 25 ordered pairs, and its generators lie in degrees 0 and 1, so each pair has
-one matrix to reduce.*
+slots, it has 5 augmentations and so 25 ordered pairs, which fit into one block, and its generators lie in degrees 0
+and 1, so each pair has one matrix to reduce.*
 
 1. **Slots, once per DGA.** `DGA.bilinearized_slots` lists the places where a term of a differential can contribute
    to a bilinearized differential. A term $`c\, w_1 \cdots w_k`$ of $`\partial g`$ contributes
@@ -2769,14 +2769,24 @@ one matrix to reduce.*
 2. **Factors, once per augmentation.** `DGA.bilinearized_factors` evaluates an augmentation on each slot: the
    *left factor* $`c\, \varepsilon(w_1 \cdots w_{i-1})`$ and the *right factor* $`\varepsilon(w_{i+1} \cdots w_k)`$.
    With $`n`$ augmentations this is $`n`$ passes over the slots, not $`n^2`$.
-3. **Differentials, once per pair.** For a pair $`(\varepsilon_1, \varepsilon_2)`$ the coefficient of $`w_i`$ in
-   $`\partial^{\varepsilon_1, \varepsilon_2} g`$ is the sum, over the slots of $`g`$ and $`w_i`$, of the left factor of
-   $`\varepsilon_1`$ times the right factor of $`\varepsilon_2`$. This is a list of integer products, with no
-   substitution.
-4. **Ranks.** `SparseGradedLayout` sorts the generators by degree once per DGA. For each pair it builds, for each
-   degree $`k`$, the sparse matrix of $`\partial`$ from degree $`k`$ to degree $`k - 1`$, and computes its rank by
-   sparse elimination (`rank_mod_p` over $`\mathbb{Z}/p`$, from `surgery/sparse_rank.py`). Then
-   $`\dim H_k = \dim C_k - \mathrm{rank}\, \partial_k - \mathrm{rank}\, \partial_{k+1}`$.
+3. **Differentials, once per block of pairs.** For a pair $`(\varepsilon_1, \varepsilon_2)`$ the coefficient of
+   $`w_i`$ in $`\partial^{\varepsilon_1, \varepsilon_2} g`$ is the sum, over the slots of $`g`$ and $`w_i`$, of the left
+   factor of $`\varepsilon_1`$ times the right factor of $`\varepsilon_2`$. So the table of this coefficient, with a row
+   for each $`\varepsilon_1`$ and a column for each $`\varepsilon_2`$, is a matrix product. It has one bit per pair over
+   $`\mathbb{Z}/2`$, and one small integer per pair over $`\mathbb{Z}/p`$ for odd $`p`$. To bound the memory, the code takes
+   a block of rows at a time, about `BLOCK_PAIRS` pairs. The same products of tables check $`\partial^2 = 0`$ for every
+   pair, which can fail in the tensor algebra (section 9.5).
+4. **Ranks, once per block and degree.** For each degree $`k`$, the matrix of $`\partial`$ from degree $`k`$ to degree
+   $`k - 1`$ has these tables as its entries. One Gaussian elimination works on all pairs at once, and each pair has its
+   own pivots: `lane_ranks` of `algebra/bitsliced.py` over $`\mathbb{Z}/2`$, and `batch_ranks_mod_p` over
+   $`\mathbb{Z}/p`$. Then
+   $`\dim H_k = \dim C_k - \mathrm{rank}\, \partial_k - \mathrm{rank}\, \partial_{k+1}`$. Many pairs have the same
+   ranks, and each Poincaré polynomial is made once for all of them.
+
+**One pair at a time.** `bilin_poincare_poly` takes the same steps for a single pair, with sparse integer columns and
+the sparse elimination of `surgery/sparse_rank.py` (`rank_mod_p`). The tests compare the two. `set_all_bilin` goes
+through the pairs in this way only with `spec_poly`, since a spectral sequence needs more than these ranks, and for
+augmentations to $`\mathbb{Z}`$ that were set by hand (`coeff_mod=0`), where the ranks are over $`\mathbb{Q}`$.
 
 **The older sympy path.** The older path through sympy is still there, and the tests use it as a separate check.
 
@@ -2785,7 +2795,7 @@ one matrix to reduce.*
 - `ChainComplex` collects these into matrices (`LinearMap`), one per degree, and computes their ranks by row
   reduction mod $`p`$ (`Matrix.set_row_echelon`, with integer numpy arrays).
 
-The tests check that both paths give the same polynomials.
+The tests check that it gives the same polynomials as `bilin_poincare_poly`.
 
 The trefoil walkthrough (step 11) goes through the matrices for the trefoil, and shows a pair of
 augmentations whose bilinearized homology differs from both linearized ones.
@@ -4765,6 +4775,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/complexes.py` | `DGBase` (gradings, differentials, filtration levels), `SparseGradedLayout` (Poincaré polynomials from sparse integer differentials), `SparseFilteredLayout` (spectral sequence pages and their representatives), `ChainComplex` (homology from the ranks of `Matrix` differentials), `SpectralSequence`. |
 | `algebra/dga.py` | `DGA`: augmentations, (bi)linearized homology (slots and factors, section 7.2), `check_d_squared`, the Baues–Lemaire cylinder (section 14), pickling. |
 | `algebra/aug_table.py` | `AugTable`: a list of augmentations as an integer array, for a DGA that takes them from a source other than the solver (section 6.8). |
+| `algebra/bilinearized.py` | The bilinearized homology of all pairs of augmentations over $`\mathbb{Z}/p`$, in blocks of pairs (section 7.2). `DGA.set_all_bilin` uses it. |
 | `algebra/bitsliced.py` | Counts of linearized homology over $`\mathbb{Z}/2`$ (`DGA.linearized_poincare_counts`), 64 augmentations at a time, from the solver's compressed solutions or from a table. |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and their numbers (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/integral.py` | (Bi)linearized homology over $`\mathbb{Z}`$ of a knot, with its torsion: invariant factors, `AbelianGroup`, `integral_homology`, and `integral_augmentations`, the search for integer augmentations with bounded values (section 7.5). |
@@ -4900,7 +4911,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | The command-line tools and the web app | expected behavior; `test_web_features.py` also checks that the disks drawn for each LCH generator add up to its differential over $`\mathbb{Z}`$, and that the Python code box runs | `test_cli.py`, `test_web.py`, `test_web_app.py`, `test_web_features.py` |
 | The drawing on the result page: lines, orientation arrows, base points, circles around chords, outlines of disks and boxes of 1-handles | the plat asked for, and $`tb`$, the rotation numbers, the linking matrix and the terms of the differential, all read from the picture | `test_web_drawing.py` |
 | The scripts of the web pages: the plat editor, the marks in the drawing, and the page around the browser version | expected behavior, in Node on a small stand-in for a browser (skipped without Node) | `test_page_scripts.py` |
-| The fast bilinearized homology | the older `ChainComplex` path | `test_dga.py` |
+| The bilinearized homology of one pair | the older `ChainComplex` path | `test_dga.py` |
+| The bilinearized homology of all pairs at once (section 7.2) | one pair at a time, also where $`\partial^2 \ne 0`$; the ranks of random matrices; small DGAs by hand; the 256 pairs of $`m(8_{21})`$ in Bourgeois and Galant's Example 3.4 | `test_bilinearized.py` |
 | This document | its own examples (see the top) | `test_docs.py` |
 
 **Running them.**
@@ -4921,8 +4933,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 
 Every module logs through `utils.get_logger`. At the default level (INFO) the main steps log when they start and
 end, and summaries such as the number of disks and augmentations. Set `LEGENDRIAN_LINKS_LOG_LEVEL=DEBUG` for every
-disk, every node of the augmentation search and every pair of augmentations, which is useful for finding where a
-long computation spends its time.
+disk, every node of the augmentation search and, with `spec_poly`, every pair of augmentations, which is useful for
+finding where a long computation spends its time.
 
 ## 13. Conventions in one place
 

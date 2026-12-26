@@ -144,9 +144,9 @@ class TestTables(unittest.TestCase):
         self.check(table_dga(d, rows, [Z, X], [Y]), {q + 3: 260 - n_cancel, sympy.Integer(2): n_cancel})
         self.check(table_dga(d, [[0], [1]], [X], [Y, Z]), {q + 3: 6, sympy.Integer(2): 2})
 
-    def test_pack(self):
+    def test_pack_bits(self):
         bits = np.random.default_rng(2).integers(0, 2, size=131, dtype=np.int8)
-        words = bitsliced._pack(bits)
+        words = bitsliced.pack_bits(bits)
         self.assertEqual(words.shape, (3,))
         self.assertEqual([int(words[i // 64]) >> (i % 64) & 1 for i in range(192)], [*bits.tolist(), *[0] * 61])
 

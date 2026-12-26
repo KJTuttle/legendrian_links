@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import sympy
 
 from .. import polynomials, utils
-from . import homotopy, integral
+from . import bilinearized, homotopy, integral
 from .aug_table import AugTable
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod, word_factors
@@ -126,7 +126,7 @@ class DGA(DGBase):
         self._bilinearized_slots: list[tuple[int, int, int, tuple[int, ...], tuple[int, ...]]] | None = None
         # filled in by bilinearized_slots()
         self._bilinearized_layout: SparseGradedLayout | None = None
-        # filled in by _bilin_poincare_poly_from_factors()
+        # filled in by bilinearized_layout()
         self._filtered_layout: SparseFilteredLayout | None = None
         # filled in by _bilin_spectral_poly_from_factors()
         if spec_poly and grading_mod != 0:
@@ -610,13 +610,17 @@ class DGA(DGBase):
 
     def _bilin_poincare_poly_from_columns(self, columns: dict[int, dict[int, int]]) -> Expr:
         """bilin_poincare_poly from the bilinearized differential's sparse columns."""
+        return self.bilinearized_layout().poincare_poly(columns)
+
+    def bilinearized_layout(self) -> SparseGradedLayout:
+        """The generators by position, sorted by degree. Every pair of augmentations has the same ones, so this is
+        computed once."""
         if self._bilinearized_layout is None:
-            # Every pair has the same generators, so they are sorted by degree once
             gradings, _ = self.indexed_differential_words()
             self._bilinearized_layout = SparseGradedLayout(gradings, coeff_mod=self.coeff_mod,
                                                            grading_mod=self.grading_mod,
                                                            max_degree=self.homology_max_degree)
-        return self._bilinearized_layout.poincare_poly(columns)
+        return self._bilinearized_layout
 
     def linearized_poincare_counts(self, lane_bits: int | None = None) -> dict[Expr, int]:
         """{linearized homology Poincare polynomial: number of augmentations with it} over all augmentations, over
@@ -672,7 +676,9 @@ class DGA(DGBase):
         """Poincare polynomials of the (bi)linearized homologies for all pairs of augmentations. In a commutative DGA
         only the linearized ones (i == j) are computed: bilinearizing with two different augmentations depends on the
         order of the factors, which the commutative quotient forgets. With lin_only, likewise only the linearized
-        ones are computed, and bilin_poly_list is left as None.
+        ones are computed, and bilin_poly_list is left as None. The pairs are handled together
+        (algebra/bilinearized.py), except with spec_poly, since spectral sequences need more than ranks, and for
+        integer augmentations (coeff_mod 0).
 
         Each bilinearized differential is checked for d^2 = 0. The pairs where it fails are kept in
         bilin_d_squared_failures and reported in a warning: their polynomials are not the ranks of a homology.
@@ -680,27 +686,15 @@ class DGA(DGBase):
         self._check_bilinearization_is_defined()
         if self.augmentations is None:
             raise ValueError("Set the augmentations (set_augmentations) before the bilinearized polys")
-        bilin_counter = 0
         self._clear_bilin_polys()
-        n_augs = len(self.augmentations)
-        factors = [self.bilinearized_factors(self.augmentation_values(aug)) for aug in self.augmentations]
-        for i in range(n_augs):
-            for j in range(n_augs):
-                if (self.commutative or self.lin_only) and i != j:
-                    continue
-                columns = self._bilin_columns(factors[i][0], factors[j][1])
-                if not self._bilin_d_squared_is_zero(columns):
-                    self.bilin_d_squared_failures.append((i, j))
-                if self.spec_poly:
-                    self.bilin_polys[(i, j)] = self._spectral_layout().poincare_poly(columns)
-                else:
-                    self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_columns(columns)
-                bilin_counter += 1
-                LOG.debug(f"Computed {bilin_counter} bilinearized Poincare polys so far")
-        LOG.info(f"Computed {bilin_counter} bilinearized Poincare polys")
+        if self.spec_poly or self.coeff_mod == 0:
+            self._set_bilin_polys_pair_by_pair(self.augmentations)
+        else:
+            self.bilin_polys, self.bilin_d_squared_failures = bilinearized.all_poincare_polys(self)
+        LOG.info(f"Computed {len(self.bilin_polys)} bilinearized Poincare polys")
         if self.bilin_d_squared_failures:
-            LOG.warning(f"{len(self.bilin_d_squared_failures)} of {bilin_counter} (bi)linearized complexes have "
-                        f"d^2 != 0, so their polynomials are not homology (see bilin_d_squared_failures)")
+            LOG.warning(f"{len(self.bilin_d_squared_failures)} of {len(self.bilin_polys)} (bi)linearized complexes "
+                        f"have d^2 != 0, so their polynomials are not homology (see bilin_d_squared_failures)")
         self.lin_poly_list = sorted(
             polynomials.unique_elements([v for k, v in self.bilin_polys.items() if k[0] == k[1]]),
             key=str
@@ -712,6 +706,23 @@ class DGA(DGBase):
                 polynomials.unique_elements(self.bilin_polys.values()),
                 key=str
             )
+
+    def _set_bilin_polys_pair_by_pair(self, augmentations: list[dict[Symbol, int]]) -> None:
+        """Set bilin_polys and bilin_d_squared_failures for these augmentations, one pair after the other."""
+        n_augs = len(augmentations)
+        factors = [self.bilinearized_factors(self.augmentation_values(aug)) for aug in augmentations]
+        for i in range(n_augs):
+            for j in range(n_augs):
+                if (self.commutative or self.lin_only) and i != j:
+                    continue
+                columns = self._bilin_columns(factors[i][0], factors[j][1])
+                if not self._bilin_d_squared_is_zero(columns):
+                    self.bilin_d_squared_failures.append((i, j))
+                if self.spec_poly:
+                    self.bilin_polys[(i, j)] = self._spectral_layout().poincare_poly(columns)
+                else:
+                    self.bilin_polys[(i, j)] = self._bilin_poincare_poly_from_columns(columns)
+                LOG.debug(f"Computed {len(self.bilin_polys)} bilinearized Poincare polys so far")
 
     def are_homotopy_equivalent(self, aug_1: dict[Symbol, Any], aug_2: dict[Symbol, Any]) -> bool:
         """Whether aug_1 and aug_2 are DGA homotopic: e_1 - e_2 = K d for an (e_1, e_2)-derivation K of degree +1. This
