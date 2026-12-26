@@ -2,12 +2,16 @@
 import math
 import random
 import unittest
+from collections import Counter
 
 import sympy
 from sympy.polys.matrices import DomainMatrix
 
 from legendrian_links.surgery.cyclic_complex import CyclicComplex
 from legendrian_links.surgery.hochschild import HochschildComplex
+from legendrian_links.surgery.laurent import LaurentDGA, LaurentHochschildComplex
+from legendrian_links.surgery.quiver_dga import QuiverDGA
+from legendrian_links.surgery.rotation_complex import RotationComplex
 from legendrian_links.surgery.sparse_rank import (
     DEFAULT_PRIMES,
     FilteredRanks,
@@ -221,6 +225,130 @@ class TestRanks(unittest.TestCase):
         self.assertEqual(r.columns, [{2: 5}, {1: -2}, {}])
         self.assertEqual((r.n_rows, r.row_labels), (3, ['a', 'b', 'c']))
         self.assertEqual(m.columns, [{0: 1, 2: 5}, {1: -2}, {}])     # unchanged
+
+
+class MatrixOnly:
+    """A complex that gives FilteredRanks its matrices and no compute_boundary."""
+
+    def __init__(self, cx):
+        self.basis, self.weight, self.matrix = cx.basis, cx.weight, cx.matrix
+
+
+def count_boundaries(cx):
+    """Make cx record the elements whose boundary is computed, in the list returned."""
+    computed, compute = [], cx.compute_boundary
+
+    def counting(element):
+        computed.append(element)
+        return compute(element)
+    cx.compute_boundary = counting
+    return computed
+
+
+class TestSkippedColumns(unittest.TestCase):
+    """FilteredRanks does not compute the boundaries of cleared columns, and no rank or certificate changes."""
+
+    def compare_with_matrices(self, label, cx, top, cap, **options):
+        """The rank of every d_k on every F_w, with the rows of weight <= split set to zero for every split, and whether
+        it is certified, against rank_q of the matrix built directly."""
+        ranks = FilteredRanks(cx, **options)
+        ranks.prepare(dict.fromkeys(range(-1, top + 1), cap))
+        for k in range(-1, top + 1):
+            for w in range(1, cap + 1):
+                m = cx.matrix(k, w)
+                for split in range(w):
+                    rows = {i for i, e in enumerate(m.row_labels) if cx.weight(e) > split}
+                    self.assertEqual(ranks._rank_above(k, w, split), rank_q(m.restrict_rows(rows), **options),
+                                     (label, options, k, w, split))
+
+    def test_every_restriction(self):
+        dgas = {name: converted(name)[1] for name in ('trefoil', 'hopf', 'figure_eight')}
+        for name, dga in dgas.items():
+            laurent = LaurentHochschildComplex(LaurentDGA.from_quiver_dga(dga))
+            for cx in (CyclicComplex(dga), RotationComplex(dga), HochschildComplex(dga), laurent,
+                       MatrixOnly(CyclicComplex(dga))):
+                for certify_below in (2000, 15, 0):
+                    self.compare_with_matrices((name, type(cx).__name__), cx, 3, 5, certify_below=certify_below)
+            self.compare_with_matrices(name, CyclicComplex(dga), 3, 5, primes=(3,), certify_below=0)
+
+    def test_fewer_boundaries_than_columns(self):
+        """In the degrees 0, 1 and 2 of the figure eight knot some columns are cleared. Their boundaries are not
+        computed, and every other one is computed once, with the exact pass over Q and without it."""
+        for kind, cap in ((CyclicComplex, 6), (RotationComplex, 5), (HochschildComplex, 5)):
+            for certify_below in (2000, 0):
+                cx = kind(converted('figure_eight')[1])
+                computed = count_boundaries(cx)
+                FilteredRanks(cx, certify_below=certify_below).prepare(dict.fromkeys(range(4), cap))
+                self.assertEqual(len(computed), len(set(computed)))
+                calls = Counter(cx.degree(e) for e in computed)
+                for k in range(3):
+                    self.assertGreater(len(cx.basis(k - 1, cap)), 0)
+                    self.assertGreater(calls[k], 0)
+                    self.assertLess(calls[k], len(cx.basis(k, cap)), (kind, certify_below, k))
+                self.assertEqual(calls[3], len(cx.basis(3, cap)))     # there is nothing in degree 4
+
+    def test_no_boundaries_into_zero(self):
+        """The trefoil has no words of degree -1, so no boundary of a word of degree 0 is computed."""
+        cx = CyclicComplex(converted('trefoil')[1])
+        computed = count_boundaries(cx)
+        result = FilteredRanks(cx).rank_d(0, 5)
+        self.assertEqual((result.value, result.certified, computed), (0, True, []))
+        self.assertGreater(len(cx.basis(0, 5)), 0)
+
+    def test_exact_prefix_skips_cleared_columns(self):
+        """With certify_below smaller than the number of columns of d_1, its first columns are reduced over Q when a
+        small query needs them, without the ones that d_2 clears over Q."""
+        cx, cap = CyclicComplex(converted('figure_eight')[1]), 6
+        certify_below = len(cx.basis(1, cap)) - 1
+        ranks = FilteredRanks(cx, certify_below=certify_below)
+        ranks.prepare({2: cap, 1: cap})
+        self.assertLessEqual(len(cx.basis(2, cap)), certify_below)
+        self.assertEqual(len(ranks._reductions[1].exact_leads), 0)
+        computed = count_boundaries(cx)
+        result = ranks.rank_d(1, cap - 1)
+        self.assertEqual(len(ranks._reductions[1].exact_leads), certify_below)
+        self.assertGreater(len(computed), 0)
+        self.assertLess(len(computed), certify_below)
+        self.assertEqual(result, rank_q(cx.matrix(1, cap - 1)))
+        self.assertTrue(result.certified)
+
+    def test_small_primes_do_not_certify(self):
+        """d x = -3 z, d y = z and d a = x + 3 y. Modulo 3 the boundary of a is x, which clears the column of x, though
+        that is not zero. On F_2 it is the only column, so the rank is 1 over Q and 0 modulo 3: the 0 must not be
+        certified."""
+        dga = QuiverDGA.from_terms([('z', 0, 0, 0), ('x', 1, 0, 0), ('y', 1, 0, 0), ('a', 2, 0, 0)],
+                                   {'x': [(-3, ('z',))], 'y': [(1, ('z',))], 'a': [(1, ('x',)), (3, ('y',))]})
+        for primes, expected in (((3,), (0, False)), ((3, DEFAULT_PRIMES[0]), (1, False)), (DEFAULT_PRIMES, (1, False)),
+                                 ((), (1, True))):
+            ranks = FilteredRanks(CyclicComplex(dga, (1, 2, 3, 6)), primes, certify_below=0)
+            ranks.prepare({2: 6, 1: 6})
+            result = ranks.rank_d(1, 2)
+            self.assertEqual((result.value, result.certified), expected, primes)
+
+
+class TestInvalidWeights(unittest.TestCase):
+    """Weights that do not make the differential lower the weight are refused when a complex is built."""
+
+    KINDS = (CyclicComplex, HochschildComplex, RotationComplex)
+
+    def test_refused(self):
+        dga = converted('trefoil')[1]     # weights (1, 1, 1, 4, 4) are the least
+        for kind in self.KINDS:
+            for weights in ((2, 2, 2, 1, 1), (1, 1, 1, 4, 3), (1, 2, 1, 4, 5)):
+                with self.assertRaisesRegex(ValueError, 'do not make the differential lower the weight'):
+                    kind(dga, weights)
+            with self.assertRaisesRegex(ValueError, 'weight >= 1'):
+                kind(dga, (0, 1, 1, 4, 4))
+
+    def test_names_the_generators(self):
+        with self.assertRaisesRegex(ValueError, r'too small on \{5\}$'):
+            CyclicComplex(converted('trefoil')[1], (1, 1, 1, 4, 3))
+
+    def test_other_weights_are_kept(self):
+        dga = converted('trefoil')[1]
+        for kind in self.KINDS:
+            self.assertEqual(kind(dga, [1, 2, 1, 5, 7]).weights, (1, 2, 1, 5, 7))
+            self.assertEqual(kind(dga).weights, (1, 1, 1, 4, 4))
 
 
 if __name__ == '__main__':

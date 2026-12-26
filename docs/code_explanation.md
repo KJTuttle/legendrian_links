@@ -3902,6 +3902,8 @@ w(c) \geq 1 + w(b_1) + \dots + w(b_k) \quad \text{for every term } b_1 \cdots b_
 - The weights are found by a fixed point iteration, starting from all weights 1.
 - If the iteration does not stop, the differential has a directed cycle (a generator whose weight, through a chain
   of differentials, depends on its own), and the code raises `NotActionDecreasing`.
+- A complex given other weights checks them when it is built, and raises a `ValueError` unless every chord is heavier
+  than every word of its differential.
 
 **Persistence rank and stability.** So the words of weight at most $`W`$ span a subcomplex $`F_W`$. A class in
 $`H_k(F_W)`$ might only survive because the words that would kill it have weight above $`W`$. To remove these, the
@@ -3976,8 +3978,8 @@ $`\partial\{4\} = 1 - \{1\} - \{3\} - \{1\}\{2\}\{3\}`$.
   canonical rotation. It builds them by depth-first search, adding letters that are composable with the last one,
   and pruning a branch as soon as the target degree can no longer be reached within the remaining weight. It also
   drops a branch as soon as its word does not begin any least rotation. Comparing the new letter with one earlier letter
-  decides this, and also tells which closed words are least rotations, so no rotations are compared
-  (J. Sawada, Theoret. Comput. Sci. 301 (2003) 477-489, Theorem 1).
+  decides this (J. Sawada, Theoret. Comput. Sci. 301 (2003) 477-489, Theorem 1). The same bookkeeping tells which
+  closed words are least rotations (the remark after that theorem), so no rotations are compared.
 - `canonical(q, word)` returns the sign of the rotation and the least rotation of the word.
 - The word `{4}{4}` gets coefficient 0. It is a *bad* word, the square of an odd degree word, which is 0 in the
   cyclic complex because rotating it changes its sign.
@@ -4015,7 +4017,9 @@ result whose `table()` shows $`h_k`$, $`c_k`$ and the bounds of section 11.1.
   that would reduce to zero (the "clearing" of Chen and Kerber, *Persistent homology computation with a twist*,
   2011). A reduced column of $`\partial_{k+1}`$ led by row $`j`$ is a cycle whose largest element is $`j`$, so column
   $`j`$ of $`\partial_k`$ depends on the columns before it. The ranks do not change, and the columns skipped are the
-  ones that cost the most.
+  ones that cost the most. The boundary of a skipped column is not computed either, when both primes skip it and, if the
+  exact pass runs, that pass does too. (With only small primes given, it is still computed without the exact pass: a
+  column that is zero only modulo 3 can have entries 3.)
 - Before computing anything it checks the number of cyclic words in each degree against a generating function for
   necklaces (`surgery/necklace.py`), which catches mistakes in the enumeration.
 - A separate model of cyclic homology, the `(b, B)` complex of Connes (`surgery/connes.py`), is used in the tests to

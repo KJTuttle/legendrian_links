@@ -5,6 +5,7 @@ but barcodes built from them are not Legendrian invariants.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -27,6 +28,24 @@ def action_weights(dga: QuiverDGA) -> tuple[int, ...]:
     :raises NotActionDecreasing: naming a cycle, when no such weights exist
     """
     return least_weights_above(dga, [1] * len(dga.generators))[0]
+
+
+def checked_weights(dga: QuiverDGA, weights: Sequence[int] | None) -> tuple[int, ...]:
+    """The weights a complex of words should use: the least ones (action_weights) when `weights` is None, and otherwise
+    `weights`, once they are known to filter it.
+
+    :raises ValueError: unless every weight is at least 1 and w(c) >= 1 + w(word) for every word of d(c)
+    """
+    if weights is None:
+        return action_weights(dga)
+    if any(w < 1 for w in weights):
+        raise ValueError("every generator needs action weight >= 1")
+    least, kept = least_weights_above(dga, list(weights))
+    if not kept:
+        too_light = [g.name for g, w, needed in zip(dga.generators, weights, least, strict=True) if w < needed]
+        raise ValueError("the weights do not make the differential lower the weight: they are too small on "
+                         f"{', '.join(too_light)}")
+    return tuple(weights)
 
 
 def least_weights_above(dga: QuiverDGA, initial: list[Any]) -> Any:

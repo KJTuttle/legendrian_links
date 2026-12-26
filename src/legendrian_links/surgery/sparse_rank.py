@@ -5,7 +5,7 @@ from __future__ import annotations
 from array import array
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterator, KeysView
+from collections.abc import Container, Iterator, KeysView
 from dataclasses import dataclass, field
 from fractions import Fraction
 from math import gcd
@@ -103,6 +103,8 @@ class FilteredComplex:
 DEFAULT_PRIMES = (2147483647, 2147483629)
 # Matrices with at most this many columns have their rank recomputed exactly over Q.
 DEFAULT_CERTIFY_BELOW = 2000
+# A prime above this is far larger than any entry of a boundary map, so an entry that vanishes modulo it is 0.
+LARGE_PRIME = 2 ** 30
 
 
 @dataclass(frozen=True)
@@ -289,7 +291,12 @@ class _Reduction:
     rows and columns are basis(k - 1, cap) and basis(k, cap), each sorted by weight; leads[t][j] is the leading row of
     column j reduced modulo the t-th prime (-1 when it reduces to zero), and exact_leads the same over Q for the first
     len(exact_leads) columns. tops[j] is the largest row of a nonzero entry of column j before reduction (-1 for a zero
-    column), which tells when a restriction of the matrix is zero."""
+    column), which tells when a restriction of the matrix is zero.
+
+    tops[j] is also -1 for a cleared column whose boundary was not computed (FilteredRanks._skipped). That column is a
+    combination of the columns before it, over Q or modulo a large prime p. So in the rows where all of those vanish it
+    vanishes too: modulo p at least, and then exactly, since its entries are far smaller than p. The maximum of tops
+    over a prefix therefore still tells when the prefix is zero above a row."""
     cap: int
     rows: tuple[Any, ...]
     row_weights: list[int]
@@ -297,6 +304,11 @@ class _Reduction:
     leads: list[array[int]]
     exact_leads: array[int]
     tops: array[int]
+
+
+def _no_leads(n: int) -> array[int]:
+    """The leading rows of n columns that are zero or reduce to zero: n times -1."""
+    return array('q', [-1]) * n
 
 
 class FilteredRanks:
@@ -320,8 +332,8 @@ class FilteredRanks:
     then the pivots of d_{k+1} clear columns of d_k before they are reduced (the clearing of Chen and Kerber,
     "Persistent homology computation with a twist", 2011). A reduced column of d_{k+1} led by row j is a cycle whose
     largest basis element is j, so column j of d_k is a combination of the columns before it and reduces to zero; it is
-    skipped. Clearing leaves every leading row as it was, so the ranks are unchanged, and it skips exactly the columns
-    that cost the most to reduce.
+    skipped, and its boundary is not even computed when no pass needs it (_skipped). Clearing leaves every leading row
+    as it was, so the ranks are unchanged, and it skips exactly the columns that cost the most to reduce.
     """
 
     def __init__(
@@ -376,16 +388,26 @@ class FilteredRanks:
         return ([{j for j in leads if 0 <= j < n} for leads in above.leads],
                 {j for j in above.exact_leads if 0 <= j < n})
 
+    def _skipped(self, cleared: list[set[int]], cleared_exact: set[int], exact: bool) -> set[int]:
+        """The columns whose boundary _reduction need not compute, out of those that _cleared gives: cleared for every
+        prime, and also over Q when the exact pass runs. Without that pass, one prime must be large: a column cleared
+        only modulo small primes can have nonzero entries that they divide, and its rank must not count as certified."""
+        if exact:
+            return cleared_exact.intersection(*cleared)
+        return set.intersection(*cleared) if max(self.primes) > LARGE_PRIME else set()
+
     def _columns(
-        self, degree: int, cap: int, columns: tuple[Any, ...], rows: tuple[Any, ...]
-    ) -> Iterator[dict[int, int]]:
-        """The columns of d_degree on `columns`, one at a time, as {row index: integer entry} with the rows numbered
-        as in `rows`. Raises ValueError for a boundary term outside `rows`, which means the weights do not filter the
-        complex (some differential does not lower the weight)."""
+        self, degree: int, cap: int, columns: tuple[Any, ...], rows: tuple[Any, ...], skipped: Container[int]
+    ) -> Iterator[tuple[int, dict[int, int]]]:
+        """(j, column j of d_degree on `columns`) for each j not in `skipped`, one at a time, a column being
+        {row index: integer entry} with the rows numbered as in `rows`. Raises ValueError for a boundary term outside
+        `rows`, which means the weights do not filter the complex (some differential does not lower the weight)."""
         row_index = {e: i for i, e in enumerate(rows)}
-        for element, boundary in zip(columns, self._boundaries(degree, cap, columns), strict=True):
+        kept = [j for j in range(len(columns)) if j not in skipped]
+        elements = tuple(columns[j] for j in kept)
+        for j, element, boundary in zip(kept, elements, self._boundaries(degree, cap, elements), strict=True):
             try:
-                yield {row_index[target]: v for target, v in boundary.items()}
+                yield j, {row_index[target]: v for target, v in boundary.items()}
             except KeyError as e:
                 raise ValueError(f"the boundary of {element} has the term {e.args[0]}, which is not in basis("
                                  f"{degree - 1}, {cap}); the weights do not make the differential lower the weight") \
@@ -398,9 +420,9 @@ class FilteredRanks:
         columns = self._order(degree, reduction.cap)[0][:self.certify_below]
         _, cleared = self._cleared(degree, columns)
         pivots: dict[int, dict[int, int]] = {}
-        leads = array('q')
-        for j, column in enumerate(self._columns(degree, reduction.cap, columns, reduction.rows)):
-            leads.append(-1 if j in cleared else _add_column_exact(pivots, column))
+        leads = _no_leads(len(columns))
+        for j, column in self._columns(degree, reduction.cap, columns, reduction.rows, cleared):
+            leads[j] = _add_column_exact(pivots, column)
         reduction.exact_leads = leads
 
     def _reduction(self, degree: int, cap: int) -> _Reduction:
@@ -414,17 +436,20 @@ class FilteredRanks:
         # The exact pass runs here only when every query on this map can be certified; a larger map gets its first
         # certify_below columns reduced exactly when a query first needs them (_exact_prefix).
         exact = not self.primes or len(columns) <= self.certify_below
+        # With no rows every column is zero
+        skipped = self._skipped(cleared, cleared_exact, exact) if rows else range(len(columns))
         pivots: list[dict[int, dict[int, int]]] = [{} for _ in self.primes]
         exact_pivots: dict[int, dict[int, int]] = {}
-        leads = [array('q') for _ in self.primes]
-        exact_leads = array('q')
-        tops = array('q')
-        for j, column in enumerate(self._columns(degree, cap, columns, rows)):
-            tops.append(max(column, default=-1))
+        leads = [_no_leads(len(columns)) for _ in self.primes]
+        exact_leads = _no_leads(len(columns) if exact else 0)
+        tops = _no_leads(len(columns))
+        for j, column in self._columns(degree, cap, columns, rows, skipped):
+            tops[j] = max(column, default=-1)
             for t, p in enumerate(self.primes):
-                leads[t].append(-1 if j in cleared[t] else _add_column_mod_p(pivots[t], column, p))
-            if exact:
-                exact_leads.append(-1 if j in cleared_exact else _add_column_exact(exact_pivots, column))
+                if j not in cleared[t]:
+                    leads[t][j] = _add_column_mod_p(pivots[t], column, p)
+            if exact and j not in cleared_exact:
+                exact_leads[j] = _add_column_exact(exact_pivots, column)
         reduction = _Reduction(cap, rows, row_weights, col_weights, leads, exact_leads, tops)
         self._reductions[degree] = reduction
         # Only the reductions at the largest caps are kept, and orders no reduction uses are dropped.

@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any
 from legendrian_links.utils import parity_sign
 
 from .sparse_rank import FilteredComplex
-from .weights import action_weights, word_weight
+from .weights import checked_weights, word_weight
 
 if TYPE_CHECKING:
     from legendrian_links.surgery.quiver_dga import QuiverDGA
@@ -51,13 +51,14 @@ if TYPE_CHECKING:
 class ClosedWordComplex(FilteredComplex):
     """What the complexes on the empty loops ('t', i), the words ('c', w) and the marked words ('h', w) share: the
     weight, the degree and the name of an element. HochschildComplex takes every closed word w, and RotationComplex
-    (rotation_complex.py) one for each rotation class. Subclasses give basis and compute_boundary."""
+    (rotation_complex.py) one for each rotation class. Subclasses give basis and compute_boundary.
+
+    :raises ValueError: when the given weights do not make the differential lower the weight
+    """
 
     def __init__(self, dga: QuiverDGA, weights: Sequence[int] | None = None, include_tau: bool = True) -> None:
         self.dga = dga
-        self.weights = tuple(weights) if weights is not None else action_weights(dga)
-        if any(w < 1 for w in self.weights):
-            raise ValueError("every generator needs action weight >= 1")
+        self.weights = checked_weights(dga, weights)
         self.include_tau = include_tau
         self._basis: dict[tuple[int, int], tuple[Any, ...]] = {}
         self._boundary: dict[Any, dict[Any, int]] = {}
