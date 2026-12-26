@@ -98,7 +98,7 @@ From this input the program runs eleven steps. Steps 1 to 6 run inside
 | [8](#step-8-specializing-t-and-choosing-coefficients) | `DGA.__init__` | `algebra/dga.py` | differentials, `t_0 = -1`, Z/p | the DGA, with `d{4} = 1 - {1} - {3} - {1}{2}{3}` over Z at `t_0 = -1` |
 | [9](#step-9-augmentations-as-polynomial-equations) | `DGA.set_aug_data` | `algebra/dga.py` | degree-1 differentials | the equations for augmentations: one, `1 + x1 + x3 + x1 x2 x3 = 0` (Z/2) |
 | [10](#step-10-solving-the-equations) | `DGA.set_augmentations` → `polynomials.zero_set` | `algebra/dga.py`, `polynomials.py` | equations | the augmentations: 3 compressed solutions, 5 augmentations (Z/2); 6 and 10 (Z/3) |
-| [11](#step-11-linearized-and-bilinearized-homology) | `DGA.set_all_bilin` | `algebra/dga.py`, `algebra/linear.py`, `algebra/complexes.py` | augmentations | (bi)linearized homology: `q + 2` for every augmentation; bilinearized `1` for all 20 pairs of different augmentations |
+| [11](#step-11-linearized-and-bilinearized-homology) | `DGA.set_all_bilin` | `algebra/dga.py`, `algebra/bilinearized.py`, `algebra/linear.py`, `algebra/complexes.py` | augmentations | (bi)linearized homology: `q + 2` for every augmentation; bilinearized `1` for all 20 pairs of different augmentations |
 
 ![The eleven steps as boxes in two rows. The first row, PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), runs steps 1 to 6 in the constructor: 1 line segments, 28 segments in 7 columns; 2 orientation, 1 component, base point at x = 1; 3 chords, 5 crossings {1} to {5}; 4 invariants, tb = 1, rot = 0; 5 Maslov potentials, one per segment, mismatch 0; 6 disks, 10 disks, 8 counted by LCH. The second row, pd.set_lch(coeff_mod=2), runs steps 7 to 11: 7 LCH differential, |{4}| = |{5}| = 1, d{4} and d{5} over Z; 8 specialize t, t0 = −1, coefficients Z/2; 9 equations, 1 equation in x1, x2, x3; 10 solve, 3 compressed solutions, 5 augmentations; 11 homology, linearized q + 2, 20 pairs give 1](figures/trefoil_steps.svg)
 
@@ -819,7 +819,7 @@ edge along the `x2` axis, which holds 2 augmentations; the third solution is one
 
 ## Step 11: Linearized and bilinearized homology
 
-* **Runs:** `DGA.set_all_bilin` (`algebra/dga.py`, `algebra/linear.py`, `algebra/complexes.py`)
+* **Runs:** `DGA.set_all_bilin` (`algebra/dga.py`, `algebra/bilinearized.py`, `algebra/linear.py`, `algebra/complexes.py`)
 * **Input:** the augmentations
 * **Output:** `dga.bilin_polys`, one Poincaré polynomial for each ordered pair of augmentations
 
@@ -898,9 +898,9 @@ q + 2
 
 (The variable is `q`, not `t`, so that it is not confused with the base point variable `t_0`.)
 
-### The fast path used by `set_all_bilin`
+### The fast path for one pair
 
-`set_all_bilin` gets the same polynomial from `DGA.bilin_poincare_poly`, which skips the sympy expressions:
+`DGA.bilin_poincare_poly` gives the same polynomial and skips the sympy expressions:
 
 1. It keeps each differential as a list of words (`DGA.differential_words`). For example, `d{4}` is
    `1 + {1} + {3} + {1}{2}{3}`, so its words are `({1},)`, `({3},)` and `({1}, {2}, {3})`.
@@ -915,9 +915,9 @@ q + 2
 
 ### All pairs of augmentations
 
-`set_all_bilin` does this for every ordered pair of augmentations, 5 × 5 = 25 pairs, and stores the results in
-`dga.bilin_polys[(i, j)]`. The linearized polynomials are the ones with `i = j`. Two lists collect the distinct
-polynomials, sorted by their written form:
+`set_all_bilin` computes this for every ordered pair of augmentations, 5 × 5 = 25 pairs, many pairs at a time
+(`algebra/bilinearized.py`), and stores the results in `dga.bilin_polys[(i, j)]`. The linearized polynomials are the
+ones with `i = j`. Two lists collect the distinct polynomials, sorted by their written form:
 
 * `lin_poly_list` from the pairs `(ε, ε)`;
 * `bilin_poly_list` from all pairs, the diagonal included. That is why `[1, q + 2]` contains the linearized

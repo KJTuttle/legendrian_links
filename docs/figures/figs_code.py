@@ -682,18 +682,22 @@ def fig_persistence_stability():
 
 def fig_bilinearized_pipeline():
     """bilinearized_pipeline.svg (section 7.2): the four steps that compute the bilinearized homology of every pair of
-    augmentations, with how often each runs for the trefoil over Z/2 (read from the code: 10 slots, 5
-    augmentations, 25 ordered pairs, and one degree with a nonzero differential), and one slot drawn out."""
+    augmentations, with how often each runs for the trefoil over Z/2 (read from the code: 10 slots, the
+    distinct words around their kept letters, 5 augmentations, 25 ordered pairs in one block, and one degree with a
+    nonzero differential), and one slot drawn out."""
+    from legendrian_links.algebra.bilinearized import BLOCK_PAIRS
     trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
     trefoil.set_lch(coeff_mod=2)
     dga = trefoil.lch_dga
     slots = dga.bilinearized_slots()
     n_augs = dga.n_augs
     pairs = len(dga.bilin_polys)
+    assert pairs <= BLOCK_PAIRS     # one block
     degrees = sorted(set(dga.gradings.values()))
     # Degrees k where the matrix of d from degree k to k - 1 is not empty (generators in both degrees).
     rank_degrees = [k for k in degrees if k - 1 in degrees]
     names = [str(g) for g in dga.gradings]
+    words = {word for sl in slots for word in sl[3:]}
     # The slot drawn out: the word {1}{2}{3} of d{4} with {2} kept.
     slot = next(sl for sl in slots if names[sl[0]] == '{4}' and names[sl[1]] == '{2}')
     g, kept, coeff, before, after = slot
@@ -703,11 +707,12 @@ def fig_bilinearized_pipeline():
                  'pairs', size=12, fill=MUTED)
     steps = [
         ('1. Slots', 'once per DGA', '1 run', [f'{len(slots)} places where a', 'word can contribute']),
-        ('2. Factors', 'once per augmentation', f'{n_augs} runs', ['left and right factor', 'of each slot']),
-        ('3. Differentials', 'once per pair', f'{pairs} runs',
+        ('2. Factors', 'once per distinct word', f'{len(words)} runs',
+         ['values of the word at', f'all {n_augs} augmentations']),
+        ('3. Differentials', 'once per block of pairs', '1 run',
          ['sums of left factor of ε₁', 'times right factor of ε₂']),
-        ('4. Ranks', 'per pair and degree', f'{pairs * len(rank_degrees)} runs',
-         ['sparse rank of each', f'matrix (here only {rank_degrees[0]} → {rank_degrees[0] - 1})']),
+        ('4. Ranks', 'per block and degree', '1 run' if len(rank_degrees) == 1 else f'{len(rank_degrees)} runs',
+         [f'{pairs} ranks at once', f'(here only {rank_degrees[0]} → {rank_degrees[0] - 1})']),
     ]
     bw, bh, gap = 180, 118, 32
     x0 = (width - 4 * bw - 3 * gap) / 2

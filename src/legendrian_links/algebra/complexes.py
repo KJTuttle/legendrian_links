@@ -184,7 +184,8 @@ def sparse_poincare_poly(gradings: dict[Any, int], columns: dict[Any, dict[Any, 
 class SparseGradedLayout:
     """The generators of a graded vector space sorted by degree, so that sparse_poincare_poly can be computed for many
     differentials on the same generators without sorting them again each time. by_grading[k] lists the generators of
-    degree k, the columns of the matrix of d_k, and row_of[k][x] is the row of a generator x of degree k - 1 in it."""
+    degree k, the columns of the matrix of d_k, and row_of[k][x] is the row of a generator x of degree k - 1 in it.
+    needed_degrees lists the k whose rank d_k the Poincare polynomial needs."""
 
     def __init__(
         self, gradings: dict[int, int], coeff_mod: int = 0, grading_mod: int = 0, max_degree: int | None = None
@@ -212,6 +213,7 @@ class SparseGradedLayout:
             self.all_gradings = list(range(min(self.by_grading), max(self.by_grading) + 1))
         self.row_of = {k: {x: i for i, x in enumerate(self.by_grading.get(self.shift(k, -1), []))}
                        for k in self.all_gradings}
+        self.needed_degrees = [k for k in self.all_gradings if max_degree is None or k <= max_degree + 1]
 
     def shift(self, k: int, by: int) -> int:
         """The degree k + by, mod grading_mod."""
@@ -221,19 +223,21 @@ class SparseGradedLayout:
         """sparse_poincare_poly for the differential sending g to columns[g] ({generator: int}); generators missing
         from columns are sent to 0."""
         ranks = {}
-        needed = self.all_gradings if self.max_degree is None else \
-            [k for k in self.all_gradings if k <= self.max_degree + 1]
-        for k in needed:
+        for k in self.needed_degrees:
             domain = self.by_grading.get(k, [])
             row_index = self.row_of[k]
             if not domain or not row_index:
-                ranks[k] = 0
                 continue
             matrix = SparseMatrix(
                 columns=[{row_index[x]: c for x, c in columns.get(g, {}).items() if x in row_index} for g in domain],
                 n_rows=len(row_index))
             ranks[k] = rank_mod_p(matrix, self.coeff_mod) if self.coeff_mod != 0 else rank_exact(matrix)
-        dims = tuple((k, len(self.by_grading.get(k, [])) - ranks[k] - ranks.get(self.shift(k, 1), 0))
+        return self.poly_from_ranks(ranks)
+
+    def poly_from_ranks(self, ranks: dict[int, int]) -> Expr:
+        """The Poincare polynomial for the ranks {k: rank d_k}, where a degree that is left out has rank 0: dim H_k =
+        dim C_k - rank d_k - rank d_{k+1}."""
+        dims = tuple((k, len(self.by_grading.get(k, [])) - ranks.get(k, 0) - ranks.get(self.shift(k, 1), 0))
                      for k in self.all_gradings if self.max_degree is None or k <= self.max_degree)
         return _poincare_poly_from_dims(dims)
 

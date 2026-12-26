@@ -209,12 +209,13 @@ def _count_solution(
         counter.add(eps, n_words, n_lanes, weight)
 
 
-def _pack(bits: np.ndarray) -> np.ndarray:
-    """An array of 0s and 1s as uint64 words, with entry 64 * w + b in bit b of word w. The last word is filled up with
-    zeros."""
-    padded = np.zeros(-(-len(bits) // 64) * 64, dtype=np.uint8)
-    padded[:len(bits)] = bits
-    return np.packbits(padded, bitorder='little').view('<u8').astype(np.uint64)
+def pack_bits(bits: np.ndarray) -> np.ndarray:
+    """An array of 0s and 1s with its last axis packed into uint64 words: entry 64 * w + b of this axis is in bit b of
+    word w. The last word is filled up with zeros."""
+    n_bits = bits.shape[-1]
+    padded = np.zeros((*bits.shape[:-1], -(-n_bits // 64) * 64), dtype=np.uint8)
+    padded[..., :n_bits] = bits
+    return np.packbits(padded, axis=-1, bitorder='little').view('<u8').astype(np.uint64)
 
 
 def _count_table(counter: _LaneCounter, table: AugTable, position: dict[Any, int], lane_bits: int) -> None:
@@ -232,9 +233,9 @@ def _count_table(counter: _LaneCounter, table: AugTable, position: dict[Any, int
     for start in range(0, n_lanes, 1 << lane_bits):
         lanes = np.arange(start, min(start + (1 << lane_bits), n_lanes))
         rows = lanes >> len(free)
-        eps = {g: _pack(table.values[rows, c]) for g, c in columns.items()}
+        eps = {g: pack_bits(table.values[rows, c]) for g, c in columns.items()}
         for bit, g in enumerate(reversed(free)):
-            eps[g] = _pack((lanes >> bit) & 1)
+            eps[g] = pack_bits((lanes >> bit) & 1)
         counter.add(eps, -(-len(lanes) // 64), len(lanes), weight)
 
 
