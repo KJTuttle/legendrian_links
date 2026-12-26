@@ -27,6 +27,7 @@ from math import prod
 import sympy
 
 import legendrian_links as ll
+from helpers import solver_alone
 from legendrian_links.algebra import DEGREE_VAR as q
 from legendrian_links.surgery import CyclicComplex, QuiverDGA, compute_surgery_ch
 from legendrian_links.surgery.sparse_rank import FilteredRanks, SparseMatrix, rank_exact
@@ -102,7 +103,7 @@ class TestHandLinearizedHomology(unittest.TestCase):
             self.assertEqual(sympy.expand(sympy.sympify(poly) - expected), 0)
 
     def assertNoAugmentation(self, n_strands, front_crossings):
-        self.assertEqual(plat(n_strands, front_crossings).lch_dga.n_augs, 0)
+        self.assertEqual(solver_alone(plat(n_strands, front_crossings).lch_dga).n_augs, 0)
 
     # ---- unknots ----
 

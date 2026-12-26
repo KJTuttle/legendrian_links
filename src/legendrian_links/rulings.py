@@ -13,7 +13,8 @@ components it is z^c R(z) in Henry-Rutherford's notation (arXiv:1308.4662), and 
 
 Rulings are Legendrian isotopy invariants. A front has a rho-graded normal ruling if and only if its DGA has a
 rho-graded augmentation (Fuchs, Sabloff, Leverson arXiv:1403.4982), and the ruling polynomial fixes the number of
-rho-graded augmentations over every finite field (Henry-Rutherford, Theorem 1.1; see henry_rutherford_number). For
+rho-graded augmentations over every finite field (Henry-Rutherford, Theorem 1.1; see henry_rutherford_number, and
+augmentations_over_units for the number itself, which also needs the returns of each ruling). For
 rho = 0 in R^3 it also gives the homotopy cardinality of the augmentation category (Ng-Rutherford-Shende-Sivek,
 arXiv:1511.06724v1, Corollary 2), which nrss_check tests for knots and nrss_check_link for links.
 
@@ -35,7 +36,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Sequence
 from itertools import product
-from math import gcd
+from math import gcd, prod
 from typing import TYPE_CHECKING, NamedTuple
 
 import sympy
@@ -43,7 +44,7 @@ import sympy
 from .algebra import aug_category
 from .algebra.homotopy import Cardinality
 from .aug_invariants import augmentations_by_unit
-from .utils import component_shifts
+from .utils import SweepLimitError, component_shifts
 
 if TYPE_CHECKING:
     from sympy.core.expr import Expr
@@ -97,6 +98,11 @@ def _matchings(positions: tuple[int, ...]) -> Iterator[list[tuple[int, int]]]:
             yield [(first, other), *matching]
 
 
+def _n_matchings(n: int) -> int:
+    """The number of matchings that _matchings lists for n positions: (n - 1)!! for even n, and 0 for odd n."""
+    return 0 if n % 2 else prod(range(1, n, 2))
+
+
 def end_pairings(n_strands: int, strands_per_handle: Sequence[int] = ()) -> list[tuple[int, ...]]:
     """The pairings a normal ruling of a plat can have at its two ends, each as the partner of every position.
 
@@ -123,30 +129,105 @@ def end_pairings(n_strands: int, strands_per_handle: Sequence[int] = ()) -> list
     return pairings
 
 
-def _sweep(start: tuple[int, ...], front_crossings: Sequence[int], degrees: Sequence[int],
-           rho: int) -> dict[tuple[int, ...], Counter[int]]:
-    """{pairing at the right end: number of partial rulings by number of switches} for the rho-graded normal rulings
-    of the front that start with the pairing start at its left end (partner of each position)."""
+class RulingFront(NamedTuple):
+    """What the sweep of rulings needs to know about a plat front. It holds numbers only, no diagram.
+
+    :param degrees: the degree of each front crossing (crossing_degrees)
+    :param rho: the grading of the rulings
+    :param strands_per_handle: the number of strands of each 1-handle, from the top
+    :param handle_potentials: the Maslov potential of each handle strand (handle_strand_potentials)
+    """
+    n_strands: int
+    front_crossings: tuple[int, ...]
+    degrees: tuple[int, ...]
+    rho: int
+    n_components: int = 1
+    strands_per_handle: tuple[int, ...] = ()
+    handle_potentials: tuple[int, ...] = ()
+
+    @property
+    def n_right_cusps(self) -> int:
+        """The number of right cusps, which join the strands below the 1-handles in pairs."""
+        return (self.n_strands - sum(self.strands_per_handle)) // 2
+
+
+def ruling_front(pd: PlatDiagram, rho: int = 0, maslov_shifts: Sequence[int] | None = None) -> RulingFront | None:
+    """The RulingFront of a plat, or None when rho does not divide 2 r(L), so rho-graded rulings are not defined."""
+    if rho < 0:
+        raise ValueError("rho must be >= 0")
+    period = grading_period(pd)
+    if (rho == 0 and period != 0) or (rho and period % rho):
+        return None
+    return RulingFront(pd.n_strands, tuple(pd.front_crossings), tuple(crossing_degrees(pd, maslov_shifts)), rho,
+                       pd.n_components, tuple(pd.num_strands_per_handle),
+                       tuple(handle_strand_potentials(pd, maslov_shifts)))
+
+
+class _PairingLimit:
+    """Counts the pairings that the sweeps of one front keep, over all crossings and all starting pairings together.
+    The time of the sweeps grows with this number."""
+
+    def __init__(self, max_pairings: int | None) -> None:
+        self.max_pairings = max_pairings    # None for no limit
+        self.kept = 0
+
+    def add(self, n_pairings: int, crossing: int | None = None) -> None:
+        """Count n_pairings more. Raises SweepLimitError when there are now more than max_pairings."""
+        self.kept += n_pairings
+        if self.max_pairings is not None and self.kept > self.max_pairings:
+            raise SweepLimitError(f"The sweep of rulings keeps more than max_pairings = {self.max_pairings} pairings "
+                                  "of the strands. Give a larger max_pairings", 'max_pairings', crossing)
+
+
+def _sweep(front: RulingFront, start: tuple[int, ...], limit: _PairingLimit,
+           return_weight: int) -> dict[tuple[int, ...], Counter[int]]:
+    """The rho-graded normal rulings of the front that start with the pairing start at its left end (partner of each
+    position), as {pairing at the right end: {number of switches: sum of return_weight^(number of returns)}}, a sum
+    over partial rulings. Only returns of degree 0 mod rho count. With return_weight 1 the sums are numbers of rulings.
+
+    A crossing without a switch is a return when the two eyes are interlaced just before it, and otherwise a departure
+    (the returns of Henry-Rutherford, arXiv:1308.4662v2, Theorem 3.4)."""
     states: dict[tuple[int, ...], Counter[int]] = {start: Counter({0: 1})}
-    for i, degree in zip(front_crossings, degrees, strict=True):
-        graded = _is_graded(degree, rho)
+    for crossing, (i, degree) in enumerate(zip(front.front_crossings, front.degrees, strict=True)):
+        graded = _is_graded(degree, front.rho)
         new_states: defaultdict[tuple[int, ...], Counter[int]] = defaultdict(Counter)
-        for pairing, counts in states.items():
+        for pairing, sums in states.items():
             a, b = pairing[i], pairing[i + 1]  # partners of the strands at positions i and i + 1
             if a == i + 1:
                 continue  # partners cannot cross
+            # whether the two eyes are nested or disjoint, and not interlaced, just before the crossing
+            nested = (a < i and b > i + 1) or (i + 1 < b < a) or (b < a < i)
             # the strands pass through each other: positions i and i + 1 swap
             crossed = list(pairing)
             crossed[i], crossed[i + 1] = b, a
             crossed[a], crossed[b] = i + 1, i
-            new_states[tuple(crossed)].update(counts)
-            # a switch keeps the pairing; normal when the eyes are nested or disjoint after the crossing
-            nested = (a < i and b > i + 1) or (i + 1 < b < a) or (b < a < i)
+            is_return = graded and not nested
+            new_states[tuple(crossed)].update(
+                {switches: total * return_weight for switches, total in sums.items()} if is_return else sums)
+            # a switch keeps the pairing; it is normal when the eyes are nested or disjoint
             if graded and nested:
-                for switches, count in counts.items():
-                    new_states[pairing][switches + 1] += count
+                for switches, total in sums.items():
+                    new_states[pairing][switches + 1] += total
         states = new_states
+        limit.add(len(states), crossing)
     return states
+
+
+def _sums_by_switches(front: RulingFront, return_weight: int = 1,
+                      max_pairings: int | None = None) -> Iterator[Counter[int]]:
+    """The rho-graded normal rulings of a front, one Counter {number of switches: sum of return_weight^(number of
+    returns)} for each pairing in end_pairings that is graded for the potentials of the handle strands (see
+    _graded_end_pairing). A ruling must end with the pairing it starts with (Leverson, arXiv:1510.06071, Definition 2.11
+    (5)). Without 1-handles there is one pairing to start with, and with a handle of N strands up to (N - 1)!!.
+
+    :raises SweepLimitError: when the sweeps from all starts together keep more than max_pairings pairings (None: no
+        limit). Every start counts as one pairing, and they are counted before they are listed
+    """
+    limit = _PairingLimit(max_pairings)
+    limit.add(prod(_n_matchings(n) for n in front.strands_per_handle))
+    for start in end_pairings(front.n_strands, front.strands_per_handle):
+        if _graded_end_pairing(start, front.handle_potentials, front.rho):
+            yield _sweep(front, start, limit, return_weight).get(start, Counter())
 
 
 def _is_graded(degree: int, rho: int) -> bool:
@@ -182,12 +263,12 @@ def ruling_polynomial_from_front(
     That is one sweep for each start, (N - 1)!! of them for a handle of N strands: 1 for 2 strands, 105 for 8."""
     if len(handle_potentials) != sum(strands_per_handle):
         raise ValueError("handle_potentials needs one entry per 1-handle strand")
+    front = RulingFront(n_strands, tuple(front_crossings), tuple(degrees), rho, n_components, tuple(strands_per_handle),
+                        tuple(handle_potentials))
     counts: Counter[int] = Counter()
-    for start in end_pairings(n_strands, strands_per_handle):
-        if _graded_end_pairing(start, handle_potentials, rho):
-            counts.update(_sweep(start, front_crossings, degrees, rho).get(start, Counter()))
-    right_cusps = (n_strands - sum(strands_per_handle)) // 2
-    return {s - right_cusps + n_components: c for s, c in sorted(counts.items()) if c}
+    for rulings in _sums_by_switches(front):
+        counts.update(rulings)
+    return {s - front.n_right_cusps + n_components: c for s, c in sorted(counts.items()) if c}
 
 
 def ruling_polynomial(
@@ -202,14 +283,61 @@ def ruling_polynomial(
     >>> ruling_polynomial(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), rho=0)
     {0: 2, 2: 1}
     """
-    if rho < 0:
-        raise ValueError("rho must be >= 0")
-    period = grading_period(pd)
-    if (rho == 0 and period != 0) or (rho and period % rho):
-        return None
-    return ruling_polynomial_from_front(pd.n_strands, pd.front_crossings, crossing_degrees(pd, maslov_shifts), rho,
-                                        n_components=pd.n_components, strands_per_handle=pd.num_strands_per_handle,
-                                        handle_potentials=handle_strand_potentials(pd, maslov_shifts))
+    front = ruling_front(pd, rho, maslov_shifts)
+    return None if front is None else ruling_polynomial_from_front(*front)
+
+
+def has_ruling(front: RulingFront, max_pairings: int | None = None) -> bool:
+    """Whether the front has a rho-graded normal ruling. With 1-handles this stops at the first start that has one.
+
+    Without a ruling there is no rho-graded augmentation to any field, for any units t_j (Leverson, arXiv:1510.06071v1,
+    Theorem 1.1 for links in R^3 and Theorem 1.3 with 1-handles). A ruling gives an augmentation for some units t_j,
+    which for a link need not be t_j = -1.
+
+    :raises SweepLimitError: over max_pairings pairings (see _sums_by_switches)
+    """
+    return any(_sums_by_switches(front, max_pairings=max_pairings))
+
+
+class UnitsCount(NamedTuple):
+    """The number of augmentations over all units t_j together (augmentations_over_units)."""
+    number: int
+    exact: bool     # whether it is also the number at t_j = -1. Otherwise it is an upper bound for that number
+
+
+def augmentations_over_units(front: RulingFront, q: int, max_pairings: int | None = None) -> UnitsCount:
+    """The number of rho-graded augmentations to the field F_q of a plat in R^3, over all choices of units t_j together,
+    from its rulings alone: the sum over the rho-graded normal rulings of
+
+        (q - 1)^(j + c) q^r,
+
+    with j = #switches - #right cusps, c the number of components, and r the number of returns of degree 0 mod rho,
+    plus the number of right cusps when rho = 1 (Henry-Rutherford, arXiv:1308.4662v2, Theorem 3.4 and the proof of
+    Theorem 1.1). The three rulings of the trefoil give (q - 1)^2 + 2 q = q^2 + 1.
+
+    >>> import legendrian_links as ll
+    >>> trefoil = ruling_front(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]))
+    >>> augmentations_over_units(trefoil, q=3)
+    UnitsCount(number=10, exact=True)
+
+    The number is exact at t_j = -1 when no other units can occur: over F_2, whose only unit is 1 = -1; for a knot with
+    rho even (Leverson, arXiv:1403.4982, Theorem 1.1); and for a knot over F_3 (her Theorem 1.2: t = -x^2 for a unit
+    x). So is the number 0. In all other cases it is an upper bound at each choice of units.
+
+    :param q: a prime power
+    :raises SweepLimitError: over max_pairings pairings (see _sums_by_switches)
+    """
+    if front.strands_per_handle:
+        raise ValueError("Rulings count the augmentations of links in R^3 only, without 1-handles")
+    if q < 2 or len(sympy.factorint(q)) != 1:
+        raise ValueError(f"q must be a prime power, the size of a field, not {q}")
+    exponent = front.n_components - front.n_right_cusps
+    number = sum(total * (q - 1) ** (switches + exponent)
+                 for sums in _sums_by_switches(front, q, max_pairings) for switches, total in sums.items())
+    if front.rho == 1:
+        number *= q ** front.n_right_cusps
+    is_knot = front.n_components == 1
+    return UnitsCount(number, number == 0 or q == 2 or (is_knot and (front.rho % 2 == 0 or q == 3)))
 
 
 def henry_rutherford_number(polynomial: dict[int, int], q: int) -> float:
@@ -264,6 +392,9 @@ def nrss_check(pd: PlatDiagram, dga: DGA | None = None) -> NRSSCheck:
     1/(q - 1) for the unknot and NRSS's 4 sqrt(2) q^(tb/2) for m(8_21) (their Equation (1)). |Aut e| of a class with
     dim LCH^e_1 > 1 comes from the augmentation category (aug_category.automorphism_count). NRSS's ruling polynomial is
     sum z^(-chi(R)) with chi(R) = #right cusps - #switches, which is z^-1 times this module's.
+
+    When the front has no graded ruling, the default solver takes the count 0 from the rulings (aug_choice.py), so the
+    check is not independent there.
 
     :param dga: the Z-graded LCH DGA of pd with its augmentations decompressed (default pd.lch_dga)
     """
@@ -330,6 +461,9 @@ def nrss_check_link(pd: PlatDiagram, maslov_shifts: Sequence[int] | None = None)
     - tb is the sum of (-1)^|a| over the chords a: the tb of the whole link, in the orientation that matches these
       gradings. It is not the sum of the tb of the components, and an odd shift, which reverses a component, changes it.
     - NRSS's R is the sum of z^(#switches - #right cusps), which is z^-l times this module's.
+
+    When the front has no graded ruling, the default solver takes the count 0 from the rulings (aug_choice.py), so the
+    check is not independent there.
 
     Raises ValueError with 1-handles, for a nonzero rotation number and when aug_fill_na leaves out augmentations, and
     aug_category.TooManyElements when the isomorphisms are too many to list."""

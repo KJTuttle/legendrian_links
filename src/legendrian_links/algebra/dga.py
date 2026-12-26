@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from sympy.core.expr import Expr
     from sympy.core.symbol import Symbol
 
-    from .aug_table import AugSource
+    from .aug_table import AugShortcut, AugSource
 
 LOG = utils.get_logger(__name__)
 # The version of what DGA.pickle stores, saved as 'format' in each pickle. Raise it when the stored data, or what it
@@ -77,6 +77,7 @@ class DGA(DGBase):
         lin_only: bool = False,
         homology_max_degree: int | None = None,
         aug_source: AugSource | None = None,
+        aug_shortcut: AugShortcut | None = None,
     ) -> None:
         """
         :param commutative: The DGA is the (graded) commutative quotient of a tensor algebra, as for PDA^com.
@@ -97,6 +98,9 @@ class DGA(DGBase):
             callable that returns every augmentation as an aug_table.AugTable whose columns are generators of this DGA.
             It is kept as the attribute aug_source, which may be changed before the next set_augmentations. Neither
             pickle nor get_cylinder passes it on.
+        :param aug_shortcut: Called just before the solver would search, when there is no aug_source. It returns every
+            augmentation, as an AugTable or as an empty list, and then there is no search, or None to let the solver
+            search (see aug_choice.py). Kept as an attribute like aug_source: set it to None to always use the solver.
         """
         super().__init__(
             gradings=gradings,
@@ -136,6 +140,7 @@ class DGA(DGBase):
         # The solver's compressed solutions, or the table of aug_source, both keyed by the commutative symbols
         self.augmentations_compressed: Sequence[dict[Symbol, Any]] | None = None
         self.aug_source = aug_source
+        self.aug_shortcut = aug_shortcut
         self.n_augs: int | None = None
         self.n_augs_compressed: int | None = None
         self.bilin_polys: dict[tuple[int, int], Expr] = {}
@@ -287,7 +292,7 @@ class DGA(DGBase):
     def pickle(self, file_name: str, compress: bool = True) -> None:
         """Save the DGA and its augmentation data to file_name. With compress, only the compressed augmentations
         (with UNSET_VAR for free generators) are stored, or the table of an aug_source as it is. aug_fill_na, the
-        aug_source itself, the homotopy classes and the cylinder are not stored."""
+        aug_source and aug_shortcut themselves, the homotopy classes and the cylinder are not stored."""
         storage: dict[str, Any] = {'format': PICKLE_FORMAT}
         # Required for init
         storage['gradings'] = self.gradings
@@ -329,8 +334,9 @@ class DGA(DGBase):
         says when the polynomials that are kept come from only some of the augmentations (has_all_polynomials), or from
         a pickle before format 2. dga.pickle_format is the file's format (PICKLE_FORMAT when it was saved by this code,
         0 when it is older than the format key). Pickles before format 2 do not say whether spec_poly was set or which
-        pairs had d^2 != 0. The DGA has no aug_source: it keeps the stored list, and calling set_augmentations on it
-        runs the solver. Python's pickle can run code from the file it opens, so load only files you trust."""
+        pairs had d^2 != 0. The DGA has no aug_source or aug_shortcut: it keeps the stored list, and calling
+        set_augmentations on it runs the solver. Python's pickle can run code from the file it opens, so load only files
+        you trust."""
         with open(file_name, 'rb') as f:
             storage = _Unpickler(f).load()
         dga = DGA(
@@ -820,13 +826,14 @@ class DGA(DGBase):
     def set_augmentations(self, batch_size: int | None = None, filtered: bool = False, decompress: bool = True,
                           **source_options: Any) -> None:
         """Find the augmentations by solving the polynomial equations in self.aug_polys over Z/coeff_mod, or take them
-        from self.aug_source when it is set.
+        from self.aug_source when it is set. Without a source, self.aug_shortcut can give them instead of the solver.
 
         The new list replaces the old one, so this clears self.augmentations and everything numbered by it, also with
         decompress=False. If the search or the source raises, the DGA keeps what it had. A source that raises is never
         replaced by the solver.
 
-        :param batch_size: solve in batches of this many polys (batch_zero_set); not with an aug_source
+        :param batch_size: solve in batches of this many polys (batch_zero_set); not with an aug_source. This and
+            filtered do nothing when self.aug_shortcut gives the augmentations
         :param filtered: solve one filtration level at a time (filtered_zero_set); not together with batch_size, and
             not with an aug_source
         :param decompress: expand the compressed solutions into self.augmentations; otherwise only count them
@@ -858,10 +865,17 @@ class DGA(DGBase):
         if not self._aug_vars_set:
             self.set_aug_data()
         if self.aug_source is not None:
-            table = self.aug_source(**source_options)
-            table.validate(self.aug_symbols_to_comm_symbols, self.coeff_mod)
-            return table.relabeled(self.aug_symbols_to_comm_symbols)
-        return self._solve_for_augmentations(batch_size, filtered)
+            return self._checked_table(self.aug_source(**source_options))
+        found = self.aug_shortcut() if self.aug_shortcut is not None else None
+        if found is None:
+            return self._solve_for_augmentations(batch_size, filtered)
+        return self._checked_table(found) if isinstance(found, AugTable) else found
+
+    def _checked_table(self, table: AugTable) -> AugTable:
+        """A table of augmentations keyed by the commutative symbols. ValueError unless its generators are those of
+        degree 0 and its values lie in 0, ..., coeff_mod - 1."""
+        table.validate(self.aug_symbols_to_comm_symbols, self.coeff_mod)
+        return table.relabeled(self.aug_symbols_to_comm_symbols)
 
     def _solve_for_augmentations(self, batch_size: int | None, filtered: bool) -> list[dict[Symbol, Any]]:
         """The compressed solutions of self.aug_polys. With aug_fill_na set, the search does without Groebner bases:

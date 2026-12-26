@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import sympy
 
+from helpers import solver_alone
 from legendrian_links import PlatDiagram, aug_sweep, rulings
 from legendrian_links.algebra import DGA, bitsliced, homotopy
 from legendrian_links.algebra.aug_table import AugTable
@@ -55,7 +56,8 @@ def lazy_diagram(case, p=2, **kwargs):
 
 def both(pd, *args, **kwargs):
     """pd.lch_dga_with_shifts(...) with the augmentations of the solver, and with those of the sweep."""
-    return tuple(pd.lch_dga_with_shifts(*args, aug_method=aug_method, **kwargs) for aug_method in ('solver', 'sweep'))
+    return (solver_alone(pd.lch_dga_with_shifts(*args, lazy_augs=True, **kwargs)),
+            pd.lch_dga_with_shifts(*args, aug_method='sweep', **kwargs))
 
 
 def renumbering(solver, sweep):

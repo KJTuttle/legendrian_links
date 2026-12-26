@@ -4,12 +4,13 @@ augmentations and the ruling polynomial (Ng-Rutherford-Shende-Sivek, NRSS, arXiv
 import itertools
 import unittest
 from collections import Counter
+from unittest import mock
 
 import pytest
 import sympy
 
 import legendrian_links as ll
-from legendrian_links import atlas, rulings
+from legendrian_links import atlas, aug_choice, rulings
 from legendrian_links.algebra import aug_category as ac
 from test_aug_category import ISOMORPHISM_LINKS, SMALL_KNOTS, SMALL_LINKS, link_augmentations
 from test_homotopy import M9_45_2
@@ -158,7 +159,10 @@ class TestAtlas(unittest.TestCase):
             pd.set_lch(coeff_mod=q, lazy_augs=True, lazy_bilin=True)
             for shift in (s for p, s in self.SIZES if p == q):
                 if rulings.crossing_degrees(pd, [shift, 0]).count(0) <= self.SIZES[q, shift]:
-                    check = rulings.nrss_check_link(pd, [shift, 0])
+                    # At this limit the solver always searches. Otherwise it takes the count 0 from the rulings when
+                    # there are none, and the check compares the rulings with themselves
+                    with mock.patch.object(aug_choice, 'MAX_PAIRINGS', 0):
+                        check = rulings.nrss_check_link(pd, [shift, 0])
                     self.assertTrue(check.agrees(), (name, q, shift, check))
                     n_cases[q, shift] += 1
         return n_cases

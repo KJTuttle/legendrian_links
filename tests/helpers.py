@@ -11,6 +11,14 @@ def comparable_list_of_dicts(l):
     return sorted([json.dumps({str(k): str(v) for k, v in d.items()}, sort_keys=True) for d in l])
 
 
+def solver_alone(dga, **options):
+    """dga, with its augmentations found by the solver, which does not ask the rulings first whether there are any
+    (aug_choice.py). For tests that check rulings, the sweep or the differential against the solver."""
+    dga.aug_shortcut = None
+    dga.set_augmentations(**options)
+    return dga
+
+
 def mod_2(expr):
     """Reduce the coefficients of a (non-commutative) polynomial mod 2."""
     return algebra.Differential(sympy.expand(expr), coeff_mod=2).expression
