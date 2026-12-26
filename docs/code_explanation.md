@@ -2749,14 +2749,14 @@ complexes instead of 25:
 ```
 
 **Implementation note.** A DGA can have thousands of augmentations, and then millions of ordered pairs, so
-`set_all_bilin` handles many pairs at a time with numpy. Steps 1 and 2 are in `algebra/dga.py`, steps 3 and 4 in
+`set_all_bilin` handles many pairs at a time with numpy. Step 1 is in `algebra/dga.py`, steps 2 to 4 in
 `algebra/bilinearized.py`.
 
-![Four boxes in a row. 1, slots, once per DGA: 1 run, 10 places where a word can contribute. 2, factors, once per augmentation: 5 runs, the left and right factor of each slot. 3, differentials, once per block of pairs: 1 run, sums of the left factor of e1 times the right factor of e2. 4, ranks, per block and degree: 1 run, 25 ranks at once, here only from degree 1 to 0. Below, one slot: the word {1}{2}{3} of the differential of {4} with {2} kept, e1 applied to {1} on its left and e2 to {3} on its right, adding 1 times e1({1}) times e2({3}) to the coefficient of {2}. The results are lin_poly_list [q + 2] and bilin_poly_list [1, q + 2]](figures/bilinearized_pipeline.svg)
+![Four boxes in a row. 1, slots, once per DGA: 1 run, 10 places where a word can contribute. 2, factors, once per distinct word: 7 runs, the values of the word at all 5 augmentations. 3, differentials, once per block of pairs: 1 run, sums of the left factor of e1 times the right factor of e2. 4, ranks, per block and degree: 1 run, 25 ranks at once, here only from degree 1 to 0. Below, one slot: the word {1}{2}{3} of the differential of {4} with {2} kept, e1 applied to {1} on its left and e2 to {3} on its right, adding 1 times e1({1}) times e2({3}) to the coefficient of {2}. The results are lin_poly_list [q + 2] and bilin_poly_list [1, q + 2]](figures/bilinearized_pipeline.svg)
 
 *The four steps below, with how often each runs for the trefoil over $`\mathbb{Z}/2`$: its differentials have 10
-slots, it has 5 augmentations and so 25 ordered pairs, which fit into one block, and its generators lie in degrees 0
-and 1, so each pair has one matrix to reduce.*
+slots with 7 distinct words around the kept letters (one is the empty word), it has 5 augmentations and so 25 ordered
+pairs, which fit into one block, and its generators lie in degrees 0 and 1, so each pair has one matrix to reduce.*
 
 1. **Slots, once per DGA.** `DGA.bilinearized_slots` lists the places where a term of a differential can contribute
    to a bilinearized differential. A term $`c\, w_1 \cdots w_k`$ of $`\partial g`$ contributes
@@ -2766,9 +2766,11 @@ and 1, so each pair has one matrix to reduce.*
    $`(g, w_i, c, w_1 \cdots w_{i-1}, w_{i+1} \cdots w_k)`$, and every other pair is dropped before any augmentation is
    looked at. Generators are numbered by their position, and the differentials are read once into tuples of these
    numbers, so after this step the code works with integers until it writes out the Poincaré polynomial.
-2. **Factors, once per augmentation.** `DGA.bilinearized_factors` evaluates an augmentation on each slot: the
-   *left factor* $`c\, \varepsilon(w_1 \cdots w_{i-1})`$ and the *right factor* $`\varepsilon(w_{i+1} \cdots w_k)`$.
-   With $`n`$ augmentations this is $`n`$ passes over the slots, not $`n^2`$.
+2. **Factors, once per distinct word.** An augmentation $`\varepsilon`$ gives each slot a *left factor*
+   $`c\, \varepsilon(w_1 \cdots w_{i-1})`$ and a *right factor* $`\varepsilon(w_{i+1} \cdots w_k)`$. The values of all
+   augmentations are the columns of one array, with a row for each generator. Multiplying the rows of the letters of a
+   word mod $`p`$ gives its value at every augmentation at once. The same words come up in many slots, and each is
+   computed only once.
 3. **Differentials, once per block of pairs.** For a pair $`(\varepsilon_1, \varepsilon_2)`$ the coefficient of
    $`w_i`$ in $`\partial^{\varepsilon_1, \varepsilon_2} g`$ is the sum, over the slots of $`g`$ and $`w_i`$, of the left
    factor of $`\varepsilon_1`$ times the right factor of $`\varepsilon_2`$. So the table of this coefficient, with a row
@@ -2783,8 +2785,9 @@ and 1, so each pair has one matrix to reduce.*
    $`\dim H_k = \dim C_k - \mathrm{rank}\, \partial_k - \mathrm{rank}\, \partial_{k+1}`$. Many pairs have the same
    ranks, and each Poincaré polynomial is made once for all of them.
 
-**One pair at a time.** `bilin_poincare_poly` takes the same steps for a single pair, with sparse integer columns and
-the sparse elimination of `surgery/sparse_rank.py` (`rank_mod_p`). The tests compare the two. `set_all_bilin` goes
+**One pair at a time.** `bilin_poincare_poly` takes the same steps for a single pair: `DGA.bilinearized_factors` gives
+the factors of one augmentation, and the ranks come from sparse integer columns and the sparse elimination of
+`surgery/sparse_rank.py` (`rank_mod_p`). The tests compare the two. `set_all_bilin` goes
 through the pairs in this way only with `spec_poly`, since a spectral sequence needs more than these ranks, and for
 augmentations to $`\mathbb{Z}`$ that were set by hand (`coeff_mod=0`), where the ranks are over $`\mathbb{Q}`$.
 

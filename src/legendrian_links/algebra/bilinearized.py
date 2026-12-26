@@ -135,15 +135,36 @@ def batch_ranks_mod_p(matrix: np.ndarray, p: int) -> np.ndarray:
     return ranks
 
 
+def _word_values(values: np.ndarray, words: set[tuple[int, ...]], p: int) -> dict[tuple[int, ...], np.ndarray]:
+    """{word: its value mod p at every augmentation}, where the empty word has value 1.
+
+    :param values: shape (generators, augmentations), of the type integer_type(p) or, for p = 2, any integer type, with
+        entries 0, ..., p - 1, so that each product is at most (p - 1)^2
+    """
+    word_values = {}
+    for word in words:
+        value = np.ones(values.shape[1], dtype=values.dtype)
+        for x in word:
+            value = value * values[x] % p
+        word_values[word] = value
+    return word_values
+
+
 def _factors(dga: DGA, dtype: Any) -> tuple[np.ndarray, np.ndarray]:
-    """The left and the right factors of every augmentation (DGA.bilinearized_factors) mod p, two arrays of shape
-    (slots, augmentations)."""
+    """The left and the right factors of every augmentation mod p, two arrays of shape (slots, augmentations) and the
+    given type. They are those of DGA.bilinearized_factors, computed for all augmentations at once."""
     p = dga.coeff_mod
+    slots = dga.bilinearized_slots()
     assert dga.augmentations is not None
-    factors = [dga.bilinearized_factors(dga.augmentation_values(aug)) for aug in dga.augmentations]
-    left = np.array([[a % p for a in left] for left, _ in factors], dtype=dtype)
-    right = np.array([[b % p for b in right] for _, right in factors], dtype=dtype)
-    return left.T, right.T
+    # Reduced as Python integers, since a value can be negative or too large for dtype
+    values = np.array([[v % p for v in dga.augmentation_values(aug)] for aug in dga.augmentations], dtype=dtype).T
+    word_values = _word_values(values, {word for _, _, _, before, after in slots for word in (before, after)}, p)
+    left = np.empty((len(slots), len(dga.augmentations)), dtype=dtype)
+    right = np.empty_like(left)
+    for s, (_, _, c, before, after) in enumerate(slots):
+        left[s] = c % p * word_values[before] % p
+        right[s] = word_values[after]
+    return left, right
 
 
 def _bilin_columns(

@@ -217,6 +217,45 @@ class TestAllPairs(unittest.TestCase):
             bilinearized.all_poincare_polys(dga)
 
 
+class TestFactors(unittest.TestCase):
+    """The factors of all augmentations at once against DGA.bilinearized_factors, one augmentation at a time."""
+
+    def check(self, dga):
+        p = dga.coeff_mod
+        dtype = np.uint8 if p == 2 else bilinearized.integer_type(p)
+        shape = (len(dga.bilinearized_slots()), len(dga.augmentations))
+        one_at_a_time = [dga.bilinearized_factors(dga.augmentation_values(aug)) for aug in dga.augmentations]
+        for side, factors in enumerate(bilinearized._factors(dga, dtype)):
+            self.assertEqual((factors.shape, factors.dtype), (shape, np.dtype(dtype)))
+            self.assertEqual(factors.T.tolist(), [[int(v) % p for v in both[side]] for both in one_at_a_time])
+
+    def test_every_prime(self):
+        """The words around y include the empty one, a repeated letter, and one word on both sides. The values and the
+        coefficients include p - 1, which gives the largest products, and numbers outside 0, ..., p - 1."""
+        for p in PRIMES:
+            with self.subTest(p=p):
+                numbers = (0, 1, -1, p - 1, p, p + 2, -p - 1, p // 2, 5 * p ** 3 - 1)
+                dga = dga_from({'x': 2, 'y': 1, 'a': 0, 'b': 0},
+                               {'x': f'y - a*a*a*y*b + {p + 1}*a*b*y*a*b - {p // 2}*b*y*a*a*a + y*b*a'}, p,
+                               [{'a': a, 'b': b} for a in numbers for b in numbers])
+                words = {word for slot in dga.bilinearized_slots() for word in slot[3:]}
+                a, b = 2, 3
+                self.assertTrue({(), (a, a, a), (a, b)} <= words, words)
+                self.check(dga)
+
+    def test_no_slots(self):
+        for p in PRIMES:
+            with self.subTest(p=p):
+                dga = dga_from({'x': 1, 'a': 0}, {}, p, [{}, {'a': -1}, {'a': p + 1}])
+                self.assertEqual(dga.bilinearized_slots(), [])
+                self.check(dga)
+
+    def test_values_outside_degree_0(self):
+        dga = dga_from({'x': 2, 'y': 1, 'a': 0}, {'x': 'a*y'}, 3, [{'a': 1}, {'y': 1}])
+        with self.assertRaisesRegex(ValueError, 'has degree 1, not 0'):
+            bilinearized.all_poincare_polys(dga)
+
+
 class TestBatchRanks(unittest.TestCase):
 
     def check(self, matrix, p):

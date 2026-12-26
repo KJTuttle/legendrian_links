@@ -13,11 +13,11 @@
 <line x1="205.0" y1="129.0" x2="231.0" y2="129.0" stroke="#222222" stroke-width="1.6" marker-end="url(#arrow-222222)"/>
 <rect x="234.0" y="70" width="180" height="118" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
 <text x="324.0" y="90.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">2. Factors</text>
-<text x="324.0" y="109.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">once per augmentation</text>
-<text x="324.0" y="132.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">left and right factor</text>
-<text x="324.0" y="148.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">of each slot</text>
+<text x="324.0" y="109.0" font-size="12" fill="#777777" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">once per distinct word</text>
+<text x="324.0" y="132.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">values of the word at</text>
+<text x="324.0" y="148.0" font-size="12" fill="#222222" text-anchor="middle" font-weight="normal" font-style="normal" dominant-baseline="middle">all 5 augmentations</text>
 <rect x="288.0" y="182" width="72" height="22" rx="11" fill="#d9622b"/>
-<text x="324.0" y="193.0" font-size="12" fill="white" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">5 runs</text>
+<text x="324.0" y="193.0" font-size="12" fill="white" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">7 runs</text>
 <line x1="417.0" y1="129.0" x2="443.0" y2="129.0" stroke="#222222" stroke-width="1.6" marker-end="url(#arrow-222222)"/>
 <rect x="446.0" y="70" width="180" height="118" rx="9" fill="#eef4fb" stroke="#1f6fb4" stroke-width="1.5"/>
 <text x="536.0" y="90.0" font-size="14" fill="#222222" text-anchor="middle" font-weight="bold" font-style="normal" dominant-baseline="middle">3. Differentials</text>
