@@ -291,8 +291,9 @@ def has_ruling(front: RulingFront, max_pairings: int | None = None) -> bool:
     """Whether the front has a rho-graded normal ruling. With 1-handles this stops at the first start that has one.
 
     Without a ruling there is no rho-graded augmentation to any field, for any units t_j (Leverson, arXiv:1510.06071v1,
-    Theorem 1.1 for links in R^3 and Theorem 1.3 with 1-handles). A ruling gives an augmentation for some units t_j,
-    which for a link need not be t_j = -1.
+    Theorem 1.1 for links in R^3; with 1-handles Theorem 1.3 of the published version, Pacific J. Math. 288 (2017),
+    381-423, for the graded rulings of its Definition 2.14; see _graded_end_pairing). A ruling gives an augmentation for
+    some units t_j, which for a link need not be t_j = -1.
 
     :raises SweepLimitError: over max_pairings pairings (see _sums_by_switches)
     """

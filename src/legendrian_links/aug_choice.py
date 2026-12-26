@@ -3,8 +3,10 @@
 The rulings of a front (rulings.py) usually take milliseconds, and they say two things about its augmentations:
 
 - None. A front with no rho-graded normal ruling has no rho-graded augmentation to any field, for any units t_j
-  (Leverson, arXiv:1510.06071v1, Theorem 1.1 for links in R^3 and Theorem 1.3 with 1-handles). The converse can fail at
-  a fixed choice of the t_j, so a ruling proves nothing about t_j = -1 for a link.
+  (Leverson, arXiv:1510.06071v1, Theorem 1.1 for links in R^3; with 1-handles Theorem 1.3 of the published version,
+  Pacific J. Math. 288 (2017), 381-423, for the graded rulings of its Definition 2.14, which are those of rulings.py;
+  see rulings._graded_end_pairing). The converse can fail at a fixed choice of the t_j, so a ruling proves nothing about
+  t_j = -1 for a link.
 - How many. For a plat in R^3 the rulings give the number of augmentations over all units t_j together
   (rulings.augmentations_over_units), an upper bound at each choice of units.
 

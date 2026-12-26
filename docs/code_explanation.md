@@ -2715,8 +2715,10 @@ methods. `fill_na` can also keep different ones, because the two methods can lea
 two things from them, with the same `grading_mod` and `maslov_shifts` as the DGA:
 
 - *None.* Without a $`\rho`$-graded normal ruling there is no $`\rho`$-graded augmentation to any field, for any units
-  $`t_j`$ (Leverson, [arXiv:1510.06071v1](https://arxiv.org/abs/1510.06071v1), Theorem 1.1, and Theorem 1.3 with
-  1-handles). The converse can fail at a fixed choice of the $`t_j`$, so a ruling proves nothing about $`t_j = -1`$ for a
+  $`t_j`$ (Leverson, [arXiv:1510.06071v1](https://arxiv.org/abs/1510.06071v1), Theorem 1.1). With 1-handles this is
+  Theorem 1.3 of the published version (Pacific J. Math. 288 (2017), 381-423), for the graded rulings of its Definition
+  2.14. The arXiv version grades only the switches, and that is not enough here (section 6.4, "Grading of handle
+  pairs"). The converse can fail at a fixed choice of the $`t_j`$, so a ruling proves nothing about $`t_j = -1`$ for a
   link.
 - *How many.* In $`\mathbb{R}^3`$, `rulings.augmentations_over_units` bounds the number of augmentations at every choice
   of units.
