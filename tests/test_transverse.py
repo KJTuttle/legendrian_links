@@ -274,8 +274,10 @@ class TestShortened(unittest.TestCase):
             self.assertEqual(longer.self_linking, braid.self_linking)
 
     def test_link(self):
-        with self.assertRaisesRegex(ValueError, '2 components'):
-            Braid(2, (1, 1)).shortened()
+        for braid, shorter in ((Braid(2, (1, 1)), Braid(2, (1, 1))), (Braid(2), Braid(2)),
+                               (Braid(3, (1, 1, 2)), Braid(2, (1, 1))), (Braid(3, (2, -1, 1)), Braid(2))):
+            with self.subTest(braid=braid):
+                self.assertEqual(braid.shortened(), shorter)
 
 
 class TestNg(unittest.TestCase):
