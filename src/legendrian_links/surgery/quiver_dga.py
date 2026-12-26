@@ -58,6 +58,11 @@ class QuiverDGA:
         n = len(self.generators)
         return tuple(tuple(b for b in range(n) if self.composable(a, b)) for a in range(n))
 
+    @cached_property
+    def parities(self) -> tuple[int, ...]:
+        """The degree of each generator modulo 2, all that signs depend on."""
+        return tuple(g.degree % 2 for g in self.generators)
+
     def is_composable_word(self, word: Sequence[int]) -> bool:
         """Whether each pair of neighbouring letters is composable."""
         return all(self.composable(word[i], word[i + 1]) for i in range(len(word) - 1))

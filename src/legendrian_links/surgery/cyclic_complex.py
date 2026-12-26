@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from .cyclic_words import canonical, cyclic_words
 from .sparse_rank import FilteredComplex
-from .weights import action_weights, word_weight
+from .weights import checked_weights, word_weight
 
 if TYPE_CHECKING:
     from legendrian_links.surgery.quiver_dga import QuiverDGA
@@ -20,11 +20,14 @@ if TYPE_CHECKING:
 
 class CyclicComplex(FilteredComplex):
     """LH^cyc of a quiver DGA with the given action weights (by default the least ones, see weights.py). Bases and
-    boundaries are computed on demand and cached, so one instance serves every degree and weight cap."""
+    boundaries are computed on demand and cached, so one instance serves every degree and weight cap.
+
+    :raises ValueError: when the given weights do not make the differential lower the weight
+    """
 
     def __init__(self, dga: QuiverDGA, weights: tuple[int, ...] | None = None) -> None:
         self.dga = dga
-        self.weights = tuple(weights) if weights is not None else action_weights(dga)
+        self.weights = checked_weights(dga, weights)
         self._basis: dict[tuple[int, int], tuple[tuple[int, ...], ...]] = {}
         self._boundary: dict[tuple[int, ...], dict[tuple[int, ...], int]] = {}
 

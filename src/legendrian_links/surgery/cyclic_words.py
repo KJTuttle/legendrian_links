@@ -19,13 +19,18 @@ def rotation_sign(dga: QuiverDGA, word: tuple[int, ...], word_degree: int | None
     letters, which go to the end, and B the rest. For one letter this is (-1)^{|c_1| (|c_2| + ... + |c_m|)}. The only
     place the sign is written.
 
-    word_degree, the degree |c_1| + ... + |c_m| of the whole word, can be passed to save adding it up again; the
-    degree of the rest is then word_degree - |A|."""
-    first = dga.word_degree(word[:letters])
+    Only parities matter, so they are added up from dga.parities. word_degree, the degree |c_1| + ... + |c_m| of the
+    whole word or any number of the same parity, can be passed to save adding it up again; the degree of the rest is
+    then word_degree - |A|."""
+    if letters == len(word):
+        return 1    # nothing moves
+    parity = dga.parities.__getitem__
+    first = sum(map(parity, word[:letters]))
+    if first % 2 == 0:
+        return 1
     if word_degree is None:
-        word_degree = dga.word_degree(word)
-    rest = word_degree - first
-    return -1 if (first * rest) % 2 else 1
+        word_degree = sum(map(parity, word))
+    return -1 if (word_degree - first) % 2 else 1
 
 
 class RotationData(NamedTuple):
@@ -58,10 +63,9 @@ def rotation_data(dga: QuiverDGA, word: tuple[int, ...]) -> RotationData:
             break
     assert rep is not None  # the least letter is in the word
     r = first or period
-    word_degree = dga.word_degree(word)
-    if period < m and rotation_sign(dga, word, word_degree, period) == -1:
+    if period < m and rotation_sign(dga, word, letters=period) == -1:
         return RotationData(0, rep, r, period)
-    return RotationData(rotation_sign(dga, word, word_degree, r), rep, r, period)
+    return RotationData(rotation_sign(dga, word, letters=r), rep, r, period)
 
 
 def canonical(dga: QuiverDGA, word: tuple[int, ...]) -> Any:
@@ -84,8 +88,9 @@ def cyclic_words(dga: QuiverDGA, weights: Sequence[int], degree: int, max_weight
     Depth-first search over the composable prenecklaces, the prefixes of least rotations. Let p be the length of the
     longest Lyndon prefix of a prenecklace a_1 ... a_t (a Lyndon word is less than all its other rotations). Then
     a_1 ... a_t b is a prenecklace exactly when b >= a_{t+1-p}, and its longest Lyndon prefix has length p if they are
-    equal and t + 1 if b is larger. The word is a least rotation exactly when p divides t, and then p is its period
-    (J. Sawada, Theoret. Comput. Sci. 301 (2003) 477-489, Theorem 1). So no rotations are compared.
+    equal and t + 1 if b is larger (J. Sawada, Theoret. Comput. Sci. 301 (2003) 477-489, Theorem 1). The word is a
+    least rotation exactly when p divides t (the remark after that theorem), and then p is its period. So no rotations
+    are compared.
 
     The degree still reachable with the remaining weight is bounded using the largest and smallest ratio
     degree / weight over the generators, which allows chords of negative degree.

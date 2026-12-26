@@ -12,11 +12,18 @@ import unittest
 from collections import Counter, defaultdict
 from fractions import Fraction
 from pathlib import Path
+from unittest import mock
 
 import cyclic_words_reference as reference
 import legendrian_links as ll
-from legendrian_links.surgery import CyclicComplex, QuiverDGA, compute_surgery_ch, compute_symplectic_homology
-from legendrian_links.surgery.cyclic_words import cyclic_words
+from legendrian_links.surgery import (
+    CyclicComplex,
+    QuiverDGA,
+    RotationComplex,
+    compute_surgery_ch,
+    compute_symplectic_homology,
+)
+from legendrian_links.surgery.cyclic_words import cyclic_words, rotation_data
 from legendrian_links.surgery.sparse_rank import FilteredRanks
 from legendrian_links.surgery.weights import action_weights
 from surgery_examples import EXAMPLES
@@ -88,6 +95,43 @@ class TestWords(unittest.TestCase):
         self.assertEqual([(0,) * k in cyclic_words(dga, ones, k, 6) for k in range(1, 7)], [True, False] * 3)
         self.assertIn((0, 1), cyclic_words(dga, ones, 3, 6))
         self.assertNotIn((0, 1, 0, 1), cyclic_words(dga, ones, 6, 6))
+
+
+class TestRotations(unittest.TestCase):
+    """rotation_data and the boundaries made from it are those of the earlier code."""
+
+    def compare(self, label, dga, weights, cap, seen):
+        """Compare rotation_data on every word of d(w) for w in the basis, and the boundaries of CyclicComplex and
+        RotationComplex with the ones they give when they use the earlier rotation_data."""
+        cyclic, small = CyclicComplex(dga, weights), RotationComplex(dga, weights)
+        for degree in degree_range(dga, weights, cap):
+            words, cells = cyclic.basis(degree, cap), small.basis(degree, cap)
+            for word in {v for w in words for v in dga.apply_differential(w) if v}.union(words):
+                data = rotation_data(dga, word)
+                self.assertEqual(tuple(data), tuple(reference.rotation_data(dga, word)), (label, word))
+                seen[f'sign {data.sign}'] += 1
+            new = [cyclic.compute_boundary(w) for w in words], [small.compute_boundary(e) for e in cells]
+            with (mock.patch('legendrian_links.surgery.cyclic_complex.canonical', reference.canonical),
+                  mock.patch('legendrian_links.surgery.rotation_complex.rotation_data', reference.rotation_data)):
+                old = [cyclic.compute_boundary(w) for w in words], [small.compute_boundary(e) for e in cells]
+            self.assertEqual(new, old, (label, degree))
+            seen['boundaries'] += sum(map(bool, new[0] + new[1]))
+
+    def check_seen(self, seen):
+        for case in ('sign 1', 'sign -1', 'sign 0', 'boundaries'):
+            self.assertGreater(seen[case], 5, case)
+
+    def test_named_dgas(self):
+        seen = Counter()
+        for name, (dga, cap) in named_dgas().items():
+            self.compare(name, dga, action_weights(dga), cap - 2, seen)
+        self.check_seen(seen)
+
+    def test_random_links(self):
+        seen = Counter()
+        for case in random_cases():
+            self.compare(case.label, case.dga, case.weights or action_weights(case.dga), case.cap, seen)
+        self.check_seen(seen)
 
 
 # ---- whole results ----
