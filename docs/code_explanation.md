@@ -1955,6 +1955,36 @@ default can find fewer. `tests/test_rulings.py` compares
 the two counts over $`\mathbb{F}_2`$ and $`\mathbb{F}_3`$, where every unit is $`\pm 1`$, after adding up the
 augmentations over every choice $`t_j = \pm 1`$.
 
+**The number itself.** `rulings.augmentations_over_units` gives the number of $`\rho`$-graded augmentations of a plat in
+$`\mathbb{R}^3`$ to $`\mathbb{F}_q`$, over all choices of units $`t_j`$ together, for every $`\rho`$ that divides
+$`2\,\mathrm{rot}`$ of every component. It is the sum over the $`\rho`$-graded normal rulings of
+
+```math
+(q - 1)^{j + c}\, q^r
+```
+
+(Henry and Rutherford, [arXiv:1308.4662v2](https://arxiv.org/abs/1308.4662v2), Theorem 3.4 and the proof of Theorem
+1.1). Here $`j`$ is the number of switches minus the number of right cusps, $`c`$ is the number of components, and $`r`$
+is the number of *returns* of degree $`0 \bmod \rho`$, plus the number of right cusps when $`\rho = 1`$. A return is a
+crossing without a switch where the two eyes are interlaced just before it. The function uses the sweep of
+`ruling_polynomial` and multiplies by $`q`$ at each return.
+
+For the trefoil, the ruling with three switches gives $`(q - 1)^2`$. Each of the other two has one switch and one
+return, and gives $`q`$. The sum is $`(q - 1)^2 + 2q = q^2 + 1`$:
+
+```pycon
+>>> from legendrian_links import rulings
+>>> trefoil_front = rulings.ruling_front(trefoil_r)
+>>> rulings.augmentations_over_units(trefoil_front, q=3)
+UnitsCount(number=10, exact=True)
+
+```
+
+`exact` says whether the number is also the number at $`t_j = -1`$. It is when no other units can occur: over
+$`\mathbb{F}_2`$, for a knot with $`\rho`$ even, and for a knot over $`\mathbb{F}_3`$. It also is when the number is 0.
+Otherwise the number is an upper bound at $`t_j = -1`$, and at every other choice of units. Section 6.8 uses it to choose
+how to find the augmentations.
+
 #### Rulings with 1-handles
 
 For a link in $`\#^k(S^1 \times S^2)`$ (section 8) the rulings are [Leverson's](https://arxiv.org/abs/1510.06071)
@@ -2542,7 +2572,8 @@ and to the ruling polynomial.
 
 For a plat in $`\mathbb{R}^3`$ and a prime $`p`$ there is a second way to find the augmentations to
 $`\mathbb{F}_p`$. It moves along the front from left to right, keeps small matrices, and solves no equations. It lives
-in `aug_sweep.py`, and `aug_method='sweep'` gives its list to the DGA. The solver of section 6.3 is the default.
+in `aug_sweep.py`, and `aug_method='sweep'` gives its list to the DGA. The solver of section 6.3 is the default, and
+`aug_method='auto'` chooses between the two (at the end of this section).
 
 **The matrices.** Number the $`n`$ strands $`0, \dots, n - 1`$ from the top. Between two crossings the sweep keeps a
 strictly upper triangular $`n \times n`$ matrix $`D`$ over $`\mathbb{F}_p`$.
@@ -2664,6 +2695,7 @@ $`5 \cdot 2^2 = 20`$ augmentations:
   augmentations than anyone can list, as for n-copies and many ungraded links.
 - *The sweep* covers plats in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$. It lists every augmentation, so its memory grows
   with their number. It is much faster when there are thousands of them.
+- *Both can be avoided* when the front has no ruling, as the next part explains.
 
 Two knot diagrams over $`\mathbb{F}_2`$ with $`\mathbb{Z}`$ gradings, on one machine. The first number is the time of
 `set_augmentations(decompress=False)`, the second that of `linearized_poincare_counts` after it. The plats are in
@@ -2678,6 +2710,56 @@ Two knot diagrams over $`\mathbb{F}_2`$ with $`\mathbb{Z}`$ gradings, on one mac
 with the right cusps last. The solver lists them in the order of its search: for the trefoil above 011, 001, 110, 100,
 111. So the keys of `bilin_polys` and the entries of `homotopy_classes` mean different augmentations for the two
 methods. `fill_na` can also keep different ones, because the two methods can leave different generators free.
+
+**Choosing before searching.** The rulings of the front (section 6.4) usually take milliseconds. `aug_choice.py` reads
+two things from them, with the same `grading_mod` and `maslov_shifts` as the DGA:
+
+- *None.* Without a $`\rho`$-graded normal ruling there is no $`\rho`$-graded augmentation to any field, for any units
+  $`t_j`$ (Leverson, [arXiv:1510.06071v1](https://arxiv.org/abs/1510.06071v1), Theorem 1.1). With 1-handles this is
+  Theorem 1.3 of the published version (Pacific J. Math. 288 (2017), 381-423), for the graded rulings of its Definition
+  2.14. The arXiv version grades only the switches, and that is not enough here (section 6.4, "Grading of handle
+  pairs"). The converse can fail at a fixed choice of the $`t_j`$, so a ruling proves nothing about $`t_j = -1`$ for a
+  link.
+- *How many.* In $`\mathbb{R}^3`$, `rulings.augmentations_over_units` bounds the number of augmentations at every choice
+  of units.
+
+`aug_method='solver'` uses the first: without a ruling it does not search, and the DGA is as if the search had found
+nothing. `aug_method='auto'` uses both:
+
+| What the rulings say | What `'auto'` does |
+|---|---|
+| there is no ruling | no search |
+| at most `aug_choice.MAX_LISTED` = 1,000,000 augmentations | the sweep |
+| more augmentations, or 1-handles and a ruling | the solver |
+| nothing: `coeff_mod` is not a prime, or $`\rho`$ does not divide $`2\,\mathrm{rot}`$ of every component | the solver |
+| the limit on the pairings is reached | the solver |
+
+```pycon
+>>> pd_auto = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+>>> pd_auto.set_lch(coeff_mod=3, lazy_bilin=True, aug_method='auto')
+>>> pd_auto.lch_dga.augmentations_compressed    # a table, so this is the sweep
+AugTable(10 rows, generators=({1}, {2}, {3}), free=())
+
+```
+
+- **The log** says in one line what was chosen and why.
+- **When.** The rulings are counted when the augmentations are first asked for, so not by `set_lch(lazy_augs=True)`. All
+  the DGAs of `t_values='all'` share one count.
+- **What the first limit counts.** `MAX_LISTED` is about the expanded list. With `grading_mod` 1 this is the number of
+  rows of the table times $`p`$ for each right cusp.
+- **Too many augmentations.** `'auto'` then takes the solver, and `set_lch` expands its solutions as it always does. For
+  a very long list use `lazy_augs=True` and `set_augmentations(decompress=False)`, as with `'solver'`.
+- **The limit on the pairings.** The sweep of rulings keeps the pairings of the strands that can occur, and their number
+  grows quickly with the number of strands: 10,131 over the whole front for the 3-copy of the trefoil, and 865,158 for
+  the 4-copy. With 1-handles there is one sweep for each starting pairing, $`(N - 1)!!`$ of them for a handle with
+  $`N`$ strands. `aug_choice.MAX_PAIRINGS` = 100,000 bounds the total, which takes about half a second. Over it the
+  solver runs as if there were no rulings.
+- **Limits of the sweep of augmentations.** If the sweep that `'auto'` chose reaches one of its own limits, the solver
+  takes over.
+- **The solver alone.** Set `dga.aug_shortcut = None` before `set_augmentations`. The tests that check rulings or the
+  sweep against the solver do this.
+
+None of this applies to the PDA (`set_rsft`), because the theorems are about the LCH DGA.
 
 ## 7. Linearized and bilinearized homology
 
@@ -4790,8 +4872,9 @@ All paths are under `src/legendrian_links/`.
 | `l_infinity_plat.py` | The pointed link data of a plat in $`\mathbb{R}^3`$, with the signed words of its disks (section 5.5). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `rotation_complex.py` (the smaller complex of section 11.6), `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
-| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's augmentation number for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
+| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's normalized augmentation number and the number of augmentations over all units for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
 | `differential_sweep.py` | The sweep of a front that gives the words of the LCH differential of a plat in $`\mathbb{R}^3`$ without its disks (`differential_words`), on plain integers (section 5.7). |
+| `aug_choice.py` | What the rulings of a front say about the augmentations of its LCH DGA before any search: that there are none, or whether `aug_method='auto'` takes the sweep or the solver (section 6.8). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, a decorator that logs when the main steps start and end, the checks of the Maslov shifts and of the $`t_j`$ given for the components of a link, the sign $`(-1)^n`$, and `SweepLimitError`, the error of the two sweeps of the front. |
@@ -4834,7 +4917,7 @@ has the test suite, described in section 12.5. The figures of this document are 
 and then builds `pd.lch_dga`. `set_rsft()` builds the words, their gradings, the differential in the tensor algebra
 (`pd.rsft_terms`), its image in the chosen algebra (`pd.rsft_algebra_terms`), and then `pd.rsft_dga`. Both pass
 `lazy_augs` and `lazy_bilin` on to the `DGA`. `set_lch(aug_method='sweep')` finds the augmentations by the sweep of
-section 6.8.
+section 6.8, and `'auto'` chooses between the solver and the sweep.
 
 The flags `lazy_disks`, `lazy_lch`, `lazy_rsft`, `lazy_augs` and `lazy_bilin` exist because each step can be much
 more expensive than the one before. Drawing is cheap. Disks are fine for diagrams with dozens of crossings. On larger
@@ -4897,6 +4980,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
 | The sweep and its table in the DGA (section 6.8) | the trefoil and the Hopf link by hand; Henry and Rutherford's formula; the augmentations of the solver, and everything numbered by them; partial disks summed one by one | `test_aug_sweep.py`, `test_aug_method.py`, `test_aug_table.py` |
+| The number of augmentations from rulings, and the choice made with it (sections 6.4 and 6.8) | the trefoil by hand; the sweep without its use of rulings, at all units, on 60 plats; the solver alone; shifts that change the count; limits, with and without 1-handles; the state of the DGA after a skipped search | `test_aug_choice.py` |
 | Counts of linearized homology over $`\mathbb{Z}/2`$ | one augmentation at a time, from the solver's list and from a table | `test_bitsliced.py`, `test_aug_method.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links; the sizes and numbers of classes against the classes listed one by one | `test_homotopy.py`, `test_nrss_links.py` |

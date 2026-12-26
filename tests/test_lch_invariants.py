@@ -12,6 +12,7 @@ from collections import Counter
 import sympy
 
 import legendrian_links as ll
+from helpers import solver_alone
 from legendrian_links import algebra
 from legendrian_links.algebra import DEGREE_VAR as q
 from legendrian_links.data import LINKS
@@ -163,16 +164,15 @@ class TestAugmentations(unittest.TestCase):
         cases += [(n, list(reversed(fc)), f"reversed front of {name}") for n, fc, name in cases]
         cases += [(n, fc, "random") for n, fc in random_knot_plats(seed=1, count=40)]
         for n, front_crossings, name in cases:
-            pd = plat(n, front_crossings, lazy_bilin=True)
+            pd = plat(n, front_crossings, lazy_augs=True, lazy_bilin=True)
             self.assertEqual(pd.knots[0]['rot'], 0, name)
-            self.assertEqual(pd.lch_dga.n_augs, ruling_augmentation_count(n, front_crossings, pd),
+            self.assertEqual(solver_alone(pd.lch_dga).n_augs, ruling_augmentation_count(n, front_crossings, pd),
                              f"{name}: {n} strands, {front_crossings}")
 
     def test_search_modes_agree(self):
         """The filtered search and the count taken without decompressing agree with the default search."""
         for name in FAST_KNOTS + ['K9_46', 'polyfillable', 'm10_132_nv']:
-            dga = link(name, lazy_augs=True, lazy_bilin=True).lch_dga
-            dga.set_augmentations()
+            dga = solver_alone(link(name, lazy_augs=True, lazy_bilin=True).lch_dga)
             default = comparable(dga.augmentations, dga)
             dga.set_augmentations(filtered=True)
             self.assertEqual(comparable(dga.augmentations, dga), default, f"{name}, filtered")

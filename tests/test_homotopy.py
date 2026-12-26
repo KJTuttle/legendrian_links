@@ -12,6 +12,7 @@ import pytest
 import sympy
 
 import legendrian_links as ll
+from helpers import solver_alone
 from legendrian_links import algebra, rulings
 from legendrian_links.algebra import homotopy
 from legendrian_links.data import LINKS
@@ -423,7 +424,8 @@ class TestNRSS(unittest.TestCase):
             pd = ll.PlatDiagram(n_strands=n_strands, front_crossings=crossings, lazy_lch=True)
             if pd.n_components != 1 or pd.knots[0]['rot'] != 0:
                 continue
-            pd.set_lch(coeff_mod=q, lazy_bilin=True)
+            pd.set_lch(coeff_mod=q, lazy_augs=True, lazy_bilin=True)
+            solver_alone(pd.lch_dga)    # with no ruling the default solver would take the count 0 from the rulings
             check = rulings.nrss_check(pd)
             self.assertTrue(check.agrees(), (crossings, q, check))
             n_needing_aut += pd.lch_dga.homotopy_cardinality().value is None

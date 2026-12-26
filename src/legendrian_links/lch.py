@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import logging
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import sympy
@@ -20,13 +20,14 @@ from .generators import HandleGenerator, LCHGenerator
 if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
 
-    from legendrian_links.algebra.aug_table import AugSource
+    from legendrian_links.algebra.aug_table import AugShortcut, AugSource
     from legendrian_links.disks import Disk, DiskSegment
     from legendrian_links.front import Chord, LineSegment
 
 LOG = utils.get_logger(__name__)
-# Where the augmentations of an LCH DGA come from: the solver of the DGA, or the sweep of the front (aug_sweep.py)
-AUG_METHODS = ('solver', 'sweep')
+# Where the augmentations of an LCH DGA come from: the solver of the DGA, the sweep of the front (aug_sweep.py), or the
+# one of the two that the rulings of the front suggest (aug_choice.py)
+AUG_METHODS = ('solver', 'sweep', 'auto')
 
 
 def check_aug_method(aug_method: str) -> None:
@@ -75,6 +76,9 @@ class LCHMixin:
         def _one_handle_partner_y(self, handle_idx: int, y: float, from_side: str) -> float: ...
         def _sweep_source(self, p: int, grading_mod: int, t_values: Sequence[int],
                           maslov_shifts: Sequence[int] | None) -> AugSource: ...
+        def _ruling_shortcuts(self, p: int, grading_mod: int, t_choices: Sequence[tuple[int, ...]],
+                              maslov_shifts: Sequence[int] | None,
+                              aug_method: str) -> Mapping[tuple[int, ...], AugShortcut]: ...
 
     def get_lch_generator_from_chord(self, chord: Chord) -> LCHGenerator:
         """The LCH generator of a chord; RuntimeError if there is none."""
@@ -325,8 +329,8 @@ class LCHMixin:
         maslov_shifts that take these values on the t_j (aug_category.augmentation_from_dga). self.lch_dga itself does
         not change. The shifts and gradings allowed are in _shifted_lch_gradings.
 
-        :param aug_method: 'solver' or 'sweep', as for set_lch, whatever self.lch_dga was built with. Any grading_mod
-            that is allowed here works for both
+        :param aug_method: 'solver', 'sweep' or 'auto', as for set_lch, whatever self.lch_dga was built with. Any
+            grading_mod that is allowed here works for all of them
         :param lazy_augs: leave the augmentations to a later set_augmentations. With decompress=False there, a list
             that is too long to expand stays compressed (a table for 'sweep')
         """
@@ -338,10 +342,12 @@ class LCHMixin:
         units = utils.component_units(t_values, self.n_components, dga.coeff_mod)
         source = (self._sweep_source(dga.coeff_mod, grading_mod, units, maslov_shifts) if aug_method == 'sweep'
                   else None)
+        shortcuts = self._ruling_shortcuts(dga.coeff_mod, grading_mod, [units], maslov_shifts, aug_method)
         return algebra.DGA(
             gradings={g.symbol: grading for g, grading in zip(self.lch_generators, gradings, strict=True)},
             differentials=dga.differentials, coeff_mod=dga.coeff_mod, grading_mod=grading_mod,
             lazy_augs=lazy_augs, lazy_bilin=True, aug_fill_na=self.aug_fill_na, aug_source=source,
+            aug_shortcut=shortcuts.get(units),
             coefficient_subs=dict(zip(self.t_symbols, units, strict=True)), coefficient_gradings=self.t_gradings)
 
     def _base_point_letters(self, disk: Disk) -> list[int]:
@@ -490,7 +496,8 @@ class LCHMixin:
         :param t_values: None for t_j = -1; a tuple with one value per component; or 'all', which also builds one DGA
             for each choice of units t_j in Z/coeff_mod (self.lch_dgas_by_t), as augmentations of a link may send the
             t_j to any units (Henry-Rutherford, arXiv:1308.4662). self.lch_dga is then the one at t_j = -1.
-        :param aug_method: 'solver' or 'sweep' (see PlatDiagram.set_lch). Each DGA gets the sweep at its own units
+        :param aug_method: 'solver', 'sweep' or 'auto' (see PlatDiagram.set_lch). Each DGA gets the sweep at its own
+            units, and all of them share one count of the rulings
         :param max_terms: the limit of the sweep that builds the differential (see PlatDiagram.set_lch)
         """
         minus_ones = (-1,) * self.n_components
@@ -499,6 +506,7 @@ class LCHMixin:
         # without units, which has no choices.
         sources = {units: self._sweep_source(coeff_mod, self.lch_grading_mod, units, None)
                    for units in [minus_ones, *choices]} if aug_method == 'sweep' else {}
+        shortcuts = self._ruling_shortcuts(coeff_mod, self.lch_grading_mod, choices, None, aug_method)
         lch_terms = (self._lch_terms_from_sweep(max_terms) if self._uses_differential_sweep()
                      else self._lch_terms_from_disks())
         lch_del = {g: sympy.Add(*terms) for g, terms in lch_terms.items()}
@@ -519,7 +527,7 @@ class LCHMixin:
                 lazy_augs=lazy_augs, lazy_bilin=lazy_bilin, aug_fill_na=self.aug_fill_na, lin_only=self.lin_only,
                 coefficient_subs=dict(zip(self.t_symbols, values, strict=True)), coefficient_gradings=self.t_gradings,
                 homology_max_degree=self.handle_max_degree - 1 if self.has_one_handles() else None,
-                aug_source=sources.get(values)
+                aug_source=sources.get(values), aug_shortcut=shortcuts.get(values)
             )
 
         # Set only when every DGA is built, so that an error leaves both as they were

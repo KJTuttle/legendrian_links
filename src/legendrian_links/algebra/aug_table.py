@@ -112,3 +112,7 @@ class AugTable(Sequence[dict[Any, Any]]):
 # What DGA(aug_source=...) takes: called with the options that set_augmentations passes on, it returns a table of every
 # augmentation whose columns are generators of the DGA, or raises.
 AugSource = Callable[..., AugTable]
+
+# What DGA(aug_shortcut=...) takes: called with no arguments just before the solver would search, it returns every
+# augmentation, as such a table or as an empty list when there are none, or None to let the solver search.
+AugShortcut = Callable[[], AugTable | list[dict[Any, Any]] | None]

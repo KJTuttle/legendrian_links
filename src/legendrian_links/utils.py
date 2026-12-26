@@ -65,10 +65,10 @@ def component_units(t_values: Sequence[int] | None, n_components: int, coeff_mod
 
 
 class SweepLimitError(ValueError):
-    """Raised before a sweep of the front would go over one of its limits: the sweep that finds augmentations
-    (aug_sweep.py) or the one that builds the LCH differential (differential_sweep.py). limit is the name of the
-    argument that sets the limit, and crossing the front crossing where it was reached, counted from 0 (None when it was
-    not at a crossing)."""
+    """Raised when a sweep of the front reaches one of its limits: the sweep that finds augmentations (aug_sweep.py) or
+    the one that builds the LCH differential (differential_sweep.py), before they go over it, or the sweep of rulings
+    (rulings.py), at the first crossing over it. limit is the name of the argument that sets the limit, and crossing the
+    front crossing where it was reached, counted from 0 (None when it was not at a crossing)."""
 
     def __init__(self, message: str, limit: str, crossing: int | None = None) -> None:
         super().__init__(message)

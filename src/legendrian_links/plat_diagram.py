@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from itertools import combinations
 from typing import Any
 
-from . import aug_sweep, differential_sweep, utils
+from . import aug_choice, aug_sweep, differential_sweep, utils
 from .algebra import DGA
 from .disks import DiskSegmentGraph
 from .front import HALF, CappingPath, Chord, LineSegment, PlatSegment
@@ -441,11 +441,17 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         :param t_values: Values of the t_j in augmentations: None for every t_j = -1, a tuple with one value per
             component, or 'all' to also find the augmentations at every choice of units (self.lch_dgas_by_t and
             self.lch_n_augs_by_t), as for links, where augmentations need not send each t_j to -1.
-        :param aug_method: 'solver' solves the equations of the DGA (polynomials.zero_set). 'sweep' lists every
+        :param aug_method: 'solver' solves the equations of the DGA (polynomials.zero_set), unless the front has no
+            graded normal ruling and so no augmentation. 'sweep' lists every
             augmentation by one sweep of the front (aug_sweep.py), in another order. It needs a link in R^3 with every
             rotation number 0, as this DGA is graded over Z, and a prime coeff_mod, and otherwise raises ValueError.
             With lazy_augs the DGA remembers the choice. The limits of the sweep are arguments of set_augmentations,
             so for a list over a limit use lazy_augs=True and then self.lch_dga.set_augmentations(max_rows=...).
+            'auto' counts the normal rulings of the front when the augmentations are first asked for (aug_choice.py).
+            It uses no search when there is no ruling, the sweep for at most aug_choice.MAX_LISTED augmentations over
+            all units t_j, and otherwise the solver, also for every diagram that the sweep refuses. When the solver is
+            chosen because there are too many, use lazy_augs=True and then
+            self.lch_dga.set_augmentations(decompress=False), as with 'solver'.
         :param max_terms: The most terms of the differential that the sweep of the front holds at once
             (differential_sweep.differential_words). Over it this raises SweepLimitError. Not used with the disks.
         """
@@ -454,10 +460,10 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         # degrees 0 and 1, so they need handle_max_degree >= 1, and the (bi)linearized polynomials are cut off at
         # degree handle_max_degree - 1, the last degree whose homology the truncation leaves right.
         # The sweep refuses 1-handles by itself.
-        if self.has_one_handles() and not lazy_augs and self.handle_max_degree < 1 and aug_method == 'solver':
+        if self.has_one_handles() and not lazy_augs and self.handle_max_degree < 1 and aug_method != 'sweep':
             raise ValueError(f"Augmentations with 1-handles need handle_max_degree >= 1, not {self.handle_max_degree}")
         # aug_method='sweep' refuses every diagram with 1-handles, so finding the disks would not help it
-        if aug_method == 'solver':
+        if aug_method != 'sweep':
             self._check_differential_source()
         self._set_lch_grading_mod()
         self._set_t_variables()
@@ -471,6 +477,15 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         """The sweep as the source of the augmentations of an LCH DGA of this diagram (lch.py). It is here because
         aug_sweep imports rulings, which imports lch. ValueError for what the sweep refuses (aug_sweep.plat_front)."""
         return aug_sweep.plat_source(self, aug_sweep.plat_front(self, p, grading_mod, t_values, maslov_shifts))
+
+    def _ruling_shortcuts(self, p: int, grading_mod: int, t_choices: Sequence[tuple[int, ...]],
+                          maslov_shifts: Sequence[int] | None,
+                          aug_method: str) -> dict[tuple[int, ...], aug_choice.RulingShortcut]:
+        """What the rulings of this diagram tell its LCH DGA at each choice of units before the solver searches
+        (aug_choice.py). None of them for aug_method='sweep'. It is here for the same reason as _sweep_source."""
+        if aug_method == 'sweep':
+            return {}
+        return aug_choice.ruling_shortcuts(self, p, grading_mod, t_choices, maslov_shifts, auto=aug_method == 'auto')
 
     def set_rsft(
         self,

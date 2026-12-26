@@ -22,7 +22,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Ng's $L_\infty$ operations on the commutative LCH algebra, over $\mathbb{Q}$ | — | `l_infinity_plat.l_infinity_algebra(pd)` | [L-infinity operations](#l-infinity-operations) |
 | $H_0$ of that algebra with Ng's Poisson bracket, for some diagrams | — | `algebra/l_infinity_h0.py` | [L-infinity operations](#l-infinity-operations) |
 | Planar diagram algebra (PDA) | `auto_dgas=rsft` | `PlatDiagram(lazy_rsft=False)` | [Planar diagram algebra](#planar-diagram-algebra-rsft) |
-| Augmentations of plats in $\mathbb{R}^3$ by a sweep of the front | — | `pd.set_lch(aug_method='sweep')`, `aug_sweep.plat_count` | [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep) |
+| Augmentations of plats in $\mathbb{R}^3$ by a sweep of the front | — | `pd.set_lch(aug_method='sweep')` or `'auto'`, `aug_sweep.plat_count` | [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep) |
 | Augmentations, (bi)linearized homology, spectral sequences | with `auto_dgas`; `spec_poly`, `lin_only` | `set_augmentations()`, `set_all_bilin()` | [Python interface](#python-interface) |
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
@@ -405,7 +405,7 @@ The `lazy...` options skip potentially heavy steps, so you can run them later, o
 | `lazy_augs` | `set_lch`, `set_rsft` | augmentations | `False` |
 | `lazy_bilin` | `set_lch`, `set_rsft` | (bi)linearized homology | `False` |
 
-`set_lch` also takes `coeff_mod` (default 2), `t_values` (see [Values of t](#values-of-t-used-for-augmentations)) and `aug_method`: `'solver'` (the default) or `'sweep'` (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)).
+`set_lch` also takes `coeff_mod` (default 2), `t_values` (see [Values of t](#values-of-t-used-for-augmentations)) and `aug_method`: `'solver'` (the default), `'sweep'` or `'auto'` (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)).
 
 ### LCH without the disks
 
@@ -538,9 +538,19 @@ For a plat in $\mathbb{R}^3$ and a prime `coeff_mod`, `aug_method='sweep'` finds
 
 - **When to use it.** It is much faster than the solver when there are thousands of augmentations. It lists all of them, so its memory grows with their number. The solver's compressed list can stand for far more than anyone can list, and the solver also handles 1-handles, the PDA and any other DGA. It stays the default.
 - **Everything else works as usual:** (bi)linearized homology, homotopy classes, counts and pickles. The augmentations are numbered in another order than the solver's: lexicographic, by their values from left to right.
-- **Refusals.** A `ValueError` for 1-handles, a `coeff_mod` that is not prime and, in `set_lch`, a rotation number other than 0. `pd.lch_dga_with_shifts(grading_mod=..., aug_method='sweep')` takes other gradings, and with `lazy_augs=True` it leaves the augmentations to a later `set_augmentations`.
+- **Refusals** of `'sweep'`. A `ValueError` for 1-handles, a `coeff_mod` that is not prime and, in `set_lch`, a rotation number other than 0. `pd.lch_dga_with_shifts(grading_mod=..., aug_method='sweep')` takes other gradings, and with `lazy_augs=True` it leaves the augmentations to a later `set_augmentations`.
 - **Limits.** `set_augmentations(max_rows=..., max_matrices=..., max_bytes=...)` raises the limits of the sweep. Over a limit it stops with a `SweepLimitError`.
 - **Only the number:** `aug_sweep.plat_count(pd, p)` counts without listing.
+
+`aug_method='auto'` chooses the method for you. It first counts the normal rulings of the front, usually in milliseconds:
+
+- **No ruling:** there are no augmentations, so there is no search. This also holds with 1-handles, and `'solver'` skips its search in this case too.
+- **At most 1,000,000 augmentations:** the sweep. The rulings give the number over all units $t_j$ together, which is an upper bound at each choice of units.
+- **More, or no number from the rulings:** the solver. This is the case with 1-handles, for a rotation number other than 0 in `set_lch`, and for fronts with very many pairings of the strands. For a very long list use `lazy_augs=True` and `set_augmentations(decompress=False)`.
+
+The log says what was chosen and why.
+
+**The default is still `'solver'`.** The two methods list the same augmentations in different orders. So the keys of `bilin_polys` and the entries of `homotopy_classes`, which number the augmentations by their place in the list, mean different augmentations for the two methods. With `'auto'` the order depends on which method was chosen.
 
 Section 6.8 of [docs/code_explanation.md](docs/code_explanation.md) explains the method.
 
@@ -1437,6 +1447,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
 | `src/legendrian_links/differential_sweep.py` | The LCH differential of a plat in $\mathbb{R}^3$ by a sweep of its front (see [LCH without the disks](#lch-without-the-disks)). |
+| `src/legendrian_links/aug_choice.py` | What the normal rulings of a front say about its augmentations before any search, for `aug_method='solver'` and `'auto'` (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/aug_sweep.py` | Counts and lists of the augmentations of a plat in $\mathbb{R}^3$ by a sweep of its front (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |
 | `src/legendrian_links/data/links.json` | The table of links shown in the web app. |

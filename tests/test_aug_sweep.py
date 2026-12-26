@@ -10,6 +10,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
+from helpers import solver_alone
 from legendrian_links import PlatDiagram, aug_sweep, rulings
 from legendrian_links.algebra.linear import Matrix
 from legendrian_links.aug_sweep import FrontData, SweepLimitError, plat_count, plat_front
@@ -73,7 +74,7 @@ def solver_rows(pd, p, grading_mod=0, t_values=None, shifts=None):
     right cusps, and their number."""
     if pd.lch_dga is None or pd.lch_dga.coeff_mod != p:
         pd.set_lch(coeff_mod=p, lazy_augs=True, lazy_bilin=True)
-    dga = pd.lch_dga_with_shifts(shifts, t_values, grading_mod)
+    dga = solver_alone(pd.lch_dga_with_shifts(shifts, t_values, grading_mod, lazy_augs=True))
     symbols = [pd.get_lch_generator_from_chord(pd.get_chord_from_x(x)).symbol for x in range(1, len(pd.chords) + 1)]
     return {tuple(int(aug.get(symbol, 0)) % p for symbol in symbols) for aug in dga.augmentations}, dga.n_augs
 

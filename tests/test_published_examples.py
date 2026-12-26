@@ -4,7 +4,7 @@ import unittest
 import sympy
 
 import legendrian_links as ll
-from helpers import apply_differential, at_t_equals_1, generators_by_index, mod_2
+from helpers import apply_differential, at_t_equals_1, generators_by_index, mod_2, solver_alone
 from legendrian_links.data import LINKS
 
 
@@ -143,7 +143,7 @@ class TestSivekM10132(unittest.TestCase):
         """K1 has vanishing homology, and Sivek (section 3) shows the characteristic algebra of K2 has no
         finite-dimensional representations; an augmentation is a 1-dimensional one. So neither has augmentations."""
         for key in self.BRAID_WORDS:
-            self.assertEqual(self._pd(key, coeff_mod=2, lazy_augs=False).lch_dga.n_augs, 0, key)
+            self.assertEqual(solver_alone(self._pd(key, coeff_mod=2).lch_dga).n_augs, 0, key)
 
 
 class TestEtnyreNg(unittest.TestCase):
