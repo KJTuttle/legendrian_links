@@ -3974,7 +3974,10 @@ $`\partial\{4\} = 1 - \{1\} - \{3\} - \{1\}\{2\}\{3\}`$.
 
 - `cyclic_words(q, weights, degree, max_weight)` lists the cyclic words of a degree up to a weight, each in its
   canonical rotation. It builds them by depth-first search, adding letters that are composable with the last one,
-  and pruning a branch as soon as the target degree can no longer be reached within the remaining weight.
+  and pruning a branch as soon as the target degree can no longer be reached within the remaining weight. It also
+  drops a branch as soon as its word does not begin any least rotation. Comparing the new letter with one earlier letter
+  decides this, and also tells which closed words are least rotations, so no rotations are compared
+  (J. Sawada, Theoret. Comput. Sci. 301 (2003) 477-489, Theorem 1).
 - `canonical(q, word)` returns the sign of the rotation and the least rotation of the word.
 - The word `{4}{4}` gets coefficient 0. It is a *bad* word, the square of an odd degree word, which is 0 in the
   cyclic complex because rotating it changes its sign.
