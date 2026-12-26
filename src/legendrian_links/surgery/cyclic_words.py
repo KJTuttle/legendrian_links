@@ -81,9 +81,14 @@ def cyclic_words(dga: QuiverDGA, weights: Sequence[int], degree: int, max_weight
     """The canonical representatives of good cyclic words of the given degree and weight <= max_weight, sorted by
     (weight, rep).
 
-    Depth-first search over composable prefixes. A canonical rep starts with its least letter, so every later letter
-    has index >= the first. The degree still reachable with the remaining weight is bounded using the largest and
-    smallest ratio degree / weight over the generators, which allows chords of negative degree.
+    Depth-first search over the composable prenecklaces, the prefixes of least rotations. Let p be the length of the
+    longest Lyndon prefix of a prenecklace a_1 ... a_t (a Lyndon word is less than all its other rotations). Then
+    a_1 ... a_t b is a prenecklace exactly when b >= a_{t+1-p}, and its longest Lyndon prefix has length p if they are
+    equal and t + 1 if b is larger. The word is a least rotation exactly when p divides t, and then p is its period
+    (J. Sawada, Theoret. Comput. Sci. 301 (2003) 477-489, Theorem 1). So no rotations are compared.
+
+    The degree still reachable with the remaining weight is bounded using the largest and smallest ratio
+    degree / weight over the generators, which allows chords of negative degree.
     """
     gens = dga.generators
     n = len(gens)
@@ -106,14 +111,19 @@ def cyclic_words(dga: QuiverDGA, weights: Sequence[int], degree: int, max_weight
         gap = degree - deg
         return remaining * lo_num <= gap * lo_den and gap * hi_den <= remaining * hi_num
 
-    def extend(prefix: tuple[int, ...], first: int, weight: int, deg: int) -> None:
-        last = prefix[-1]
-        if deg == degree and dga.composable(last, first):
-            sign, rep = canonical(dga, prefix)
-            if sign != 0 and rep == prefix:
-                found.append((weight, prefix))
-        for c in followers[last]:
-            if c < first:
+    def is_good(word: tuple[int, ...], period: int) -> bool:
+        """Whether a least rotation of the wanted degree is good. Only a proper power can be bad."""
+        return period == len(word) or rotation_sign(dga, word, degree, period) == 1
+
+    def extend(prefix: tuple[int, ...], lyndon: int, weight: int, deg: int) -> None:
+        """Collect the words that start with this prenecklace, whose longest Lyndon prefix has length `lyndon`."""
+        length = len(prefix)
+        if (deg == degree and length % lyndon == 0 and dga.composable(prefix[-1], prefix[0])
+                and is_good(prefix, lyndon)):
+            found.append((weight, prefix))
+        least = prefix[length - lyndon]     # the least letter that keeps it a prenecklace
+        for c in followers[prefix[-1]]:
+            if c < least:
                 continue
             w = weight + weights[c]
             if w > max_weight:
@@ -121,12 +131,12 @@ def cyclic_words(dga: QuiverDGA, weights: Sequence[int], degree: int, max_weight
             d = deg + degrees[c]
             if not reachable(d, w):
                 continue
-            extend(prefix + (c,), first, w, d)
+            extend(prefix + (c,), lyndon if c == least else length + 1, w, d)
 
     for first in range(n):
         w = weights[first]
         if w <= max_weight and reachable(degrees[first], w):
-            extend((first,), first, w, degrees[first])
+            extend((first,), 1, w, degrees[first])
     found.sort()
     return tuple(rep for _, rep in found)
 
