@@ -14,14 +14,18 @@ transverse links are different if no numbering of the components of the second o
 linking numbers and augmentation numbers of the first one, all with the same numbering and for all primes at once.
 Different numbers under one numbering prove nothing if another one fits, and equal numbers prove nothing.
 
-compare_transverse_links looks for such a difference. Its answer is 'different' or 'undecided', and 'undecided' does not
-mean that the links are the same.
+Conjugate braids have the same transverse closure, for links too (NT, Proposition 4 and p. 1), and the conjugating braid
+says which component goes to which.
+
+compare_transverse_links looks for a conjugation of the braids and then for a difference. Its answer is 'same',
+'different' or 'undecided', and 'undecided' does not mean that the links are the same.
 
 The positive transverse pushoff of a Legendrian link given by a grid is the closure of the braid of the grid (NT,
 Section 2.4; a knot in NT can be a link, p. 1), and each component has sl = tb - rot (Etnyre, Lemma 2.22, for the
 component). Legendrian isotopies and negative stabilizations of a component keep the pushoff, and a positive
 stabilization is a transverse stabilization of one component (NT, Proposition 3 and Table 1). So two oriented Legendrian
-links are different if their pushoffs are.
+links are different if their pushoffs are. If the pushoffs are the same, the Legendrian links become Legendrian isotopic
+after enough negative stabilizations (NT, p. 6).
 
 algebra/transverse_link_homology.py has the relations, the count and the sources EENS, Survey and Ng, and transverse.py
 has the sources NT and Etnyre.

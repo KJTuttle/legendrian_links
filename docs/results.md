@@ -10,7 +10,7 @@ section says which). All runs below were made in December 2026.
 | [Enhanced Legendrian knot atlas](#enhanced-legendrian-knot-atlas) | 138 diagrams, 436 rows | 434 match, 0 disagree, 2 unfinished | `tests/test_lch_invariants.py` |
 | [Petkova–Schwartz atlas](#petkovaschwartz-atlas) | 2,696 diagrams | every grading done; 6,014 symmetry pairs agree | `tests/test_petkova_atlas.py`, `tests/test_petkova_lch.py` |
 | [HOMFLY and Kauffman polynomials](#augmentation-counts-against-homfly-and-kauffman) | 2,419 diagrams | 0 disagree | rulings vs counts in `tests/test_lch_invariants.py` |
-| [Published DGAs and examples](#published-dgas-and-examples) | 8 papers | all agree (one omission found in a paper) | `tests/test_published_examples.py`, `tests/test_integral.py`, `tests/test_transverse.py`, `tests/test_transverse_links.py` |
+| [Published DGAs and examples](#published-dgas-and-examples) | 9 papers | all agree (one omission found in a paper) | `tests/test_published_examples.py`, `tests/test_integral.py`, `tests/test_transverse.py`, `tests/test_transverse_links.py`, `tests/test_braid_conjugacy.py` |
 | [Separating Legendrians](#separating-legendrians-with-the-same-classical-invariants) | 7,700 pairs | 609 proven distinct | no |
 | [Symplectic homology](#symplectic-homology) | 5 manifolds | matches the known answers | `tests/test_surgery_hochschild.py`, `tests/test_surgery_laurent.py` |
 
@@ -97,6 +97,7 @@ separate two Legendrians of the same type.
 | Bourgeois–Connolly, arXiv:2510.22360v1, Example 4.1 | the bilinearized homology over Z of a pair of augmentations of the trefoil, Z + Z/n in degree 0, for several n up to 10^30 | agrees | `TestPublishedHomology` |
 | Ng, arXiv:1010.0451v2, table on pp. 31 and 32 | the augmentation numbers over F_3 of 10 pairs of transverse knots, from the 20 braids and again from the 20 grids | all agree | `test_transverse.py` |
 | Aganagic–Ekholm–Ng–Vafa, arXiv:1304.5778v2, p. 48, Sections 7.1 and 7.3 and p. 121 | the equations of the augmentation varieties of the Hopf link, T(2,4), T(2,6), T(3,3), the Whitehead link and the connected sum of two Hopf links: they hold at every point over F_3 (for T(2,6) over F_5, for the Hopf link and T(2,4) over both) where the transverse homology of the braid has a ring map to the field | all agree | `TestPrintedVarieties` |
+| Birman–Ko–Lee, arXiv:math/9712211v2, pp. 18, 26 and 30 | the canonical factors of the braids on 4 strands, the meet of two factors, and two 4-braids with the same inf, sup and size of the super summit set that are not conjugate | all agree | `test_braid_conjugacy.py` |
 | arXiv:2103.03951, Prop. 4.1 | twist knots have q² − q + 1 augmentations over F_q, up to a power of q that depends on the diagram | 5 twist knots (5 to 13 crossings), 20 cases agree | no |
 | Henry–Rutherford | right trefoil: q² + 1 augmentations over F_q | agrees for q up to 13 | no |
 

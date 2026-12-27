@@ -27,7 +27,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
 | (Bi)linearized homology over $\mathbb{Z}$ with its torsion, for knots | — | `DGA.integral_homology(...)`, `algebra/integral.py` | [Torsion over the integers](#torsion-over-the-integers) |
-| Transverse knots and links: augmentation numbers of their transverse homology, and a comparison | — | `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
+| Transverse knots and links: augmentation numbers of their transverse homology, conjugate braids, and a comparison | — | `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)`, `transverse.braid_conjugacy(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
 | Bounds on contact homology after Legendrian surgery | `surgery_ch` | `compute_surgery_ch(...)`, `legendrian-surgery` | [Surgery contact homology](#surgery-contact-homology) |
 | Symplectic homology after Legendrian surgery | `sh` | `compute_symplectic_homology(...)`, `legendrian-surgery --sh` | [Symplectic homology](#symplectic-homology) |
 
@@ -903,7 +903,7 @@ Each test checks a condition that holds whenever there is such a cobordism. If t
 
 ### Transverse knots and augmentation numbers
 
-`transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart.
+`transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart. It can also show that two transverse knots are the same, by a conjugation of their braids.
 
 `Braid(n_strands, word)` is a braid whose closure is the transverse knot: the letter `k` is the generator $\sigma_k$ and `-k` its inverse, read from left to right. For a prime $p$ and nonzero $\lambda$ and $\mu$ in $\mathbb{F}_p$, the augmentation number is the number of ring maps from the degree 0 transverse homology (hat version) to $\mathbb{F}_p$ with these values. If two transverse knots have different numbers, they are not transversely isotopic.
 
@@ -935,13 +935,32 @@ These two braids for $m(7_2)$ from Ng's table (p. 31) have the same self-linking
 'different'
 ```
 
+**Conjugate braids.** Conjugate braids have the same transverse closure. So before the numbers, the comparison asks whether the two braids, made shorter first, are conjugate. It asks this only if they have the same number of strands. The first braid and the pushoff of the first grid above are the same transverse knot:
+
+```python
+>>> from legendrian_links.transverse import same_braid
+>>> result = compare_transverse_knots(first, grid_1)
+>>> result.verdict, result.reason.value
+('same', 'the shortened braids are conjugate')
+>>> answer = result.conjugacy
+>>> answer.by
+Braid(n_strands=4, word=(3, 2, 1, 3, 2, 3, 3))
+>>> back = [-k for k in reversed(answer.by.word)]
+>>> same_braid(Braid(4, [*back, *answer.first.word, *answer.by.word]), answer.second)
+True
+```
+
+`answer.first` and `answer.second` are the two shortened braids, and `answer.by` is a braid $b$ with $b^{-1} \cdot$ first $\cdot\, b$ = second. The program checks this before it answers, and the last lines check it again: `same_braid` decides whether two words are the same braid. `braid_conjugacy(first, second)` asks the question for any two braids on the same number of strands, and answers `'conjugate'`, `'not conjugate'` or `'undecided'`.
+
+- **`'same'`** means that the transverse knots are transversely isotopic. If both are pushoffs, the oriented Legendrian knots become Legendrian isotopic after enough negative stabilizations of both. They need not be Legendrian isotopic themselves.
 - **`'different'`** means that the transverse knots are different. If both are pushoffs, the oriented Legendrian knots are different too. It says nothing about the knot types.
-- **`'undecided'`** means only that no difference was found. Equal numbers prove nothing. A transverse knot and its transverse mirror (`Braid.mirror()`) always have the same numbers, so they can never be told apart in this way. Negative stabilizations of a Legendrian knot do not change its pushoff, so they can never be seen either.
+- **`'undecided'`** means that neither was shown. Equal numbers prove nothing, and braids that are not conjugate can still give the same transverse knot. A transverse knot and its transverse mirror (`Braid.mirror()`) always have the same numbers, so they can be `'same'` but never `'different'`. Negative stabilizations of a Legendrian knot do not change its pushoff, so no answer can depend on them.
 - **Orientation of plats.** Reversing a Legendrian knot can change its pushoff. A `PlatDiagram` orients its knot by its own rule, so one made with `from_grid` can be the reverse of the grid's knot, and then the grid and its own plat can be `'different'`. `orientation_flips=[True]` turns the plat's knot around.
 - **The limit.** `max_steps` (5,000,000) limits the work for each number, which is up to about 5 seconds and 270 MB of memory in our measurements. `augmentation_number` raises `StepLimitError` if a number needs more. The comparison leaves it out and lists its `(p, lam, mu)` in `result.left_out`. Numbers after the first difference are not tried, so they are not listed.
-- **Options.** `primes=(2, 3)` are the primes to use, from the smallest on.
+- **The limit for conjugations.** `max_conjugacy_steps` (100,000) limits each search for a conjugation. When it is reached, the comparison goes on with the numbers. In our measurements the pushoffs of 100 knots and links from the tables in this repository, on up to 6 strands, needed at most 434 steps and about 0.01 seconds. Random braids with 14 to 22 letters reached the limit only on 8 or more strands, after up to about 7 seconds.
+- **Options.** `primes=(2, 3)` are the primes to use, from the smallest on. They make no difference to `'same'`.
 
-**Links.** The functions above are for knots. `transverse_links.py` has the same for transverse links, with one $\lambda$ and one $\mu$ for each component (T. Ekholm, J. Etnyre, L. Ng and M. Sullivan, [arXiv:1010.0450v2](https://arxiv.org/abs/1010.0450v2)). The values of $\lambda$ and $\mu$ are in the convention used for knots above, applied to each component, and not in the convention of that paper. The components of the closure of a braid are numbered from 0 by their first strands, from the top at the left edge. `Braid.strand_components` has the component of each strand, `Braid.self_linking_numbers` the self-linking number of each component, and `Braid.linking_number(a, b)` the linking number of two of them.
+**Links.** The functions above are for knots, except `same_braid` and `braid_conjugacy`, which also take braids whose closures are links. `transverse_links.py` has the same for transverse links, with one $\lambda$ and one $\mu$ for each component (T. Ekholm, J. Etnyre, L. Ng and M. Sullivan, [arXiv:1010.0450v2](https://arxiv.org/abs/1010.0450v2)). The values of $\lambda$ and $\mu$ are in the convention used for knots above, applied to each component, and not in the convention of that paper. The components of the closure of a braid are numbered from 0 by their first strands, from the top at the left edge. `Braid.strand_components` has the component of each strand, `Braid.self_linking_numbers` the self-linking number of each component, and `Braid.linking_number(a, b)` the linking number of two of them.
 
 These are the unlink of two components and the Whitehead link. In both, each component has self-linking number $-1$ and the linking number is 0:
 
@@ -964,7 +983,8 @@ These are the unlink of two components and the Whitehead link. In both, each com
 These two are different as topological links too. The example only shows how the functions are used.
 
 - **Orders of the components.** The components of two links can correspond in several ways. `compare_transverse_links` finds every order in which the self-linking and linking numbers agree, and looks for an augmentation number that excludes it. In `removed.order`, entry `i` is the component of the second link for component `i` of the first one. `removed.lams` and `removed.mus` belong to the components of the first link, and `removed.numbers` has the number of the first link and then that of the second. The answer is `'different'` only if no order is left. It does not say whether the two are the same as topological links. If both are pushoffs and the answer is `'different'`, the oriented Legendrian links are different too.
-- **`'undecided'`** means only that no difference was found. Equal numbers prove nothing.
+- **`'same'`** means that the shortened braids are conjugate, as for knots. `result.order` then says which component goes to which: entry `i` is the component of the second link for component `i` of the first one. Other orders can be possible too.
+- **`'undecided'`** means that neither was shown. Equal numbers prove nothing, and braids that are not conjugate can still give the same transverse link.
 - **Shortened braids.** Both braids are shortened first, which can change the numbering of the components. All component numbers in the result are those of `result.braids`.
 - **Grids and plats.** `compare_transverse_links` also takes a `GridDiagram` or a `PlatDiagram` of a Legendrian link, and `transverse_link_pushoff(diagram)` returns a braid of its positive transverse pushoff. The orientation of each component counts. For a plat, `orientation_flips` has one entry for each component.
 - **All numbers.** `link_augmentation_numbers(braid, p)` returns them as `{(lams, mus): number}`. For $r$ components there are $(p-1)^{2r}$ of them: over $\mathbb{F}_3$, 16 for two components and 64 for three.
@@ -1470,7 +1490,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/angle_structures.py` | Angle structures on ideal triangulations, which prove that a knot is hyperbolic. |
 | `src/legendrian_links/symmetry_test.py` | A test that can prove that the symmetry group of a knot is trivial (see [Is the symmetry group trivial?](#is-the-symmetry-group-trivial)). |
 | `src/legendrian_links/cobordisms.py` | Published reasons why there is no exact Lagrangian cobordism between two Legendrian knots (see [Lagrangian cobordisms between Legendrian knots](#lagrangian-cobordisms-between-legendrian-knots)). |
-| `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, and their augmentation numbers (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`. |
+| `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, their augmentation numbers, and conjugate braids (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`, and the search for a conjugation in `algebra/braid_conjugacy.py`. |
 | `src/legendrian_links/transverse_links.py` | The same for transverse links, with one $\lambda$ and one $\mu$ for each component (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations are in `algebra/transverse_link_homology.py`. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
@@ -1538,6 +1558,7 @@ For anyone with old pickles or results:
 - **December 2026: `aug_fill_na`.** Until December 25, 2026, the augmentations kept by `aug_fill_na` could depend on the platform and on the speed of the computer. The search now does without Gröbner bases when `aug_fill_na` is set, so an older list can differ from a new one. With `filtered=True` or `batch_size` it could also differ from one run to the next.
 - **December 2026: `conjugacy_class`.** Until December 25, 2026, the ranks of symplectic homology in one conjugacy class could be too small when $\pi_1(X)$ is a $C'(1/6)$ small cancellation group other than a surface group in its usual presentation, since some conjugate words were not recognized. For a plat this needs at least 14 strands through 1-handles.
 - **December 2026: `fit_growth(...).likely()`.** Until December 25, 2026, it always named a kind of growth, also from two caps. It can now say `'undecided'`.
+- **December 2026: `compare_transverse_knots` and `compare_transverse_links`.** Until December 26, 2026, they never answered `'same'`. Some answers `'undecided'` are now `'same'`, and every answer `'different'` stays.
 - **December 2026: complexes over $\mathbb{Q}$ entered by hand.** Until December 25, 2026, `ChainComplex` and `Matrix` with `coeff_mod=0` cut fractions to integers, and their numbers could overflow, so that ranks of matrices with more than about 30 rows, and determinants, could be wrong. `SpectralSequence` cut fractions too, and dropped terms that are not linear. The polynomials of a DGA never used this.
 - **December 2026: gradings of links.** Until December 8, 2026, the LCH DGA of a link with two or more components, or with a nonzero rotation number, was graded mod 2. The pickles keep that grading, so their polynomials are for it.
 - **December 2026: `set_augmentations(decompress=False)` on a DGA that already had a list.** Until December 22, 2026, the old list stayed, with its polynomials and homotopy classes, while `n_augs` became the full count. For a list made with `fill_na` the two did not match. The old list is now cleared.
