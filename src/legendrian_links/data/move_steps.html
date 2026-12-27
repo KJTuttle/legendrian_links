@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<!-- The page that save_steps in move_steps.py writes. It fills in the title and the data, marked by @@...@@ below. The
+     page needs nothing else: no file and no address. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>@@TITLE@@</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: #212a31;
+  --soft: #51606a;
+  --paper: #ffffff;
+  --shade: #eef1ef;
+  --line: #d3d9d4;
+  --edge: #6b8388;
+  --accent: #124e66;
+  --strand: #2f4a57;
+  --mark: #ffe9c9;
+  --mark-edge: #a85400;
+  --followed: #124e66;
+  --warning: #8a1111;
+  --warning-paper: #fdeceb;
+  --c0: #1f6f8f;
+  --c1: #b3541e;
+  --c2: #4a7a36;
+  --c3: #7a4b94;
+  --c4: #86680a;
+  --c5: #b03a5b;
+  --c6: #3a5fb0;
+  --c7: #5b5b5b;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --ink: #d8ded9;
+    --soft: #a9b6ba;
+    --paper: #161c21;
+    --shade: #232d35;
+    --line: #3a4650;
+    --edge: #7f999e;
+    --accent: #8cc3d8;
+    --strand: #a9c4cf;
+    --mark: #4a3114;
+    --mark-edge: #f0a24a;
+    --followed: #8cc3d8;
+    --warning: #f6b8b8;
+    --warning-paper: #3d1a1a;
+    --c0: #6fb7d6;
+    --c1: #f0935a;
+    --c2: #93c47d;
+    --c3: #c79be0;
+    --c4: #d9b84a;
+    --c5: #f07fa0;
+    --c6: #8fa8ff;
+    --c7: #b8b8b8;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+header { padding: 1.1rem 1.5rem .9rem; border-bottom: 1px solid var(--line); }
+h1 { margin: 0 0 .3rem; font-size: 1.45rem; line-height: 1.25; overflow-wrap: anywhere; }
+header p { margin: 0; max-width: 80ch; color: var(--soft); }
+
+#columns { display: grid; grid-template-columns: 18rem minmax(0, 1fr); align-items: start; }
+#list { position: sticky; top: 0; max-height: 100vh; overflow: auto; padding: .6rem; border-right: 1px solid var(--line); }
+#list h2 { margin: .7rem .5rem .2rem; font-size: .88rem; color: var(--soft); }
+#list button {
+  display: flex; gap: .6rem; width: 100%; padding: .3rem .5rem; border: 0; border-radius: 6px;
+  background: none; color: inherit; font: inherit; font-size: .92rem; text-align: left; cursor: pointer;
+}
+#list button:hover { background: var(--shade); }
+#list button[aria-current] { background: var(--accent); color: var(--paper); font-weight: 600; }
+#list .number { min-width: 1.7em; text-align: right; font-variant-numeric: tabular-nums; }
+#list .badge { display: block; font-size: .8rem; font-weight: 600; }
+
+main { min-width: 0; padding: 1rem 1.5rem 3rem; }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .9rem; }
+.bar button {
+  padding: .35rem .9rem; border: 1px solid var(--edge); border-radius: 6px;
+  background: var(--paper); color: inherit; font: inherit; cursor: pointer;
+}
+.bar button.go { border-color: var(--accent); background: var(--accent); color: var(--paper); font-weight: 600; }
+.bar button[aria-disabled=true] { opacity: .45; cursor: default; }
+label { display: inline-flex; gap: .4rem; align-items: center; font-size: .92rem; }
+select { padding: .2rem .3rem; font: inherit; }
+input { accent-color: var(--accent); }
+#count { color: var(--soft); font-variant-numeric: tabular-nums; }
+
+article h2 { margin: 0 0 .3rem; font-size: 1rem; color: var(--soft); }
+article h3 { margin: 0 0 .4rem; font-size: 1.25rem; }
+article p { max-width: 75ch; margin: 0 0 .5rem; overflow-wrap: anywhere; }
+article .warning {
+  padding: .5rem .8rem; border-left: 5px solid var(--warning); background: var(--warning-paper); color: var(--warning);
+  font-weight: 600;
+}
+#stage.all article { padding: 1.2rem 0; border-top: 1px solid var(--line); scroll-margin-top: .5rem; }
+.pictures { display: flex; flex-wrap: wrap; gap: 1.1rem; align-items: flex-start; margin-top: .9rem; }
+figure { min-width: 0; max-width: 100%; margin: 0; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 8px; }
+figcaption { font-size: .92rem; color: var(--soft); overflow-wrap: anywhere; }
+figcaption strong { display: block; font-size: 1rem; color: var(--ink); }
+figcaption span { display: block; }
+figcaption .word { font-size: 1.02rem; color: var(--ink); }
+figcaption .gone { font-weight: 600; color: var(--followed); }
+.scroll { overflow: auto; padding: .4rem 3px; }
+.hint { max-width: 75ch; margin-top: 1.1rem; color: var(--soft); font-size: .9rem; }
+
+svg { display: block; margin: 0 auto; }
+svg text { fill: var(--soft); font-size: 11px; }
+svg .cells { stroke: var(--line); fill: none; }
+svg .band { fill: var(--mark); }
+svg .block { fill: var(--mark); stroke: var(--mark-edge); stroke-width: 1.6; }
+svg .block-label { fill: var(--ink); font-size: 14px; font-weight: 700; }
+svg .sign { stroke: var(--ink); stroke-width: 2; fill: var(--paper); pointer-events: none; }
+.strand { cursor: pointer; outline: none; --colour: var(--strand); }
+.strand path { fill: none; stroke-linejoin: round; }
+.strand .line, .strand .arrow { stroke: var(--colour); stroke-width: 2.6; }
+.strand .arrow { stroke-width: 1.8; }
+.strand .touch { stroke: transparent; stroke-width: 14; }
+.strand .halo { stroke: var(--followed); stroke-width: 13; stroke-linecap: round; opacity: 0; }
+.strand.marked { --colour: var(--mark-edge); }
+.strand.marked .line { stroke-width: 4.6; }
+.strand:hover .line { stroke-width: 4; }
+.strand:focus-visible .halo { opacity: .28; stroke-dasharray: 2 16; }
+.strand.followed .halo { opacity: .38; }
+.strand.followed .line { stroke-width: 4.6; }
+.strand.followed:focus-visible .halo { opacity: .6; }
+
+@media (max-width: 900px) {
+  #columns { grid-template-columns: minmax(0, 1fr); }
+  #list { position: relative; max-height: 11rem; border-right: 0; border-bottom: 1px solid var(--line); }
+  main, header { padding-left: 1rem; padding-right: 1rem; }
+}
+@media print {
+  #list, .bar, .hint { display: none !important; }
+  #columns { display: block; }
+  main, header { padding-left: 0; padding-right: 0; }
+  article, figure { break-inside: avoid; }
+  .scroll { overflow: visible; }
+  svg { max-width: 100%; height: auto; }
+  * { print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <p id="answer"></p>
+  <noscript><p>This page draws its pictures with JavaScript, which is switched off here.</p></noscript>
+</header>
+<div id="columns">
+  <nav id="list" aria-label="Steps"></nav>
+  <main>
+    <div class="bar" id="controls">
+      <button type="button" id="back">Back</button>
+      <button type="button" id="next" class="go">Next step</button>
+      <button type="button" id="play">Play</button>
+      <span id="count" role="status"></span>
+    </div>
+    <div class="bar" id="settings">
+      <label id="view-setting">Show as
+        <select id="view"><option value="grid">grid</option><option value="front">Legendrian front</option></select>
+      </label>
+      <label id="numbers-setting"><input type="checkbox" id="numbers" checked> Row and column numbers</label>
+      <label id="arrows-setting"><input type="checkbox" id="arrows"> Direction</label>
+      <label id="colours-setting"><input type="checkbox" id="colours" checked> <span id="colours-label"></span></label>
+      <label>Size <input type="range" id="size" min="50" max="200" step="10" value="100"></label>
+      <label id="detail-setting">Detail
+        <select id="detail">
+          <option value="small">every small move</option><option value="main">main steps only</option>
+        </select>
+      </label>
+      <label id="layout-setting">Layout
+        <select id="layout">
+          <option value="one">one step at a time</option><option value="all">all steps below each other</option>
+        </select>
+      </label>
+    </div>
+    <div id="stage"></div>
+    <p class="hint" id="hint"></p>
+  </main>
+</div>
+<svg id="drawing" hidden></svg>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+'use strict';
+
+const byId = (id) => document.getElementById(id);
+const DATA = JSON.parse(byId('data').textContent);
+const IS_GRID = DATA.sections[0].pictures[0].picture.kind === 'grid';
+const N_COLOURS = 8;
+const PLAY_MILLISECONDS = 2500;
+
+let items = [];          // what the list shows: see makeItems
+let at = 0;              // the number of the item that is shown
+let followed = null;     // the key of the edge or the strand that the reader follows
+let timer = null;        // of Play
+
+
+// ---- making elements ----
+
+function element(tag, attributes = {}, ...children) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value);
+  made.append(...children);
+  return made;
+}
+
+function drawing(tag, attributes = {}, ...children) {
+  const made = document.createElementNS(byId('drawing').namespaceURI, tag);
+  for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value);
+  made.append(...children);
+  return made;
+}
+
+const signed = (number) => String(number).replace('-', '−');
+const counted = (number, noun) => `${number} ${noun}${number === 1 ? '' : 's'}`;
+const rounded = (point) => point.map((number) => Math.round(number * 100) / 100).join(' ');
+
+
+// ---- items: the steps, and the sections without steps ----
+
+function makeItems(detail) {
+  const made = [];
+  let number = 0;
+  DATA.sections.forEach((section, index) => {
+    const steps = detail === 'main' && section.main.length ? section.main : section.steps;
+    if (!steps.length) made.push({section: index, first: true, text: [], warning: '', pictures: section.pictures});
+    steps.forEach((step, i) => {
+      number += 1;
+      const pictures = [{label: 'Before', picture: step.before}, {label: 'After', picture: step.after}];
+      made.push({section: index, first: i === 0, number, title: step.title, text: step.text, warning: step.warning, pictures});
+    });
+  });
+  return made;
+}
+
+const countSteps = () => items.filter((item) => item.number).length;
+
+
+// ---- drawing strands and edges ----
+
+// One element for a strand of a braid or an edge of a grid. line is its path, with gaps where it passes under, and whole
+// is the path without gaps
+function strand({key, label, line, whole, marked = false, colour = null, more = []}) {
+  const group = drawing('g', {
+    class: marked ? 'strand marked' : 'strand', 'data-key': key, tabindex: -1, role: 'button', 'aria-label': label,
+  });
+  if (colour !== null) group.setAttribute('style', `--colour: var(--c${colour % N_COLOURS})`);
+  const tooltip = drawing('title');
+  tooltip.textContent = label;
+  group.append(tooltip, drawing('path', {class: 'halo', d: whole}), drawing('path', {class: 'touch', d: whole}));
+  group.append(drawing('path', {class: 'line', d: line}), ...more);
+  return group;
+}
+
+function text(content, x, y, attributes = {}) {
+  const made = drawing('text', {x, y, 'text-anchor': 'middle', ...attributes});
+  made.textContent = content;
+  return made;
+}
+
+// The strands come last, so that they lie on the marks. The first one can be reached with the Tab key
+function frame(width, height, label, behind, strands, above = []) {
+  strands[0]?.setAttribute('tabindex', 0);
+  const size = {width, height, viewBox: `0 0 ${width} ${height}`};
+  return drawing('svg', {...size, role: 'group', 'aria-label': label}, ...behind, ...strands, ...above);
+}
+
+
+// ---- grids: points are [column, row], both from 0, the columns from the left and the rows from the top ----
+
+const BEND = 0.4;    // where a smoothed corner starts, in cells
+const GAP = 0.2;     // half the gap of a horizontal edge at a crossing, in cells
+
+function gridEdges(grid) {
+  const n = grid.X.length;
+  const edge = (kind, name, start, end, cuts, label) => (
+    {kind, key: `${kind} ${name}`, start, end, cuts, label, marked: grid.marked[kind].includes(name)});
+  const vertical = grid.columns.map((name, c) => edge(
+    'column', name, [c, n - grid.X[c]], [c, n - grid.O[c]], [],
+    `Vertical edge in column ${c + 1}, from the X in row ${grid.X[c]} to the O in row ${grid.O[c]}`));
+  const horizontal = grid.rows.map((name, r) => {
+    const x = grid.X.indexOf(r + 1);
+    const o = grid.O.indexOf(r + 1);
+    const cuts = grid.crossings.filter(([, row]) => row === r + 1).map(([column]) => Math.abs(column - 1 - o));
+    return edge('row', name, [o, n - r - 1], [x, n - r - 1], cuts,
+                `Horizontal edge in row ${r + 1}, from the O in column ${o + 1} to the X in column ${x + 1}`);
+  });
+  return [...horizontal, ...vertical];
+}
+
+// The point at a distance from one end of an edge on the way to the other end
+function along([c, r], [endC, endR], distance) {
+  return [c + Math.sign(endC - c) * distance, r + Math.sign(endR - r) * distance];
+}
+
+const edgeLength = ({start, end}) => Math.abs(end[0] - start[0]) + Math.abs(end[1] - start[1]);
+
+// For each corner, the points near it on its two edges
+function cornerPoints(edges) {
+  const found = new Map();
+  for (const {start, end} of edges) {
+    for (const [corner, other] of [[start, end], [end, start]]) {
+      found.set(corner.join(), [...(found.get(corner.join()) || []), along(corner, other, BEND)]);
+    }
+  }
+  return found;
+}
+
+// The corners from which the edges go east and south, or west and north, are the cusps of the front
+function isCusp(corner, points) {
+  const [east, south] = [0, 1].map((k) => points[0][k] + points[1][k] - 2 * corner[k] > 0);
+  return east === south;
+}
+
+// The half of a smoothed corner that belongs to one of its edges, from the middle of the bend: where it starts and its path
+function halfBend(corner, near, far, place) {
+  const [c, p, q] = [corner, near, far].map(place);
+  const middle = [0, 1].map((k) => (p[k] + 2 * c[k] + q[k]) / 4);
+  const control = [0, 1].map((k) => (p[k] + c[k]) / 2);
+  return {middle, control, end: p};
+}
+
+function bendAt(corner, other, corners, place) {
+  const points = corners.get(corner.join());
+  const near = along(corner, other, BEND);
+  const far = points.find((point) => point.join() !== near.join());
+  return isCusp(corner, points) ? null : halfBend(corner, near, far, place);
+}
+
+// The path of an edge, with gaps at the distances cuts from its start. In the front, the corners that are no cusps are bent
+function edgePath(edge, cuts, corners, place) {
+  const {start, end} = edge;
+  const length = edgeLength(edge);
+  const point = (distance) => rounded(place(along(start, end, distance)));
+  const [first, last] = corners
+    ? [bendAt(start, end, corners, place), bendAt(end, start, corners, place)] : [null, null];
+  let path = first
+    ? `M${rounded(first.middle)}Q${rounded(first.control)} ${rounded(first.end)}` : `M${point(0)}`;
+  for (const cut of [...cuts].sort((a, b) => a - b)) path += `L${point(cut - GAP)}M${point(cut + GAP)}`;
+  path += `L${point(last ? length - BEND : length)}`;
+  return last ? `${path}Q${rounded(last.control)} ${rounded(last.middle)}` : path;
+}
+
+// An arrow on an edge. Crossings are at whole distances, so half a cell further is free
+function edgeArrow(edge, place) {
+  const {start, end} = edge;
+  const middle = Math.floor(edgeLength(edge) / 2 - 0.25) + 0.5;
+  const [x, y] = place(along(start, end, middle));
+  const [toX, toY] = place(along(start, end, middle + 0.1));
+  const angle = Math.round(Math.atan2(toY - y, toX - x) * 180 / Math.PI);
+  return drawing('path', {class: 'arrow', d: 'M-4 -4L3 0L-4 4', transform: `translate(${rounded([x, y])}) rotate(${angle})`});
+}
+
+function edgeStrands(edges, place, corners) {
+  return edges.map((edge) => strand({
+    key: edge.key, label: edge.label, marked: edge.marked,
+    line: edgePath(edge, edge.cuts, corners, place), whole: edgePath(edge, [], corners, place),
+    more: byId('arrows').checked ? [edgeArrow(edge, place)] : [],
+  }));
+}
+
+function drawFront(grid, scale) {
+  const n = grid.X.length;
+  const [x, y] = [19 * scale, 11 * scale];
+  // The front: x = column + row and z = column - row. On the page z goes up
+  const edges = gridEdges(grid);
+  const heights = edges.map(({start: [column, row]}) => row - column);
+  const highest = Math.min(...heights);
+  const place = ([column, row]) => [(column + row + 1) * x, (row - column - highest + 1) * y];
+  const strands = edgeStrands(edges, place, cornerPoints(edges));
+  return frame(2 * n * x, (Math.max(...heights) - highest + 2) * y, `Legendrian front of the grid of size ${n}`, [], strands);
+}
+
+function gridSigns(grid, place, scale) {
+  const n = grid.X.length;
+  const d = 5 * Math.sqrt(scale);
+  return grid.X.flatMap((x, c) => {
+    const [left, top] = place([c, n - x]).map((number) => number - d);
+    const [cx, cy] = place([c, n - grid.O[c]]);
+    const cross = `M${rounded([left, top])}l${2 * d} ${2 * d}m0 ${-2 * d}l${-2 * d} ${2 * d}`;
+    return [drawing('path', {class: 'sign', d: cross}), drawing('circle', {class: 'sign', cx, cy, r: d})];
+  });
+}
+
+function gridNumbers(n, cell, left, top) {
+  return Array.from({length: n}, (_, i) => [
+    text(i + 1, left + (i + 0.5) * cell, top + n * cell + 15),
+    text(i + 1, left - 6, top + (n - i - 0.5) * cell + 4, {'text-anchor': 'end'}),
+  ]).flat();
+}
+
+function gridBands(grid, cell, left, top) {
+  const n = grid.X.length;
+  const columns = grid.marked.column.map((name) => grid.columns.indexOf(name)).map((c) => (
+    {x: left + c * cell, y: top, width: cell, height: n * cell}));
+  const rows = grid.marked.row.map((name) => grid.rows.indexOf(name)).map((r) => (
+    {x: left, y: top + (n - 1 - r) * cell, width: n * cell, height: cell}));
+  return [...columns, ...rows].map((box) => drawing('rect', {class: 'band', ...box}));
+}
+
+function drawGrid(grid, scale) {
+  const n = grid.X.length;
+  const cell = 26 * scale;
+  const numbers = byId('numbers').checked;
+  const [left, top, below] = [numbers ? 24 : 4, 4, numbers ? 20 : 4];
+  const place = ([column, row]) => [left + (column + 0.5) * cell, top + (row + 0.5) * cell];
+  const lines = Array.from({length: n + 1}, (_, i) => (
+    `M${left + i * cell} ${top}v${n * cell}M${left} ${top + i * cell}h${n * cell}`)).join('');
+  const behind = [...gridBands(grid, cell, left, top), drawing('path', {class: 'cells', d: lines})];
+  if (numbers) behind.push(...gridNumbers(n, cell, left, top));
+  return frame(left + n * cell + 4, top + n * cell + below, `Grid of size ${n}`, behind,
+               edgeStrands(gridEdges(grid), place, null), gridSigns(grid, place, scale));
+}
+
+
+// ---- braids: drawn from left to right, with place 1 at the top ----
+
+const CUT = 0.16;    // the gap of the lower strand at a crossing goes from 0.5 - CUT to 0.5 + CUT on its curve
+
+const between = (a, b, t) => a + (b - a) * t;
+
+// The control points of the piece from s to t of a cubic curve
+function curvePiece(points, s, t) {
+  const value = (...parameters) => parameters.reduce(
+    (row, u) => row.slice(1).map((point, i) => point.map((_, k) => between(row[i][k], point[k], u))), points)[0];
+  return [value(s, s, s), value(s, s, t), value(s, t, t), value(t, t, t)];
+}
+
+function crossingCurve(x, width, from, to, isOver) {
+  const points = [[x, from], [x + width / 2, from], [x + width / 2, to], [x + width, to]];
+  const curve = (piece) => `C${piece.slice(1).map(rounded).join(' ')}`;
+  if (isOver) return curve(points);
+  const [first, last] = [curvePiece(points, 0, 0.5 - CUT), curvePiece(points, 0.5 + CUT, 1)];
+  return `${curve(first)}M${rounded(last[0])}${curve(last)}`;
+}
+
+// The path of each strand, by its place at the left edge. Every strand goes under nowhere if withGaps is false
+function strandPaths(braid, {left, width, lead, y}, withGaps) {
+  const order = Array.from({length: braid.strands}, (_, place) => place);
+  const paths = order.map((place) => `M${left - lead} ${y(place)}H${left}`);
+  braid.crossings.forEach(([upper, lower, over], j) => {
+    const x = left + j * width;
+    const place = Math.abs(braid.word[j]) - 1;
+    order.forEach((number, here) => {
+      if (here !== place && here !== place + 1) paths[number] += `H${x + width}`;
+    });
+    for (const [number, from, to] of [[upper - 1, place, place + 1], [lower - 1, place + 1, place]]) {
+      paths[number] += crossingCurve(x, width, y(from), y(to), !withGaps || number === over - 1);
+      order[to] = number;
+    }
+  });
+  order.forEach((number) => { paths[number] += `h${lead}`; });
+  return {paths, order};
+}
+
+const isLink = (braid) => new Set(braid.components).size > 1;
+
+// The name of a strand at both ends of the picture: its place at the left edge, after the letter of its component
+function strandName(braid, number) {
+  return isLink(braid) ? `${braid.names[number]}${number + 1}` : String(number + 1);
+}
+
+function strandLabel(braid, number) {
+  const component = isLink(braid) ? `, of component ${braid.names[number]}` : '';
+  return `The strand that starts in place ${number + 1} from the top${component}`;
+}
+
+function braidBlocks(braid, left, width, height) {
+  return braid.marks.flatMap(({label, places}) => {
+    const x = left + (places[0] - 1) * width;
+    const wide = places.length * width;
+    const block = drawing('rect', {class: 'block', x: x + 1, y: 2, width: wide - 2, height: height - 4, rx: 5});
+    return label ? [block, text(label, x + wide / 2, 17, {class: 'block-label'})] : [block];
+  });
+}
+
+function drawBraid(braid, scale, keyStart) {
+  const [width, step, left, lead, top] = [30 * scale, 26 * scale, 34, 10, 30];
+  const y = (place) => top + place * step;
+  const right = left + braid.word.length * width;
+  const height = y(braid.strands - 1) + 14;
+  const shape = {left, width, lead, y};
+  const {paths, order} = strandPaths(braid, shape, true);
+  const whole = strandPaths(braid, shape, false).paths;
+  const colours = byId('colours').checked ? (isLink(braid) ? braid.components : paths.map((_, number) => number)) : null;
+  const strands = paths.map((line, number) => strand({
+    key: `${keyStart} ${number}`, label: strandLabel(braid, number), line, whole: whole[number],
+    colour: colours && colours[number],
+  }));
+  const names = order.flatMap((number, place) => [
+    text(strandName(braid, place), left - lead - 4, y(place) + 4, {'text-anchor': 'end'}),
+    text(strandName(braid, number), right + lead + 4, y(place) + 4, {'text-anchor': 'start'}),
+  ]);
+  const label = `Braid on ${counted(braid.strands, 'strand')} with ${counted(braid.word.length, 'crossing')}`;
+  return frame(right + left, height, label, [...braidBlocks(braid, left, width, height), ...names], strands);
+}
+
+
+// ---- pictures with their captions ----
+
+function gridCaption(grid) {
+  const size = `Size ${grid.X.length} · ${counted(grid.crossings.length, 'crossing')}`;
+  const pair = ([tb, rot], name) => `tb${name} = ${signed(tb)} · rot${name} = ${signed(rot)}`;
+  if (!grid.minus) return [element('span', {}, `${size} · ${pair(grid.plus, '')}`)];
+  return [size, pair(grid.plus, '(L+)'), pair(grid.minus, '(L−)')].map((line) => element('span', {}, line));
+}
+
+function braidCaption(braid) {
+  const numbers = [counted(braid.strands, 'strand'), counted(braid.word.length, 'crossing'), `sl = ${signed(braid.sl)}`];
+  const lines = [element('span', {class: 'word'}, braid.name), element('span', {}, numbers.join(' · '))];
+  if (isLink(braid)) {
+    const each = Object.entries(braid.componentSl).map(([name, sl]) => `sl(${name}) = ${signed(sl)}`);
+    lines.push(element('span', {}, each.join(' · ')));
+  }
+  return lines;
+}
+
+function drawn(picture, keyStart) {
+  const scale = byId('size').value / 100;
+  if (!IS_GRID) return drawBraid(picture, scale, keyStart);
+  return byId('view').value === 'front' ? drawFront(picture, scale) : drawGrid(picture, scale);
+}
+
+function figures(item, index) {
+  const pictures = item.pictures.map(({picture}, side) => drawn(picture, `${index} ${side}`));
+  const width = Math.max(...pictures.map((picture) => Number(picture.getAttribute('width'))));
+  return item.pictures.map(({label, picture}, side) => element(
+    'figure', {style: `flex: 0 1 ${Math.max(Math.ceil(width) + 40, 270)}px`},
+    element('figcaption', {}, element('strong', {}, label), ...(IS_GRID ? gridCaption(picture) : braidCaption(picture)),
+            element('span', {class: 'gone', hidden: ''}, 'The edge that you follow is not in this grid.')),
+    element('div', {class: 'scroll'}, pictures[side])));
+}
+
+function article(item, index) {
+  const section = DATA.sections[item.section];
+  const made = element('article', {});
+  if (item.first || byId('layout').value === 'one') made.append(element('h2', {}, section.name));
+  if (item.first) made.append(...section.text.map((line) => element('p', {}, line)));
+  if (item.number) made.append(element('h3', {}, `${item.number}. ${item.title}`));
+  made.append(...item.text.map((line) => element('p', {}, line)));
+  if (item.warning) made.append(element('p', {class: 'warning'}, item.warning));
+  made.append(element('div', {class: 'pictures'}, ...figures(item, index)));
+  return made;
+}
+
+
+// ---- showing the page ----
+
+function showStage() {
+  const all = byId('layout').value === 'all';
+  byId('stage').setAttribute('class', all ? 'all' : 'one');
+  byId('stage').replaceChildren(...(all ? items.map(article) : [article(items[at], at)]));
+  showFollowed();
+}
+
+function showList() {
+  const entries = [];
+  items.forEach((item, index) => {
+    const {name} = DATA.sections[item.section];
+    if (item.first && item.number) entries.push(element('h2', {}, name));
+    const title = element('span', {}, item.title || name);
+    if (item.warning) title.append(element('span', {class: 'badge'}, 'not an isotopy'));
+    const number = item.number ? [element('span', {class: 'number'}, String(item.number))] : [];
+    entries.push(element('button', {type: 'button', 'data-index': index}, ...number, title));
+  });
+  byId('list').replaceChildren(...entries);
+}
+
+function showPosition() {
+  const {number} = items[at];
+  byId('count').textContent = number ? `Step ${number} of ${countSteps()}` : counted(countSteps(), 'step');
+  byId('back').setAttribute('aria-disabled', at === 0);
+  byId('next').setAttribute('aria-disabled', at === items.length - 1);
+  const list = byId('list');
+  for (const button of list.querySelectorAll('button')) {
+    if (Number(button.dataset.index) !== at) {
+      button.removeAttribute('aria-current');
+      continue;
+    }
+    button.setAttribute('aria-current', 'step');
+    // Only the list is scrolled, and not the page
+    if (button.offsetTop < list.scrollTop) list.scrollTop = button.offsetTop - 40;
+    const below = button.offsetTop + button.offsetHeight - list.clientHeight;
+    if (below > list.scrollTop) list.scrollTop = below + 40;
+  }
+}
+
+function hintText() {
+  const keys = 'With the Tab key you reach a picture, the up and down keys choose';
+  if (!IS_GRID) {
+    const first = DATA.sections[0].pictures[0].picture;
+    const names = isLink(first)
+      ? `${strandName(first, 1)} is the strand of component ${first.names[1]} that starts in place 2 from the top. `
+        + 'The numbers start again in each picture, but a component keeps its letter and its colour.'
+      : 'The numbers at both ends name the strands by their places at the left edge. '
+        + 'Numbers and colours start again in each picture, so a strand can change its colour after a slide or a turn.';
+    return `The braid runs from left to right. To close it, each place at the right edge is joined to the same place at the `
+      + `left edge. ${names} Click on a strand to follow it through this picture. ${keys} a strand, and Enter follows it.`;
+  }
+  const front = byId('view').value === 'front'
+    ? 'In the front, the strand with the smaller slope passes over the other one.'
+    : 'Vertical edges run from X to O and pass over the horizontal ones, which run from O to X.';
+  return `${front} Click on an edge to follow it through all steps. ${keys} an edge, and Enter follows it.`;
+}
+
+function showSettings() {
+  const hasSteps = countSteps() > 0;
+  byId('controls').hidden = !hasSteps;
+  byId('layout-setting').hidden = !hasSteps;
+  byId('view-setting').hidden = !IS_GRID;
+  byId('numbers-setting').hidden = !IS_GRID || byId('view').value === 'front';
+  byId('arrows-setting').hidden = !IS_GRID;
+  byId('colours-setting').hidden = IS_GRID;
+  byId('detail-setting').hidden = !DATA.sections.some((section) => section.main.length);
+  byId('colours-label').textContent = !IS_GRID && isLink(DATA.sections[0].pictures[0].picture)
+    ? 'A colour for each component' : 'A colour for each strand';
+  byId('hint').textContent = `${hintText()}${hasSteps ? ' The left and right arrow keys go back and forward.' : ''}`;
+}
+
+function showAll() {
+  showSettings();
+  showStage();
+  showPosition();
+}
+
+
+// ---- moving through the steps ----
+
+function go(index) {
+  const next = Math.max(0, Math.min(items.length - 1, index));
+  if (next === at) return;
+  at = next;
+  if (byId('layout').value === 'all') byId('stage').children[at].scrollIntoView();
+  else showStage();
+  showPosition();
+}
+
+function stopPlaying() {
+  clearInterval(timer);
+  timer = null;
+  byId('play').textContent = 'Play';
+}
+
+function goByHand(index) {
+  stopPlaying();
+  go(index);
+}
+
+function playOn() {
+  go(at + 1);
+  if (at === items.length - 1) stopPlaying();
+}
+
+function togglePlaying() {
+  if (timer !== null) {
+    stopPlaying();
+    return;
+  }
+  if (at === items.length - 1) go(0);
+  timer = setInterval(playOn, PLAY_MILLISECONDS);
+  byId('play').textContent = 'Pause';
+}
+
+function changeDetail() {
+  stopPlaying();
+  const {section} = items[at];
+  items = makeItems(byId('detail').value);
+  at = items.findIndex((item) => item.section === section);
+  if (!IS_GRID) followed = null;    // strands are named by the picture they are in
+  showList();
+}
+
+
+// ---- following an edge through all steps, or a strand through its picture ----
+
+function showFollowed() {
+  for (const group of byId('stage').querySelectorAll('.strand')) {
+    const isFollowed = group.dataset.key === followed;
+    group.classList.toggle('followed', isFollowed);
+    group.setAttribute('aria-pressed', isFollowed);
+  }
+  if (!IS_GRID) return;
+  for (const figure of byId('stage').querySelectorAll('figure')) {
+    figure.querySelector('.gone').hidden = followed === null || figure.querySelector('.followed') !== null;
+  }
+}
+
+function follow(group) {
+  followed = group.dataset.key === followed ? null : group.dataset.key;
+  showFollowed();
+}
+
+function focusNeighbour(group, step) {
+  const strands = [...group.parentNode.querySelectorAll('.strand')];
+  const next = strands[(strands.indexOf(group) + step + strands.length) % strands.length];
+  group.setAttribute('tabindex', -1);
+  next.setAttribute('tabindex', 0);
+  next.focus();
+}
+
+function strandKey(event, group) {
+  const actions = {
+    ArrowDown: () => focusNeighbour(group, 1), ArrowUp: () => focusNeighbour(group, -1),
+    Enter: () => follow(group), ' ': () => follow(group),
+  };
+  if (!(event.key in actions)) return;
+  event.preventDefault();
+  actions[event.key]();
+}
+
+function pageKey(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.matches?.('select, input[type="range"]')) return;
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+  event.preventDefault();
+  goByHand(event.key === 'ArrowRight' ? at + 1 : at - 1);
+}
+
+
+// ---- start ----
+
+byId('title').textContent = DATA.title;
+byId('answer').textContent = DATA.answer;
+byId('back').addEventListener('click', () => goByHand(at - 1));
+byId('next').addEventListener('click', () => goByHand(at + 1));
+byId('play').addEventListener('click', togglePlaying);
+byId('list').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (button) goByHand(Number(button.dataset.index));
+});
+byId('stage').addEventListener('click', (event) => {
+  const group = event.target.closest('.strand');
+  if (group) follow(group);
+});
+byId('stage').addEventListener('keydown', (event) => {
+  const group = event.target.closest('.strand');
+  if (group) strandKey(event, group);
+});
+byId('settings').addEventListener('input', (event) => {
+  if (event.target === byId('detail')) changeDetail();
+  showAll();
+});
+document.addEventListener('keydown', pageKey);
+items = makeItems('small');
+showList();
+showAll();
+</script>
+</body>
+</html>

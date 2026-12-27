@@ -73,6 +73,7 @@ the log messages, which the code prints for every step:
     - [2.8 Testing for a trivial symmetry group](#28-testing-for-a-trivial-symmetry-group)
     - [2.9 Transverse knots, braids and augmentation numbers](#29-transverse-knots-braids-and-augmentation-numbers)
     - [2.10 Transverse links](#210-transverse-links)
+    - [2.11 The moves behind an answer, step by step](#211-the-moves-behind-an-answer-step-by-step)
 3. [Maslov potentials and gradings](#3-maslov-potentials-and-gradings)
     - [3.1 The Maslov potential](#31-the-maslov-potential)
     - [3.2 Gradings of chords](#32-gradings-of-chords)
@@ -703,7 +704,7 @@ apart.
 **Checking an answer.** `check_certificate` replays the links behind an answer, without a search: the stabilizations and
 their types, each exchange move, and that the chains join the right grids. For rule 3 it does not compute the exchange
 class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group. A plat is converted to its
-grid again.
+grid again. `compare_legendrian_knots` does not call it. Section 2.11 shows the moves one at a time.
 
 ### 2.8 Testing for a trivial symmetry group
 
@@ -1369,6 +1370,95 @@ reported as an error.
   conjugate or a search without a chain.
 - **`left_out`** has for each of the two links the places $`(p, l, m)`$ at which its number was needed and took more
   than `max_steps`. Such a number excludes no order.
+
+### 2.11 The moves behind an answer, step by step
+
+`move_steps.py` shows the moves behind an answer of sections 2.7, 2.9 and 2.10. `describe_steps` takes the two diagrams
+and the answer, and returns sections of steps. Each step has a move, sentences about it, and a picture before and after
+it. `save_steps` writes them as one HTML file. This adds no mathematics and changes no answer. DS, NT and BM2 are the
+papers of sections 2.7 and 2.9.
+
+These answers have moves:
+
+- `'same'` for Legendrian knots: the chain of links of type I.
+- `'different'` for them by Theorem 4.2: the links of type I from the first grid to $`A`$ and from the second to $`B`$,
+  and the links of type II from $`A`$ to $`B`$.
+- `'same'` for transverse knots and links: the conjugation, or the chain of braid moves.
+- `'different'` for transverse knots by a negative flype: a conjugation to one side of the flype, the flype, and a
+  conjugation from its other side. The flype has a warning that it is not a transverse isotopy.
+
+All others, such as `'undecided'` and a `'different'` by a number, raise `ValueError`.
+
+**Grids.** The grids on the path of a link are stored up to translation, so two neighbours on it can look quite
+different. Here one grid is drawn and changed, and each picture differs from the one before only by the move:
+
+- Every column and every row has a name that moves along with it. A stabilization gives new names to one column and one
+  row. So an edge can be followed through all steps.
+- Each exchange move on the path becomes a swap of two neighbouring columns or rows of the drawn grid. If only the first
+  and the last one will do, a shift by one puts them side by side before.
+- A link gives its stabilizations for its grids as they are stored. A shift brings the drawn grid to that position. The
+  stabilizations of the first grid are made, and those of the second are undone in reverse order.
+
+A shift is a cyclic permutation of the columns and of the rows. It keeps the Legendrian knot (Ozsváth, Szabó and
+Thurston, Lemma 4.3 and Proposition 4.4).
+
+**Braids.** The pictures are words, whose closures are meant. They start at the shortened braids. A conjugation by
+$`c`$ gives $`c^{-1} X c`$, and with a long $`c`$ this explains little. So `_single_moves` looks for a path of small
+moves from one word to the other:
+
+- It goes from both ends at once, breadth first, through words up to rotation. A move is one relation of the braid
+  group at any place of the closed word, or turning the braid over, which is conjugation by the half twist. From each
+  end, relations can leave out a pair $`\sigma_i^{\pm 1} \sigma_i^{\mp 1}`$, but never put one in. Read from the first
+  word to the second, the moves of the second side go backwards, so there such a pair can appear.
+- The pictures show words with a beginning. So where a relation goes across the place at which the closed braid is cut
+  open, and at the end, some crossings slide around the closed braid. This is a conjugation too.
+- The search can end without a path: when no side has new words, or when the two sides have seen `MAX_PICTURE_WORDS`
+  $`= 20{,}000`$ words. Then the conjugation is shown in one step, and the page says so. This does not touch the answer:
+  the conjugating braid is known, and the step is checked with it.
+
+A stabilization and a destabilization are one step each. If the word has to be written in another way for them, the same
+search looks for the small moves. Where small moves are shown, the page can also show the larger steps alone.
+
+**Links.** A path of small moves conjugates the first braid to the second one, but not always by the braid of the
+answer. Two such braids can send the components of a link to different places, and then the pictures would contradict
+`order` (section 2.10). So the search keeps the component of each strand at the left edge with every word, and a path
+has to end at the right word with the right components. In the next example, turning the braid over already gives the
+second word. But only with the slide do the components go where the answer sends them:
+
+```pycon
+>>> from legendrian_links.move_steps import describe_steps
+>>> first, second = Braid(3, (2, 2)), Braid(3, (1, 1))
+>>> result = compare_transverse_links(first, second)
+>>> result.verdict, result.order
+('same', (2, 0, 1))
+>>> _, section = describe_steps(first, second, result)
+>>> [(step.title, step.after.word, step.after.components) for step in section.steps]
+[('Turn the braid over', (1, 1), (2, 1, 0)), ('Slide 1 crossing around', (1, 1), (1, 2, 0))]
+
+```
+
+At the end the first strand belongs to component 1, the second to component 2 and the third to component 0. This is
+`order`: it sends component 0 to component 2, 1 to 0, and 2 to 1. In the pictures a component keeps its letter and its
+colour, also where its number changes.
+
+**The checks.** `compare_legendrian_knots` does not replay its links before it answers. `describe_steps` checks the
+certificate for all answers, before it makes the steps:
+
+- For Legendrian knots by `check_certificate`. For Theorem 4.2 it also lists the exchange class of $`A`$ again and
+  checks its size, and that $`B`$ is not in it.
+- For a conjugation or a chain of braid moves by `check_braid_moves`, and for links it compares `order` with the moves.
+- For a negative flype it asks `compare_closed_3_braids` again, and checks the two conjugations with `same_braid`.
+
+If this fails, the answer does not belong to the two diagrams, and `describe_steps` raises `ValueError`. Then it checks
+each step by its two pictures: that it starts where the one before it ends, that the picture after it is what the move
+makes of the one before, with the numbers that the sentences name, and that the last step ends at the right diagram. For
+grids, steps of type I have to keep tb and rot of $`L_+`$, and steps of type II those of $`L_-`$. Braids are compared by
+`same_braid`, and each step has to keep the self-linking and linking numbers of the components. A step that fails is
+reported as an error. `save_steps` opens the file only after all this.
+
+**What this proves.** For `'same'` the moves are the proof, together with the theorems that the page names. A
+`'different'` also rests on a theorem: on DS, Theorem 4.2, or on BM2, Theorem 3. For Theorem 4.2 it rests on the
+caller's word that the symmetry group is trivial too, which nothing here checks.
 
 ## 3. Maslov potentials and gradings
 
@@ -5217,6 +5307,7 @@ All paths are under `src/legendrian_links/`.
 | `cobordisms.py` | `cobordism_test`, which looks for a published reason why there is no exact Lagrangian cobordism of Maslov number 0 from one Legendrian knot up to another, with its five tests (section 7.4). |
 | `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, `same_braid`, `braid_conjugacy`, `find_braid_moves`, `check_braid_moves`, `compare_closed_3_braids` and `compare_transverse_knots` (section 2.9). |
 | `transverse_links.py` | The same for links: `transverse_link_pushoff`, the augmentation numbers with one $`\lambda`$ and one $`\mu`$ for each component, and `compare_transverse_links`, which goes through the orders of the components (section 2.10). |
+| `move_steps.py` | The moves behind an answer of the comparisons of Legendrian and transverse knots, one step at a time: `describe_steps`, and `save_steps`, which writes them as an HTML page with the template `data/move_steps.html` (section 2.11). |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
@@ -5352,6 +5443,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Braid moves (section 2.9) | the steps of the swap by normal forms and by the free group; chains with one wrong step; a chain by hand between 3 and 2 strands; braids and grids of the same row of Ng's table, and the two braids of a row, which never get a chain; closed 3-braids with a flype against Birman and Menasco's Theorem 3; random braids and what random steps make of them; augmentation numbers, which never differ along a chain; limits and refusals | `test_braid_moves.py` |
 | Closed 3-braids (section 2.9) | the symbols, Table II, Lemma 1 and Table III of Birman and Menasco; symbols against the search for a conjugation; all flype forms with small entries; the classes of all words with at most 8 letters; chains of braid moves, Alexander polynomials and augmentation numbers of the pairs that a flype joins; braids on 1 and 2 strands; a knot that is not invertible; contradictions, which are errors; limits and refusals | `test_three_braids.py`, `test_transverse.py` |
 | Transverse links (section 2.10) | the matrices printed in EENS, pp. 20 and 21, and $`\phi_B(A) = \Phi^L_B A\, \Phi^R_B`$; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; the equations of augmentation varieties of links printed by Aganagic, Ekholm, Ng and Vafa; the numbers of section 2.9 for knots; conjugations, rotations, stabilizations and grid moves, with the components followed; every choice of the leading strands; exchanges of the components of torus links; the comparison against all numbers in all orders; the order of the components that a conjugating braid or a chain of braid moves gives, against all numbers; $`sl = tb - rot`$ and the linking numbers on links of the atlas; limits and refusals | `test_transverse_links.py` |
+| The moves behind an answer (section 2.11) | each step carried out again from the numbers of its move; the sentences for moves with known numbers; the edges, tb and rot of the grids and the words and components of the braids after every move; the grids of Dynnikov and Shastin's section 7 and of Ng's table; links on which a shorter way sends the components elsewhere; steps and certificates with one wrong number; the data read back from the page, and its script in Node (skipped without Node) | `test_move_steps.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
@@ -5545,6 +5637,11 @@ section, but readers jumping between sections should watch for these.
   `'different'` it also uses only the hat version in degree 0, leaves out and lists the numbers that need more than
   `max_steps`, and refuses plats with 1-handles. Its relations come from the whole word and not from two halves of it as
   those for knots, so they can be much larger. There are $`(p - 1)^{2r}`$ numbers for $`r`$ components (section 2.10).
+- **The moves behind an answer.** `describe_steps` and `save_steps` show only answers that rest on moves, and raise
+  `ValueError` for `'undecided'` and for a `'different'` by numbers or by knot types. The search for small moves between
+  two words can end without a path, and then the page shows one large step. The moves need not be the fewest ones. The
+  conversion of a plat to a grid, the braid of a grid and the shortening of a braid are described in words, not shown as
+  steps (section 2.11).
 - **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
   none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
   number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are
