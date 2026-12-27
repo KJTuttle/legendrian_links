@@ -257,6 +257,70 @@ def braid_conjugacy(first: Braid, second: Braid, max_steps: int = MAX_CONJUGACY_
     return BraidConjugacy('conjugate', first, second, by)
 
 
+# ---- braid moves ----
+
+@dataclass(frozen=True)
+class BraidMove:
+    """One step of a chain of braids that all have the same transverse closure (NT, Proposition 4), as find_braid_moves
+    returns it and check_braid_moves checks it."""
+    kind: Literal['conjugation', 'stabilization', 'destabilization']
+    braid: Braid    # after the step
+    by: Braid | None = None    # for a conjugation, a braid with by^(-1) before by = after
+
+
+def _is_stabilization(smaller: Braid, larger: Braid) -> bool:
+    """Whether the second braid is B sigma_n on n + 1 strands, for the first braid B on n strands."""
+    n = smaller.n_strands
+    return larger.n_strands == n + 1 and same_braid(Braid(n + 1, (*smaller.word, n)), larger)
+
+
+def _is_right(before: Braid, move: BraidMove) -> bool:
+    """Whether a step leads from the braid before it to its own braid."""
+    if move.kind == 'conjugation':
+        return (move.by is not None and move.by.n_strands == before.n_strands
+                and same_braid(_conjugated_by(before, move.by), move.braid))
+    if move.by is not None:
+        return False
+    if move.kind == 'stabilization':
+        return _is_stabilization(before, move.braid)
+    return move.kind == 'destabilization' and _is_stabilization(move.braid, before)
+
+
+def check_braid_moves(first: Braid, second: Braid, moves: Sequence[BraidMove]) -> bool:
+    """Check a chain of steps from one braid to another, step by step and without a search. If it is right, the two
+    braids have the same transverse closure, which can be a link (NT, Proposition 4 and p. 1).
+
+    - A conjugation needs a braid by on as many strands with by^(-1) before by = after.
+    - A stabilization from a braid B on n strands leads to B sigma_n on n + 1 strands.
+    - A destabilization is a stabilization the other way round.
+
+    Braids are compared by same_braid, and not by their words. The last braid must be the same braid as second. An empty
+    chain is right if first and second are the same braid. Anything else gives False.
+
+    Raises TypeError if first or second is not a Braid, if moves is not a sequence of BraidMoves, or if the braid or the
+    by of one of them is of another type.
+
+    >>> first, second = Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))
+    >>> moves = [BraidMove('conjugation', Braid(3, (1, 1, 1, 2)), by=Braid(3, (-2,))),
+    ...          BraidMove('destabilization', second)]
+    >>> check_braid_moves(first, second, moves), check_braid_moves(first, second, moves[1:])
+    (True, False)
+    """
+    if not isinstance(moves, Sequence):
+        raise TypeError(f"moves must be a sequence of BraidMoves, not {type(moves).__name__}")
+    for move in moves:
+        if not isinstance(move, BraidMove):
+            raise TypeError(f"Expected a BraidMove, not {type(move).__name__}")
+    for braid in (first, second, *(move.braid for move in moves), *(move.by for move in moves if move.by is not None)):
+        _check_braid(braid)
+    here = first
+    for move in moves:
+        if not _is_right(here, move):
+            return False
+        here = move.braid
+    return same_braid(here, second)
+
+
 # ---- shorter words ----
 
 def _cancelling_pair(word: tuple[int, ...]) -> tuple[int, int] | None:
