@@ -44,6 +44,7 @@ from typing import Literal
 
 from sympy import isprime
 
+from .algebra.braid_conjugacy import normal_form
 from .algebra.transverse_homology import StepLimitError, TransverseHomology
 from .algebra.transverse_link_homology import crossing_signs, strand_components
 from .grid_diagrams import GridDiagram
@@ -58,7 +59,8 @@ MAX_STEPS = 5_000_000    # the default of max_steps
 @dataclass(frozen=True)
 class Braid:
     """A braid on n_strands strands, given by a word as in the module docstring. The word may be given as any sequence
-    and is stored as a tuple. Two Braids are equal if the words are, which is less than being the same braid.
+    and is stored as a tuple. Two Braids are equal if the words are, which is less than being the same braid (see
+    same_braid).
 
     The components of the closure are numbered from 0 by their first strands, counted from the top at the left edge:
     component 0 has strand 1, component 1 the first strand that is not in component 0, and so on.
@@ -171,6 +173,22 @@ def _check_knot(braid: Braid) -> None:
     _check_braid(braid)
     if braid.n_components != 1:
         raise ValueError(f"The closure of the braid has {braid.n_components} components, and only knots are supported")
+
+
+# ---- equal braids ----
+
+def same_braid(first: Braid, second: Braid) -> bool:
+    """Whether two Braids are the same braid: they have as many strands, and the relations of the braid group lead from
+    one word to the other. This is decided by the normal form in algebra/braid_conjugacy.py. == compares the words only.
+
+    Raises TypeError for anything but two Braids.
+
+    >>> same_braid(Braid(3, (1, 2, 1)), Braid(3, (2, 1, 2))), Braid(3, (1, 2, 1)) == Braid(3, (2, 1, 2))
+    (True, False)
+    """
+    for braid in (first, second):
+        _check_braid(braid)
+    return normal_form(first.n_strands, first.word) == normal_form(second.n_strands, second.word)
 
 
 # ---- shorter words ----
