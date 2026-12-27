@@ -597,8 +597,10 @@ function hintText() {
   if (!IS_GRID) {
     const first = DATA.sections[0].pictures[0].picture;
     const names = isLink(first)
-      ? `${strandName(first, 1)} is the strand of component ${first.names[1]} that starts in place 2 from the top.`
-      : 'The numbers at both ends name the strands by their places at the left edge.';
+      ? `${strandName(first, 1)} is the strand of component ${first.names[1]} that starts in place 2 from the top. `
+        + 'The numbers start again in each picture, but a component keeps its letter and its colour.'
+      : 'The numbers at both ends name the strands by their places at the left edge. '
+        + 'Numbers and colours start again in each picture, so a strand can change its colour after a slide or a turn.';
     return `The braid runs from left to right. To close it, each place at the right edge is joined to the same place at the `
       + `left edge. ${names} Click on a strand to follow it through this picture. ${keys} a strand, and Enter follows it.`;
   }

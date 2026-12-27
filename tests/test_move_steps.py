@@ -36,7 +36,14 @@ from legendrian_links.grid_equivalence import (
     compare_legendrian_knots,
     find_link,
 )
-from legendrian_links.grid_moves import CORNERS, destabilizations, exchange_moves, normal_form, stabilize
+from legendrian_links.grid_moves import (
+    CORNERS,
+    destabilizations,
+    exchange_class,
+    exchange_moves,
+    normal_form,
+    stabilize,
+)
 from legendrian_links.knot_diagrams import knot_grid
 from legendrian_links.move_steps import (
     BraidPicture,
@@ -247,8 +254,13 @@ class TestGridSteps(GridChecks):
         overview, section = describe_steps(*FIGURE_EIGHT_PLATS, comparison)
         self.check_section(section)
         self.check_ends(section, *map(knot_grid, FIGURE_EIGHT_PLATS))
-        self.assertEqual(len(overview.text), 2)
-        self.assertTrue(all('was given as a plat' in text for text in overview.text))
+        grid = diagram(knot_grid(FIGURE_EIGHT_PLATS[1]))
+        rest = ("was turned into the grid shown here, whose front is that of the plat, up to an isotopy of the plane "
+                "that keeps it a front.")
+        self.assertEqual(overview.text, (f"Both diagrams were given as plats. Each {rest}",))
+        for pair, which in (((FIGURE_EIGHT_PLATS[0], grid), 'first'), ((grid, FIGURE_EIGHT_PLATS[0]), 'second')):
+            overview, _ = describe_steps(*pair, compare_legendrian_knots(*pair))
+            self.assertEqual(overview.text, (f"The {which} diagram was given as a plat. It {rest}",))
 
     def test_theorem_4_2(self):
         comparison = compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)
@@ -269,7 +281,12 @@ class TestGridSteps(GridChecks):
         self.check_names(to_a, a_to_b)
         self.assertIn('L− is Legendrian for the mirror image', a_to_b.text[0])
         self.assertIn('columns in reverse order', a_to_b.text[1])
-        self.assertIn('exchange moves reach from A only A itself. B is not among them', overview.text[-2])
+        self.assertEqual(overview.text[1], (
+            "A grid gives two Legendrian knots, L+ and L−. L+ is the knot of its front, the one that is compared here. "
+            "L− is explained in the section “From A to B”."))
+        self.assertEqual(a_to_b.name, 'From A to B')
+        self.assertNotIn('L−', overview.text[0])
+        self.assertTrue(overview.text[2].endswith('up to shifts, no exchange move leads from A to another grid.'))
         self.assertIn('The user stated that it is, and the program did not check it', overview.text[-1])
         # A stabilization of type II changes tb of L+
         self.assertGreater(len({step.after.classical for step in a_to_b.steps}), 1)
@@ -286,6 +303,15 @@ class TestGridSteps(GridChecks):
                          [knot_grid(grid) for grid in grids])
         self.check_section(a_to_b)
         self.check_ends(a_to_b, *map(knot_grid, grids))
+
+    def test_larger_exchange_class(self):
+        grids = [diagram(DS_GRIDS[name]) for name in ('9_45 2R', '9_45 3R')]    # DS, Proposition 7.4
+        comparison = compare_legendrian_knots(*grids, trivial_symmetry=True)
+        n_grids = len(exchange_class(*comparison.certificate.grid_a))
+        self.assertGreater(n_grids, 1)
+        overview, *_ = describe_steps(*grids, comparison)
+        self.assertIn(f'up to shifts, exchange moves reach from A {n_grids} grids, with A itself, and the program '
+                      'lists them all. B is not among them.', overview.text[1])
 
     def test_names_from_section_to_section(self):
         """A column that is gone in the section to A does not give its name to a new one on the way to B."""
@@ -602,6 +628,8 @@ class TestBraidSteps(BraidChecks):
             self.assertEqual(len(flypes), 1)
             self.assertIn('not a transverse isotopy', flypes[0].warning)
             self.assertIn('arXiv:0802.1072v2, Theorem 3', flypes[0].warning)
+            self.assertEqual(flypes[0].text[1], (
+                'This flype keeps the knot type (Birman and Menasco, arXiv:0802.1072v2, Theorem 3).'))
             self.assertFalse(any(step.warning for section in sections for step in section.steps if step not in flypes))
         self.assertEqual(kinds[0], [FlypeMove])
         self.assertEqual(flypes[0].text[0].split(' and ε')[0], 'The word is σ₁ᵘ σ₂ᵛ σ₁ʷ σ₂ᵋ with u = 3, v = −2, w = 2')
@@ -636,6 +664,34 @@ class TestBraidSteps(BraidChecks):
         self.assertIn('was given as a plat. The program turned it into a grid of the same Legendrian knot',
                       sections[0].text[0])
         self.check_sections(braid, braid, sections)
+
+    def test_two_diagrams_of_one_kind(self):
+        """What was done with both diagrams is said once, with the words of both braids."""
+        grids = [diagram(knot_grid(plat)) for plat in FIGURE_EIGHT_PLATS]
+        longer = Braid(4, (1, 1, 2, 2, 1, 2, 3)), Braid(4, (2, 1, 1, 2, 2, 1, 3))
+        larger = diagram(stabilize(*knot_grid(GRID_9_44), 3, 'SW'))    # its braid is shortened, the other one is not
+        for pair, start in (
+                ((GRID_9_44, larger), 'Both diagrams were given as grids.'),
+                ((larger, GRID_9_44), 'Both diagrams were given as grids.'),
+                (grids, 'Both diagrams were given as grids. Each stands for'),
+                (FIGURE_EIGHT_PLATS, 'Both diagrams were given as plats. The program turned each into a grid'),
+                (longer, 'The two braids were given as σ₁² σ₂² σ₁ σ₂ σ₃ on 4 strands and as σ₂ σ₁² σ₂² σ₁ σ₃ on 4 ')):
+            overview, *_ = describe_steps(*pair, compare_transverse_knots(*pair))
+            text = overview.text[0]
+            self.assertTrue(text.startswith(start), text)
+            given = [knot if isinstance(knot, Braid) else transverse_pushoff(knot) for knot in pair]
+            shortened = [braid.shortened() for braid in given]
+            place = 0
+            for braid in (*given, *(short for braid, short in zip(given, shortened, strict=True) if braid != short)):
+                place = text.index(f'{word_name(braid.word)} on {braid.n_strands} strands', place) + 1
+            for once in ('pushoff', 'Shortening keeps', 'was given as'):
+                self.assertFalse(any(once in other for other in overview.text[1:]))
+                self.assertLessEqual(text.count(once), 1)
+            changed = [braid != short for braid, short in zip(given, shortened, strict=True)]
+            what = {(True, True): 'both braids', (True, False): 'the first braid', (False, True): 'the second braid'}
+            self.assertEqual('Shortening keeps' in text, any(changed))
+            if any(changed):
+                self.assertIn(f'The program shortened {what[tuple(changed)]} before it compared.', text)
 
     def test_limit(self):
         """Without a path of single moves a conjugation is one step, and the section says so."""

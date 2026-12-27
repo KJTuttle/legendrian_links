@@ -225,6 +225,14 @@ function checkFollowing() {
   assert.deepEqual(followed(), []);
 }
 
+// The colours of the strands of a knot start again in each picture, and those of components do not
+function checkHint() {
+  const hint = byId('hint').textContent;
+  const isLink = !isGrid && new Set(data.sections[0].pictures[0].picture.components).size > 1;
+  assert.equal(hint.includes('so a strand can change its colour after a slide or a turn'), !isGrid && !isLink);
+  assert.equal(hint.includes('a component keeps its letter and its colour'), isLink);
+}
+
 function checkSettings(hasSteps) {
   const shown = (id) => !byId(id).hidden;
   assert.deepEqual(['view', 'numbers', 'arrows', 'colours'].map((name) => shown(`${name}-setting`)), [isGrid, isGrid, isGrid, !isGrid]);
@@ -237,6 +245,7 @@ assert.equal(byId('title').textContent, data.title);
 assert.equal(byId('answer').textContent, data.answer);
 const hasSteps = data.sections.some((section) => section.steps.length);
 checkSettings(hasSteps);
+checkHint();
 checkSteps(false);
 checkFollowing();
 if (hasSteps) checkPlay();

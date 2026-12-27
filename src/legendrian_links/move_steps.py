@@ -663,7 +663,7 @@ def _word_text(move: WordMove, noun: str) -> tuple[str, tuple[str, ...]]:
             return f"A {sign} flype", (
                 f"The word is σ₁ᵘ σ₂ᵛ σ₁ʷ σ₂ᵋ with u = {_signed(u)}, v = {_signed(v)}, w = {_signed(w)} and "
                 f"ε = {_signed(e)}. The flype turns a part of the diagram over. In the word the blocks u and w change "
-                f"places.", "A flype keeps the knot type.")
+                f"places.", f"This flype keeps the knot type ({BIRMAN_MENASCO}, Theorem 3).")
 
 
 # ---- the search for single moves ----
@@ -1045,6 +1045,7 @@ def _check_grid_section(section: Section, start: GridPicture, end: GridPicture) 
 
 # ---- comparisons of Legendrian knots ----
 
+A_TO_B = 'From A to B'    # the name of the section that has the explanation
 L_PLUS_AND_MINUS = (
     "A grid gives two Legendrian knots. L+ is the knot of its front, the one that is compared here. L− is Legendrian "
     f"for the mirror image of the standard contact structure ({DYNNIKOV_SHASTIN}, p. 8). A stabilization of type I "
@@ -1062,12 +1063,15 @@ def _check_belongs(belongs: bool) -> None:
         raise ValueError("The comparison does not belong to the two diagrams: its certificate is not right for them")
 
 
-def _origin(diagram: GridDiagram | PlatDiagram, which: str) -> tuple[str, ...]:
-    """A sentence about where a grid comes from, if it was not given."""
-    if isinstance(diagram, PlatDiagram):
-        return (f"The {which} diagram was given as a plat. It was turned into the grid shown here, whose front is that "
-                f"of the plat, up to an isotopy of the plane that keeps it a front.",)
-    return ()
+def _origins(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram) -> tuple[str, ...]:
+    """A paragraph about where the grids come from, if they were not given."""
+    plats = [which for diagram, which in ((first, 'first'), (second, 'second')) if isinstance(diagram, PlatDiagram)]
+    if not plats:
+        return ()
+    start = ("Both diagrams were given as plats. Each" if len(plats) == 2 else
+             f"The {plats[0]} diagram was given as a plat. It")
+    return (f"{start} was turned into the grid shown here, whose front is that of the plat, up to an isotopy of the "
+            f"plane that keeps it a front.",)
 
 
 def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison) -> tuple[Section, ...]:
@@ -1079,7 +1083,7 @@ def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison
     certificate = comparison.certificate
     grids = knot_grid(first), knot_grid(second)
     start = _drawn(grids[0], 0)
-    origins = (*_origin(first, 'first'), *_origin(second, 'second'))
+    origins = _origins(first, second)
     if isinstance(certificate, Chain):
         section, end, _ = _grid_section('From the first grid to the second', (), start, certificate.links, grids[1],
                                         'the second grid', 'I', start.size)
@@ -1094,7 +1098,7 @@ def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison
         to_a, grid_a, name = _grid_section('From the first grid to A', (
             "These moves keep the first knot, so A is another grid of it.",), start, certificate.first_to_a,
             certificate.grid_a, 'the grid A', 'I', start.size)
-        a_to_b, last, name = _grid_section('From A to B', L_PLUS_AND_MINUS, grid_a, certificate.a_to_b,
+        a_to_b, last, name = _grid_section(A_TO_B, L_PLUS_AND_MINUS, grid_a, certificate.a_to_b,
                                            certificate.grid_b, 'the grid B', 'II', name)
         # The edges of the second knot get names of their own, as they have nothing to do with those above
         end = _drawn(grids[1], name)
@@ -1108,11 +1112,14 @@ def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison
                  "the steps miss A or B")
         sections = [to_a, to_b, a_to_b]
         size = certificate.exchange_class_size
-        reached = "only A itself" if size == 1 else f"{size} grids, with A itself, and the program lists them all"
+        reached = "no exchange move leads from A to another grid." if size == 1 else (
+            f"exchange moves reach from A {size} grids, with A itself, and the program lists them all. B is not among "
+            f"them.")
         origins += (
+            f"A grid gives two Legendrian knots, L+ and L−. L+ is the knot of its front, the one that is compared "
+            f"here. L− is explained in the section “{A_TO_B}”.",
             f"The steps lead from the first grid to a grid A, from the second grid to a grid B, and from A to B. The "
-            f"last ones keep L−, the second Legendrian knot of a grid. A and B are not related by exchange moves: up "
-            f"to shifts, exchange moves reach from A {reached}. B is not among them.",
+            f"last ones keep L−. A and B are not related by exchange moves: up to shifts, {reached}",
             f"If the two knots were the same, A and B would have the same L+ and the same L−, and exchange moves would "
             f"join them ({DYNNIKOV_SHASTIN}, Theorem 4.2). This theorem is about knots whose orientation-preserving "
             f"symmetry group is trivial. The user stated that it is, and the program did not check it. The answer "
@@ -1135,23 +1142,57 @@ def _check_classes(certificate: SeparatedGrids) -> None:
 
 # ---- comparisons of transverse knots and links ----
 
+def _kind(diagram: Diagram) -> str:
+    return 'braid' if isinstance(diagram, Braid) else 'plat' if isinstance(diagram, PlatDiagram) else 'grid'
+
+
+def _on_strands(braid: Braid) -> str:
+    """The word of a braid with its number of strands."""
+    return f"{word_name(braid.word)} on {_counted(braid.n_strands, 'strand')}"
+
+
+def _shortening_text(what: str, result: str, noun: str) -> str:
+    return (f" The program shortened {what} before it compared. {result}. Shortening keeps the transverse {noun}: it "
+            f"uses only relations of the braid group, conjugations and undone positive stabilizations ({NG_THURSTON}, "
+            f"Proposition 4).")
+
+
 def _braid_origin(diagram: Diagram, given: Braid, shortened: Braid, which: str, noun: str) -> tuple[str, ...]:
     """What the program did with a diagram before the steps start, with the word of its braid and the shortened one."""
     if isinstance(diagram, Braid) and given == shortened:
         return ()
-    word = f"{word_name(given.word)} on {_counted(given.n_strands, 'strand')}"
-    if isinstance(diagram, Braid):
-        text = f"The {which} braid was given as {word}."
-    else:
-        kind = "grid" if isinstance(diagram, GridDiagram) else (
-            "plat. The program turned it into a grid of the same Legendrian " + noun + " and made this smaller")
-        text = (f"The {which} diagram was given as a {kind}. It stands for its transverse pushoff, which is the "
-                f"closure of the braid {word} ({NG_THURSTON}, Section 2.4).")
+    text = f"The {which} braid was given as {_on_strands(given)}."
+    if not isinstance(diagram, Braid):
+        smaller = " The program turned it into a grid of the same Legendrian " + noun + " and made this smaller."
+        text = (f"The {which} diagram was given as a {_kind(diagram)}.{smaller if _kind(diagram) == 'plat' else ''} It "
+                f"stands for its transverse pushoff, which is the closure of the braid {_on_strands(given)} "
+                f"({NG_THURSTON}, Section 2.4).")
     if given != shortened:
-        text += (f" The program shortened this braid before it compared. The shortened braid, shown here, is "
-                 f"{word_name(shortened.word)} on {_counted(shortened.n_strands, 'strand')}. Shortening keeps the "
-                 f"transverse {noun}: it uses only relations of the braid group, conjugations and undone positive "
-                 f"stabilizations ({NG_THURSTON}, Proposition 4).")
+        text += _shortening_text('this braid', f"The shortened braid, shown here, is {_on_strands(shortened)}", noun)
+    return (text,)
+
+
+def _braid_origins(diagrams: tuple[Diagram, Diagram], given: tuple[Braid, Braid], shortened: tuple[Braid, Braid],
+                   noun: str) -> tuple[str, ...]:
+    """_braid_origin for both diagrams. If the same was done with both, it is said once."""
+    kind = _kind(diagrams[0])
+    changed = [k for k in (0, 1) if given[k] != shortened[k]]
+    if kind != _kind(diagrams[1]) or (kind == 'braid' and len(changed) < 2):
+        return (*_braid_origin(diagrams[0], given[0], shortened[0], 'first', noun),
+                *_braid_origin(diagrams[1], given[1], shortened[1], 'second', noun))
+    text = f"The two braids were given as {_on_strands(given[0])} and as {_on_strands(given[1])}."
+    if kind != 'braid':
+        smaller = " The program turned each into a grid of the same Legendrian " + noun + " and made this smaller."
+        text = (f"Both diagrams were given as {kind}s.{smaller if kind == 'plat' else ''} Each stands for its "
+                f"transverse pushoff, which is the closure of a braid ({NG_THURSTON}, Section 2.4). The braid of the "
+                f"first one is {_on_strands(given[0])}, and that of the second one is {_on_strands(given[1])}.")
+    if len(changed) == 2:
+        both = f"{_on_strands(shortened[0])} and {_on_strands(shortened[1])}"
+        text += _shortening_text('both braids', f"The shortened braids, shown here, are {both}", noun)
+    elif changed:
+        k, = changed
+        text += _shortening_text(f"the {('first', 'second')[k]} braid",
+                                 f"The shortened braid, shown here, is {_on_strands(shortened[k])}", noun)
     return (text,)
 
 
@@ -1182,7 +1223,7 @@ def _transverse_sections(first: Diagram, second: Diagram, comparison: Transverse
         raise _no_moves(comparison.verdict, comparison.reason.value)
     is_link = isinstance(comparison, TransverseLinkComparison)
     pushoff, noun = (transverse_link_pushoff, 'link') if is_link else (transverse_pushoff, 'knot')
-    given = [diagram if isinstance(diagram, Braid) else pushoff(diagram) for diagram in (first, second)]
+    given = tuple(diagram if isinstance(diagram, Braid) else pushoff(diagram) for diagram in (first, second))
     if not is_link:
         for braid in given:
             _check_knot(braid)
@@ -1221,8 +1262,7 @@ def _transverse_sections(first: Diagram, second: Diagram, comparison: Transverse
         if sections:
             _check_steps([step for steps in way for step in steps], start, end)
     _require(end.braid == braids[1], "the steps do not end at the second braid")
-    text = (*_braid_origin(first, given[0], braids[0], 'first', noun),
-            *_braid_origin(second, given[1], braids[1], 'second', noun))
+    text = _braid_origins((first, second), (given[0], given[1]), braids, noun)
     if start.braid.n_components > 1:
         assert isinstance(comparison, TransverseLinkComparison) and comparison.order is not None
         _require(end._numbers() == dict(enumerate(comparison.order)), "the components do not go where the answer says")
