@@ -66,6 +66,7 @@ from typing import Literal, NamedTuple
 Factor = tuple[int, ...]    # a canonical factor, by its permutation (module docstring)
 
 CACHE_SIZE = 50_000    # the most results that each cache of a function of factors keeps
+BLOCK = 32    # longer words are cut in two for their normal form
 
 
 # ---- canonical factors ----
@@ -254,13 +255,17 @@ def product(n: int, braids: Sequence[NormalForm]) -> NormalForm:
 
 def normal_form(n: int, word: Sequence[int]) -> NormalForm:
     """The normal form of a word on n strands (BKL, pp. 27 and 28). The inverse of sigma_k is delta^(-1) times the left
-    complement of sigma_k, and all powers of delta are moved to the left.
+    complement of sigma_k, and all powers of delta are moved to the left. A long word is the product of its halves,
+    which is faster, since a delta that appears then has fewer factors to pass.
 
     >>> normal_form(3, (1, 2, 1))    # delta sigma_2
     NormalForm(n_strands=3, power=1, factors=((0, 2, 1),))
     >>> normal_form(3, (1, 2, 1)) == normal_form(3, (2, 1, 2))
     True
     """
+    if len(word) > BLOCK:
+        half = len(word) // 2
+        return normal_form(n, word[:half]) * normal_form(n, word[half:])
     letters = []
     for k in word:
         place = abs(k) - 1
@@ -318,16 +323,34 @@ def decycling(X: NormalForm) -> Conjugate:
     return Conjugate(braid, _factor_braid(last).inverse())
 
 
+def _path_product(X: NormalForm, path: Sequence[NormalForm]) -> NormalForm:
+    """A braid that conjugates X to the same braid as the product of the path.
+
+    Cycling around a long circuit gives thousands of factors. X^j b conjugates X to the same braid as b, since X
+    commutes with its powers. So the product is made block by block, and is multiplied with X or X^(-1) while that
+    leaves fewer factors."""
+    n, start, size = X.n_strands, 0, len(X.factors) + 1
+    by = NormalForm(n, 0, ())
+    while start < len(path):
+        by = product(n, (by, *path[start:start + size]))
+        for power in (X, X.inverse()):
+            while len((shorter := power * by).factors) < len(by.factors):
+                by = shorter
+        start += size
+        size = max(size, len(by.factors))
+    return by
+
+
 def _repeated(X: NormalForm, move: Callable[[NormalForm], Conjugate], steps: _Steps) -> Conjugate:
     """The first braid that comes twice when X is moved again and again. inf never goes down under cycling and sup never
     goes up under decycling, so all braids between the two times have the same."""
-    places = {X: 0}
+    start, places = X, {X: 0}
     path: list[NormalForm] = []
     while True:
         steps.take()
         braid, by = move(X)
         if braid in places:
-            return Conjugate(braid, product(X.n_strands, path[:places[braid]]))
+            return Conjugate(braid, _path_product(start, path[:places[braid]]))
         path.append(by)
         places[braid] = len(path)
         X = braid
@@ -429,7 +452,7 @@ def _conjugation(links: Links, target: NormalForm) -> NormalForm:
         braid, s = link
         path.append(NormalForm.of_factors(braid.n_strands, 0, (s,)))    # s can be delta
         link = links[braid]
-    return product(target.n_strands, path[::-1])
+    return _path_product(next(iter(links)), path[::-1])
 
 
 def find_conjugation(first: NormalForm, second: NormalForm, max_steps: int) -> ConjugacySearch:

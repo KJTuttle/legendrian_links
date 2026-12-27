@@ -255,7 +255,7 @@ class TestNormalForm(unittest.TestCase):
         rng = random.Random(3)
         for _ in range(200):
             n = rng.randrange(1, 8)
-            first, second = random_word(rng, n, 25), random_word(rng, n, 25)
+            first, second = random_word(rng, n, 50), random_word(rng, n, 50)    # also longer than conjugacy.BLOCK
             forms = normal_form(n, first), normal_form(n, second)
             for braid, word in ((forms[0], first), (forms[0] * forms[1], first + second),
                                 (forms[0].inverse(), inverse(first))):
@@ -444,6 +444,22 @@ class TestUltraSummitSet(unittest.TestCase):
             for s in rng.choices(canonical_factors(n), k=3):
                 by = NormalForm.of_factors(n, 0, (s,))
                 self.assertEqual(conjugated(braid, s), by.inverse() * braid * by)
+
+    def test_long_paths(self):
+        """200 cyclings and decyclings: the braid that is kept conjugates as their product, and is much shorter."""
+        rng, n_shorter = random.Random(11), 0
+        for _ in range(30):
+            n = rng.randrange(3, 7)
+            start = normal_form(n, random_word(rng, n, 10))
+            for move in (cycling, decycling):
+                braid, path = start, []
+                for _ in range(200):
+                    braid, by = move(braid)
+                    path.append(by)
+                kept = conjugacy._path_product(start, path)
+                self.assertEqual(kept.inverse() * start * kept, braid)
+                n_shorter += 10 * len(kept.factors) < len(conjugacy.product(n, path).factors)
+        self.assertGreater(n_shorter, 30)
 
     def test_bkl_example(self):
         """BKL, p. 30: the same inf, sup and size of the super summit set."""
