@@ -412,6 +412,7 @@ The `lazy...` options skip potentially heavy steps, so you can run them later, o
 For a link in $\mathbb{R}^3$ made with `lazy_disks=True`, `set_lch` builds the LCH DGA by one sweep of the front from left to right. It is exactly the DGA from the disks, with the same signs and $t_j$. On n-copies and other large plats this saves most of the time, because most of their disks are not used by LCH:
 
 ```pycon
+>>> import legendrian_links as ll
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], n_copy=3, lazy_disks=True)
 >>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 ```
@@ -455,7 +456,18 @@ $ python
 ```pycon
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=False, lazy_lch=True, lazy_rsft=True)
 >>> pd.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
->>> pd.lch_dga.differentials
+>>> for generator, differential in pd.lch_dga.differentials.items():
+...     print(generator, '->', differential)
+{1} -> 0
+{2} -> 0
+{3} -> 0
+{4} -> C0_0_1_0 + t_1*C0_0_1_0*{1}/t_0 + t_1*C0_0_1_0*{1}*{2}*{3}/t_0 + t_1*C0_0_1_0*{3}/t_0
+{5} -> 1 + {1} + {3} + {3}*{2}*{1}
+C0_0_1_0 -> 0
+C1_0_0_0 -> 1 + C0_0_1_0*C1_1_0_0
+C1_0_1_0 -> C0_0_1_0*C1_1_1_0 + C1_0_0_0*C0_0_1_0
+C1_1_0_0 -> 0
+C1_1_1_0 -> 1 + C1_1_0_0*C0_0_1_0
 ```
 
 ### Checking a DGA
@@ -511,12 +523,10 @@ $ python
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=1, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
 >>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 >>> pd.lch_dga.set_augmentations(decompress=False)
-2026-12-13 17:35:36,015|legendrian_links.utils:30|INFO|Starting execution set_augmentations
-2026-12-13 17:35:36,021|legendrian_links.algebra.dga:576|INFO|Found 8 compressed augmentations of DGA
-2026-12-13 17:35:36,021|legendrian_links.algebra.dga:581|INFO|Found 21 (uncompressed) augmentations of DGA
-2026-12-13 17:35:36,021|legendrian_links.utils:32|INFO|Ending execution set_augmentations
 >>> pd.lch_dga.decompress_augmentations()
 ```
+
+`set_augmentations` logs both counts: here 8 compressed augmentations, which stand for 21 augmentations.
 
 Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. `DGA.homotopy_cardinality`, `rulings.nrss_check` and `rulings.nrss_check_link` need every augmentation, so they then refuse with a `ValueError`. After loading a pickle, `has_all_polynomials()` says whether its polynomials are for every augmentation. Which ones `fill_na` keeps depends on the variables that the search left free, and that can differ between platforms. Set `aug_fill_na` before the search for a subset that is the same everywhere. Here `fill_na` keeps 8 of the 21:
 
@@ -697,9 +707,12 @@ True
 
 ### Baues–Lemaire cylinder
 
-The cylinder needs a DGA over $\mathbb{Z}/2$, such as the (2, 5) torus knot `pd` of [Many augmentations](#many-augmentations-compressed-representations) (`n_copy=1`, default `coeff_mod=2`). It uses the DGA, not the augmentations, so the `fill_na` subset does not matter:
+The cylinder needs a DGA over $\mathbb{Z}/2$ (`coeff_mod=2`, the default), such as that of the (2, 5) torus knot. It uses the DGA, not the augmentations, so they need not be computed:
 
 ```pycon
+>>> import legendrian_links as ll
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1, 1, 1])
+>>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 >>> cyl = pd.lch_dga.get_cylinder()
 ```
 
