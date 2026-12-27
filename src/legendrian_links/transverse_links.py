@@ -14,10 +14,12 @@ transverse links are different if no numbering of the components of the second o
 linking numbers and augmentation numbers of the first one, all with the same numbering and for all primes at once.
 Different numbers under one numbering prove nothing if another one fits, and equal numbers prove nothing.
 
-Conjugate braids have the same transverse closure, for links too (NT, Proposition 4 and p. 1), and the conjugating braid
-says which component goes to which.
+Conjugate braids have the same transverse closure, for links too (NT, Proposition 4 and p. 1), and so have braids that a
+chain of conjugations and positive stabilizations joins (transverse.find_braid_moves). The conjugating braids say which
+component goes to which.
 
-compare_transverse_links looks for a conjugation of the braids and then for a difference. Its answer is 'same',
+compare_transverse_links looks for a conjugation of the braids, then for a difference, and then for such a chain. Its
+answer is 'same',
 'different' or 'undecided', and 'undecided' does not mean that the links are the same.
 
 The positive transverse pushoff of a Legendrian link given by a grid is the closure of the braid of the grid (NT,
@@ -45,9 +47,11 @@ from .knot_diagrams import link_grid
 from .plat_diagram import PlatDiagram
 from .transverse import (
     MAX_CONJUGACY_STEPS,
+    MAX_MOVE_STEPS,
     MAX_STEPS,
     Braid,
     BraidConjugacy,
+    BraidMove,
     _check_braid,
     _check_nonzero,
     _check_prime,
@@ -55,6 +59,7 @@ from .transverse import (
     _check_steps,
     _pushoff_braid,
     braid_conjugacy,
+    find_braid_moves,
 )
 
 Values = tuple[int, ...]    # one value for each component
@@ -162,6 +167,7 @@ class TransverseLinkReason(Enum):
     COMPONENTS = 'the numbers of components differ'
     LINKING = 'no numbering of the components fits the self-linking and linking numbers'
     CONJUGATE_BRAIDS = 'the shortened braids are conjugate'
+    BRAID_MOVES = 'conjugations and positive stabilizations lead from one shortened braid to the other'
     AUGMENTATION_NUMBERS = 'every numbering that fits these has an augmentation number that differs'
     NO_DIFFERENCE = 'no difference was found, which does not mean that the transverse links are the same'
 
@@ -192,6 +198,8 @@ class TransverseLinkComparison:
     conjugacy: BraidConjugacy | None = None
     # For 'same': order[i] is the component of the second link that component i of the first one goes to
     order: tuple[int, ...] | None = None
+    # For BRAID_MOVES, the chain of find_braid_moves from the first shortened braid to the second one
+    moves: tuple[BraidMove, ...] | None = None
 
 
 class _KnownNumbers:
@@ -253,9 +261,23 @@ def _order_from(first: Braid, second: Braid, by: Braid) -> tuple[int, ...]:
     return tuple(order)
 
 
+def _order_along(first: Braid, moves: Sequence[BraidMove]) -> tuple[int, ...]:
+    """The order of the components that a chain of moves from a braid gives. A positive stabilization adds strand n + 1
+    to the component of strand n. So the first strands of the components stay the same, and with them their numbers. The
+    same holds backwards for a destabilization. Only the conjugations change the numbers."""
+    order, here = tuple(range(first.n_components)), first
+    for move in moves:
+        if move.by is not None:
+            step = _order_from(here, move.braid, move.by)
+            order = tuple(step[component] for component in order)
+        here = move.braid
+    return order
+
+
 def compare_transverse_links(first: Braid | GridDiagram | PlatDiagram, second: Braid | GridDiagram | PlatDiagram,
                              primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS,
-                             max_conjugacy_steps: int = MAX_CONJUGACY_STEPS) -> TransverseLinkComparison:
+                             max_conjugacy_steps: int = MAX_CONJUGACY_STEPS,
+                             max_move_steps: int = MAX_MOVE_STEPS) -> TransverseLinkComparison:
     """Try to decide whether two transverse links are transversely isotopic. A Braid stands for its closure, and a
     GridDiagram or a PlatDiagram for the positive transverse pushoff of its oriented Legendrian link
     (transverse_link_pushoff).
@@ -269,30 +291,35 @@ def compare_transverse_links(first: Braid | GridDiagram | PlatDiagram, second: B
       Then the links are the same;
     - otherwise, for each p in primes, from the smallest on, and for each order that is left, go through the
       augmentation numbers of the first link, for lams and then mus in order, with those of the second link at the same
-      values sent along. The first difference removes the order.
+      values sent along. The first difference removes the order;
+    - if an order is left, look for a chain of conjugations, positive stabilizations and destabilizations from one
+      shortened braid to the other (find_braid_moves). If one is found, the links are the same.
 
     The answer:
 
-    - 'same' means that the links are transversely isotopic. The conjugating braid is conjugacy.by, for the shortened
-      braids. order says which component goes to which: order[i] is the component of the second link for component i of
-      the first one. Other orders can be possible too. If both links are pushoffs, the oriented Legendrian links become
-      Legendrian isotopic after enough negative stabilizations of both (NT, p. 6). They need not be Legendrian isotopic
-      themselves.
+    - 'same' means that the links are transversely isotopic. The reason is CONJUGATE_BRAIDS or BRAID_MOVES. The
+      conjugating braid is conjugacy.by, for the shortened braids. The chain is moves, and check_braid_moves(*braids,
+      moves) checks it. order says which component goes to which: order[i] is the component of the second link for
+      component i of the first one. Other orders can be possible too. If both links are pushoffs, the oriented
+      Legendrian links become Legendrian isotopic after enough negative stabilizations of both (NT, p. 6). They need not
+      be Legendrian isotopic themselves.
     - 'different' means that no order is left, so the transverse links are different. It does not say whether they are
       the same as topological links. If both are pushoffs, the oriented Legendrian links are different too.
     - 'undecided' means that neither was shown. Braids that are not conjugate can still have the same transverse
-      closure, so 'not conjugate' in conjugacy never makes the links 'different'.
+      closure, and the search for a chain can miss one. So neither 'not conjugate' in conjugacy nor a search without a
+      chain makes the links 'different'.
 
     A number that needs more than max_steps removes no order, and left_out lists its place. After an order is removed
     its other places are not tried, so left_out has only the places that were needed. Exchanging the two links gives the
     same verdict and reason.
 
     :param max_steps: the most steps for each number of each link (see link_augmentation_number)
-    :param max_conjugacy_steps: the most steps for each search for a conjugation (see max_steps of braid_conjugacy).
-        primes and max_steps make no difference to 'same'
+    :param max_conjugacy_steps: the most steps for each search for a conjugation (see max_steps of braid_conjugacy)
+    :param max_move_steps: the most steps for each braid in the search for a chain (see max_steps of find_braid_moves).
+        If there is a conjugation or a chain within these two limits, the answer is 'same' for all primes and max_steps
 
     Raises TypeError for objects of another type, ValueError with 1-handles, and TypeError or ValueError for a p that is
-    not prime or given twice and for a wrong max_steps or max_conjugacy_steps.
+    not prime or given twice and for a wrong max_steps, max_conjugacy_steps or max_move_steps.
 
     >>> unlink, whitehead = Braid(2), Braid(3, (1, -2, 1, -2, 1))    # both have sl = -1, -1 and linking number 0
     >>> result = compare_transverse_links(unlink, whitehead)
@@ -309,6 +336,7 @@ def compare_transverse_links(first: Braid | GridDiagram | PlatDiagram, second: B
     _check_primes(primes)
     _check_steps(max_steps)
     _check_steps(max_conjugacy_steps, 'max_conjugacy_steps')
+    _check_steps(max_move_steps, 'max_move_steps')
     given = [link if isinstance(link, Braid) else transverse_link_pushoff(link) for link in (first, second)]
     braids = given[0].shortened(), given[1].shortened()
     if braids[0].n_components != braids[1].n_components:
@@ -333,7 +361,14 @@ def compare_transverse_links(first: Braid | GridDiagram | PlatDiagram, second: B
             places += numbers.left_out()
         if not orders:
             break
-    verdict: Literal['different', 'undecided'] = 'undecided' if orders else 'different'
-    reason = TransverseLinkReason.NO_DIFFERENCE if orders else TransverseLinkReason.AUGMENTATION_NUMBERS
-    return TransverseLinkComparison(verdict, reason, braids, tuple(removed), (tuple(left_out[0]), tuple(left_out[1])),
-                                    conjugacy)
+    found = tuple(removed), (tuple(left_out[0]), tuple(left_out[1])), conjugacy
+    if not orders:
+        return TransverseLinkComparison('different', TransverseLinkReason.AUGMENTATION_NUMBERS, braids, *found)
+    moves = find_braid_moves(*braids, max_move_steps)
+    if moves is None:
+        return TransverseLinkComparison('undecided', TransverseLinkReason.NO_DIFFERENCE, braids, *found)
+    order = _order_along(braids[0], moves)
+    if order not in orders:
+        raise RuntimeError(f"compare_transverse_links has a bug: braid moves from {braids[0]} to {braids[1]} give the "
+                           f"order {order} of the components, and only {orders} fit the numbers")
+    return TransverseLinkComparison('same', TransverseLinkReason.BRAID_MOVES, braids, *found, order, moves)
