@@ -437,13 +437,22 @@ class TestLimits(unittest.TestCase):
             self.assertEqual(set(there), {False, True})
 
     def test_steps_of_a_side(self):
-        """No side uses more steps than it may, with the steps for its ultra summit sets."""
+        """All steps of a side, with those for its ultra summit sets, are as many as it may use."""
+        class Counted(_Steps):
+            total = 0
+
+            def take(self):
+                super().take()
+                Counted.total += 1
+
         for limit in (1, 5, 40, 500, 5000):
-            side = braid_moves._Side(4, NG_KNOTS['m(7_2)'][0].word, limit)
-            while not side.ended:
-                for _ in side.turn():
-                    pass
-            self.assertEqual(side.steps.used, limit)
+            Counted.total = 0
+            with mock.patch.object(braid_moves, '_Steps', Counted):
+                side = braid_moves._Side(4, NG_KNOTS['m(7_2)'][0].word, limit)
+                while not side.ended:
+                    for _ in side.turn():
+                        pass
+            self.assertEqual((side.steps.used, Counted.total), (limit, limit))
 
     def test_many_strands(self):
         rng = random.Random(5)

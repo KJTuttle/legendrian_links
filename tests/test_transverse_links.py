@@ -881,6 +881,13 @@ class TestComparison(unittest.TestCase):
             order = transverse_links._order_along(first, chain)
             self.assertNotEqual(order, tuple(order.index(c) for c in range(3)))
             self.assertEqual(transverse_links._fitting_orders(first, second), [order])
+        # The comparison gives this order too. The word of the normal form, as shortened() would undo the conjugation
+        second = Braid(3, normal_form(3, turned.word).word())
+        self.assertEqual((first.shortened(), second.shortened()), (first, second))
+        result = self.compare(first, second, primes=(), max_conjugacy_steps=1)
+        self.assertEqual((result.reason, [result.order]),
+                         (TransverseLinkReason.BRAID_MOVES, transverse_links._fitting_orders(first, second)))
+        self.assertNotEqual(result.order, tuple(result.order.index(c) for c in range(3)))
 
     def test_impossible_order(self):
         """An order that a number removed, or that never fitted, is an error and not an answer."""
