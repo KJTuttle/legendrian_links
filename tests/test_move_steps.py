@@ -5,11 +5,18 @@ the columns and the rows in which the X's and the O's lie. A braid is compared b
 closure are followed along the strands.
 """
 import doctest
+import json
+import os
 import random
+import subprocess
+import sys
+import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from functools import partial
 from itertools import pairwise, product
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -46,6 +53,7 @@ from legendrian_links.move_steps import (
     Stabilization,
     Turn,
     describe_steps,
+    save_steps,
     word_name,
 )
 from legendrian_links.transverse import (
@@ -66,6 +74,7 @@ from legendrian_links.transverse_links import (
     compare_transverse_links,
 )
 from test_grid_equivalence import DS_GRIDS
+from test_page_scripts import NODE, PageReader
 from test_transverse import NG_GRIDS, NG_KNOTS
 
 
@@ -800,6 +809,181 @@ class TestNgTable(BraidChecks):
                 self.check_sections(braid, pushoff, describe_steps(braid, pushoff, comparison))
                 n_chains += 1
         self.assertGreater(n_chains, 15)
+
+
+class ReadPage(PageReader):
+    """The page that save_steps writes, with its data."""
+
+    def __init__(self, path):
+        self.source = Path(path).read_text(encoding='utf-8')
+        super().__init__(self.source)
+        self.data = json.loads(self.scripts[0])
+
+    def tags(self):
+        return [element['tag'] for element in self.elements]
+
+
+def picture_from(data):
+    """The picture that the data of the page describes."""
+    if data['kind'] == 'grid':
+        parts = data['X'], data['O'], data['columns'], data['rows'], data['marked']['column'], data['marked']['row']
+        return GridPicture(*map(tuple, parts))
+    return BraidPicture(data['strands'], tuple(data['word']), tuple(data['components']),
+                        tuple(Mark(mark['label'], tuple(mark['places'])) for mark in data['marks']))
+
+
+HASH_SCRIPT = """
+import sys
+from pathlib import Path
+import legendrian_links as ll
+from legendrian_links.grid_equivalence import compare_legendrian_knots
+from legendrian_links.move_steps import save_steps
+from legendrian_links.transverse_links import Braid, compare_transverse_links
+folder = Path(sys.argv[1])
+links = Braid(3, (2, 1, 1, -2, 1, 1)), Braid(3, (1, 1, -2, 1, 1, 2))
+save_steps(folder / f'{sys.argv[2]}_links.html', *links, compare_transverse_links(*links))
+plats = [ll.PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], orientation_flips=[flip], lazy_disks=True) for flip in (False, True)]
+save_steps(folder / f'{sys.argv[2]}_plats.html', *plats, compare_legendrian_knots(*plats))
+"""
+
+
+class TestPage(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'steps.html'
+
+    def answers(self):
+        """Diagrams with their comparisons, one for each kind of page."""
+        links = Braid(3, (2, 1, 1, 2)), Braid(3, (1, 1, 2, 2))
+        trefoil = Braid(2, (1, 1, 1))
+        return ((KNOT_9_42, REVERSE_9_42, compare_legendrian_knots(KNOT_9_42, REVERSE_9_42)),
+                (*README_PLATS, compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)),
+                (BRAID_9_44, GRID_9_44, compare_transverse_knots(BRAID_9_44, GRID_9_44)),
+                (*FLYPE_PAIR, compare_transverse_knots(*FLYPE_PAIR)), (*links, compare_transverse_links(*links)),
+                (trefoil, trefoil, compare_transverse_knots(trefoil, trefoil)))
+
+    def test_data(self):
+        """The data in the page gives the sections back, and the numbers under the pictures are right."""
+        for first, second, comparison in self.answers():
+            page = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True))
+            sections = describe_steps(first, second, comparison)
+            for data, section in zip(page.data['sections'], sections, strict=True):
+                self.assertEqual((data['name'], tuple(data['text'])), (section.name, section.text))
+                self.assertEqual([(picture['label'], picture_from(picture['picture'])) for picture in data['pictures']],
+                                 list(section.pictures))
+                shown = [picture['picture'] for picture in data['pictures']]
+                for kind in ('steps', 'main'):
+                    for step_data, step in zip(data[kind], getattr(section, kind), strict=True):
+                        self.assertEqual((step_data['title'], tuple(step_data['text']), step_data['warning']),
+                                         (step.title, step.text, step.warning))
+                        self.assertEqual([picture_from(step_data[side]) for side in ('before', 'after')],
+                                         [step.before, step.after])
+                        shown += step_data['before'], step_data['after']
+                for picture in shown:
+                    self.check_numbers(picture, section.link_type)
+
+    def check_numbers(self, data, link_type):
+        if data['kind'] == 'grid':
+            X, O = data['X'], data['O']
+            grid = GridDiagram.from_xo(X, O)
+            self.assertEqual(data['plus'], [grid.tb()[0], grid.rot()[0]])
+            mirror = GridDiagram.from_xo(X[::-1], O[::-1])
+            self.assertEqual(data['minus'], [mirror.tb()[0], mirror.rot()[0]] if link_type == 'II' else None)
+            # A column crosses a row if each has one end on each side of the other
+            self.assertEqual({tuple(crossing) for crossing in data['crossings']}, {
+                (c, r) for c, r in product(range(1, len(X) + 1), repeat=2)
+                if min(X[c - 1], O[c - 1]) < r < max(X[c - 1], O[c - 1])
+                and min(X.index(r), O.index(r)) + 1 < c < max(X.index(r), O.index(r)) + 1})
+        else:
+            braid = Braid(data['strands'], tuple(data['word']))
+            self.assertEqual((data['sl'], data['name']), (braid.self_linking, word_name(braid.word)))
+            self.assertEqual(sorted(data['componentSl'].values()), sorted(braid.self_linking_numbers))
+            self.assertEqual(data['names'], ['ABC'[name] for name in data['components']])
+
+    def test_nothing_from_outside(self):
+        for first, second, comparison in self.answers():
+            page = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True))
+            self.assertNotRegex(page.source, r'\w:(//|\\\\)|@import|url\(')
+            self.assertFalse({'src', 'href', 'srcset', 'action'} & {
+                name for element in page.elements for name in element['attributes']})
+            self.assertNotIn('link', page.tags())
+            self.assertIn("default-src 'none'", page.source)
+
+    def test_title(self):
+        """A title stays text, also with a tag, an entity or the name of a place in the template."""
+        first, second, comparison = self.answers()[4]
+        plain = ReadPage(save_steps(self.path, first, second, comparison))
+        self.assertEqual(plain.data['title'], 'Two braids of the same transverse link')
+        for title in ('</script><b>bold</b>', '</title><b>bold</b>', '', '<!-- <script>',
+                      '&lt;b&gt; "quoted" \'\\', '@@DATA@@ @@TITLE@@',
+                      'σ₁ \u2028'):
+            with self.subTest(title=title):
+                page = ReadPage(save_steps(self.path, first, second, comparison, title=title, overwrite=True))
+                self.assertEqual(page.data, {**plain.data, 'title': title})
+                self.assertEqual(page.tags(), plain.tags())
+                self.assertEqual(next(element['text'] for element in page.elements if element['tag'] == 'title'), title)
+                self.assertNotRegex(page.source.split('id="data">')[1].split('</script>')[0], '[<>&]')
+        with self.assertRaises(TypeError):
+            save_steps(self.path, first, second, comparison, title=3, overwrite=True)
+
+    def test_headline(self):
+        """The title and the sentence below it fit the answer."""
+        for (first, second, comparison), title, sentence in zip(self.answers(), (
+                'Two grids of the same Legendrian knot', 'Two grids of different Legendrian knots',
+                'Two braids of the same transverse knot', 'Two braids of different transverse knots',
+                'Two braids of the same transverse link', 'Two braids of the same transverse knot'), (
+                'the same Legendrian knot.', 'symmetry group of the knot is trivial, as the user stated.',
+                'the same transverse knot.', 'different transverse knots of the same knot type.',
+                'the same transverse link.', 'the same transverse knot.'), strict=True):
+            data = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True)).data
+            self.assertEqual(data['title'], title)
+            self.assertIn(sentence, data['answer'])
+            verdict = comparison.answer if isinstance(comparison, Comparison) else comparison.verdict
+            self.assertTrue(data['answer'].startswith(f"The answer is '{verdict}': "))
+
+    def test_files(self):
+        first, second, comparison = self.answers()[4]
+        self.assertEqual(save_steps(str(self.path), first, second, comparison), self.path)
+        self.path.write_text('mine', encoding='utf-8')
+        with self.assertRaises(FileExistsError):
+            save_steps(self.path, first, second, comparison)
+        # An answer without moves, or for other diagrams, leaves the file as it is
+        for braids, answer in (((first, second), compare_transverse_links(first, Braid(2))),
+                               ((first, Braid(3, (1, 1))), comparison)):
+            with self.assertRaises(ValueError):
+                save_steps(self.path, *braids, answer, overwrite=True)
+        self.assertEqual(self.path.read_text(encoding='utf-8'), 'mine')
+        save_steps(self.path, first, second, comparison, overwrite=True)
+        self.assertNotIn(b'\r', self.path.read_bytes())
+        self.assertEqual([file.name for file in self.path.parent.iterdir()], ['steps.html'])
+
+    def test_hash_seeds(self):
+        """The file does not depend on the order of sets."""
+        runs = [subprocess.Popen([sys.executable, '-c', HASH_SCRIPT, str(self.path.parent), seed],
+                                 env={**os.environ, 'PYTHONHASHSEED': seed}, stderr=subprocess.DEVNULL)
+                for seed in ('1', '2')]
+        self.assertEqual([run.wait(timeout=120) for run in runs], [0, 0])
+        for name in ('links', 'plats'):
+            one, other = (self.path.with_name(f'{seed}_{name}.html').read_bytes() for seed in '12')
+            self.assertEqual(one, other)
+
+    @unittest.skipUnless(NODE, "needs Node")
+    def test_script(self):
+        """The script of the page, run by Node on a stand-in for a browser. page_scripts/move_steps.mjs reads the drawn
+        paths and checks which strand has the gap at each crossing."""
+        script = Path(__file__).parent / 'page_scripts' / 'move_steps.mjs'
+
+        def run(page):
+            return subprocess.run([NODE, str(script)], capture_output=True, text=True, encoding='utf-8', timeout=60,
+                                  input=json.dumps({'elements': page.elements, 'scripts': page.scripts}))
+
+        pages = [ReadPage(save_steps(self.path, *answer, title='</script><b>', overwrite=True))
+                 for answer in self.answers()]
+        with ThreadPoolExecutor(3) as pool:
+            for done in pool.map(run, pages):
+                self.assertEqual(done.returncode, 0, done.stderr[-3000:])
 
 
 class TestRefusals(unittest.TestCase):

@@ -21,7 +21,7 @@ dev = ["mypy", "pytest", "pytest-xdist", "ruff"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-legendrian_links = ["data/*.json", "web/static/*"]
+legendrian_links = ["data/*.json", "data/*.html", "web/static/*"]
 
 [tool.ruff]
 # The longest line allowed (E501), also used by the import sorter to decide when to wrap.

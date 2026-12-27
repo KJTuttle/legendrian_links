@@ -2,7 +2,8 @@
 step, with a picture before and after each move.
 
 describe_steps turns the certificate of an answer into sections of steps. It adds no mathematics: it checks the
-certificate, writes its moves out one at a time, and checks every step before it returns them.
+certificate, writes its moves out one at a time, and checks every step before it returns them. save_steps writes them as
+one HTML file, which works without a network. Its template is data/move_steps.html.
 
 Grids. The conventions are those of grid_equivalence.py: X[i] and O[i] are the rows of the X and the O in a column,
 columns numbered from the left and rows from the bottom, both from 1. L+ and L- are explained there too. The grids in
@@ -38,13 +39,18 @@ crossing that is removed to the end of the word. The braid and the component of 
 """
 from __future__ import annotations
 
+import html
+import json
+import os
+import re
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import combinations, groupby
+from pathlib import Path
 from string import ascii_uppercase
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from .algebra.braid_moves import Word, _first_rotation, _neighbours, _rewritten, half_twist, inverse_word, turned
 from .algebra.three_braids import FlypeForm
@@ -1059,8 +1065,8 @@ def _check_belongs(belongs: bool) -> None:
 def _origin(diagram: GridDiagram | PlatDiagram, which: str) -> tuple[str, ...]:
     """A sentence about where a grid comes from, if it was not given."""
     if isinstance(diagram, PlatDiagram):
-        return (f"The {which} diagram was given as a plat. It was turned into the grid shown here, which has the same "
-                f"front up to an isotopy.",)
+        return (f"The {which} diagram was given as a plat. It was turned into the grid shown here, whose front is that "
+                f"of the plat, up to an isotopy of the plane that keeps it a front.",)
     return ()
 
 
@@ -1279,3 +1285,108 @@ def describe_steps(first: Diagram, second: Diagram,
         return _transverse_sections(first, second, comparison)
     raise TypeError(f"Expected the answer of compare_legendrian_knots, compare_transverse_knots or "
                     f"compare_transverse_links, not {type(comparison).__name__}")
+
+
+# ---- the page ----
+
+TEMPLATE = Path(__file__).with_name('data') / 'move_steps.html'
+
+
+def _grid_data(grid: GridPicture, link_type: LinkType | None) -> dict[str, Any]:
+    """A grid for the page. plus and minus are (tb, rot) of L+ and for L-. The second one is only shown where the steps
+    are of type II."""
+    return {'kind': 'grid', 'X': grid.X, 'O': grid.O, 'columns': grid.columns, 'rows': grid.rows,
+            'marked': {'column': grid.marked_columns, 'row': grid.marked_rows}, 'crossings': grid.crossings,
+            'plus': grid.classical, 'minus': grid.classical_minus if link_type == 'II' else None}
+
+
+def _braid_data(braid: BraidPicture) -> dict[str, Any]:
+    """A braid for the page, with its word in powers and the letter of the component of each strand."""
+    return {'kind': 'braid', 'strands': braid.n_strands, 'word': braid.word, 'name': word_name(braid.word),
+            'components': braid.components, 'names': [component_name(name) for name in braid.components],
+            'crossings': braid.crossings, 'marks': [mark._asdict() for mark in braid.marks],
+            'sl': braid.braid.self_linking,
+            'componentSl': {component_name(name): sl for name, sl in braid.self_linking_numbers.items()}}
+
+
+def _picture_data(picture: Picture, link_type: LinkType | None) -> dict[str, Any]:
+    return _grid_data(picture, link_type) if isinstance(picture, GridPicture) else _braid_data(picture)
+
+
+def _section_data(section: Section) -> dict[str, Any]:
+    def steps(some: tuple[Step, ...]) -> list[dict[str, Any]]:
+        return [{'title': step.title, 'text': step.text, 'warning': step.warning,
+                 'before': _picture_data(step.before, section.link_type),
+                 'after': _picture_data(step.after, section.link_type)} for step in some]
+
+    return {'name': section.name, 'text': section.text, 'steps': steps(section.steps), 'main': steps(section.main),
+            'pictures': [{'label': label, 'picture': _picture_data(picture, section.link_type)}
+                         for label, picture in section.pictures]}
+
+
+def _headline(comparison: Comparison | TransverseComparison | TransverseLinkComparison) -> tuple[str, str]:
+    """The title of the page, if none is given, and a sentence with the answer."""
+    checked = "The program checked every step before it wrote this page."
+    if isinstance(comparison, Comparison):
+        if comparison.answer == 'same':
+            return 'Two grids of the same Legendrian knot', (
+                f"The answer is 'same': the two grids give the same Legendrian knot. {checked}")
+        return 'Two grids of different Legendrian knots', (
+            f"The answer is 'different': the two grids give different Legendrian knots, if the orientation-preserving "
+            f"symmetry group of the knot is trivial, as the user stated. {checked}")
+    noun = 'link' if isinstance(comparison, TransverseLinkComparison) else 'knot'
+    if comparison.verdict == 'same':
+        return f'Two braids of the same transverse {noun}', (
+            f"The answer is 'same': the closures of the two braids are the same transverse {noun}. {checked}")
+    return f'Two braids of different transverse {noun}s', (
+        f"The answer is 'different': the closures of the two braids are different transverse {noun}s of the same "
+        f"{noun} type. {checked}")
+
+
+def _page(title: str, answer: str, sections: Sequence[Section]) -> str:
+    """The template with the title and the data. In the data the characters <, > and & are written as escapes of JSON,
+    so that nothing in it can end the script or start a tag. The places are filled in one pass, so a title that looks
+    like a place stays as it is."""
+    data = json.dumps({'title': title, 'answer': answer, 'sections': [_section_data(section) for section in sections]},
+                      ensure_ascii=False, separators=(',', ':'))
+    filling = {'TITLE': html.escape(title), 'DATA': re.sub('[<>&]', lambda match: f'\\u{ord(match[0]):04x}', data)}
+    page, n_places = re.subn('@@(TITLE|DATA)@@', lambda match: filling[match[1]], TEMPLATE.read_text(encoding='utf-8'))
+    _require(n_places == len(filling), f"the template {TEMPLATE} has {n_places} places to fill in")
+    return page
+
+
+def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
+               comparison: Comparison | TransverseComparison | TransverseLinkComparison, *, title: str | None = None,
+               overwrite: bool = False) -> Path:
+    """Write the moves behind an answer as one HTML file, which a browser shows step by step. Returns the path.
+
+    The page has the steps of describe_steps, with a picture before and after each one. It shows the certificate of the
+    answer, which is checked here again. It proves nothing more than the comparison did. The file needs no network.
+
+    :param first: the first of the two diagrams that were compared, and second the second one
+    :param comparison: what compare_legendrian_knots, compare_transverse_knots or compare_transverse_links returned for
+        first and second
+    :param title: the title of the page. Without it the page gets one that fits the answer
+    :param overwrite: whether a file that is there already may be replaced
+
+    Raises what describe_steps raises: TypeError for objects of another type, and ValueError if the answer has no moves
+    or does not belong to the two diagrams. Raises FileExistsError if the file is there and overwrite is False. In all
+    these cases nothing is written.
+
+    >>> import tempfile
+    >>> from legendrian_links.transverse import compare_transverse_knots
+    >>> first, second = Braid(3, (1, 1, 2, 2, 1, 2)), Braid(3, (2, 1, 1, 2, 2, 1))
+    >>> with tempfile.TemporaryDirectory() as folder:
+    ...     path = save_steps(Path(folder) / 'steps.html', first, second, compare_transverse_knots(first, second))
+    ...     path.name, path.read_text(encoding='utf-8')[:15]
+    ('steps.html', '<!DOCTYPE html>')
+    """
+    if title is not None and not isinstance(title, str):
+        raise TypeError(f"title has to be a string, not {type(title).__name__}")
+    sections = describe_steps(first, second, comparison)
+    own_title, answer = _headline(comparison)
+    page = _page(own_title if title is None else title, answer, sections).encode('utf-8')
+    path = Path(path)
+    with path.open('wb' if overwrite else 'xb') as file:
+        file.write(page)
+    return path
