@@ -518,6 +518,7 @@ class TransverseReason(Enum):
     """What the answer of compare_transverse_knots rests on."""
     SELF_LINKING = 'the self-linking numbers differ'
     CONJUGATE_BRAIDS = 'the shortened braids are conjugate'
+    BRAID_MOVES = 'conjugations and positive stabilizations lead from one shortened braid to the other'
     AUGMENTATION_NUMBER = 'an augmentation number differs'
     NO_DIFFERENCE = 'no difference was found, which does not mean that the transverse knots are the same'
 
@@ -536,6 +537,8 @@ class TransverseComparison:
     # The answer of braid_conjugacy for the shortened braids. None if it was not asked for, which is the case if the
     # self-linking numbers or the numbers of strands differ
     conjugacy: BraidConjugacy | None = None
+    # For BRAID_MOVES, the chain of find_braid_moves from the first shortened braid to the second one
+    moves: tuple[BraidMove, ...] | None = None
 
 
 def _check_primes(primes: Sequence[int]) -> None:
@@ -569,7 +572,8 @@ def _numbers_or_none(homologies: Sequence[TransverseHomology | None], lam: int, 
 
 def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: Braid | GridDiagram | PlatDiagram,
                              primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS,
-                             max_conjugacy_steps: int = MAX_CONJUGACY_STEPS) -> TransverseComparison:
+                             max_conjugacy_steps: int = MAX_CONJUGACY_STEPS,
+                             max_move_steps: int = MAX_MOVE_STEPS) -> TransverseComparison:
     """Try to decide whether two transverse knots are transversely isotopic. A Braid stands for its closure, and a
     GridDiagram or a PlatDiagram for the positive transverse pushoff of its oriented Legendrian knot
     (transverse_pushoff).
@@ -577,18 +581,20 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     The self-linking numbers are compared first. If they agree, both braids are shortened. If these have as many
     strands and are conjugate (braid_conjugacy), the knots are the same. Otherwise the augmentation numbers are compared
     for each p in primes, from the smallest on, and for lam and then mu from 1 to p - 1. The first difference ends the
-    function.
+    function. If there is none, a chain of conjugations, positive stabilizations and destabilizations from one shortened
+    braid to the other is looked for (find_braid_moves). If one is found, the knots are the same.
 
-    - 'same' means that the transverse knots are transversely isotopic. The conjugating braid is conjugacy.by, for the
-      shortened braids conjugacy.first and conjugacy.second. If both knots are pushoffs, the oriented Legendrian knots
-      become Legendrian isotopic after enough negative stabilizations of both (NT, p. 6). They need not be Legendrian
-      isotopic themselves.
+    - 'same' means that the transverse knots are transversely isotopic. The reason is CONJUGATE_BRAIDS or BRAID_MOVES.
+      The conjugating braid is conjugacy.by, for the shortened braids conjugacy.first and conjugacy.second. The chain is
+      moves, and check_braid_moves(first.shortened(), second.shortened(), moves) checks it, for the braids or the
+      pushoffs of the knots. If both knots are pushoffs, the oriented Legendrian knots become Legendrian isotopic after
+      enough negative stabilizations of both (NT, p. 6). They need not be Legendrian isotopic themselves.
     - 'different' means that the transverse knots are different, and says nothing about the knot types. If both are
       pushoffs, the oriented Legendrian knots are different too.
     - 'undecided' means that neither was shown. Braids that are not conjugate can still have the same transverse
-      closure, so 'not conjugate' in conjugacy never makes the knots 'different'. In particular, a transverse knot and
-      its transverse mirror always have the same sl and the same numbers, so they are 'same' or 'undecided', also when
-      they are different (Ng, p. 29).
+      closure, and the search for a chain can miss one. So neither 'not conjugate' in conjugacy nor a search without a
+      chain makes the knots 'different'. In particular, a transverse knot and its transverse mirror always have the same
+      sl and the same numbers, so they are 'same' or 'undecided', also when they are different (Ng, p. 29).
 
     The orientation of a Legendrian knot counts. A PlatDiagram orients its knot by a rule of its own, so a grid and the
     plat that PlatDiagram.from_grid makes of it can be 'different', because the plat has the reverse of the knot of the
@@ -599,11 +605,12 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     left_out has only those before it. Exchanging the two knots gives the same verdict, reason, p, lam, mu and left_out.
 
     :param max_steps: the most steps for each number of each knot (see augmentation_number)
-    :param max_conjugacy_steps: the most steps for each search for a conjugation (see max_steps of braid_conjugacy).
-        primes and max_steps make no difference to 'same'
+    :param max_conjugacy_steps: the most steps for each search for a conjugation (see max_steps of braid_conjugacy)
+    :param max_move_steps: the most steps for each braid in the search for a chain (see max_steps of find_braid_moves).
+        If there is a conjugation or a chain within these two limits, the answer is 'same' for all primes and max_steps
 
     Raises TypeError for objects of another type, ValueError for links and with 1-handles, and TypeError or ValueError
-    for a p that is not prime or given twice and for a wrong max_steps or max_conjugacy_steps.
+    for a p that is not prime or given twice and for a wrong max_steps, max_conjugacy_steps or max_move_steps.
 
     >>> first, second = Braid(4, (3, 3, -2, 3, 2, 1, 1, 2, -1)), Braid(4, (3, 3, -2, 3, 2, -1, 2, 1, 1))
     >>> result = compare_transverse_knots(first, second)    # Ng, p. 31, m(7_2)
@@ -612,10 +619,15 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     >>> result = compare_transverse_knots(first, first.mirror())
     >>> result.verdict, result.reason.value, result.conjugacy.verdict
     ('same', 'the shortened braids are conjugate', 'conjugate')
+    >>> first, second = Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))
+    >>> result = compare_transverse_knots(first, second)
+    >>> result.verdict, result.reason.name, check_braid_moves(first.shortened(), second.shortened(), result.moves)
+    ('same', 'BRAID_MOVES', True)
     """
     _check_primes(primes)
     _check_steps(max_steps)
     _check_steps(max_conjugacy_steps, 'max_conjugacy_steps')
+    _check_steps(max_move_steps, 'max_move_steps')
     braids = [knot if isinstance(knot, Braid) else transverse_pushoff(knot) for knot in (first, second)]
     for braid in braids:
         _check_knot(braid)
@@ -638,5 +650,9 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
             elif numbers[0] != numbers[1]:
                 return TransverseComparison('different', TransverseReason.AUGMENTATION_NUMBER, self_linking, p, lam, mu,
                                             numbers, tuple(left_out), conjugacy)
+    moves = find_braid_moves(braids[0], braids[1], max_move_steps)
+    if moves is not None:
+        return TransverseComparison('same', TransverseReason.BRAID_MOVES, self_linking, left_out=tuple(left_out),
+                                    conjugacy=conjugacy, moves=moves)
     return TransverseComparison('undecided', TransverseReason.NO_DIFFERENCE, self_linking, left_out=tuple(left_out),
                                 conjugacy=conjugacy)
