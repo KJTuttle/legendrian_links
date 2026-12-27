@@ -5282,9 +5282,11 @@ section, but readers jumping between sections should watch for these.
   algebra is not computed. Numbers of braids with many strands or long words can need more than `max_steps`, and are then
   left out and listed. `Braid.shortened()` need not find the shortest word (section 2.9). Plats with 1-handles are
   refused.
-- **Transverse links.** The same holds for `compare_transverse_links`. Its relations come from the whole word and not
-  from two halves of it as those for knots, so they can be much larger. There are $`(p - 1)^{2r}`$ numbers for $`r`$
-  components (section 2.10).
+- **Transverse links.** `compare_transverse_links` answers `'different'` or `'undecided'` too, and `'undecided'` shows
+  nothing about the links. It also uses only the hat version in degree 0, leaves out and lists the numbers that need
+  more than `max_steps`, and refuses plats with 1-handles. Its relations come from the whole word and not from two
+  halves of it as those for knots, so they can be much larger. There are $`(p - 1)^{2r}`$ numbers for $`r`$ components
+  (section 2.10).
 - **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
   none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
   number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are
