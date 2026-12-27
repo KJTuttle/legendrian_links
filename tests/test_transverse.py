@@ -31,10 +31,13 @@ from legendrian_links.plat_diagram import PlatDiagram
 from legendrian_links.transverse import (
     Braid,
     BraidConjugacy,
+    ClosedThreeBraids,
+    ThreeBraidReason,
     TransverseReason,
     augmentation_number,
     augmentation_numbers,
     check_braid_moves,
+    compare_closed_3_braids,
     compare_transverse_knots,
     same_braid,
     transverse_pushoff,
@@ -582,12 +585,22 @@ class TestLimit(unittest.TestCase):
 
 def no_conjugacy(module):
     """A patch with which the comparison of a module finds no conjugation and no chain of moves, and has only the
-    numbers."""
+    numbers. That of transverse.py also has the step for closed 3-braids, which is switched off too."""
     def undecided(first, second, max_steps):
         return BraidConjugacy('undecided', first, second)
 
+    def no_decision(first, second, max_steps):
+        return ClosedThreeBraids('undecided', ThreeBraidReason.LIMIT, first, second)
+
+    patches = {'compare_closed_3_braids': no_decision} if module is transverse else {}
     return mock.patch.multiple(module, braid_conjugacy=undecided,
-                               find_braid_moves=lambda first, second, max_steps: None)
+                               find_braid_moves=lambda first, second, max_steps: None, **patches)
+
+
+# Closed 3-braids. BM2 is Birman and Menasco, arXiv:0802.1072v2
+NEGATIVE = Braid(3, (1, 1, 1, -2, -2, 1, 1, -2)), Braid(3, (1, 1, -2, -2, 1, 1, 1, -2))    # BM2, Table III, first row
+POSITIVE = Braid(3, (*[1] * 3, *[2] * 3, *[1] * 5, 2)), Braid(3, (*[1] * 5, *[2] * 3, *[1] * 3, 2))
+NOT_INVERTIBLE = Braid(3, (-1, -1, 2, -1, 2, -1, 2, 2))    # by BM2, Theorem 2
 
 
 class TestComparison(unittest.TestCase):
@@ -658,7 +671,8 @@ class TestComparison(unittest.TestCase):
             self.assert_by_self_linking(braid, stabilized(braid, -1), (sl, sl - 2))
 
     def test_same_knot(self):
-        """Longer forms, the transverse mirror and grids that differ by moves, which are never 'different'."""
+        """Longer forms, the transverse mirrors of these braids on 4 strands, and grids that differ by moves. None of
+        the answers is 'different'."""
         rng, reasons = random.Random(10), []
         for name in ('m(7_2)', '9_44'):
             for braid in NG_KNOTS[name]:
@@ -753,7 +767,82 @@ class TestComparison(unittest.TestCase):
         longer, trefoil = Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))
         result = compare_transverse_knots(longer, trefoil, max_steps=1)
         self.assertEqual((result.reason, len(result.left_out)), (TransverseReason.BRAID_MOVES, 5))
-        self.assertEqual(compare_transverse_knots(longer, trefoil, max_steps=1, max_move_steps=1).verdict, 'undecided')
+        braid, grid = NG_KNOTS['m(7_6)'][1], diagram(NG_GRIDS['m(7_6)'][1])    # on 4 strands
+        self.assertEqual(compare_transverse_knots(braid, grid, max_steps=1).reason, TransverseReason.BRAID_MOVES)
+        result = compare_transverse_knots(braid, grid, max_steps=1, max_move_steps=1)
+        self.assertEqual((result.verdict, result.three_braids), ('undecided', None))
+
+    def assert_by_three_braids(self, first, second, name, **options):
+        """The verdict of compare_closed_3_braids for the shortened braids, in both orders, with the old fields as they
+        are for 'undecided' and 'same'. Returns the answer."""
+        for knots in ((second, first), (first, second)):
+            result = compare_transverse_knots(*knots, **options)
+            closed = compare_closed_3_braids(*(braid.shortened() for braid in knots))
+            self.assertEqual((result.verdict, result.reason.name, result.three_braids), (closed.verdict, name, closed))
+            self.assertEqual((result.p, result.lam, result.mu, result.numbers), (None,) * 4)
+            self.assertEqual(result.moves, closed.moves)
+            if result.verdict == 'same':
+                self.assertTrue(check_braid_moves(*(braid.shortened() for braid in knots), result.moves))
+        return result
+
+    def test_closed_3_braids(self):
+        """What the numbers and the moves leave open is decided. The two knots of each of the first pairs are transverse
+        mirrors (Ng, p. 25), so they have the same numbers (Ng, Proposition 4.6 and p. 29)."""
+        for first, second, name in ((*NEGATIVE, 'NEGATIVE_FLYPE'),
+                                    (NEGATIVE[0], NEGATIVE[0].mirror(), 'NEGATIVE_FLYPE'),
+                                    (NOT_INVERTIBLE, NOT_INVERTIBLE.mirror(), 'KNOT_TYPES')):
+            result = self.assert_by_three_braids(first, second, name)
+            self.assertEqual((result.conjugacy.verdict, result.left_out), ('not conjugate', ()))
+            with no_conjugacy(transverse):
+                self.assert_undecided(first, second)
+        # Other numbers of strands, and numbers that are left out
+        trefoil, longer = Braid(3, (1, 1, 1, -2)), Braid(3, (1, 2, 2, 2, -1, 2))
+        self.assertIsNone(self.assert_by_three_braids(Braid(1), trefoil, 'KNOT_TYPES', primes=()).conjugacy)
+        self.assertEqual(len(self.assert_by_three_braids(*NEGATIVE, 'NEGATIVE_FLYPE', max_steps=1).left_out), 5)
+        # Chains that the search does not find with one step
+        self.assert_by_three_braids(longer, Braid(2, (1, 1, 1)), 'BRAID_MOVES', max_move_steps=1)
+        result = self.assert_by_three_braids(*POSITIVE, 'BRAID_MOVES', max_steps=1, max_move_steps=1)
+        self.assertEqual((result.three_braids.reason.name, len(result.left_out)), ('POSITIVE_FLYPE', 5))
+
+    def test_closed_3_braids_limit(self):
+        for pair in (NEGATIVE, POSITIVE):
+            result = compare_transverse_knots(*pair, max_conjugacy_steps=1, max_move_steps=1)
+            self.assertEqual((result.verdict, result.reason, result.conjugacy.verdict, result.three_braids.reason),
+                             ('undecided', TransverseReason.NO_DIFFERENCE, 'undecided', ThreeBraidReason.LIMIT))
+
+    def test_closed_3_braids_come_last(self):
+        """Only after the numbers and the search for moves, and only for at most 3 strands."""
+        with mock.patch.object(transverse, 'compare_closed_3_braids', side_effect=AssertionError):
+            unknot, trefoil = Braid(1), Braid(3, (1, 1, 1, -2))
+            result = compare_transverse_knots(unknot, trefoil)
+            self.assertEqual((result.verdict, result.reason, result.three_braids),
+                             ('different', TransverseReason.AUGMENTATION_NUMBER, None))
+            self.assertEqual(compare_transverse_knots(unknot, trefoil.mirror()), result)
+            for first, second in (POSITIVE, (Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1)))):
+                result = compare_transverse_knots(first, second)
+                self.assertEqual((result.reason, result.three_braids), (TransverseReason.BRAID_MOVES, None))
+            first, second = NG_KNOTS['m(7_2)']
+            result = compare_transverse_knots(first, second, primes=(2,), max_move_steps=1)
+            self.assertEqual(result.verdict, 'undecided')
+        steps, homology = [], transverse.TransverseHomology
+
+        def numbers(*arguments):
+            steps.append('numbers')
+            return homology(*arguments)
+
+        def search(*arguments):
+            steps.append('moves')
+
+        def decision(*arguments):
+            steps.append(arguments)
+            return compare_closed_3_braids(*arguments)
+
+        longer = [stabilized(braid) for braid in NEGATIVE]    # the shortened braids are on 3 strands
+        with mock.patch.multiple(transverse, TransverseHomology=numbers, find_braid_moves=search,
+                                 compare_closed_3_braids=decision):
+            result = compare_transverse_knots(*longer, max_conjugacy_steps=700)
+        self.assertEqual(result.reason, TransverseReason.NEGATIVE_FLYPE)
+        self.assertEqual(steps, [*['numbers'] * 4, 'moves', (*(braid.shortened() for braid in longer), 700)])
 
     def test_limit(self):
         first, second = NG_KNOTS['m(7_2)']
@@ -796,7 +885,8 @@ class TestComparison(unittest.TestCase):
                 "print([compare(*knots, max_steps=m, max_move_steps=500) for m in (2000, 4000, 6000, 8000, 10000, "
                 "10**6)])\n"
                 "print(compare(knots[0], knots[0].mirror()))\n"
-                "print(compare(Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))))")
+                "print(compare(Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))))\n"
+                f"print(compare(*{NEGATIVE!r}))")
         processes = [subprocess.Popen([sys.executable, '-c', code], env={**os.environ, 'PYTHONHASHSEED': seed},
                                       stdout=subprocess.PIPE, text=True) for seed in ('1', '2')]
         outputs = [process.communicate()[0] for process in processes]

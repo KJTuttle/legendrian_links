@@ -26,6 +26,7 @@ from legendrian_links.transverse import (
     Braid,
     BraidConjugacy,
     ThreeBraidReason,
+    augmentation_numbers,
     braid_conjugacy,
     check_braid_moves,
     compare_closed_3_braids,
@@ -328,6 +329,16 @@ class TestDecision(unittest.TestCase):
             if reason is ThreeBraidReason.NEGATIVE_FLYPE:
                 self.assertEqual({symbol(braid.word) for braid in pair},
                                  {symbol(braid.word) for braid in flype_pair(3, -2, 2, -1)})
+
+    def test_against_the_numbers(self):
+        """No augmentation number over F_2 and F_3 differs, for transverse mirrors (Ng, Proposition 4.6 and p. 29) and
+        for pairs that a positive flype joins."""
+        pairs = [flype_pair(u, v, w, -1) for u, v, w, _ in TABLE_III]
+        pairs += [pair for pair, reason in short_pairs()[1].items() if reason is ThreeBraidReason.POSITIVE_FLYPE]
+        self.assertEqual(len(pairs), 27)
+        for first, second in pairs:
+            for p in (2, 3):
+                self.assertEqual(augmentation_numbers(first, p), augmentation_numbers(second, p), (first, second))
 
     def check_no_chain(self, part):
         """That the search finds no chain for every fourth pair with different knot types."""

@@ -309,6 +309,9 @@ def compare_transverse_links(first: Braid | GridDiagram | PlatDiagram, second: B
       closure, and the search for a chain can miss one. So neither 'not conjugate' in conjugacy nor a search without a
       chain makes the links 'different'.
 
+    For knots compare_transverse_knots can decide more, by the classification of closed 3-braids. It is not used here,
+    also not for a link with one component.
+
     A number that needs more than max_steps removes no order, and left_out lists its place. After an order is removed
     its other places are not tried, so left_out has only the places that were needed. Exchanging the two links gives the
     same verdict and reason.
