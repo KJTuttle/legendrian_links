@@ -337,13 +337,18 @@ class Section:
     """Steps that belong together: each starts with the picture after the one before it. The first section of an answer
     has no steps, but the pictures of the two diagrams, each with its label. link_type is that of the links of grids:
     steps of type I keep L+, and steps of type II keep L-. main has the same way in fewer and larger steps, and is empty
-    if there is no such way."""
+    if there is no such way. For steps on grids, goal is the picture that they lead to, with its label. routes is only
+    for the plan of an answer by Theorem 4.2 (_plan): the names of the three sections with moves, each with what they
+    keep.
+    """
     name: str
     text: tuple[str, ...]
     steps: tuple[Step, ...] = ()
     pictures: tuple[tuple[str, Picture], ...] = ()
     link_type: LinkType | None = None
     main: tuple[Step, ...] = ()
+    goal: tuple[str, Picture] | None = None
+    routes: tuple[tuple[str, str], ...] = ()
 
 
 # ---- sentences about grids ----
@@ -563,8 +568,10 @@ def _grid_section(name: str, text: tuple[str, ...], start: GridPicture, links: S
     walk.shift_to(end, f"Now the grid is {end_name} as it was given.")
     if not walk.steps:
         text = (*text, f"This grid is {end_name} already, so there is no move here.")
-    return Section(name, text, tuple(walk.steps), () if walk.steps else ((f"This is {end_name}", walk.here),),
-                   link_type), walk.here, walk.next_name
+        section = Section(name, text, (), ((f"This is {end_name}", walk.here),), link_type)
+    else:
+        section = Section(name, text, tuple(walk.steps), link_type=link_type, goal=(f"Goal: {end_name}", walk.here))
+    return section, walk.here, walk.next_name
 
 
 # ---- sentences about braids ----
@@ -1045,7 +1052,12 @@ def _check_grid_section(section: Section, start: GridPicture, end: GridPicture) 
 
 # ---- comparisons of Legendrian knots ----
 
-A_TO_B = 'From A to B'    # the name of the section that has the explanation
+TO_A, TO_B, A_TO_B = 'From the first grid to A', 'From the second grid to B', 'From A to B'
+PLAN = (
+    "1. The first knot is also the knot of A. Moves that keep it lead from the first grid to A.",
+    "2. The second knot is also the knot of B. Moves that keep it lead from the second grid to B.",
+    "3. A and B have one thing in common, a second Legendrian knot called L−. Moves that keep L− lead from A to B.",
+    "4. If the two knots were the same, exchange moves would lead from A to B. The last page shows that they don't.")
 L_PLUS_AND_MINUS = (
     "A grid gives two Legendrian knots. L+ is the knot of its front, the one that is compared here. L− is Legendrian "
     f"for the mirror image of the standard contact structure ({DYNNIKOV_SHASTIN}, p. 8). A stabilization of type I "
@@ -1095,14 +1107,14 @@ def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison
     else:
         assert isinstance(certificate, SeparatedGrids)    # check_certificate accepts nothing else
         _check_classes(certificate)
-        to_a, grid_a, name = _grid_section('From the first grid to A', (
+        to_a, grid_a, name = _grid_section(TO_A, (
             "These moves keep the first knot, so A is another grid of it.",), start, certificate.first_to_a,
             certificate.grid_a, 'the grid A', 'I', start.size)
         a_to_b, last, name = _grid_section(A_TO_B, L_PLUS_AND_MINUS, grid_a, certificate.a_to_b,
                                            certificate.grid_b, 'the grid B', 'II', name)
         # The edges of the second knot get names of their own, as they have nothing to do with those above
         end = _drawn(grids[1], name)
-        to_b, grid_b, _ = _grid_section('From the second grid to B', (
+        to_b, grid_b, _ = _grid_section(TO_B, (
             "These moves keep the second knot, so B is another grid of it.",), end, certificate.second_to_b,
             certificate.grid_b, 'the grid B', 'I', name + end.size)
         _check_grid_section(to_a, start, grid_a)
@@ -1111,21 +1123,49 @@ def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison
         _require((grid_a.grid, grid_b.grid, last.grid) == (certificate.grid_a, certificate.grid_b, certificate.grid_b),
                  "the steps miss A or B")
         sections = [to_a, to_b, a_to_b]
-        size = certificate.exchange_class_size
-        reached = "no exchange move leads from A to another grid." if size == 1 else (
-            f"exchange moves reach from A {size} grids, with A itself, and the program lists them all. B is not among "
-            f"them.")
-        origins += (
-            f"A grid gives two Legendrian knots, L+ and L−. L+ is the knot of its front, the one that is compared "
-            f"here. L− is explained in the section “{A_TO_B}”.",
-            f"The steps lead from the first grid to a grid A, from the second grid to a grid B, and from A to B. The "
-            f"last ones keep L−. A and B are not related by exchange moves: up to shifts, {reached}",
-            f"If the two knots were the same, A and B would have the same L+ and the same L−, and exchange moves would "
-            f"join them ({DYNNIKOV_SHASTIN}, Theorem 4.2). This theorem is about knots whose orientation-preserving "
-            f"symmetry group is trivial. The user stated that it is, and the program did not check it. The answer "
-            f"rests on this statement.")
+        _require(start.classical == end.classical, "tb or rot tells the knots apart, and Theorem 4.2 is not needed")
+        return _plan(origins, start, end, sections), *sections, _why_different(grid_a, grid_b, certificate)
     return (Section('The two grids', origins, pictures=(('The first grid', start), ('The second grid', end))),
             *sections)
+
+
+def _plan(origins: tuple[str, ...], first: GridPicture, second: GridPicture, sections: Sequence[Section]) -> Section:
+    """The first section of an answer by Theorem 4.2: the question, and the way from the two grids to A and B, which the
+    three sections with moves go. The grids A and B are drawn as these sections end at them."""
+    tb, rot = map(_signed, first.classical)
+    question = (
+        f"Are these two Legendrian knots the same? Both have tb = {tb} and rot = {rot}, so these numbers do not tell "
+        f"them apart. Moves alone can't show that two knots are different, so the page uses a theorem about two "
+        f"further grids, A and B. The goal of the moves is to reach A and B.")
+    grid_a, grid_b = (section.steps[-1].after if section.steps else section.pictures[0][1] for section in sections[:2])
+    return Section('The question and the plan', (question, *origins, *PLAN), pictures=(
+        ('The first grid', first), ('Goal: the grid A', _plain(grid_a)), ('The second grid', second),
+        ('Goal: the grid B', _plain(grid_b))), routes=(
+        (TO_A, 'keep the first knot'), (TO_B, 'keep the second knot'), (A_TO_B, 'keep L−, not the knot')))
+
+
+def _why_different(grid_a: GridPicture, grid_b: GridPicture, certificate: SeparatedGrids) -> Section:
+    """The last section of an answer by Theorem 4.2: why A and B show that the knots are different. _check_classes has
+    checked what it says about the exchange class of A."""
+    if exchange_moves(*certificate.grid_a):
+        reached = (f"Exchange moves reach from A {_counted(certificate.exchange_class_size, 'grid')}, up to shifts and "
+                   f"with A itself. The program lists them all, and B is not among them.")
+    else:
+        reached = ("A has no exchange move at all. Two neighbouring columns can change places only if their four ends "
+                   "are in four different rows, and the ends of one don't separate those of the other, going around "
+                   "the grid. That fails for every two neighbouring columns of A, and in the same way for every two "
+                   "neighbouring rows. The last and the first one count as neighbours. So exchange moves lead from A "
+                   "only to A itself, up to shifts, and B is another grid.")
+    return Section('Why the knots are different', (
+        "A is a grid of the first knot, B is a grid of the second knot, and both have the same L−. The steps before "
+        "this page show it.",
+        f"Suppose that the two knots were the same. Then exchange moves would lead from A to B ({DYNNIKOV_SHASTIN}, "
+        f"Theorem 4.2).",
+        reached,
+        "So the two knots are different.",
+        "The theorem needs a knot whose orientation-preserving symmetry group is trivial. The user stated that it is, "
+        "and the program did not check it. The answer rests on this statement."),
+        pictures=(('The grid A, of the first knot', grid_a), ('The grid B, of the second knot', grid_b)))
 
 
 def _check_classes(certificate: SeparatedGrids) -> None:
@@ -1279,7 +1319,7 @@ def _transverse_sections(first: Diagram, second: Diagram, comparison: Transverse
 def describe_steps(first: Diagram, second: Diagram,
                    comparison: Comparison | TransverseComparison | TransverseLinkComparison) -> tuple[Section, ...]:
     """The moves behind an answer, as sections of steps. The first section has no steps. It has the pictures of the two
-    diagrams and what the reader has to know about them.
+    diagrams and what the reader has to know about them. For steps on grids, goal is the grid that a section leads to.
 
     :param first: the first of the two diagrams that were compared, and second the second one
     :param comparison: what compare_legendrian_knots, compare_transverse_knots or compare_transverse_links returned for
@@ -1289,7 +1329,8 @@ def describe_steps(first: Diagram, second: Diagram,
 
     - 'same' for Legendrian knots: one section for the chain of links of type I.
     - 'different' for them by Theorem 4.2: three sections, from the first grid to A, from the second grid to B, and from
-      A to B by links of type II.
+      A to B by links of type II. The first section also has the grids A and B and says what they are for, and a last
+      section without steps says why the knots are then different.
     - 'same' for transverse knots and links: one section for each step of the chain, or one for the conjugation.
     - 'different' for transverse knots by a negative flype: the conjugation to one side of the flype, the flype, and the
       conjugation from its other side. A conjugation that changes nothing is left out.
@@ -1359,7 +1400,9 @@ def _section_data(section: Section) -> dict[str, Any]:
                  'before': _picture_data(step.before, section.link_type),
                  'after': _picture_data(step.after, section.link_type)} for step in some]
 
+    goal = section.goal and {'label': section.goal[0], 'picture': _picture_data(section.goal[1], section.link_type)}
     return {'name': section.name, 'text': section.text, 'steps': steps(section.steps), 'main': steps(section.main),
+            'goal': goal, 'routes': section.routes,
             'pictures': [{'label': label, 'picture': _picture_data(picture, section.link_type)}
                          for label, picture in section.pictures]}
 

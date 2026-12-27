@@ -1382,7 +1382,9 @@ These answers have moves:
 
 - `'same'` for Legendrian knots: the chain of links of type I.
 - `'different'` for them by Theorem 4.2: the links of type I from the first grid to $`A`$ and from the second to $`B`$,
-  and the links of type II from $`A`$ to $`B`$.
+  and the links of type II from $`A`$ to $`B`$. The first section shows $`A`$ and $`B`$ too, with the plan of the
+  argument. A last section without steps gives the reason: if the two knots were the same, exchange moves would lead
+  from $`A`$ to $`B`$. It says that $`A`$ has no exchange move, or how many grids the exchange class of $`A`$ has.
 - `'same'` for transverse knots and links: the conjugation, or the chain of braid moves.
 - `'different'` for transverse knots by a negative flype: a conjugation to one side of the flype, the flype, and a
   conjugation from its other side. The flype has a warning that it is not a transverse isotopy.
@@ -1401,6 +1403,9 @@ different. Here one grid is drawn and changed, and each picture differs from the
 
 A shift is a cyclic permutation of the columns and of the rows. It keeps the Legendrian knot (Ozsváth, Szabó and
 Thurston, Lemma 4.3 and Proposition 4.4).
+
+Each section of steps on grids has a `goal`, the drawn grid at its end. The page shows it beside every step. Its columns
+and rows have the names that they have after the last step, so an edge that is followed is marked there too.
 
 **Braids.** The pictures are words, whose closures are meant. They start at the shortened braids. A conjugation by
 $`c`$ gives $`c^{-1} X c`$, and with a long $`c`$ this explains little. So `_single_moves` looks for a path of small

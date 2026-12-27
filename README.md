@@ -818,9 +818,16 @@ It is for knots, not links. `aug_invariants.distinguishing_value` compares two k
 
 It takes the two diagrams and the answer of `compare_legendrian_knots`, `compare_transverse_knots` or `compare_transverse_links`. The file works without a network. If it is there already, `save_steps` raises `FileExistsError`, unless you set `overwrite=True`.
 
-- **What the page shows.** The page has a list of the moves and, for each move, the grid or the braid before and after it with a short explanation. Grids can also be drawn as Legendrian fronts, and a click on an edge of a grid follows it through all steps. If a plat was given, or a braid that the program shortened, the first page says so and shows what the moves start from.
+- **What the page shows.** The page has a list of the moves and, for each move, the grid or the braid before and after it with a short explanation. Grids can also be drawn as Legendrian fronts, and a click on an edge of a grid follows it through all steps. If a plat was given, or a braid that the program shortened, the first page says so and shows what the moves start from. For grids, the grid that the moves lead to stays beside each step.
 - **Which answers have moves.** These are `'same'`, `'different'` by Theorem 4.2, and `'different'` by a negative flype. An answer `'undecided'` has no moves to show, and neither has a `'different'` by numbers or by knot types. For these `save_steps` raises `ValueError`.
 - **What the page does not prove.** `save_steps` checks every move again before it writes the page. For `'same'`, these moves are the proof, together with the theorems that the page names. For a `'different'`, the moves alone are not a proof: it also rests on the theorem that the page names. With Theorem 4.2 it rests on your statement `trivial_symmetry=True` too. The page repeats this statement, but nothing in it shows that the symmetry group is trivial.
+
+For `'different'` by Theorem 4.2, the moves lead to two further grids, A and B. The first page shows them with the plan, and the last page says why the knots are then different. The two plats of type $9_{42}$ above are such a pair. They have the same tb, rotation number and ruling polynomials, so these do not tell them apart:
+
+```python
+>>> comparison = compare_legendrian_knots(plat_1, plat_2, trivial_symmetry=True, find_steps=1)
+>>> path = save_steps('different.html', plat_1, plat_2, comparison, title='A knot of type 9_42 and its Legendrian mirror')
+```
 
 `move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects.
 

@@ -149,7 +149,10 @@ function checkCorners(strands, {X, O, columns, rows}, c, place, front) {
   }
 }
 
-const gridPlace = (n) => (c, r) => [24 + 26 * (c - 0.5), 4 + 26 * (n - r + 0.5)];
+// Pictures are drawn at full size, but smaller in the plan and for the goal beside the text
+const SMALL = {goal: 0.5, plan: 0.62};
+
+const gridPlace = (n, part = 1) => (c, r) => [24 + 26 * part * (c - 0.5), 4 + 26 * part * (n - r + 0.5)];
 
 // x = column + row and z = column - row, with rows from the top. On the page z goes up, from the top of the picture
 function frontPlace({X, O}) {
@@ -158,8 +161,48 @@ function frontPlace({X, O}) {
   return (c, r) => [19 * (c + X.length - r), 11 * (height(c, r) - top + 1)];
 }
 
+// The pictures in the figures of one class, or in the plan
+function drawingsIn(selector) {
+  return byId('stage').querySelectorAll(selector).flatMap((part) => part.querySelectorAll('svg'));
+}
+
+// The plan has the four grids, with an arrow for each section between them. In small grids only the ends are compared
+function checkPlan({index, pictures}) {
+  const {routes} = data.sections[index];
+  const drawn = drawingsIn('.plan');
+  assert.equal(drawn.length, 4);
+  pictures.forEach((picture, i) => checkSmallGrid(drawn[i], picture, SMALL.plan));
+  const words = byId('stage').querySelectorAll('.route').map((route) => route.querySelectorAll('span').map((span) => span.textContent));
+  const wantedWords = routes.map(([name, keeps]) => {
+    const {steps} = data.sections.find((section) => section.name === name);
+    return steps.length ? [name, `${steps.length} step${steps.length === 1 ? '' : 's'}`, keeps] : [name, 'no step, the same grid'];
+  });
+  assert.deepEqual(words.map(([name, , ...rest]) => [name, ...rest]), [wantedWords[0], wantedWords[2], wantedWords[1]]);
+}
+
+function checkSmallGrid(svg, {X, O, columns}, part) {
+  const strands = Object.fromEntries(drawnStrands(svg).map((strand) => [strand.key, strand]));
+  assert.equal(Object.keys(strands).length, 2 * X.length);
+  const place = gridPlace(X.length, part);
+  X.forEach((x, c) => {
+    const {whole} = strands[`column ${columns[c]}`];
+    for (const [end, row] of [[whole[0][0], x], [whole.at(-1)[1], O[c]]]) {
+      const [left, top] = place(c + 1, row);
+      assert(Math.hypot(end[0] - left, end[1] - top) < 0.1, `column ${c + 1} does not end in row ${row}`);
+    }
+  });
+}
+
+// The grid that the steps of a section lead to is beside the text of each one
+function checkGoal({index, step}) {
+  const {goal} = data.sections[index];
+  const drawn = drawingsIn('.goal');
+  assert.equal(drawn.length, step && goal ? 1 : 0);
+  if (drawn.length) checkSmallGrid(drawn[0], goal.picture, SMALL.goal);
+}
+
 function checkPictures(pictures, front) {
-  const drawn = byId('stage').querySelectorAll('svg');
+  const drawn = drawingsIn('.pictures');
   assert.equal(drawn.length, pictures.length);
   pictures.forEach((picture, i) => {
     if (!isGrid) checkBraid(drawn[i], picture);
@@ -196,7 +239,9 @@ function checkSteps(main) {
   items.forEach((item, i) => {
     number += item.step ? 1 : 0;
     checkItem(item, number, total);
-    checkPictures(item.pictures, false);
+    checkGoal(item);
+    if (data.sections[item.index].routes.length) checkPlan(item);
+    else checkPictures(item.pictures, false);
     if (i === items.length - 1) assert.equal(byId('next').attributes['aria-disabled'], 'true');
     byId('next').fire('click');
   });
@@ -236,6 +281,7 @@ function checkHint() {
 function checkSettings(hasSteps) {
   const shown = (id) => !byId(id).hidden;
   assert.deepEqual(['view', 'numbers', 'arrows', 'colours'].map((name) => shown(`${name}-setting`)), [isGrid, isGrid, isGrid, !isGrid]);
+  assert.equal(shown('goal-setting'), isGrid && hasSteps);
   assert.equal(shown('detail-setting'), data.sections.some((section) => section.main.length > 0));
   assert.equal(shown('layout-setting'), hasSteps);
   assert.equal(shown('controls'), hasSteps);
@@ -249,6 +295,9 @@ checkHint();
 checkSteps(false);
 checkFollowing();
 if (hasSteps) checkPlay();
+set('goal', false);
+assert.equal(drawingsIn('.goal').length, 0);
+set('goal', true);
 if (!byId('detail-setting').hidden) {
   set('detail', 'main');
   checkSteps(true);
@@ -260,5 +309,8 @@ if (isGrid) {
   set('view', 'front');
   assert(byId('numbers-setting').hidden);
   set('arrows', true);
-  checkPictures(wanted(false).flatMap((item) => item.pictures), true);
+  const items = wanted(false).filter((item) => !data.sections[item.index].routes.length);
+  checkPictures(items.flatMap((item) => item.pictures), true);
+  // With all steps on the page, the goal comes once in each section
+  assert.equal(drawingsIn('.goal').length, data.sections.filter((section) => section.goal).length);
 }
