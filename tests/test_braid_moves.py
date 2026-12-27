@@ -355,6 +355,8 @@ class TestSearch(unittest.TestCase):
 
     @pytest.mark.slow
     def test_all_different_knots(self):
+        """The two braids of each of the ten rows, at the default limits."""
+        self.assertEqual(len(NG_KNOTS), 10)
         for name, braids in NG_KNOTS.items():
             self.assertIsNone(self.found(*braids), name)
 
@@ -376,7 +378,7 @@ class TestSearch(unittest.TestCase):
             self.assert_found(flype_braid(u, v, w, 1), flype_braid(w, v, u, 1))
 
     def test_different_closed_3_braids(self):
-        """BM, Theorem 3 (1)."""
+        """The 14 pairs of BM, Theorem 3 (1), at the default limits."""
         for u, v, w in DIFFERENT:
             self.assertIsNone(self.found(flype_braid(u, v, w, -1), flype_braid(w, v, u, -1)), (u, v, w))
 

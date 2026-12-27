@@ -685,10 +685,9 @@ class TestComparison(unittest.TestCase):
 
     def test_not_conjugate_braids(self):
         """Braids that are not conjugate are not 'different' for that."""
-        braid, _ = NG_KNOTS['m(10_132)']
-        self.assert_undecided(braid, braid.mirror(), primes=(2,), max_move_steps=1)
-        result = compare_transverse_knots(braid, braid.mirror(), max_move_steps=1)
-        self.assertEqual((result.verdict, result.conjugacy.verdict), ('undecided', 'not conjugate'))
+        first, second = NG_KNOTS['9_48']
+        self.assert_undecided(first, second, primes=(2,))
+        self.assertEqual(compare_transverse_knots(first, second, primes=(2,)).conjugacy.verdict, 'not conjugate')
         for first, second in ((Braid(1), Braid(2, (-1,))), (Braid(1), NG_KNOTS['9_48'][0])):
             self.assertIsNone(compare_transverse_knots(first, second, primes=()).conjugacy)    # other sl or n_strands
 
