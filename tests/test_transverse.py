@@ -844,6 +844,13 @@ class TestComparison(unittest.TestCase):
         self.assertEqual(result.reason, TransverseReason.NEGATIVE_FLYPE)
         self.assertEqual(steps, [*['numbers'] * 4, 'moves', (*(braid.shortened() for braid in longer), 700)])
 
+    def test_closed_3_braids_switched_off(self):
+        """no_conjugacy replaces the step itself, and does not rely on the test for conjugacy that the step uses."""
+        step = mock.patch.object(transverse, 'compare_closed_3_braids', side_effect=AssertionError)
+        with step, no_conjugacy(transverse):
+            result = compare_transverse_knots(*NEGATIVE)
+        self.assertEqual((result.verdict, result.three_braids.reason), ('undecided', ThreeBraidReason.LIMIT))
+
     def test_limit(self):
         first, second = NG_KNOTS['m(7_2)']
         everything = ((2, 1, 1), *((3, lam, mu) for lam, mu in pairs(3)))
