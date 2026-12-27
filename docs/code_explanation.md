@@ -854,8 +854,9 @@ the knot, pass `trivial_symmetry=True`. If it is `'undecided'`, a published sour
 
 A *transverse knot* is an oriented knot in $`\mathbb{R}^3`$ along which $`dz - y\,dx > 0`$. `transverse.py` describes
 such knots by braids, computes Ng's augmentation numbers of their transverse homology, and uses them to tell two
-transverse knots apart. Ng is *Combinatorial knot contact homology and transverse knots*, arXiv:1010.0451v2, and NT is Ng
-and Thurston, *Grid diagrams, braids, and contact geometry*, arXiv:0812.3665v2.
+transverse knots apart. A conjugation of the braids can show that two transverse knots are the same. Ng is
+*Combinatorial knot contact homology and transverse knots*, arXiv:1010.0451v2, and NT is Ng and Thurston, *Grid
+diagrams, braids, and contact geometry*, arXiv:0812.3665v2.
 
 **Braids.** A braid on $`n`$ strands is a word of nonzero integers, read from left to right: `k` is the generator
 $`\sigma_k`$ and `-k` its inverse. Strand 1 is on top, and in $`\sigma_1`$ the top strand passes over the second one
@@ -986,9 +987,85 @@ knot, and this grid is made smaller (`reduce_grid`, section 2.7).
 `PlatDiagram` orients its knot by a rule of its own (section 2.4), so the plat that `PlatDiagram.from_grid` makes of a
 grid can have the reverse of the grid's knot. `orientation_flips=[True]` gives the other orientation.
 
+**The normal form of a braid.** `algebra/braid_conjugacy.py` decides whether two words are the same braid, with the
+*band generators* of Birman, Ko and Lee (BKL, *A new approach to the word and conjugacy problems in the braid groups*,
+arXiv:math/9712211v2). For $`n \geq t > s \geq 1`$ these are
+
+$$
+a_{ts} = (\sigma_{t-1} \cdots \sigma_{s+1})\, \sigma_s\, (\sigma_{s+1}^{-1} \cdots \sigma_{t-1}^{-1})
+$$
+
+(BKL, (4)). The *fundamental braid* is $`\delta = \sigma_{n-1} \cdots \sigma_2 \sigma_1`$, and $`\delta^n`$ is central.
+
+- The *canonical factors* are the positive braids between the trivial braid $`e`$ and $`\delta`$. They correspond to the
+  noncrossing partitions of $`\{1, \ldots, n\}`$: a block $`t_1 > \cdots > t_j`$ stands for
+  $`a_{t_1 t_2} a_{t_2 t_3} \cdots a_{t_{j-1} t_j}`$ (BKL, Theorem 3.4). There is a Catalan number of them (BKL,
+  Corollary 3.5). The code keeps a factor as its permutation, in which every element of a block goes to the next larger
+  one and the largest to the smallest.
+- The complements of a factor $`A`$ are the factors with $`A A^* = A' A = \delta`$. The *meet* of two factors is their
+  largest common left factor, and its blocks are the intersections of their blocks (BKL, Lemma 4.1).
+- $`\tau(A) = \delta^{-1} A \delta`$ moves every index up by 1, mod $`n`$ (BKL, Lemma 2.3).
+
+Every braid is $`\delta^u A_1 \cdots A_k`$ in exactly one way with canonical factors other than $`e`$ and $`\delta`$
+such that the meet of $`A_i^*`$ and $`A_{i+1}`$ is $`e`$ for all $`i`$ (BKL, Theorem 3.10). Then $`\inf = u`$ and
+$`\sup = u + k`$. Two words are the same braid exactly when their normal forms are equal, which is what `same_braid`
+compares:
+
+```pycon
+>>> from legendrian_links.transverse import same_braid
+>>> same_braid(Braid(3, (1, 2, 1)), Braid(3, (2, 1, 2)))
+True
+
+```
+
+**Conjugate braids.** Conjugate braids have the same transverse closure (NT, Proposition 4). `braid_conjugacy` decides
+whether two braids are conjugate. Gebhardt is *A new approach to the conjugacy problem in Garside groups*,
+arXiv:math/0306199v2; its results hold for the band generators (Example 1.7). For $`X = \delta^u A_1 \cdots A_k`$ with
+$`k > 0`$, *cycling* and *decycling* are the conjugations
+
+$$
+c(X) = \delta^u A_2 \cdots A_k\, \tau^{-u}(A_1) \qquad \text{and} \qquad
+d(X) = \delta^u\, \tau^u(A_k)\, A_1 \cdots A_{k-1}.
+$$
+
+1. Cycling until a braid comes back gives the largest $`\inf`$ of all conjugates, and then decycling until one comes
+   back the smallest $`\sup`$ (BKL, Theorem 5.1 and p. 30). The conjugates with both are the *super summit set*. If two
+   braids have a different $`\inf`$ or $`\sup`$ there, they are not conjugate.
+2. The *ultra summit set* has the braids $`Y`$ of the super summit set with $`c^m(Y) = Y`$ for some $`m > 0`$ (Gebhardt,
+   Definition 1.16). It is a union of circuits under cycling, and cycling once more until a braid comes back gives one
+   of its elements. Two braids are conjugate exactly when their ultra summit sets have a common element (Gebhardt, p.
+   7).
+3. The other circuits come from one element $`Y`$ of each circuit: add the circuit of $`s^{-1} Y s`$ for each canonical
+   factor $`s \neq e`$ with which this lies in the set. It is enough to use the smallest such $`s`$, for left factors
+   (Gebhardt, Corollaries 1.18 and 1.20, Theorem 1.21 and Algorithm 1.22). So the code goes through the $`s`$ by their
+   number of band generators, and skips $`s`$ if one that worked for this $`Y`$ is a left factor of it.
+
+The search starts from the first braid and stops when it meets the element of the second one. The conjugations on the
+way give the braid `by`, with $`b^{-1} X b = Y`$. Two things keep its word short: the power of $`\delta`$ is taken mod
+$`n`$, and powers of $`X`$ at the front of $`b`$ are left out, because $`X`$ commutes with them. The word can still be
+long. Before the answer is given, $`b^{-1} X b = Y`$ is checked by the normal forms of the words.
+
+`max_steps`, by default 100,000, limits each of up to four searches: one for an element of each ultra summit set, one
+for the rest of the first set, and one for the rest of the second set if that one reaches the limit. A step is a
+cycling, a decycling or a canonical factor looked at. If there are more canonical factors than steps, only the first
+circuit is looked at. Beyond the limit the answer is `'undecided'`, in both orders of the braids.
+
+The two braids of $`m(7_2)`$ above are not conjugate, and the first one is conjugate to its reversed word:
+
+```pycon
+>>> from legendrian_links.transverse import braid_conjugacy
+>>> braid_conjugacy(first, second).verdict, braid_conjugacy(first, first.mirror()).verdict
+('not conjugate', 'conjugate')
+
+```
+
+Braids that are not conjugate can still have the same transverse closure, since positive stabilizations can lead from
+one to the other. So `'not conjugate'` alone never shows that two transverse knots are different.
+
 **Comparing two transverse knots.** `compare_transverse_knots` takes any two of a `Braid`, a `GridDiagram` and a
-`PlatDiagram`. It compares $`sl`$ first. If that agrees, it shortens both braids and compares the numbers, for each $`p`$
-in `primes` (by default 2 and 3) from the smallest on, and for each $`\lambda_0`$ and then $`\mu_0`$. The first difference
+`PlatDiagram`. It compares $`sl`$ first. If that agrees, it shortens both braids, and if these have as many strands, it
+asks whether they are conjugate. If they are not, or if that stays undecided, it compares the numbers, for each $`p`$ in
+`primes` (by default 2 and 3) from the smallest on, and for each $`\lambda_0`$ and then $`\mu_0`$. The first difference
 ends it. These are the grids drawn in Ng's table for the two braids above:
 
 ```pycon
@@ -998,16 +1075,20 @@ ends it. These are the grids drawn in Ng's table for the two braids above:
 >>> result = compare_transverse_knots(grid_1, grid_2)
 >>> result.verdict, result.reason.name, (result.p, result.lam, result.mu), result.numbers
 ('different', 'AUGMENTATION_NUMBER', (3, 2, 1), (0, 5))
->>> compare_transverse_knots(grid_1, first).verdict
-'undecided'
+>>> result = compare_transverse_knots(grid_1, first)
+>>> result.verdict, result.reason.name, result.conjugacy.by
+('same', 'CONJUGATE_BRAIDS', Braid(n_strands=4, word=(2, 1, 3, 2, 3)))
 
 ```
 
+- **`'same'`** means that the transverse knots are transversely isotopic. `result.conjugacy` has the two shortened
+  braids and the braid that conjugates them. If both knots are pushoffs, the oriented Legendrian knots become Legendrian
+  isotopic after enough negative stabilizations of both (NT, p. 6). They need not be Legendrian isotopic themselves.
 - **`'different'`** means that the transverse knots are not transversely isotopic. If both are pushoffs, the oriented
   Legendrian knots are different too. It says nothing about the knot types.
-- **`'undecided'`** means that no difference was found. Equal numbers prove nothing. In particular, a transverse knot and
-  its *transverse mirror*, the closure of the word in reverse order (Ng, Definition 4.5), always have the same numbers
-  (Ng, Proposition 4.6 and p. 29), so they can never be told apart in this way.
+- **`'undecided'`** means that neither was shown. Equal numbers prove nothing, and neither do braids that are not
+  conjugate. In particular, a transverse knot and its *transverse mirror*, the closure of the word in reverse order (Ng,
+  Definition 4.5), always have the same numbers (Ng, Proposition 4.6 and p. 29), so they are `'same'` or `'undecided'`.
 - **`left_out`** lists the $`(p, \lambda_0, \mu_0)`$ at which a number of one of the two needs more than `max_steps`. They
   decide nothing. If the comparison ends with a difference, the places after it were not tried and are not listed.
 
@@ -1106,9 +1187,10 @@ the braid need not be that of the diagram.
 one makes all self-linking numbers, linking numbers and augmentation numbers equal to those of the first one. The same
 numbering has to work for everything at once, for all primes. Different numbers under one numbering prove nothing if
 another one fits. So `compare_transverse_links` shortens both braids and lists every order of the components in which
-the self-linking and linking numbers agree. For each $`p`$ in `primes` it then looks for an augmentation number that
-excludes the order. The unlink of two components and the Whitehead link agree in both orders, but not in the numbers
-over $`\mathbb{F}_2`$:
+the self-linking and linking numbers agree. If there is one and the braids have as many strands, it asks whether they
+are conjugate, as in section 2.9. If they are not, or if that stays undecided, it looks for each $`p`$ in `primes` for
+an augmentation number that excludes the order. The unlink of two components and the Whitehead link agree in both
+orders, but not in the numbers over $`\mathbb{F}_2`$:
 
 ```pycon
 >>> from legendrian_links.transverse_links import compare_transverse_links
@@ -1120,8 +1202,22 @@ over $`\mathbb{F}_2`$:
 
 ```
 
+If $`b^{-1} X b = Y`$ and strand $`i`$ of $`b`$ ends at place $`p(i)`$, the component of the closure of $`X`$ with
+strand $`i`$ goes to the component of the closure of $`Y`$ with strand $`p(i)`$. `order` lists these for the components
+of the first link:
+
+```pycon
+>>> result = compare_transverse_links(Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1)))
+>>> result.verdict, result.order
+('same', (1, 0))
+
+```
+
+- **`'same'`** means that the transverse links are transversely isotopic, with the components sent along by `order`.
+  Other orders can be possible too. For two pushoffs it means the same as for knots.
 - **`'different'`** means that no order is left. It does not say whether the two are the same as topological links.
-- **`'undecided'`** means that no difference was found. Equal numbers prove nothing.
+- **`'undecided'`** means that neither was shown. Equal numbers prove nothing, and neither do braids that are not
+  conjugate.
 - **`left_out`** has for each of the two links the places $`(p, l, m)`$ at which its number was needed and took more
   than `max_steps`. Such a number excludes no order.
 
@@ -4970,7 +5066,7 @@ All paths are under `src/legendrian_links/`.
 | `angle_structures.py` | `angle_structure`, which decides by exact linear programming whether an ideal triangulation has an angle structure (section 2.8). |
 | `symmetry_test.py` | `trivial_symmetry_test`, which can prove that the orientation-preserving symmetry group of a knot is trivial, and the conditions on the Alexander polynomial that it uses (section 2.8). |
 | `cobordisms.py` | `cobordism_test`, which looks for a published reason why there is no exact Lagrangian cobordism of Maslov number 0 from one Legendrian knot up to another, with its five tests (section 7.4). |
-| `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, and `compare_transverse_knots` (section 2.9). |
+| `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, `same_braid`, `braid_conjugacy` and `compare_transverse_knots` (section 2.9). |
 | `transverse_links.py` | The same for links: `transverse_link_pushoff`, the augmentation numbers with one $`\lambda`$ and one $`\mu`$ for each component, and `compare_transverse_links`, which goes through the orders of the components (section 2.10). |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
@@ -4987,6 +5083,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/bitsliced.py` | Counts of linearized homology over $`\mathbb{Z}/2`$ (`DGA.linearized_poincare_counts`), 64 augmentations at a time, from the solver's compressed solutions or from a table. |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and their numbers (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/integral.py` | (Bi)linearized homology over $`\mathbb{Z}`$ of a knot, with its torsion: invariant factors, `AbelianGroup`, `integral_homology`, and `integral_augmentations`, the search for integer augmentations with bounded values (section 7.5). |
+| `algebra/braid_conjugacy.py` | The normal form of a braid in the band generators, cycling and decycling, the ultra summit set, and the search for a braid that conjugates two braids (section 2.9). |
 | `algebra/transverse_homology.py` | The relations of the degree 0 transverse homology of a braid over $`\mathbb{F}_p`$, and the count of their common zeros (section 2.9). |
 | `algebra/transverse_link_homology.py` | The components of the closure of a braid, the relations of the degree 0 transverse homology of a link, and the search for a good rotation of the word (section 2.10). |
 | `algebra/aug_category.py` | The augmentation category of a knot or link in $`\mathbb{R}^3`$: $`\mathrm{Hom}_+`$ with $`m_1`$, $`m_2`$ and the higher $`m_k`$, $`H^0`$ endomorphism algebras, $`|\mathrm{Aut}\,\varepsilon|`$, isomorphism of augmentations and the sizes of the classes, and the dimensions and products of $`H^*\mathrm{Hom}_+`$ with their profiles (section 6.6). |
@@ -5099,8 +5196,9 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | The Alexander polynomial and the planar diagram code (section 2.8) | a trefoil by hand; the polynomials of the Knot Atlas and Dynnikov and Shastin's formula (1); the Alexander matrix read off plat fronts and off the code; grid moves, the reverse and the mirror image; the writhe and the number of regions of the code | `test_knot_diagrams.py` |
 | Angle structures (section 2.8) | the figure eight knot, $`9_{42}`$ and a trefoil; every vertex of the solution set, on random equations | `test_angle_structures.py` |
 | The test for a trivial symmetry group (section 2.8) | the knots of Dynnikov and Shastin's Propositions 6.1 and 6.2, as grids and as plats; two-bridge knots and torus knots, which are never `'trivial'`; polynomials made to allow a period or a free period, and an example in print; the fast exclusion against the exact condition | `test_symmetry_test.py` |
-| Transverse knots (section 2.9) | Ng's Example 2.3 at all values of $`U`$ and $`V`$; the numbers, words and grids of Ng's table; the braid of Ng and Thurston's Figures 1 and 5; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; Ng's Lemma 2.8; every split of a word; conjugations, stabilizations, transverse mirrors and grid moves; $`sl = tb - rot`$ on the grids of the other tests and on `data/links.json`; limits and refusals | `test_transverse.py` |
-| Transverse links (section 2.10) | the matrices printed in EENS, pp. 20 and 21, and $`\phi_B(A) = \Phi^L_B A\, \Phi^R_B`$; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; the equations of augmentation varieties of links printed by Aganagic, Ekholm, Ng and Vafa; the numbers of section 2.9 for knots; conjugations, rotations, stabilizations and grid moves, with the components followed; every choice of the leading strands; exchanges of the components of torus links; the comparison against all numbers in all orders; $`sl = tb - rot`$ and the linking numbers on links of the atlas; limits and refusals | `test_transverse_links.py` |
+| Transverse knots (section 2.9) | Ng's Example 2.3 at all values of $`U`$ and $`V`$; the numbers, words and grids of Ng's table; the braid of Ng and Thurston's Figures 1 and 5; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; Ng's Lemma 2.8; every split of a word; conjugations, stabilizations, transverse mirrors and grid moves; `'same'` with its conjugating braid; $`sl = tb - rot`$ on the grids of the other tests and on `data/links.json`; limits and refusals | `test_transverse.py` |
+| Equal and conjugate braids (section 2.9) | the canonical factors, the meet and the pair of 4-braids printed by Birman, Ko and Lee, and their relations; normal forms against the action of the braid group on the free group; the ultra summit set against its definition; conjugate braids against the super summit sets in the classical generators; the braids of Ng's table; conjugating braids checked in both ways; limits and refusals | `test_braid_conjugacy.py` |
+| Transverse links (section 2.10) | the matrices printed in EENS, pp. 20 and 21, and $`\phi_B(A) = \Phi^L_B A\, \Phi^R_B`$; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; the equations of augmentation varieties of links printed by Aganagic, Ekholm, Ng and Vafa; the numbers of section 2.9 for knots; conjugations, rotations, stabilizations and grid moves, with the components followed; every choice of the leading strands; exchanges of the components of torus links; the comparison against all numbers in all orders; the order of the components that a conjugating braid gives; $`sl = tb - rot`$ and the linking numbers on links of the atlas; limits and refusals | `test_transverse_links.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
@@ -5276,17 +5374,19 @@ section, but readers jumping between sections should watch for these.
   that is a product of cyclotomic ones or has a degree above 54. It never shows that a group is not trivial. `'trivial'`
   rests on the caller's word that the knot is hyperbolic. `angle_structure` can prove this from a triangulation, which
   has to come from another program (section 2.8).
-- **Transverse knots.** `compare_transverse_knots` answers `'different'` or `'undecided'`, and `'undecided'` shows
-  nothing about the knots. It can never tell a transverse knot from its transverse mirror. It uses only the hat version
-  of Ng's transverse homology in degree 0, over $`\mathbb{F}_p`$ for the $`p`$ in `primes`. The full differential graded
-  algebra is not computed. Numbers of braids with many strands or long words can need more than `max_steps`, and are then
-  left out and listed. `Braid.shortened()` need not find the shortest word (section 2.9). Plats with 1-handles are
-  refused.
-- **Transverse links.** `compare_transverse_links` answers `'different'` or `'undecided'` too, and `'undecided'` shows
-  nothing about the links. It also uses only the hat version in degree 0, leaves out and lists the numbers that need
-  more than `max_steps`, and refuses plats with 1-handles. Its relations come from the whole word and not from two
-  halves of it as those for knots, so they can be much larger. There are $`(p - 1)^{2r}`$ numbers for $`r`$ components
-  (section 2.10).
+- **Transverse knots.** `compare_transverse_knots` answers `'same'`, `'different'` or `'undecided'`, and `'undecided'`
+  shows nothing about the knots. `'same'` is found only if the shortened braids have as many strands and are conjugate.
+  The code does not look for positive stabilizations that lead from one braid to the other. On 8 and more strands the
+  search for a conjugation can reach its limit. The code can never tell a transverse knot from its transverse mirror.
+  For `'different'` it uses only the hat version of Ng's transverse homology in degree 0, over $`\mathbb{F}_p`$ for the
+  $`p`$ in `primes`. The full differential graded algebra is not computed. Numbers of braids with many strands or long
+  words can need more than `max_steps`, and are then left out and listed. `Braid.shortened()` need not find the shortest
+  word (section 2.9). Plats with 1-handles are refused.
+- **Transverse links.** `compare_transverse_links` has the same three answers, and `'undecided'` shows nothing about the
+  links. `'same'` has the same limits as for knots. For `'different'` it also uses only the hat version in degree 0,
+  leaves out and lists the numbers that need more than `max_steps`, and refuses plats with 1-handles. Its relations come
+  from the whole word and not from two halves of it as those for knots, so they can be much larger. There are
+  $`(p - 1)^{2r}`$ numbers for $`r`$ components (section 2.10).
 - **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
   none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
   number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are
@@ -5485,7 +5585,17 @@ section, but readers jumping between sections should watch for these.
   and 32, checked in `test_transverse.py`.
 - L. Ng and D. Thurston, *Grid diagrams, braids, and contact geometry*,
   [arXiv:0812.3665](https://arxiv.org/abs/0812.3665); numbers as in v2. The braid of a grid (Section 2.4), the transverse
-  Markov theorem (Proposition 4), and what the grid moves do to the transverse pushoff (Proposition 3 and Table 1).
+  Markov theorem (Proposition 4), what the grid moves do to the transverse pushoff (Proposition 3 and Table 1), and
+  Legendrian knots with the same pushoff (p. 6).
+- J. Birman, K. H. Ko and S. J. Lee, *A new approach to the word and conjugacy problems in the braid groups*, Adv. Math.
+  139 (1998), 322–353, [arXiv:math/9712211](https://arxiv.org/abs/math/9712211); numbers as in v2. The band generators,
+  the canonical factors, the normal form (Theorem 3.10), cycling and decycling (Theorem 5.1), and the examples on pp.
+  18, 26 and 30, checked in `test_braid_conjugacy.py`.
+- V. Gebhardt, *A new approach to the conjugacy problem in Garside groups*,
+  [arXiv:math/0306199](https://arxiv.org/abs/math/0306199); numbers as in v2. The ultra summit set (Definition 1.16) and
+  how to compute it (Algorithm 1.22).
+- E. Artin, *Theorie der Zöpfe*, Abh. Math. Sem. Univ. Hamburg 4 (1925), 47–72. The action of the braid group on the
+  free group, used in `test_braid_conjugacy.py`.
 - J. Etnyre, *Legendrian and transversal knots*, [arXiv:math/0306256](https://arxiv.org/abs/math/0306256); numbers as in
   v2. The self-linking number of the transverse pushoff (Lemma 2.22).
 - T. Ekholm, J. Etnyre, L. Ng and M. Sullivan, *Filtrations on the knot contact homology of transverse knots*, Math. Ann.

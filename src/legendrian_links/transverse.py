@@ -15,17 +15,22 @@ transverse knots with different numbers for some p, l and m are not transversely
 numbers prove nothing. A transverse knot and its transverse mirror always have the same numbers (Ng, Proposition 4.6 and
 p. 29), so they can never be told apart in this way. The relations and the count are in algebra/transverse_homology.py.
 
-compare_transverse_knots compares two transverse knots by sl and by these numbers. Its answer is 'different' or
-'undecided', and 'undecided' does not mean that the knots are the same.
+same_braid decides whether two words are the same braid, and braid_conjugacy whether two braids are conjugate, by the
+search in algebra/braid_conjugacy.py. Conjugate braids have the same transverse closure. Braids that are not conjugate
+can have the same one too, because of the positive stabilizations.
+
+compare_transverse_knots compares two transverse knots by sl, by a conjugation of their braids and by the augmentation
+numbers. Its answer is 'same', 'different' or 'undecided', and 'undecided' does not mean that the knots are the same.
 
 The positive transverse pushoff of an oriented Legendrian knot in R^3 has sl = tb - rot (Etnyre, Lemma 2.22). Legendrian
 isotopies and negative stabilizations of the Legendrian knot keep it, and a positive stabilization is a transverse
 stabilization of it (NT, Proposition 3 and Table 1). So two oriented Legendrian knots are different if their pushoffs
-are. The orientation counts: the reverse of a Legendrian knot has the opposite rot and can have other numbers.
-transverse_pushoff reads a braid of the pushoff off a grid.
+are. If the pushoffs are the same, the Legendrian knots become Legendrian isotopic after enough negative stabilizations
+(NT, p. 6), and need not be Legendrian isotopic themselves. The orientation counts: the reverse of a Legendrian knot has
+the opposite rot and can have other numbers. transverse_pushoff reads a braid of the pushoff off a grid.
 
-A Braid can have a link as its closure. The functions here for pushoffs, augmentation numbers and comparisons are about
-knots, and refuse a link. transverse_links.py has those for links.
+A Braid can have a link as its closure, also in same_braid and braid_conjugacy. The functions here for pushoffs,
+augmentation numbers and comparisons are about knots, and refuse a link. transverse_links.py has those for links.
 
 Sources:
 
@@ -44,6 +49,7 @@ from typing import Literal
 
 from sympy import isprime
 
+from .algebra.braid_conjugacy import find_conjugation, normal_form
 from .algebra.transverse_homology import StepLimitError, TransverseHomology
 from .algebra.transverse_link_homology import crossing_signs, strand_components
 from .grid_diagrams import GridDiagram
@@ -53,12 +59,14 @@ from .knot_diagrams import knot_grid
 from .plat_diagram import PlatDiagram
 
 MAX_STEPS = 5_000_000    # the default of max_steps
+MAX_CONJUGACY_STEPS = 100_000    # the default of max_steps of braid_conjugacy, and of max_conjugacy_steps
 
 
 @dataclass(frozen=True)
 class Braid:
     """A braid on n_strands strands, given by a word as in the module docstring. The word may be given as any sequence
-    and is stored as a tuple. Two Braids are equal if the words are, which is less than being the same braid.
+    and is stored as a tuple. Two Braids are equal if the words are, which is less than being the same braid (see
+    same_braid).
 
     The components of the closure are numbered from 0 by their first strands, counted from the top at the left edge:
     component 0 has strand 1, component 1 the first strand that is not in component 0, and so on.
@@ -173,6 +181,82 @@ def _check_knot(braid: Braid) -> None:
         raise ValueError(f"The closure of the braid has {braid.n_components} components, and only knots are supported")
 
 
+# ---- equal and conjugate braids ----
+
+def same_braid(first: Braid, second: Braid) -> bool:
+    """Whether two Braids are the same braid: they have as many strands, and the relations of the braid group lead from
+    one word to the other. This is decided by the normal form in algebra/braid_conjugacy.py. == compares the words only.
+
+    Raises TypeError for anything but two Braids.
+
+    >>> same_braid(Braid(3, (1, 2, 1)), Braid(3, (2, 1, 2))), Braid(3, (1, 2, 1)) == Braid(3, (2, 1, 2))
+    (True, False)
+    """
+    for braid in (first, second):
+        _check_braid(braid)
+    return normal_form(first.n_strands, first.word) == normal_form(second.n_strands, second.word)
+
+
+@dataclass(frozen=True)
+class BraidConjugacy:
+    """The answer of braid_conjugacy."""
+    verdict: Literal['conjugate', 'not conjugate', 'undecided']
+    first: Braid
+    second: Braid
+    by: Braid | None = None    # for 'conjugate', a braid with by^(-1) first by = second
+
+
+def _conjugated_by(braid: Braid, by: Braid) -> Braid:
+    """The word by^(-1) braid by."""
+    return Braid(braid.n_strands, (*(-k for k in reversed(by.word)), *braid.word, *by.word))
+
+
+def braid_conjugacy(first: Braid, second: Braid, max_steps: int = MAX_CONJUGACY_STEPS) -> BraidConjugacy:
+    """Decide whether two braids are conjugate, that is, whether by^(-1) first by = second for some braid by. The
+    closures may be links.
+
+    - 'conjugate' comes with such a braid by. It is checked before it is returned. Conjugate braids have the same
+      transverse closure (NT, Proposition 4).
+    - 'not conjugate' says nothing about the closures: positive stabilizations can still lead from one braid to the
+      other, and then their transverse closures are the same.
+    - 'undecided' means that the search reached max_steps.
+
+    The braids are compared by their ultra summit sets (algebra/braid_conjugacy.py). Exchanging them gives the same
+    verdict. The word of by need not be a shortest one.
+
+    :param max_steps: the most steps for each of up to four searches: one for an element of each ultra summit set and,
+        from each of the two braids, one for the rest of its set. A step is a cycling, a decycling or a canonical factor
+        looked at, and not a time
+
+    Raises TypeError for anything but two Braids and an integer, and ValueError for different numbers of strands and for
+    a max_steps below 1.
+
+    >>> first, second = Braid(3, (1, 1, 2, -1)), Braid(3, (1, 2))
+    >>> result = braid_conjugacy(first, second)
+    >>> result.verdict, result.by
+    ('conjugate', Braid(n_strands=3, word=(1,)))
+    >>> back = [-k for k in reversed(result.by.word)]
+    >>> same_braid(Braid(3, (*back, *first.word, *result.by.word)), second)    # a check of the answer
+    True
+    """
+    for braid in (first, second):
+        _check_braid(braid)
+    _check_steps(max_steps)
+    if first.n_strands != second.n_strands:
+        raise ValueError(f"Only braids on the same number of strands can be conjugate, and these have "
+                         f"{first.n_strands} and {second.n_strands}")
+    if first.writhe != second.writhe:
+        return BraidConjugacy('not conjugate', first, second)
+    outcome, found = find_conjugation(normal_form(first.n_strands, first.word),
+                                      normal_form(second.n_strands, second.word), max_steps)
+    if found is None:
+        return BraidConjugacy('undecided' if outcome == 'limit' else 'not conjugate', first, second)
+    by = Braid(first.n_strands, found.with_central_power_removed().word())
+    if not same_braid(_conjugated_by(first, by), second):
+        raise RuntimeError(f"braid_conjugacy has a bug: {by} does not conjugate {first} to {second}")
+    return BraidConjugacy('conjugate', first, second, by)
+
+
 # ---- shorter words ----
 
 def _cancelling_pair(word: tuple[int, ...]) -> tuple[int, int] | None:
@@ -263,11 +347,11 @@ def _check_prime(p: int) -> None:
         raise ValueError(f"p must be prime, not {p}")
 
 
-def _check_steps(max_steps: int) -> None:
+def _check_steps(max_steps: int, name: str = 'max_steps') -> None:
     if not isinstance(max_steps, int) or isinstance(max_steps, bool):
-        raise TypeError(f"max_steps must be an integer, not {max_steps!r}")
+        raise TypeError(f"{name} must be an integer, not {max_steps!r}")
     if max_steps < 1:
-        raise ValueError(f"max_steps must be at least 1, not {max_steps}")
+        raise ValueError(f"{name} must be at least 1, not {max_steps}")
 
 
 def _check_nonzero(name: str, value: int, p: int) -> None:
@@ -325,14 +409,15 @@ def augmentation_numbers(braid: Braid, p: int, max_steps: int = MAX_STEPS) -> di
 class TransverseReason(Enum):
     """What the answer of compare_transverse_knots rests on."""
     SELF_LINKING = 'the self-linking numbers differ'
+    CONJUGATE_BRAIDS = 'the shortened braids are conjugate'
     AUGMENTATION_NUMBER = 'an augmentation number differs'
     NO_DIFFERENCE = 'no difference was found, which does not mean that the transverse knots are the same'
 
 
 @dataclass(frozen=True)
 class TransverseComparison:
-    """The answer of compare_transverse_knots and the numbers behind it."""
-    verdict: Literal['different', 'undecided']
+    """The answer of compare_transverse_knots and what it rests on."""
+    verdict: Literal['same', 'different', 'undecided']
     reason: TransverseReason
     self_linking: tuple[int, int]    # of the first and of the second knot
     p: int | None = None    # for AUGMENTATION_NUMBER, where the numbers differ
@@ -340,6 +425,9 @@ class TransverseComparison:
     mu: int | None = None
     numbers: tuple[int, int] | None = None    # for AUGMENTATION_NUMBER, those of the first and of the second knot
     left_out: tuple[tuple[int, int, int], ...] = ()    # the (p, lam, mu) that max_steps left out before the end
+    # The answer of braid_conjugacy for the shortened braids. None if it was not asked for, which is the case if the
+    # self-linking numbers or the numbers of strands differ
+    conjugacy: BraidConjugacy | None = None
 
 
 def _check_primes(primes: Sequence[int]) -> None:
@@ -372,20 +460,27 @@ def _numbers_or_none(homologies: Sequence[TransverseHomology | None], lam: int, 
 
 
 def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: Braid | GridDiagram | PlatDiagram,
-                             primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS) -> TransverseComparison:
-    """Try to show that two transverse knots are not transversely isotopic. A Braid stands for its closure, and a
+                             primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS,
+                             max_conjugacy_steps: int = MAX_CONJUGACY_STEPS) -> TransverseComparison:
+    """Try to decide whether two transverse knots are transversely isotopic. A Braid stands for its closure, and a
     GridDiagram or a PlatDiagram for the positive transverse pushoff of its oriented Legendrian knot
     (transverse_pushoff).
 
-    The self-linking numbers are compared first. If they agree, both braids are shortened, and the augmentation numbers
-    are compared for each p in primes, from the smallest on, and for lam and then mu from 1 to p - 1. The first
-    difference ends the function.
+    The self-linking numbers are compared first. If they agree, both braids are shortened. If these have as many
+    strands and are conjugate (braid_conjugacy), the knots are the same. Otherwise the augmentation numbers are compared
+    for each p in primes, from the smallest on, and for lam and then mu from 1 to p - 1. The first difference ends the
+    function.
 
+    - 'same' means that the transverse knots are transversely isotopic. The conjugating braid is conjugacy.by, for the
+      shortened braids conjugacy.first and conjugacy.second. If both knots are pushoffs, the oriented Legendrian knots
+      become Legendrian isotopic after enough negative stabilizations of both (NT, p. 6). They need not be Legendrian
+      isotopic themselves.
     - 'different' means that the transverse knots are different, and says nothing about the knot types. If both are
       pushoffs, the oriented Legendrian knots are different too.
-    - 'undecided' means that no difference was found, and not that the knots are the same. In particular, a transverse
-      knot and its transverse mirror always have the same sl and the same numbers, so they are always 'undecided',
-      also when they are different (Ng, p. 29).
+    - 'undecided' means that neither was shown. Braids that are not conjugate can still have the same transverse
+      closure, so 'not conjugate' in conjugacy never makes the knots 'different'. In particular, a transverse knot and
+      its transverse mirror always have the same sl and the same numbers, so they are 'same' or 'undecided', also when
+      they are different (Ng, p. 29).
 
     The orientation of a Legendrian knot counts. A PlatDiagram orients its knot by a rule of its own, so a grid and the
     plat that PlatDiagram.from_grid makes of it can be 'different', because the plat has the reverse of the knot of the
@@ -393,22 +488,26 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
 
     If the number of one of the knots needs more than max_steps at some (p, lam, mu), this place decides nothing, and
     left_out of the result lists it. If the function ends with a difference, the places after it were not tried, so
-    left_out has only those before it. Exchanging the two knots gives the same verdict, p, lam, mu and left_out.
+    left_out has only those before it. Exchanging the two knots gives the same verdict, reason, p, lam, mu and left_out.
 
     :param max_steps: the most steps for each number of each knot (see augmentation_number)
+    :param max_conjugacy_steps: the most steps for each search for a conjugation (see max_steps of braid_conjugacy).
+        primes and max_steps make no difference to 'same'
 
     Raises TypeError for objects of another type, ValueError for links and with 1-handles, and TypeError or ValueError
-    for a p that is not prime or given twice and for a wrong max_steps.
+    for a p that is not prime or given twice and for a wrong max_steps or max_conjugacy_steps.
 
     >>> first, second = Braid(4, (3, 3, -2, 3, 2, 1, 1, 2, -1)), Braid(4, (3, 3, -2, 3, 2, -1, 2, 1, 1))
     >>> result = compare_transverse_knots(first, second)    # Ng, p. 31, m(7_2)
     >>> result.verdict, result.self_linking, (result.p, result.lam, result.mu), result.numbers
     ('different', (1, 1), (3, 2, 1), (0, 5))
-    >>> compare_transverse_knots(first, first.mirror()).verdict
-    'undecided'
+    >>> result = compare_transverse_knots(first, first.mirror())
+    >>> result.verdict, result.reason.value, result.conjugacy.verdict
+    ('same', 'the shortened braids are conjugate', 'conjugate')
     """
     _check_primes(primes)
     _check_steps(max_steps)
+    _check_steps(max_conjugacy_steps, 'max_conjugacy_steps')
     braids = [knot if isinstance(knot, Braid) else transverse_pushoff(knot) for knot in (first, second)]
     for braid in braids:
         _check_knot(braid)
@@ -416,6 +515,11 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     if self_linking[0] != self_linking[1]:
         return TransverseComparison('different', TransverseReason.SELF_LINKING, self_linking)
     braids = [braid.shortened() for braid in braids]
+    conjugacy = None
+    if braids[0].n_strands == braids[1].n_strands:
+        conjugacy = braid_conjugacy(braids[0], braids[1], max_conjugacy_steps)
+        if conjugacy.verdict == 'conjugate':
+            return TransverseComparison('same', TransverseReason.CONJUGATE_BRAIDS, self_linking, conjugacy=conjugacy)
     left_out: list[tuple[int, int, int]] = []
     for p in sorted(primes):
         homologies = [_homology_or_none(braid, p, max_steps) for braid in braids]
@@ -425,5 +529,6 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
                 left_out.append((p, lam, mu))
             elif numbers[0] != numbers[1]:
                 return TransverseComparison('different', TransverseReason.AUGMENTATION_NUMBER, self_linking, p, lam, mu,
-                                            numbers, tuple(left_out))
-    return TransverseComparison('undecided', TransverseReason.NO_DIFFERENCE, self_linking, left_out=tuple(left_out))
+                                            numbers, tuple(left_out), conjugacy)
+    return TransverseComparison('undecided', TransverseReason.NO_DIFFERENCE, self_linking, left_out=tuple(left_out),
+                                conjugacy=conjugacy)
