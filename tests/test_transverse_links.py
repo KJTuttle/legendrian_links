@@ -25,18 +25,26 @@ from legendrian_links.algebra.transverse_link_homology import (
     labels_after,
     link_action,
 )
-from legendrian_links.transverse import Braid, augmentation_numbers, compare_transverse_knots
+from legendrian_links.atlas import ATLAS_LINKS, grid as atlas_grid, plat as atlas_plat
+from legendrian_links.grid_diagrams import GridDiagram
+from legendrian_links.grid_moves import XO, exchange_moves, stabilize
+from legendrian_links.plat_diagram import PlatDiagram
+from legendrian_links.transverse import Braid, augmentation_numbers, compare_transverse_knots, transverse_pushoff
 from legendrian_links.transverse_links import (
     TransverseLinkReason,
     compare_transverse_links,
     link_augmentation_number,
     link_augmentation_numbers,
+    transverse_link_pushoff,
 )
+from test_grid_equivalence import FIGURE_EIGHT, G, diagram
 from test_transverse import (
+    NG_GRIDS,
     NG_KNOTS,
     lengthened,
     matrices_of_numbers,
     nonzero,
+    plat_of,
     product,
     random_knot,
     stabilized,
@@ -784,6 +792,97 @@ class TestComparison(unittest.TestCase):
         self.assertEqual(outputs[0], outputs[1])
         self.assertIn("'different'", outputs[0])
         self.assertIn('left_out=(((2, (1, 1), (1, 1)),', outputs[0])
+
+
+# ---- grids and plats ----
+
+def linking_data(braid):
+    """The sorted self-linking numbers and the linking number of a link with two components."""
+    return sorted(braid.self_linking_numbers), braid.linking_number(0, 1)
+
+
+def grid_data(grid):
+    """The same for the pushoff of a grid, from tb, rot and the linking number of the grid (Etnyre,
+    arXiv:math/0306256v2, Lemma 2.22, for each component)."""
+    return sorted(tb - rot for tb, rot in zip(grid.tb(), grid.rot(), strict=True)), grid.linking_number(0, 1)
+
+
+def with_one_reversed(grid):
+    """The grid with X and O exchanged in the first column and the others of its component."""
+    X, O = grid.to_xo()
+    columns, column = set(), 0
+    while column not in columns:
+        columns.add(column)
+        column = X.index(O[column])
+    pairs = [(o, x) if column in columns else (x, o) for column, (x, o) in enumerate(zip(X, O, strict=True))]
+    return GridDiagram.from_xo(*(list(rows) for rows in zip(*pairs, strict=True)))
+
+
+class TestPushoff(unittest.TestCase):
+    NAMES = list(ATLAS_LINKS)[::10]
+
+    def test_grids(self):
+        for name in self.NAMES:
+            grid = atlas_grid(name)
+            other = with_one_reversed(grid)
+            self.assertEqual(other.linking_number(0, 1), -grid.linking_number(0, 1))
+            for oriented in (grid, other):
+                with self.subTest(name=name, grid=oriented.to_xo()):
+                    self.assertEqual(linking_data(transverse_link_pushoff(oriented)), grid_data(oriented))
+
+    def test_plats(self):
+        for name in self.NAMES:
+            for flips in ([False, False], [True, False]):
+                pd = atlas_plat(name, lazy_disks=True, orientation_flips=flips)
+                with self.subTest(name=name, flips=flips):
+                    self.assertEqual(linking_data(transverse_link_pushoff(pd, 100)), (
+                        sorted(knot['tb'] - knot['rot'] for knot in pd.knots), pd.linking_matrix[0, 1]))
+
+    def test_grid_and_plat(self):
+        """One choice of the orientations of a plat gives the link of its grid."""
+        for name in ('L2a1_1', 'm(L4a1)_1', 'L6a3_3'):
+            grid = atlas_grid(name)
+            X, O = grid.to_xo()
+            plats = [PlatDiagram.from_grid(X=X, O=O, orientation_flips=list(flips), lazy_disks=True)
+                     for flips in itertools.product((False, True), repeat=2)]
+            self.assertIn('undecided', [compare_transverse_links(grid, pd).verdict for pd in plats], name)
+
+    def test_moves(self):
+        """Exchange moves and stabilizations at NE, SW and SE keep the pushoff, and one at NW is a transverse
+        stabilization of one component (NT, arXiv:0812.3665v2, Proposition 3 and Table 1)."""
+        rng = random.Random(13)
+        for name in ('L2a1_1', 'm(L4a1)_1', 'L7a5_2', 'L9n4_2', 'L6a3_3', 'L9n15_1', 'm(L9n11)_1'):
+            start = atlas_grid(name)
+            grid = XO(*map(tuple, start.to_xo()))
+            for _ in range(8):
+                swaps = exchange_moves(*grid)
+                if swaps and rng.random() < 0.6:
+                    grid = rng.choice(swaps)
+                else:
+                    grid = stabilize(*grid, rng.randrange(len(grid.X)) + 1, rng.choice(('NE', 'SW', 'SE')))
+            with self.subTest(name=name, grid=grid):
+                sl, linking = linking_data(transverse_link_pushoff(diagram(grid)))
+                self.assertEqual((sl, linking), grid_data(start))
+                result = compare_transverse_links(start, diagram(grid), max_steps=300_000)
+                self.assertEqual((result.verdict, result.left_out[0]), ('undecided', ()))
+                lower = transverse_link_pushoff(diagram(stabilize(*grid, rng.randrange(len(grid.X)) + 1, 'NW')))
+                self.assertIn(linking_data(lower), [(sorted((sl[0] - 2, sl[1])), linking),
+                                                    (sorted((sl[0], sl[1] - 2)), linking)])
+                self.assertEqual(compare_transverse_links(start, lower).reason, TransverseLinkReason.LINKING)
+
+    def test_knots(self):
+        """For a knot this is transverse_pushoff."""
+        for knot in (diagram(G), diagram(FIGURE_EIGHT), *map(diagram, NG_GRIDS['m(7_2)']), plat_of('m3_1')):
+            self.assertEqual(transverse_link_pushoff(knot), transverse_pushoff(knot))
+
+    def test_refusals(self):
+        with_handle = PlatDiagram(2, [], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=True)
+        for thing, error, message in ((with_handle, ValueError, '1-handles'), ([1, 2], TypeError, 'not list')):
+            for function in (transverse_link_pushoff, functools.partial(compare_transverse_links, HOPF)):
+                with self.subTest(thing=thing), self.assertRaisesRegex(error, message):
+                    function(thing)
+        with self.assertRaisesRegex(TypeError, 'not Braid'):
+            transverse_link_pushoff(HOPF)
 
 
 class TestRefusals(unittest.TestCase):

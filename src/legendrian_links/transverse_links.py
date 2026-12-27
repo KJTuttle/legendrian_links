@@ -1,4 +1,4 @@
-"""Augmentation numbers of transverse links in the standard contact R^3, given by braids.
+"""Transverse links in the standard contact R^3, given by braids, grids or plats, and their augmentation numbers.
 
 Braids are those of transverse.py. The components of the closure are numbered from 0 by their first strands at the left
 edge (Braid.strand_components), and everything with one entry for each component is in this order.
@@ -17,7 +17,14 @@ Different numbers under one numbering prove nothing if another one fits, and equ
 compare_transverse_links looks for such a difference. Its answer is 'different' or 'undecided', and 'undecided' does not
 mean that the links are the same.
 
-algebra/transverse_link_homology.py has the relations, the count and the sources EENS, Survey and Ng.
+The positive transverse pushoff of a Legendrian link given by a grid is the closure of the braid of the grid (NT,
+Section 2.4; a knot in NT can be a link, p. 1), and each component has sl = tb - rot (Etnyre, Lemma 2.22, for the
+component). Legendrian isotopies and negative stabilizations of a component keep the pushoff, and a positive
+stabilization is a transverse stabilization of one component (NT, Proposition 3 and Table 1). So two oriented Legendrian
+links are different if their pushoffs are.
+
+algebra/transverse_link_homology.py has the relations, the count and the sources EENS, Survey and Ng, and transverse.py
+has the sources NT and Etnyre.
 """
 from __future__ import annotations
 
@@ -29,6 +36,9 @@ from typing import Literal
 
 from .algebra.transverse_homology import StepLimitError
 from .algebra.transverse_link_homology import TransverseLinkHomology
+from .grid_diagrams import GridDiagram
+from .knot_diagrams import link_grid
+from .plat_diagram import PlatDiagram
 from .transverse import (
     MAX_STEPS,
     Braid,
@@ -37,10 +47,37 @@ from .transverse import (
     _check_prime,
     _check_primes,
     _check_steps,
+    _pushoff_braid,
 )
 
 Values = tuple[int, ...]    # one value for each component
 Place = tuple[int, Values, Values]    # (p, lams, mus)
+
+
+# ---- Legendrian links ----
+
+def transverse_link_pushoff(diagram: GridDiagram | PlatDiagram, max_grids: int = 10_000) -> Braid:
+    """A braid whose closure is the positive transverse pushoff of the oriented Legendrian link of a grid or a plat.
+
+    A GridDiagram is read as it stands. A PlatDiagram is first turned into a grid of the same oriented Legendrian link,
+    and this is made smaller. For a knot this is transverse.transverse_pushoff.
+
+    The components of the braid are numbered by their first strands, which need not be the numbering of the diagram. The
+    orientation of each component counts, and a PlatDiagram orients its components by a rule of its own. Its option
+    orientation_flips, a list with one bool for each component, turns some of them around.
+
+    :param max_grids: for a plat, the most grids of an exchange class that reduce_grid looks at
+
+    Raises TypeError for anything but a GridDiagram or a PlatDiagram, and ValueError with 1-handles.
+
+    >>> grid = GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2])
+    >>> braid = transverse_link_pushoff(grid)
+    >>> braid, braid.self_linking_numbers, braid.linking_number(0, 1)
+    (Braid(n_strands=2, word=(-1, -1)), (-1, -1), -1)
+    >>> grid.tb(), grid.rot(), grid.linking_number(0, 1)
+    ([-1, -1], [0, 0], -1)
+    """
+    return _pushoff_braid(diagram, link_grid(diagram), max_grids)
 
 
 # ---- augmentation numbers ----
@@ -193,9 +230,11 @@ def _first_difference(first: _KnownNumbers, second: _KnownNumbers, order: tuple[
     return None
 
 
-def compare_transverse_links(first: Braid, second: Braid, primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS
-                             ) -> TransverseLinkComparison:
-    """Try to show that two transverse links are not transversely isotopic. A Braid stands for its closure.
+def compare_transverse_links(first: Braid | GridDiagram | PlatDiagram, second: Braid | GridDiagram | PlatDiagram,
+                             primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS) -> TransverseLinkComparison:
+    """Try to show that two transverse links are not transversely isotopic. A Braid stands for its closure, and a
+    GridDiagram or a PlatDiagram for the positive transverse pushoff of its oriented Legendrian link
+    (transverse_link_pushoff).
 
     Both braids are shortened first, and all numbers of components in the answer are those of the shortened braids. If
     the links have as many components, these are the steps:
@@ -209,7 +248,7 @@ def compare_transverse_links(first: Braid, second: Braid, primes: Sequence[int] 
     The answer:
 
     - 'different' means that no order is left, so the transverse links are different. It does not say whether they are
-      the same as topological links.
+      the same as topological links. If both are pushoffs, the oriented Legendrian links are different too.
     - 'undecided' means that no difference was found, and not that the links are the same.
 
     A number that needs more than max_steps removes no order, and left_out lists its place. After an order is removed
@@ -218,8 +257,8 @@ def compare_transverse_links(first: Braid, second: Braid, primes: Sequence[int] 
 
     :param max_steps: the most steps for each number of each link (see link_augmentation_number)
 
-    Raises TypeError for objects of another type, and TypeError or ValueError for a p that is not prime or given twice
-    and for a wrong max_steps.
+    Raises TypeError for objects of another type, ValueError with 1-handles, and TypeError or ValueError for a p that is
+    not prime or given twice and for a wrong max_steps.
 
     >>> unlink, whitehead = Braid(2), Braid(3, (1, -2, 1, -2, 1))    # both have sl = -1, -1 and linking number 0
     >>> result = compare_transverse_links(unlink, whitehead)
@@ -232,9 +271,8 @@ def compare_transverse_links(first: Braid, second: Braid, primes: Sequence[int] 
     """
     _check_primes(primes)
     _check_steps(max_steps)
-    for braid in (first, second):
-        _check_braid(braid)
-    braids = first.shortened(), second.shortened()
+    given = [link if isinstance(link, Braid) else transverse_link_pushoff(link) for link in (first, second)]
+    braids = given[0].shortened(), given[1].shortened()
     if braids[0].n_components != braids[1].n_components:
         return TransverseLinkComparison('different', TransverseLinkReason.COMPONENTS, braids)
     orders = _fitting_orders(*braids)

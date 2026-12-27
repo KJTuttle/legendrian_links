@@ -225,6 +225,13 @@ def _grid_braid(grid: XO) -> Braid:
     return Braid(len(heights), tuple(word))
 
 
+def _pushoff_braid(diagram: GridDiagram | PlatDiagram, grid: XO, max_grids: int) -> Braid:
+    """The braid of the pushoff of a diagram, from the X and O of its grid. The grid of a plat is made smaller first."""
+    if isinstance(diagram, PlatDiagram):
+        grid = reduce_grid(grid, max_grids).grid
+    return _grid_braid(grid)
+
+
 def transverse_pushoff(diagram: GridDiagram | PlatDiagram, max_grids: int = 10_000) -> Braid:
     """A braid whose closure is the positive transverse pushoff of the oriented Legendrian knot of a grid or a plat.
 
@@ -244,10 +251,7 @@ def transverse_pushoff(diagram: GridDiagram | PlatDiagram, max_grids: int = 10_0
     >>> transverse_pushoff(GridDiagram.from_xo([1, 5, 4, 3, 2, 7, 6], [4, 2, 7, 1, 6, 5, 3]))    # NT, Figures 1 and 5
     Braid(n_strands=3, word=(-2, 1, 2, 2, 1, 1))
     """
-    grid = knot_grid(diagram)
-    if isinstance(diagram, PlatDiagram):
-        grid = reduce_grid(grid, max_grids).grid
-    return _grid_braid(grid)
+    return _pushoff_braid(diagram, knot_grid(diagram), max_grids)
 
 
 # ---- augmentation numbers ----

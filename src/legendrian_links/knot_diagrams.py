@@ -18,14 +18,27 @@ from .grid_moves import XO
 from .plat_diagram import PlatDiagram
 
 
-def knot_grid(diagram: GridDiagram | PlatDiagram) -> XO:
-    """The X and O of a grid of a knot, or of the grid that a plat of a knot is converted to. Raises TypeError or
-    ValueError for anything else."""
+def _oriented_grid(diagram: GridDiagram | PlatDiagram) -> GridDiagram:
+    """A grid as it is, or the grid that a plat is converted to. Raises TypeError for anything else, and ValueError for
+    a plat with 1-handles."""
     if not isinstance(diagram, (GridDiagram, PlatDiagram)):
         raise TypeError(f"Expected a GridDiagram or a PlatDiagram, not {type(diagram).__name__}: make one with "
                         "GridDiagram.from_xo(X, O) or PlatDiagram(n_strands, front_crossings)")
     # Not diagram.grid_diagram: a plat made from a grid can have the other orientation
-    grid = diagram.to_grid() if isinstance(diagram, PlatDiagram) else diagram
+    return diagram.to_grid() if isinstance(diagram, PlatDiagram) else diagram
+
+
+def link_grid(diagram: GridDiagram | PlatDiagram) -> XO:
+    """The X and O of a grid, or of the grid that a plat is converted to, with any number of components. Raises
+    TypeError for anything else, and ValueError for a plat with 1-handles."""
+    X, O = _oriented_grid(diagram).to_xo()
+    return XO(tuple(X), tuple(O))
+
+
+def knot_grid(diagram: GridDiagram | PlatDiagram) -> XO:
+    """The X and O of a grid of a knot, or of the grid that a plat of a knot is converted to. Raises TypeError or
+    ValueError for anything else."""
+    grid = _oriented_grid(diagram)
     if len(grid.components) != 1:
         kind = 'plat' if isinstance(diagram, PlatDiagram) else 'grid'
         raise ValueError(f"The theorems used here are about knots, and this {kind} has {len(grid.components)} "
