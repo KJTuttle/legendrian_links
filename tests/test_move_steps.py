@@ -237,6 +237,7 @@ class TestGridSteps(GridChecks):
         self.assertEqual([len(overview.steps), overview.text], [0, ()])
         self.assertEqual([picture for _, picture in overview.pictures],
                          [without_marks(section.steps[0].before), without_marks(section.steps[-1].after)])
+        self.assertEqual(section.goal, ('Goal: the second grid', without_marks(section.steps[-1].after)))
         first, second = section.steps[:2]
         self.assertEqual(first.move, Stabilization(1, 8, 'SW', 'I', 8))
         self.assertEqual(first.text[0], "The X in column 1 and row 8 becomes a small square, where columns 1 and 2 "
@@ -265,7 +266,7 @@ class TestGridSteps(GridChecks):
     def test_theorem_4_2(self):
         comparison = compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)
         certificate = comparison.certificate
-        overview, *sections = describe_steps(*README_PLATS, comparison)
+        overview, *sections, why = describe_steps(*README_PLATS, comparison)
         ends = [(knot_grid(README_PLATS[0]), certificate.grid_a), (knot_grid(README_PLATS[1]), certificate.grid_b),
                 (certificate.grid_a, certificate.grid_b)]
         self.assertEqual([section.link_type for section in sections], ['I', 'I', 'II'])
@@ -281,13 +282,22 @@ class TestGridSteps(GridChecks):
         self.check_names(to_a, a_to_b)
         self.assertIn('L− is Legendrian for the mirror image', a_to_b.text[0])
         self.assertIn('columns in reverse order', a_to_b.text[1])
-        self.assertEqual(overview.text[1], (
-            "A grid gives two Legendrian knots, L+ and L−. L+ is the knot of its front, the one that is compared here. "
-            "L− is explained in the section “From A to B”."))
-        self.assertEqual(a_to_b.name, 'From A to B')
-        self.assertNotIn('L−', overview.text[0])
-        self.assertTrue(overview.text[2].endswith('up to shifts, no exchange move leads from A to another grid.'))
-        self.assertIn('The user stated that it is, and the program did not check it', overview.text[-1])
+        # The plan shows A and B before the steps, with the names that the edges have there
+        self.assertEqual(overview.pictures, (
+            ('The first grid', without_marks(to_a.steps[0].before)),
+            ('Goal: the grid A', without_marks(to_a.steps[-1].after)),
+            ('The second grid', without_marks(to_b.steps[0].before)),
+            ('Goal: the grid B', without_marks(to_b.steps[-1].after))))
+        self.assertEqual([name for name, _ in overview.routes], [section.name for section in sections])
+        self.assertTrue(overview.text[0].startswith(
+            'Are these two Legendrian knots the same? Both have tb = −3 and rot = 0, so these numbers do not'))
+        for section, label in zip(sections, ('Goal: the grid A', 'Goal: the grid B', 'Goal: the grid B'), strict=True):
+            self.assertEqual(section.goal, (label, without_marks(section.steps[-1].after)))
+        self.assertEqual(([picture.grid for _, picture in why.pictures], why.steps),
+                         ([certificate.grid_a, certificate.grid_b], ()))
+        self.assertEqual(exchange_moves(*certificate.grid_a), [])
+        self.assertTrue(why.text[2].startswith('A has no exchange move at all.'))
+        self.assertIn('The user stated that it is, and the program did not check it', why.text[-1])
         # A stabilization of type II changes tb of L+
         self.assertGreater(len({step.after.classical for step in a_to_b.steps}), 1)
         self.assertIn('It keeps L−, and it changes L+', a_to_b.steps[0].text[1])
@@ -296,9 +306,12 @@ class TestGridSteps(GridChecks):
         """Without helper grids, A and B are the two given grids, and the sections to them have no steps."""
         grids = [diagram(DS_GRIDS[name]) for name in ('9_45 1R', '9_45 2R')]    # DS, Proposition 7.4
         comparison = compare_legendrian_knots(*grids, trivial_symmetry=True)
-        _, to_a, to_b, a_to_b = describe_steps(*grids, comparison)
+        overview, to_a, to_b, a_to_b, _ = describe_steps(*grids, comparison)
         self.assertEqual((to_a.steps, to_b.steps), ((), ()))
         self.assertIn('there is no move here', to_a.text[-1])
+        self.assertEqual((to_a.goal, to_b.goal), (None, None))
+        self.assertEqual([picture.grid for _, picture in overview.pictures],
+                         [knot_grid(grid) for grid in grids for _ in range(2)])
         self.assertEqual([picture.grid for section in (to_a, to_b) for _, picture in section.pictures],
                          [knot_grid(grid) for grid in grids])
         self.check_section(a_to_b)
@@ -309,9 +322,9 @@ class TestGridSteps(GridChecks):
         comparison = compare_legendrian_knots(*grids, trivial_symmetry=True)
         n_grids = len(exchange_class(*comparison.certificate.grid_a))
         self.assertGreater(n_grids, 1)
-        overview, *_ = describe_steps(*grids, comparison)
-        self.assertIn(f'up to shifts, exchange moves reach from A {n_grids} grids, with A itself, and the program '
-                      'lists them all. B is not among them.', overview.text[1])
+        *_, why = describe_steps(*grids, comparison)
+        self.assertEqual(why.text[2], f'Exchange moves reach from A {n_grids} grids, up to shifts and with A itself. '
+                                      'The program lists them all, and B is not among them.')
 
     def test_names_from_section_to_section(self):
         """A column that is gone in the section to A does not give its name to a new one on the way to B."""
@@ -320,7 +333,7 @@ class TestGridSteps(GridChecks):
         grid_a = comparison.certificate.grid_a
         detour = find_link(grid_a, grid_a, 'I', stabilizations=1).link
         comparison = replace(comparison, certificate=replace(comparison.certificate, first_to_a=(detour,)))
-        _, to_a, _, a_to_b = describe_steps(*grids, comparison)
+        _, to_a, _, a_to_b, _ = describe_steps(*grids, comparison)
         for section in (to_a, a_to_b):
             self.check_section(section)
             self.assertTrue(any(isinstance(step.move, Stabilization) for step in section.steps))
@@ -913,12 +926,14 @@ class TestPage(unittest.TestCase):
     def answers(self):
         """Diagrams with their comparisons, one for each kind of page."""
         links = Braid(3, (2, 1, 1, 2)), Braid(3, (1, 1, 2, 2))
+        grids = [diagram(DS_GRIDS[name]) for name in ('9_45 2R', '9_45 1R')]    # A and B are the two grids
         trefoil = Braid(2, (1, 1, 1))
         return ((KNOT_9_42, REVERSE_9_42, compare_legendrian_knots(KNOT_9_42, REVERSE_9_42)),
                 (*README_PLATS, compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)),
                 (BRAID_9_44, GRID_9_44, compare_transverse_knots(BRAID_9_44, GRID_9_44)),
                 (*FLYPE_PAIR, compare_transverse_knots(*FLYPE_PAIR)), (*links, compare_transverse_links(*links)),
-                (trefoil, trefoil, compare_transverse_knots(trefoil, trefoil)))
+                (trefoil, trefoil, compare_transverse_knots(trefoil, trefoil)),
+                (*grids, compare_legendrian_knots(*grids, trivial_symmetry=True)))
 
     def test_data(self):
         """The data in the page gives the sections back, and the numbers under the pictures are right."""
@@ -930,6 +945,10 @@ class TestPage(unittest.TestCase):
                 self.assertEqual([(picture['label'], picture_from(picture['picture'])) for picture in data['pictures']],
                                  list(section.pictures))
                 shown = [picture['picture'] for picture in data['pictures']]
+                goal = data['goal'] and (data['goal']['label'], picture_from(data['goal']['picture']))
+                self.assertEqual((goal, tuple(map(tuple, data['routes']))), (section.goal, section.routes))
+                if data['goal']:
+                    shown.append(data['goal']['picture'])
                 for kind in ('steps', 'main'):
                     for step_data, step in zip(data[kind], getattr(section, kind), strict=True):
                         self.assertEqual((step_data['title'], tuple(step_data['text']), step_data['warning']),
@@ -989,10 +1008,12 @@ class TestPage(unittest.TestCase):
         for (first, second, comparison), title, sentence in zip(self.answers(), (
                 'Two grids of the same Legendrian knot', 'Two grids of different Legendrian knots',
                 'Two braids of the same transverse knot', 'Two braids of different transverse knots',
-                'Two braids of the same transverse link', 'Two braids of the same transverse knot'), (
+                'Two braids of the same transverse link', 'Two braids of the same transverse knot',
+                'Two grids of different Legendrian knots'), (
                 'the same Legendrian knot.', 'symmetry group of the knot is trivial, as the user stated.',
                 'the same transverse knot.', 'different transverse knots of the same knot type.',
-                'the same transverse link.', 'the same transverse knot.'), strict=True):
+                'the same transverse link.', 'the same transverse knot.',
+                'symmetry group of the knot is trivial, as the user stated.'), strict=True):
             data = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True)).data
             self.assertEqual(data['title'], title)
             self.assertIn(sentence, data['answer'])

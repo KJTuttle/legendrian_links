@@ -107,6 +107,18 @@ figcaption strong { display: block; font-size: 1rem; color: var(--ink); }
 figcaption span { display: block; }
 figcaption .word { font-size: 1.02rem; color: var(--ink); }
 figcaption .gone { font-weight: 600; color: var(--followed); }
+.beside { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.beside > div { flex: 1 1 24rem; }
+.goal { border-style: dashed; background: var(--shade); }
+.plan {
+  display: grid; grid-template-columns: fit-content(100%) 9rem fit-content(100%); gap: .6rem 1rem; align-items: center;
+  margin-top: .9rem;
+}
+.route { text-align: center; color: var(--soft); font-size: .92rem; }
+.route span { display: block; }
+.route .way { font-weight: 600; color: var(--ink); }
+.route .arrow { font-size: 1.9rem; line-height: 1; color: var(--accent); }
+.route.down { grid-column: 3; }
 .scroll { overflow: auto; padding: .4rem 3px; }
 .hint { max-width: 75ch; margin-top: 1.1rem; color: var(--soft); font-size: .9rem; }
 
@@ -135,6 +147,8 @@ svg .sign { stroke: var(--ink); stroke-width: 2; fill: var(--paper); pointer-eve
   #columns { grid-template-columns: minmax(0, 1fr); }
   #list { position: relative; max-height: 11rem; border-right: 0; border-bottom: 1px solid var(--line); }
   main, header { padding-left: 1rem; padding-right: 1rem; }
+  .plan { grid-template-columns: minmax(0, 1fr); }
+  .route.down { grid-column: auto; order: 1; }
 }
 @media print {
   #list, .bar, .hint { display: none !important; }
@@ -169,6 +183,7 @@ svg .sign { stroke: var(--ink); stroke-width: 2; fill: var(--paper); pointer-eve
       <label id="numbers-setting"><input type="checkbox" id="numbers" checked> Row and column numbers</label>
       <label id="arrows-setting"><input type="checkbox" id="arrows"> Direction</label>
       <label id="colours-setting"><input type="checkbox" id="colours" checked> <span id="colours-label"></span></label>
+      <label id="goal-setting"><input type="checkbox" id="goal" checked> Goal</label>
       <label>Size <input type="range" id="size" min="50" max="200" step="10" value="100"></label>
       <label id="detail-setting">Detail
         <select id="detail">
@@ -195,6 +210,7 @@ const DATA = JSON.parse(byId('data').textContent);
 const IS_GRID = DATA.sections[0].pictures[0].picture.kind === 'grid';
 const N_COLOURS = 8;
 const PLAY_MILLISECONDS = 2500;
+const SMALL = {goal: 0.5, plan: 0.62};    // how large the grids are there, next to those of a step
 
 let items = [];          // what the list shows: see makeItems
 let at = 0;              // the number of the item that is shown
@@ -522,14 +538,14 @@ function braidCaption(braid) {
   return lines;
 }
 
-function drawn(picture, keyStart) {
-  const scale = byId('size').value / 100;
+function drawn(picture, keyStart, part = 1) {
+  const scale = part * byId('size').value / 100;
   if (!IS_GRID) return drawBraid(picture, scale, keyStart);
   return byId('view').value === 'front' ? drawFront(picture, scale) : drawGrid(picture, scale);
 }
 
-function figures(item, index) {
-  const pictures = item.pictures.map(({picture}, side) => drawn(picture, `${index} ${side}`));
+function figures(item, index, part = 1) {
+  const pictures = item.pictures.map(({picture}, side) => drawn(picture, `${index} ${side}`, part));
   const width = Math.max(...pictures.map((picture) => Number(picture.getAttribute('width'))));
   return item.pictures.map(({label, picture}, side) => element(
     'figure', {style: `flex: 0 1 ${Math.max(Math.ceil(width) + 40, 270)}px`},
@@ -538,16 +554,44 @@ function figures(item, index) {
     element('div', {class: 'scroll'}, pictures[side])));
 }
 
+// The goal of the steps of a section, small beside the text. With all steps on the page, only the first one has it
+function goalFigure(item) {
+  const {goal} = DATA.sections[item.section];
+  const isRepeated = byId('layout').value === 'all' && !item.first;
+  if (!goal || !byId('goal').checked || isRepeated) return null;
+  const [figure] = figures({pictures: [goal]}, 'goal', SMALL.goal);
+  figure.setAttribute('class', 'goal');
+  figure.setAttribute('style', 'flex: 0 1 215px');
+  return figure;
+}
+
+function route([name, keeps], direction) {
+  const count = DATA.sections.find((section) => section.name === name).steps.length;
+  const lines = count ? [counted(count, 'step'), keeps] : ['no step, the same grid'];
+  return element('div', {class: `route ${direction}`}, element('span', {class: 'way'}, name),
+                 element('span', {class: 'arrow', 'aria-hidden': 'true'}, direction === 'down' ? '↓' : '→'),
+                 ...lines.map((line) => element('span', {}, line)));
+}
+
+// The first and the second grid on the left, A and B on the right, and the sections that lead from one to another
+function plan(item, index) {
+  const [first, gridA, second, gridB] = figures(item, index, SMALL.plan);
+  const [toA, toB, aToB] = DATA.sections[item.section].routes;
+  return element('div', {class: 'plan'}, first, route(toA, 'right'), gridA, route(aToB, 'down'),
+                 second, route(toB, 'right'), gridB);
+}
+
 function article(item, index) {
   const section = DATA.sections[item.section];
-  const made = element('article', {});
+  const made = element('div', {});
   if (item.first || byId('layout').value === 'one') made.append(element('h2', {}, section.name));
   if (item.first) made.append(...section.text.map((line) => element('p', {}, line)));
   if (item.number) made.append(element('h3', {}, `${item.number}. ${item.title}`));
   made.append(...item.text.map((line) => element('p', {}, line)));
   if (item.warning) made.append(element('p', {class: 'warning'}, item.warning));
-  made.append(element('div', {class: 'pictures'}, ...figures(item, index)));
-  return made;
+  const goal = goalFigure(item);
+  const pictures = section.routes.length ? plan(item, index) : element('div', {class: 'pictures'}, ...figures(item, index));
+  return element('article', {}, goal ? element('div', {class: 'beside'}, made, goal) : made, pictures);
 }
 
 
@@ -617,6 +661,7 @@ function showSettings() {
   byId('view-setting').hidden = !IS_GRID;
   byId('numbers-setting').hidden = !IS_GRID || byId('view').value === 'front';
   byId('arrows-setting').hidden = !IS_GRID;
+  byId('goal-setting').hidden = !DATA.sections.some((section) => section.goal);
   byId('colours-setting').hidden = IS_GRID;
   byId('detail-setting').hidden = !DATA.sections.some((section) => section.main.length);
   byId('colours-label').textContent = !IS_GRID && isLink(DATA.sections[0].pictures[0].picture)
