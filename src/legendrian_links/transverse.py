@@ -472,9 +472,9 @@ def compare_closed_3_braids(first: Braid, second: Braid, max_steps: int = MAX_CO
       different types here.
     - LIMIT, 'undecided': a search reached max_steps.
 
-    The flypes are found by the symbols of the conjugacy classes (algebra/three_braids.py). The conjugating braids in
-    flype and the chain in moves are checked before they are returned: check_braid_moves(first, second, moves) checks
-    the chain again. Exchanging the braids gives the same verdict and reason.
+    The flypes are found by the symbols of the conjugacy classes and Table II of BM2 (algebra/three_braids.py). The
+    conjugating braids in flype and the chain in moves are checked before they are returned: check_braid_moves(first,
+    second, moves) checks the chain again. Exchanging the braids gives the same verdict and reason.
 
     :param max_steps: the most steps for each search: those of braid_conjugacy, and those for the symbol and for the
         flype forms of a braid. A step is a cycling, a decycling or a canonical factor looked at, and not a time
@@ -793,8 +793,8 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
       if compare_closed_3_braids reaches its limit.
 
     A transverse knot and its transverse mirror always have the same sl and the same numbers (Ng, Proposition 4.6 and
-    p. 29). So they can be 'different' only by NEGATIVE_FLYPE or KNOT_TYPES, for shortened braids on at most 3 strands.
-    With more strands they are 'same' or 'undecided', also when they are different.
+    p. 29). So here they can be 'different' only by NEGATIVE_FLYPE or KNOT_TYPES, for shortened braids on at most 3
+    strands. With more strands they are 'same' or 'undecided', also when they are different.
 
     The orientation of a Legendrian knot counts. A PlatDiagram orients its knot by a rule of its own, so a grid and the
     plat that PlatDiagram.from_grid makes of it can be 'different', because the plat has the reverse of the knot of the
