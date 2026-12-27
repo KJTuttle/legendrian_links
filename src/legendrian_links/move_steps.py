@@ -1400,8 +1400,10 @@ def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
                overwrite: bool = False) -> Path:
     """Write the moves behind an answer as one HTML file, which a browser shows step by step. Returns the path.
 
-    The page has the steps of describe_steps, with a picture before and after each one. It shows the certificate of the
-    answer, which is checked here again. It proves nothing more than the comparison did. The file needs no network.
+    The page has the steps of describe_steps, with a picture before and after each one. The certificate of the answer
+    and every step are checked before the file is written. For 'same' the moves are the proof, together with the
+    theorems that the page names. A 'different' also rests on the theorem that the page names, and with Theorem 4.2 on
+    the caller's statement trivial_symmetry=True, which nothing here checks. The file needs no network.
 
     :param first: the first of the two diagrams that were compared, and second the second one
     :param comparison: what compare_legendrian_knots, compare_transverse_knots or compare_transverse_links returned for

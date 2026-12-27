@@ -28,6 +28,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
 | (Bi)linearized homology over $\mathbb{Z}$ with its torsion, for knots | — | `DGA.integral_homology(...)`, `algebra/integral.py` | [Torsion over the integers](#torsion-over-the-integers) |
 | Transverse knots and links: augmentation numbers of their transverse homology, conjugate braids, chains of braid moves, closed 3-braids, and a comparison | — | `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)`, `transverse.braid_conjugacy(...)`, `transverse.find_braid_moves(...)`, `transverse.compare_closed_3_braids(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
+| The moves behind the answer of a comparison of Legendrian or transverse knots, as an HTML page that shows them step by step | — | `move_steps.save_steps(...)`, `move_steps.describe_steps(...)` | [Seeing the steps](#seeing-the-steps) |
 | Bounds on contact homology after Legendrian surgery | `surgery_ch` | `compute_surgery_ch(...)`, `legendrian-surgery` | [Surgery contact homology](#surgery-contact-homology) |
 | Symplectic homology after Legendrian surgery | `sh` | `compute_symplectic_homology(...)`, `legendrian-surgery --sh` | [Symplectic homology](#symplectic-homology) |
 
@@ -806,6 +807,23 @@ Two plats work the same way. The next two are the knot of type $9_{42}$ above an
 
 It is for knots, not links. `aug_invariants.distinguishing_value` compares two knots by their augmentations instead (see [Homotopy of augmentations](#homotopy-of-augmentations)). The [code explanation](docs/code_explanation.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
 
+#### Seeing the steps
+
+`move_steps.save_steps` writes the moves behind an answer to one HTML file, which a browser shows step by step. For the knot of type $9_{42}$ and its reverse from above:
+
+```python
+>>> from legendrian_links.move_steps import save_steps
+>>> path = save_steps('steps.html', knot, reverse, compare_legendrian_knots(knot, reverse))
+```
+
+It takes the two diagrams and the answer of `compare_legendrian_knots`, `compare_transverse_knots` or `compare_transverse_links`. The file works without a network. If it is there already, `save_steps` raises `FileExistsError`, unless you set `overwrite=True`.
+
+- **What the page shows.** The page has a list of the moves and, for each move, the grid or the braid before and after it with a short explanation. Grids can also be drawn as Legendrian fronts, and a click on an edge of a grid follows it through all steps. If a plat was given, or a braid that the program shortened, the first page says so and shows what the moves start from.
+- **Which answers have moves.** These are `'same'`, `'different'` by Theorem 4.2, and `'different'` by a negative flype. An answer `'undecided'` has no moves to show, and neither has a `'different'` by numbers or by knot types. For these `save_steps` raises `ValueError`.
+- **What the page does not prove.** `save_steps` checks every move again before it writes the page. For `'same'`, these moves are the proof, together with the theorems that the page names. For a `'different'`, the moves alone are not a proof: it also rests on the theorem that the page names. With Theorem 4.2 it rests on your statement `trivial_symmetry=True` too. The page repeats this statement, but nothing in it shows that the symmetry group is trivial.
+
+`move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects.
+
 #### Is the symmetry group trivial?
 
 There are three ways to find out whether you can pass `trivial_symmetry=True`.
@@ -916,7 +934,7 @@ Each test checks a condition that holds whenever there is such a cobordism. If t
 
 ### Transverse knots and augmentation numbers
 
-`transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart. It can also show that two transverse knots are the same, by a conjugation of their braids or by a chain of braid moves. For closed 3-braids it also uses their classification.
+`transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart. It can also show that two transverse knots are the same, by a conjugation of their braids or by a chain of braid moves. For closed 3-braids it also uses their classification. A browser can show the moves behind such an answer step by step, also for links (see [Seeing the steps](#seeing-the-steps)).
 
 `Braid(n_strands, word)` is a braid whose closure is the transverse knot: the letter `k` is the generator $\sigma_k$ and `-k` its inverse, read from left to right. For a prime $p$ and nonzero $\lambda$ and $\mu$ in $\mathbb{F}_p$, the augmentation number is the number of ring maps from the degree 0 transverse homology (hat version) to $\mathbb{F}_p$ with these values. If two transverse knots have different numbers, they are not transversely isotopic.
 
@@ -1536,6 +1554,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/cobordisms.py` | Published reasons why there is no exact Lagrangian cobordism between two Legendrian knots (see [Lagrangian cobordisms between Legendrian knots](#lagrangian-cobordisms-between-legendrian-knots)). |
 | `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, their augmentation numbers, conjugate braids, chains of braid moves, and closed 3-braids (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`, the search for a conjugation in `algebra/braid_conjugacy.py`, the search for a chain of moves in `algebra/braid_moves.py`, and the symbols and flypes of 3-braids in `algebra/three_braids.py`. |
 | `src/legendrian_links/transverse_links.py` | The same for transverse links, with one $\lambda$ and one $\mu$ for each component (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations are in `algebra/transverse_link_homology.py`. |
+| `src/legendrian_links/move_steps.py` | The moves behind the answer of a comparison of Legendrian or transverse knots, step by step, as Python objects or as an HTML page (see [Seeing the steps](#seeing-the-steps)). |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
@@ -1546,6 +1565,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/aug_sweep.py` | Counts and lists of the augmentations of a plat in $\mathbb{R}^3$ by a sweep of its front (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |
 | `src/legendrian_links/data/links.json` | The table of links shown in the web app. |
+| `src/legendrian_links/data/move_steps.html` | The template of the pages that `move_steps.py` writes. |
 | `src/legendrian_links/web/` | The Flask app and its templates. |
 | `src/legendrian_links/cli.py` | The [command-line tools](#command-line). |
 | `browser/` | The browser version of the web app: its page, and the script that builds it (see [The browser version](#the-browser-version)). |
