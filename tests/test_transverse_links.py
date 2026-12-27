@@ -1,10 +1,29 @@
-"""Transverse links given by braids (transverse_links.py and the components of a Braid in transverse.py)."""
+"""Transverse links given by braids (transverse_links.py and the components of a Braid in transverse.py).
+
+EENS is Ekholm, Etnyre, Ng and Sullivan, arXiv:1010.0450v2, Survey is Ng, arXiv:1210.4803v2, AENV is Aganagic, Ekholm,
+Ng and Vafa, arXiv:1304.5778v2, and DET is Dalton, Etnyre and Traynor, arXiv:2107.12323v2.
+"""
+import contextlib
+import doctest
 import itertools
 import random
 import unittest
+from unittest import mock
 
-from legendrian_links.algebra.transverse_link_homology import labels_after
-from legendrian_links.transverse import Braid
+import pytest
+
+from legendrian_links import transverse_links
+from legendrian_links.algebra import transverse_link_homology
+from legendrian_links.algebra.transverse_homology import PolynomialRing, StepLimitError, variable_number
+from legendrian_links.algebra.transverse_link_homology import (
+    TransverseLinkHomology,
+    best_rotation,
+    labels_after,
+    link_action,
+)
+from legendrian_links.transverse import Braid, augmentation_numbers
+from legendrian_links.transverse_links import link_augmentation_number, link_augmentation_numbers
+from test_transverse import NG_KNOTS, matrices_of_numbers, nonzero, product, random_knot, stabilized
 
 M72_LINK = Braid(5, (3, 3, -2, 3, 2, 1, 1, 2, -1, 4, 4))    # Ng's first braid of m(7_2) with an unknot around it
 
@@ -84,6 +103,508 @@ class TestShortened(unittest.TestCase):
             renumbered += tuple(range(braid.n_components)) not in orders
         self.assertGreater(shorter_words, 100)
         self.assertGreater(renumbered, 0)
+
+
+
+def units(p, r):
+    """All tuples of r nonzero elements of F_p."""
+    return list(itertools.product(range(1, p), repeat=r))
+
+
+def nonzero_numbers(braid, p, **options):
+    return nonzero(link_augmentation_numbers(braid, p, **options))
+
+
+# ---- a second way to count, by the definitions and with numbers only ----
+
+def own_components(n, word):
+    """The component of each strand and the sum of the signs of the crossings of each component with itself."""
+    at = list(range(n))    # the strand at each place
+    crossings = []
+    for k in word:
+        crossings.append((at[abs(k) - 1], at[abs(k)], 1 if k > 0 else -1))
+        at[abs(k) - 1], at[abs(k)] = at[abs(k)], at[abs(k) - 1]
+    joined = list(range(n))
+    for _ in range(n):    # the least strand that each strand leads to
+        for place, strand in enumerate(at):
+            joined[place] = joined[strand] = min(joined[place], joined[strand])
+    components = [sorted(set(joined)).index(least) for least in joined]
+    writhes = [sum(sign for i, j, sign in crossings if components[i] == components[j] == c)
+               for c in range(max(components) + 1)]
+    return components, writhes
+
+
+def moved(a, mt, letter, p):
+    """The images of the numbers a_ij and mt_i, for i and j from 0 on, under a letter put into its formulas (EENS,
+    p. 3)."""
+    k, m = abs(letter), abs(letter) + 1
+    q = mt[k] * pow(mt[m], -1, p)
+    b = [row[:] for row in a]
+    for i in set(range(len(a))) - {k, m}:
+        if letter > 0:
+            b[m][i], b[i][m] = a[k][i], a[i][k]
+            b[k][i] = a[m][i] - a[m][k] * a[k][i]
+            b[i][k] = a[i][m] - (1 if i < k else q) * a[i][k] * a[k][m]
+        else:
+            b[k][i], b[i][k] = a[m][i], a[i][m]
+            b[m][i] = a[k][i] - a[k][m] * a[m][i]
+            b[i][m] = a[i][k] - (q if i < k else 1) * a[i][m] * a[m][k]
+    b[k][m], b[m][k] = (-a[m][k], -q * a[k][m]) if letter > 0 else (-q * a[m][k], -a[k][m])
+    mt = mt[:]
+    mt[k], mt[m] = mt[m], mt[k]
+    return [[x % p for x in row] for row in b], mt
+
+
+def phi_matrices(braid, a, strand_mus, p):
+    """PhiL and PhiR at the numbers a_ij, read off the action on a braid with a strand 0: with a_l0 = a_0l = 1 for l = m
+    and 0 for the other l, the image of a_i0 is the entry (i, m) of PhiL and that of a_0j the entry (m, j) of PhiR."""
+    n = braid.n_strands
+    left, right = [[0] * n for _ in range(n)], [[0] * n for _ in range(n)]
+    for m in range(n):
+        extended = [[0, *(int(i == m) for i in range(n))]] + [[int(i == m), *row] for i, row in enumerate(a)]
+        mt = [1, *strand_mus]
+        for letter in braid.word:
+            extended, mt = moved(extended, mt, letter, p)
+        for i in range(n):
+            left[i][m], right[m][i] = extended[i + 1][0], extended[0][i + 1]
+    return left, right
+
+
+def scaled(a, strand_mus, U):
+    """The matrix AU at numbers a_ij, which is A for U = 1 (EENS, pp. 3 and 4)."""
+    return [[U + strand_mus[i] if i == j else x * (U if i < j else strand_mus[j]) for j, x in enumerate(row)]
+            for i, row in enumerate(a)]
+
+
+def counted_one_by_one(braid, p, cases):
+    """The numbers for the cases (lambdas, mus, U): the matrices of numbers for which both matrices of EENS, Theorem
+    1.3, are 0."""
+    n, indices = braid.n_strands, range(braid.n_strands)
+    components, writhes = own_components(n, braid.word)
+    counts = dict.fromkeys(cases, 0)
+    for mus in {case[1] for case in cases}:
+        same_mus, strand_mus = [case for case in cases if case[1] == mus], [mus[c] for c in components]
+        for a in matrices_of_numbers(n, p):
+            left, right = phi_matrices(braid, a, strand_mus, p)
+            A = scaled(a, strand_mus, 1)
+            image = product(product(left, A), right)
+            for case in same_mus:
+                lams, _, U = case
+                La = [1] * n
+                for c, lam in enumerate(lams):
+                    La[components.index(c)] = lam * pow(mus[c], writhes[c], p) % p
+                rest = product(scaled(a, strand_mus, U), right)
+                counts[case] += all(
+                    (A[i][j] * La[j] + rest[i][j]) % p == 0
+                    and (-pow(La[i], -1, p) * A[i][j] * La[j] + image[i][j]) % p == 0 for i in indices for j in indices)
+    return counts
+
+
+# ---- the action and the relations ----
+
+class TestDocstrings(unittest.TestCase):
+    def test_examples(self):
+        result = doctest.testmod(transverse_links)
+        self.assertGreater(result.attempted, 0)
+        self.assertEqual(result.failed, 0)
+
+
+class TestAction(unittest.TestCase):
+    def test_printed_matrices(self):
+        """EENS, pp. 20 and 21, on 2 strands."""
+        ring = PolynomialRing(5, 2, 100)
+        one, a12, a21 = ring.constant(1), ring.variable(0), ring.variable(1)
+        minus_a12, minus_a21 = (ring.combination((-1, a, one)) for a in (a12, a21))
+        positive, negative = (link_action(ring, [k], [1, 1]) for k in (1, -1))
+        self.assertEqual(positive.left, [[minus_a21, one], [one, {}]])
+        self.assertEqual(positive.right, [[minus_a12, one], [one, {}]])
+        self.assertEqual(negative.right, [[{}, one], [one, minus_a21]])
+
+    def test_against_numbers(self):
+        """The matrices of the action against their definition, and phi_B(A) = PhiL_B A PhiR_B (EENS, p. 3), at random
+        numbers."""
+        rng = random.Random(3)
+        for _ in range(60):
+            n, p = rng.randrange(2, 5), rng.choice((3, 5, 7))
+            braid = random_braid(rng, n, 7)
+            strand_mus = rng.choices(range(1, p), k=n)    # any values, not only one for each component
+            ring = PolynomialRing(p, n * (n - 1), 10 ** 7)
+            a = [[0 if i == j else rng.randrange(p) for j in range(n)] for i in range(n)]
+
+            def at_a(f):
+                for i, j in itertools.permutations(range(n), 2):
+                    f = ring.substitute(f, variable_number(n, i, j), ring.constant(a[i][j]))
+                return f.get(0, 0)
+
+            images, left, right = ([[at_a(f) for f in row] for row in matrix]
+                                   for matrix in link_action(ring, braid.word, strand_mus))
+            with self.subTest(braid=braid, p=p, a=a, strand_mus=strand_mus):
+                self.assertEqual((left, right), phi_matrices(braid, a, strand_mus, p))
+                after = scaled(images, labels_after(strand_mus, braid.word), 1)
+                before = product(product(left, scaled(a, strand_mus, 1)), right)
+                self.assertEqual([[x % p for x in row] for row in before], [[x % p for x in row] for row in after])
+
+    def test_inverse(self):
+        rng = random.Random(4)
+        for p, n in itertools.product((3, 5), (2, 3, 4)):
+            word, strand_mus = random_braid(rng, n, 5).word, rng.choices(range(1, p), k=n)
+            ring = PolynomialRing(p, n * (n - 1), 10 ** 7)
+            self.assertEqual(link_action(ring, [*word, *(-k for k in reversed(word))], strand_mus),
+                             link_action(ring, [], strand_mus))
+
+    def test_common_factor(self):
+        """A common factor of all mus changes neither the action nor its steps, so one action is kept for all these."""
+        rng = random.Random(5)
+        for _ in range(20):
+            n, p = rng.randrange(2, 5), rng.choice((3, 5, 7))
+            braid, strand_mus, factor = random_braid(rng, n, 7), rng.choices(range(1, p), k=n), rng.randrange(1, p)
+            results = []
+            for mus in (strand_mus, [mu * factor % p for mu in strand_mus]):
+                ring = PolynomialRing(p, n * (n - 1), 10 ** 7)
+                results.append((link_action(ring, braid.word, mus), ring.steps))
+            self.assertEqual(*results)
+        for braid, p, n_actions in ((Braid(2, (1, 1, 1)), 5, 1), (Braid(2, (1, 1)), 3, 2), (Braid(2, (1, 1)), 5, 4),
+                                    (Braid(3, (1, 1, 2, 2)), 3, 4)):
+            homology, r = TransverseLinkHomology(braid.n_strands, braid.word, p, 10 ** 6), braid.n_components
+            for lams, mus in itertools.product(units(p, r), repeat=2):
+                alone = TransverseLinkHomology(braid.n_strands, braid.word, p, 10 ** 6)
+                self.assertEqual(homology.number(lams, mus), alone.number(lams, mus))
+            self.assertEqual(len(homology.actions), n_actions, (braid, p))
+
+    def test_against_all_values(self):
+        """The numbers against a count over all values of the a_ij, for U = 0 and for another U."""
+        rng, found = random.Random(6), dict.fromkeys((1, 2, 3), 0)
+        for n, p, n_braids in ((1, 3, 1), (2, 2, 10), (2, 3, 12), (3, 2, 25), (3, 3, 9)):
+            for _ in range(n_braids):
+                braid = random_braid(rng, n, 7)
+                r, homology = braid.n_components, TransverseLinkHomology(n, braid.word, p, 10 ** 7)
+                every = {(lams, mus, U): homology.number(lams, mus, U) for lams, mus in
+                         itertools.product(units(p, r), repeat=2) for U in (0, rng.randrange(1, p))}
+                known = nonzero(every)
+                cases = {*rng.sample(sorted(known), min(4, len(known))), *rng.sample(sorted(every), min(4, len(every)))}
+                with self.subTest(braid=braid, p=p):
+                    self.assertEqual({case: every[case] for case in cases}, counted_one_by_one(braid, p, cases))
+                found[r] += len(cases & known.keys())
+        self.assertGreater(min(found.values()), 5, found)
+
+
+# ---- numbers ----
+
+# {(lams, mus): number} over F_3 for all numbers that are not 0, and the one number over F_2
+SMALL_LINKS = [
+    (2, (), {((2, 2), (1, 1)): 1}, 0),
+    (2, (1, 1), {((1, 1), (2, 2)): 2, ((1, 2), (1, 2)): 2, ((2, 1), (2, 1)): 2, ((2, 2), (1, 1)): 5}, 1),
+    (2, (-1, -1), {((2, 2), (1, 1)): 1}, 0),
+    (2, (1, 1, 1, 1), {((2, 2), (1, 1)): 1, ((2, 2), (1, 2)): 2, ((2, 2), (2, 1)): 2}, 0),
+    (2, (-1, -1, -1, -1), {((1, 1), (1, 2)): 2, ((1, 1), (2, 1)): 2, ((2, 2), (1, 1)): 5, ((2, 2), (2, 2)): 2}, 1),
+    (3, (1, -2, 1, -2, 1), {((1, 1), (2, 2)): 2, ((1, 2), (1, 2)): 2, ((2, 1), (2, 1)): 2, ((2, 2), (1, 1)): 5}, 1),
+    (3, (1, 1, 2, 2), {((1, 1, 2), (2, 2, 1)): 2, ((1, 2, 2), (1, 2, 1)): 2, ((2, 1, 1), (1, 2, 2)): 2,
+                       ((2, 1, 2), (1, 1, 2)): 10, ((2, 1, 2), (2, 1, 1)): 10, ((2, 2, 1), (1, 2, 1)): 2,
+                       ((2, 2, 2), (1, 1, 1)): 25, ((2, 2, 2), (2, 1, 2)): 4}, 0),
+    (3, (1, -2, 1, -2, 1, -2), {((1, 1, 1), (2, 2, 2)): 4, ((1, 1, 2), (1, 1, 2)): 4, ((1, 2, 1), (1, 2, 1)): 4,
+                                ((2, 1, 1), (2, 1, 1)): 4, ((2, 2, 2), (1, 1, 1)): 1}, 1),
+]
+# Braids of Ng's table with the letters 4, 4, which add an unknot with sl = -1 that links the knot once: the word, the
+# sl of the components and the numbers over F_3 that are not 0
+KNOT_AND_UNKNOT = {
+    'm(7_2)': (((3, 3, -2, 3, 2, 1, 1, 2, -1, 4, 4), (1, -1), {((1, 1), (2, 2)): 2, ((2, 1), (2, 1)): 2}),
+               ((3, 3, -2, 3, 2, -1, 2, 1, 1, 4, 4), (1, -1),
+                {((1, 1), (2, 2)): 2, ((1, 2), (1, 2)): 10, ((2, 1), (2, 1)): 2, ((2, 2), (1, 1)): 25})),
+    'm(7_6)': (((1, -2, 1, -2, -3, 2, 3, 3, 3, 4, 4), (-1, -1),
+                {((1, 1), (2, 2)): 2, ((1, 2), (1, 2)): 10, ((2, 1), (2, 1)): 2, ((2, 2), (1, 1)): 25}),
+               ((1, -2, 1, -2, 3, 3, 3, 2, -3, 4, 4), (-1, -1), {((1, 1), (2, 2)): 2, ((2, 1), (2, 1)): 2})),
+}
+
+
+class TestNumbers(unittest.TestCase):
+    def test_knots(self):
+        """For a knot the numbers are those of transverse.augmentation_numbers."""
+        rng = random.Random(7)
+        knots = [(braid, 3) for name in ('m(7_2)', 'm(7_6)', '9_44') for braid in NG_KNOTS[name]]
+        knots += [(Braid(1), 5), *((random_knot(rng, n, 7), p) for n in (2, 3) for p in (2, 3, 5) for _ in range(4))]
+        for braid, p in knots:
+            with self.subTest(braid=braid, p=p):
+                self.assertEqual(link_augmentation_numbers(braid, p),
+                                 {((lam,), (mu,)): number for (lam, mu), number in
+                                  augmentation_numbers(braid, p).items()})
+
+    def test_small_links(self):
+        for n, word, over_f3, over_f2 in SMALL_LINKS:
+            with self.subTest(word=word):
+                braid = Braid(n, word)
+                numbers = link_augmentation_numbers(braid, 3)
+                self.assertEqual(nonzero(numbers), over_f3)
+                self.assertEqual(list(numbers), list(itertools.product(units(3, braid.n_components), repeat=2)))
+                ones = (1,) * braid.n_components
+                self.assertEqual(link_augmentation_numbers(braid, 2), {(ones, ones): over_f2})
+        for word, n_numbers, total in (((1, 1), 22, 85), ((1, 1, 1, 1), 18, 69)):
+            numbers = nonzero_numbers(Braid(2, word), 5)
+            self.assertEqual((len(numbers), sum(numbers.values())), (n_numbers, total))
+
+    def check_knot_and_unknot(self, name, half):
+        word, sl, over_f3 = KNOT_AND_UNKNOT[name][half]
+        braid = Braid(5, word)
+        self.assertEqual((braid.self_linking_numbers, braid.linking_number(0, 1)), (sl, 1))
+        self.assertEqual(nonzero_numbers(braid, 3), over_f3)
+        self.assertEqual(link_augmentation_numbers(braid, 2), {((1, 1), (1, 1)): 1})
+
+    @pytest.mark.slow
+    def test_m72_first(self):
+        self.check_knot_and_unknot('m(7_2)', 0)
+
+    @pytest.mark.slow
+    def test_m72_second(self):
+        self.check_knot_and_unknot('m(7_2)', 1)
+
+    @pytest.mark.slow
+    def test_m76_first(self):
+        self.check_knot_and_unknot('m(7_6)', 0)
+
+    @pytest.mark.slow
+    def test_m76_second(self):
+        self.check_knot_and_unknot('m(7_6)', 1)
+
+    def test_torus_links(self):
+        """Components with the same sl can be exchanged (DET, Theorem 1.3), so permuting them keeps the numbers."""
+        for n, word, p in (*((2, word, p) for word in ((1,) * 2, (1,) * 4, (1,) * 6, (-1,) * 2, (-1,) * 4)
+                             for p in (3, 5)), (3, (1, 2) * 3, 3)):
+            numbers = link_augmentation_numbers(Braid(n, word), p)
+            self.assertTrue(nonzero(numbers))
+            for order in itertools.permutations(range(n)):
+                with self.subTest(word=word, p=p, order=order):
+                    self.assertEqual({(tuple(lams[c] for c in order), tuple(mus[c] for c in order)): number
+                                      for (lams, mus), number in numbers.items()}, numbers)
+
+
+# The sets of equations of the augmentation varieties in AENV, with the components counted from 1 as there: p. 48 (Hopf
+# link), Section 7.1 (torus links), Section 7.3 (Whitehead link) and p. 121 (the connected sum of two Hopf links, whose
+# middle strand is component 3 there and 2 here). For each prime, the number of points where the count is not 0
+def unknot(c):
+    return f'Q - l{c} - m{c} + l{c}*m{c}'
+
+
+PRINTED = {
+    'Hopf link': (2, (1, 1), {3: 14, 5: 112}, [(unknot(1), unknot(2)), ('l1 - m2', 'l2 - m1')]),
+    'T(2,4)': (2, (1,) * 4, {3: 10, 5: 100}, [
+        (unknot(1), unknot(2)), ('l1*m1**2 - l2*m2**2', 'm1*l1**2 + (-m1*m2**2 + Q*m2)*l1 - m2**3')]),
+    'T(2,6)': (2, (1,) * 6, {5: 100}, [
+        (unknot(1), unknot(2)),
+        ('l1*m1**3 - l2*m2**3',
+         'm1**3*l1**3 + (-m1**3*m2**3 + Q*m1**2*m2**2 - m1**2*m2**2)*l1**2'
+         ' + (Q*m1*m2**4 - m1*m2**4 - Q**2*m2**3)*l1 + m2**6')]),
+    'Whitehead link': (3, (1, -2, 1, -2, 1), {3: 9}, [
+        (unknot(1), unknot(2)),
+        ('(l1*m1 - l1*m2 - m1*m2 + Q)*l2 + l1*m1*m2 - Q*l1 - Q*m1 + Q*m2',
+         'm1**2*m2*l1**4'
+         ' + (-m1**2*m2**2 - Q*m1**2*m2 + Q*m1*m2**2 + 2*Q*m1*m2 - Q*m1**2 - Q**2*m2 + Q**2*m1)*l1**3'
+         ' + (Q*m1**2*m2**2 + Q*m1**2*m2 - 2*Q*m1*m2**2 + Q**2*m1**2 - 4*Q**2*m1*m2 + Q**2*m2**2 - 2*Q**2*m1'
+         ' + Q**2*m2 + Q**3)*l1**2'
+         ' + (-Q**2*m1**2*m2 + Q**2*m1*m2**2 + 2*Q**2*m1*m2 - Q**2*m2**2 + Q**3*m1 - Q**3*m2 - Q**3)*l1'
+         ' + Q**3*m2')]),
+    'T(3,3)': (3, (1, 2) * 3, {3: 36}, [
+        (unknot(1), unknot(2), unknot(3)), ('l1 - m2', 'l2 - m1', unknot(3)), ('l1 - m3', 'l3 - m1', unknot(2)),
+        ('l2 - m3', 'l3 - m2', unknot(1)),
+        ('l1*m1 - l2*m2', 'l1*m1 - l3*m3', 'm1*l1**3 - m1*m2*m3*l1**2 - Q*m2*m3*l1 + m2**2*m3**2')]),
+    'chain': (3, (1, 1, 2, 2), {3: 34}, [
+        (unknot(1), unknot(2), unknot(3)), ('l1 - m2', 'l2 - m1', unknot(3)), ('l3 - m2', 'l2 - m3', unknot(1)),
+        ('l1 - m2', 'l3 - m2', '(Q - m2)*l2 + m1*m3*(m2 - 1)')]),
+}
+
+
+class TestPrintedVarieties(unittest.TestCase):
+    def test_equations(self):
+        """Every point with a number that is not 0 is on the printed variety. In the variables of the Survey, which AENV
+        uses, it is lambda_c = -l_c, mu_c = -m_c and U = Q (Survey, p. 35). sl = -1 for all components here, so that La
+        has no power of U."""
+        for name, (n, word, n_points, sets) in PRINTED.items():
+            braid = Braid(n, word)
+            r = braid.n_components
+            self.assertEqual(set(braid.self_linking_numbers), {-1})
+            compiled = [[compile(equation, name, 'eval') for equation in equations] for equations in sets]
+            for p, expected in n_points.items():
+                homology, points = TransverseLinkHomology(n, word, p, 10 ** 6), 0
+                for ls, ms, Q in itertools.product(units(p, r), units(p, r), range(1, p)):
+                    if not homology.number([-x % p for x in ls], [-x % p for x in ms], Q):
+                        continue
+                    points += 1
+                    values = {'Q': Q, **{f'l{c + 1}': x for c, x in enumerate(ls)},
+                              **{f'm{c + 1}': x for c, x in enumerate(ms)}}
+                    self.assertTrue(any(all(eval(equation, values) % p == 0 for equation in equations)
+                                        for equations in compiled), (name, p, ls, ms, Q))
+                self.assertEqual(points, expected, (name, p))
+
+
+# ---- invariance ----
+
+def conjugated_with(braid, labels, conjugator):
+    """The braid c^(-1) B c with the labels of its strands."""
+    return (Braid(braid.n_strands, [*(-k for k in reversed(conjugator)), *braid.word, *conjugator]),
+            labels_after(labels, conjugator))
+
+
+def rotated(braid, labels, place):
+    return Braid(braid.n_strands, braid.word[place:] + braid.word[:place]), labels_after(labels, braid.word[:place])
+
+
+def with_pair(braid, labels, place, k):
+    return Braid(braid.n_strands, (*braid.word[:place], k, -k, *braid.word[place:])), labels
+
+
+def followed(braid, labels, p):
+    """The nonzero numbers of a braid, with lams and mus for the components in the order of the labels."""
+    components, r = braid.strand_components, braid.n_components
+    place = {labels[components.index(c)]: c for c in range(r)}    # the component of the braid with each label
+    return {tuple(tuple(values[place[label]] for label in range(r)) for values in key): number
+            for key, number in nonzero_numbers(braid, p).items()}
+
+
+class TestInvariance(unittest.TestCase):
+    def test_same_transverse_link(self):
+        """Conjugation, rotation, a pair k, -k, positive stabilization, all together and shortened(), with the
+        components followed through the moves."""
+        rng = random.Random(8)
+        seen, stabilized_with_writhe, told_apart = set(), 0, 0
+        for n, p, n_braids in ((2, 2, 4), (2, 3, 16), (3, 2, 6), (3, 3, 30)):
+            for _ in range(n_braids):
+                braid = random_braid(rng, n, 7)
+                labels, letters = list(braid.strand_components), [k for k in range(1 - n, n) if k]
+                r, numbers = braid.n_components, nonzero_numbers(braid, p)
+                seen.add(r)
+                conjugate = conjugated_with(braid, labels, rng.choices(letters, k=2))
+                place = rng.randrange(len(braid.word) + 1)
+                longer = with_pair(*conjugate, place, rng.choice(letters))
+                moved_braids = [conjugate, rotated(braid, labels, place), with_pair(braid, labels, place, letters[-1])]
+                for start, its_labels in ((braid, labels), longer):
+                    moved_braids.append((stabilized(start), [*its_labels, its_labels[-1]]))
+                    last = start.strand_components[-1]
+                    has_writhe = start.self_linking_numbers[last] + start.strand_components.count(last) != 0
+                    stabilized_with_writhe += r > 1 and has_writhe and any(len(set(mus)) > 1 for _, mus in numbers)
+                for other, its_labels in moved_braids:
+                    with self.subTest(braid=braid, other=other, p=p):
+                        self.assertEqual(followed(other, its_labels, p), numbers)
+                told_apart += len({frozenset((tuple(lams[c] for c in order), tuple(mus[c] for c in order), number)
+                                             for (lams, mus), number in numbers.items())
+                                   for order in itertools.permutations(range(r))}) > 1
+                for start in (braid, moved_braids[-1][0]):
+                    shorter = start.shortened()
+                    with self.subTest(braid=start, shorter=shorter, p=p):
+                        self.assertIn(numbers, [followed(shorter, [order[c] for c in shorter.strand_components], p)
+                                                for order in itertools.permutations(range(r))])
+        self.assertEqual(seen, {1, 2, 3})
+        self.assertGreater(stabilized_with_writhe, 5)    # with different mus at which the number is not 0
+        self.assertGreater(told_apart, 5)    # links whose numbers change when the components are permuted
+
+    def test_leading_strands(self):
+        """Any strand of a component can be the leading one (Survey, p. 34), and any rotation gives the same numbers."""
+        rng, choices = random.Random(9), 0
+        for _ in range(9):
+            braid = random_braid(rng, 3, 6)
+            places = list(itertools.product(units(3, braid.n_components), repeat=2))
+
+            def numbers(**options):
+                homology = TransverseLinkHomology(3, braid.word, 3, 10 ** 7, **options)
+                return [homology.number(lams, mus, U) for lams, mus in places for U in (0, 1)]
+
+            expected, components = numbers(), braid.strand_components
+            strands = [[i for i in range(3) if components[i] == c] for c in range(braid.n_components)]
+            for leading in itertools.product(*strands):
+                self.assertEqual(numbers(rotation=0, leading=leading), expected, (braid, leading))
+                choices += leading != tuple(strand[0] for strand in strands)
+            for rotation in range(len(braid.word)):
+                self.assertEqual(numbers(rotation=rotation), expected, (braid, rotation))
+        self.assertGreater(choices, 5)    # choices other than the first strands
+
+
+# ---- the limit ----
+
+class TestLimit(unittest.TestCase):
+    WORD = (2, -1, -1, 2, -1, -1, -3, -2, -1, 2, -3, 1, 2, 1, 1, 1)    # a link on 4 strands
+
+    def test_rotation(self):
+        """The best rotation in the first round in which one ends, against all of them one by one."""
+        bound, ended = 1000, {}    # {rotation: (terms, steps)} for those that end within the bound
+        while not ended:
+            bound *= 4
+            for start in range(len(self.WORD)):
+                ring = PolynomialRing(3, 12, bound)
+                with contextlib.suppress(StepLimitError):
+                    ended[start] = link_action(ring, self.WORD[start:] + self.WORD[:start], [1] * 4).size(), ring.steps
+        self.assertGreater(min(steps for _, steps in ended.values()), 1000)    # not in the first round
+        self.assertNotIn(0, ended)
+        best = min(ended, key=lambda start: (ended[start][0], start))
+        self.assertEqual(best_rotation(3, 4, self.WORD, 10 ** 7), best)
+        self.assertEqual(best_rotation(3, 4, self.WORD, min(steps for _, steps in ended.values()) - 1), 0)
+        self.assertEqual([best_rotation(3, 4, self.WORD, max_steps) for max_steps in (1, 5)], [0, 0])
+
+    def test_rotation_at_the_limit(self):
+        """At the limit of the search the best rotation that has ended by then counts."""
+        costs = {0: (900, 50), 1: (100, 30), 2: (100, 30), 3: (100, 20), 4: (100, 10)}    # {rotation: (steps, terms)}
+
+        def action(ring, word, strand_mus):
+            steps, size = costs[word[0]]
+            ring.spend(steps)
+            return mock.Mock(size=lambda: size)
+
+        with mock.patch.object(transverse_link_homology, 'link_action', action):
+            for max_steps, start in ((899, 0), (900, 0), (999, 0), (1000, 1), (1100, 1), (1199, 1), (1200, 3),
+                                     (1299, 3), (1300, 4), (10 ** 6, 4)):
+                with self.subTest(max_steps=max_steps):
+                    self.assertEqual(best_rotation(3, 2, [0, 1, 2, 3, 4], max_steps), start)
+
+    def test_right_or_unknown(self):
+        """A limit gives the right number or an error, whatever else is asked for."""
+        braid, known = Braid(4, self.WORD), []
+        numbers = link_augmentation_numbers(braid, 3)
+        places = [*nonzero(numbers), *numbers][:6]
+        for max_steps in (1, 1000, 10_000, 30_000, 100_000, 10 ** 6):
+            shared = TransverseLinkHomology(4, self.WORD, 3, max_steps)
+            found = {}
+            for order in (places, places[::-1]):
+                for lams, mus in order:
+                    try:
+                        number = transverse_links._number(shared, lams, mus)
+                    except StepLimitError:
+                        number = None
+                    found.setdefault((lams, mus), set()).add(number)
+            for (lams, mus), values in found.items():
+                try:
+                    alone = link_augmentation_number(braid, 3, lams, mus, max_steps)
+                    self.assertEqual(alone, numbers[lams, mus])
+                except StepLimitError:
+                    alone = None
+                self.assertEqual(values, {alone}, (max_steps, lams, mus))
+            known.append(sum(values != {None} for values in found.values()))
+        self.assertEqual((known[0], known[-1]), (0, len(set(places))))
+        with self.assertRaises(StepLimitError):
+            link_augmentation_numbers(braid, 3, 1000)
+
+
+class TestRefusals(unittest.TestCase):
+    def test_numbers(self):
+        hopf, ones = Braid(2, (1, 1)), (1, 1)
+        for arguments, error, message in (
+                ((hopf, 3, (1,), ones), ValueError, 'lams must have one value for each of the 2 components, not 1'),
+                ((hopf, 3, ones, (1, 1, 1)), ValueError, 'mus must have one value for each of the 2 components, not 3'),
+                ((hopf, 3, (1, 3), ones), ValueError, r'lams\[1\] must not be 0 mod p'),
+                ((hopf, 3, ones, (0, 1)), ValueError, r'mus\[0\] must not be 0 mod p'),
+                ((hopf, 3, ones, (1, 0.5)), TypeError, r'mus\[1\] must be an integer'),
+                ((hopf, 3, (True, 1), ones), TypeError, r'lams\[0\] must be an integer'),
+                ((hopf, 3, 1, ones), TypeError, 'lams must be a sequence'),
+                ((hopf, 4, ones, ones), ValueError, 'p must be prime, not 4'),
+                ((hopf, 3.0, ones, ones), TypeError, 'p must be an integer'),
+                ((hopf, 3, ones, ones, 0), ValueError, 'max_steps must be at least 1'),
+                (((1, 1), 3, ones, ones), TypeError, 'Expected a Braid, not tuple')):
+            with self.subTest(arguments=arguments):
+                with self.assertRaisesRegex(error, message):
+                    link_augmentation_number(*arguments)
+                if 'lams' not in message and 'mus' not in message:
+                    with self.assertRaisesRegex(error, message):
+                        link_augmentation_numbers(*arguments[:2], *arguments[4:])
+
+    def test_residues(self):
+        hopf = Braid(2, (1, 1))
+        self.assertEqual(link_augmentation_number(hopf, 3, [-1, 5], [4, -2]),
+                         link_augmentation_number(hopf, 3, (2, 2), (1, 1)))
 
 
 if __name__ == "__main__":

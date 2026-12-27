@@ -160,10 +160,15 @@ class Braid:
                 return Braid(n, word)
 
 
-def _check_knot(braid: Braid) -> None:
-    """Raise TypeError or ValueError for anything but a Braid whose closure is a knot."""
+def _check_braid(braid: Braid) -> None:
+    """Raise TypeError for anything but a Braid."""
     if not isinstance(braid, Braid):
         raise TypeError(f"Expected a Braid, not {type(braid).__name__}: make one with Braid(n_strands, word)")
+
+
+def _check_knot(braid: Braid) -> None:
+    """Raise TypeError or ValueError for anything but a Braid whose closure is a knot."""
+    _check_braid(braid)
     if braid.n_components != 1:
         raise ValueError(f"The closure of the braid has {braid.n_components} components, and only knots are supported")
 
@@ -261,6 +266,14 @@ def _check_steps(max_steps: int) -> None:
         raise ValueError(f"max_steps must be at least 1, not {max_steps}")
 
 
+def _check_nonzero(name: str, value: int, p: int) -> None:
+    """Raise TypeError or ValueError unless a value is an integer that is not 0 mod p."""
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise TypeError(f"{name} must be an integer, not {value!r}")
+    if value % p == 0:
+        raise ValueError(f"{name} must not be 0 mod p, but it is {value} and p = {p}")
+
+
 def augmentation_number(braid: Braid, p: int, lam: int, mu: int, max_steps: int = MAX_STEPS) -> int:
     """The augmentation number of the closure of a braid over F_p at lambda = lam and mu = mu, for the hat version of
     transverse homology (module docstring). It is an invariant of the transverse knot (Ng, Theorem 1.4 (1)).
@@ -283,11 +296,8 @@ def augmentation_number(braid: Braid, p: int, lam: int, mu: int, max_steps: int 
     _check_knot(braid)
     _check_prime(p)
     _check_steps(max_steps)
-    for name, value in (('lam', lam), ('mu', mu)):
-        if not isinstance(value, int) or isinstance(value, bool):
-            raise TypeError(f"{name} must be an integer, not {value!r}")
-        if value % p == 0:
-            raise ValueError(f"{name} must not be 0 mod p, but it is {value} and p = {p}")
+    _check_nonzero('lam', lam, p)
+    _check_nonzero('mu', mu, p)
     return TransverseHomology(braid.n_strands, braid.word, p, max_steps).number(lam % p, mu % p)
 
 
