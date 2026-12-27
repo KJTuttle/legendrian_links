@@ -1,4 +1,5 @@
-"""The normal form of a braid in the band generators, which decides whether two words are the same braid.
+"""The normal form of a braid in the band generators, which decides whether two words are the same braid, and a search
+that decides whether two braids are conjugate.
 
 A braid on n strands is a word of nonzero integers, k for sigma_k and -k for its inverse, read from left to right, as in
 transverse.py, which has the functions for users. Only the relations between the sigma_k matter here.
@@ -30,16 +31,37 @@ Normal form (BKL, Theorem 3.10). Every braid is delta^u A_1 ... A_k in exactly o
 than e and delta such that the meet of A_i* and A_(i+1) is e for all i. Then inf = u and sup = u + k. Two words are the
 same braid if and only if their normal forms are equal. On one strand delta is e, and the only normal form has u = 0.
 
-Source:
+Cycling and decycling (BKL, p. 29; Gebhardt, Definition 1.11). For X = delta^u A_1 ... A_k with k > 0,
+
+    c(X) = delta^u A_2 ... A_k tau^(-u)(A_1) = T^(-1) X T    with T = tau^(-u)(A_1),
+    d(X) = delta^u tau^u(A_k) A_1 ... A_(k-1) = A_k X A_k^(-1).
+
+For k = 0 both leave X as it is.
+
+The super summit set of X has the conjugates of X with the largest inf and the smallest sup, which are reached together
+(BKL, Theorem 5.1 (III)). Cycling reaches the largest inf, and then decycling the smallest sup (BKL, Theorem 5.1 and
+p. 30). The ultra summit set of X has those Y in it with c^m(Y) = Y for some m > 0 (Gebhardt, Definition 1.16). It is
+finite and a union of circuits, which are the orbits of cycling. Gebhardt's results are for every Garside group, and the
+band generators give one (Gebhardt, Example 1.7). Two braids are conjugate if and only if their ultra summit sets have a
+common element, and then these are equal (Gebhardt, p. 7).
+
+The whole ultra summit set comes from one of its elements (Gebhardt, Corollaries 1.18 and 1.20, Theorem 1.21 and
+Algorithm 1.22): for one element Y of each circuit, add the circuits of the s^(-1) Y s that lie in the set, for the
+canonical factors s other than e. It is enough to use the s that are minimal among these, for left factors.
+
+Sources:
 
 - BKL: J. Birman, K. H. Ko and S. J. Lee, "A new approach to the word and conjugacy problems in the braid groups",
   arXiv:math/9712211v2 (Adv. Math. 139 (1998), 322-353).
+- Gebhardt: V. Gebhardt, "A new approach to the conjugacy problem in Garside groups", arXiv:math/0306199v2.
 """
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from math import comb
+from typing import Literal, NamedTuple
 
 Factor = tuple[int, ...]    # a canonical factor, by its permutation (module docstring)
 
@@ -184,13 +206,17 @@ class NormalForm:
         return self.power + len(self.factors)
 
     def __mul__(self, other: NormalForm) -> NormalForm:
-        moved = [shifted(A, other.power) for A in self.factors]
-        return NormalForm.of_factors(self.n_strands, self.power + other.power, [*moved, *other.factors])
+        return product(self.n_strands, (self, other))
 
     def inverse(self) -> NormalForm:
         """BKL, Proposition 3.11 (II)."""
         factors = [shifted(right_complement(A), -(self.power + place)) for place, A in enumerate(self.factors, 1)]
         return NormalForm(self.n_strands, -self.sup, tuple(factors[::-1]))
+
+    def with_central_power_removed(self) -> NormalForm:
+        """This braid times the power of the central braid delta^n that brings the power of delta closest to 0."""
+        half = self.n_strands // 2
+        return NormalForm(self.n_strands, (self.power + half) % self.n_strands - half, self.factors)
 
     def word(self) -> tuple[int, ...]:
         """A word for the braid without neighbours k, -k. A shorter one can exist."""
@@ -216,6 +242,16 @@ def _without_pairs(letters: Iterable[int]) -> tuple[int, ...]:
     return tuple(word)
 
 
+def product(n: int, braids: Sequence[NormalForm]) -> NormalForm:
+    """The product of braids on n strands, from the first to the last."""
+    factors: list[Factor] = []    # from the last to the first
+    power = 0    # that of delta to the right of the next braid
+    for braid in reversed(braids):
+        factors += [shifted(A, power) for A in reversed(braid.factors)]
+        power += braid.power
+    return NormalForm.of_factors(n, power, reversed(factors))
+
+
 def normal_form(n: int, word: Sequence[int]) -> NormalForm:
     """The normal form of a word on n strands (BKL, pp. 27 and 28). The inverse of sigma_k is delta^(-1) times the left
     complement of sigma_k, and all powers of delta are moved to the left.
@@ -225,11 +261,199 @@ def normal_form(n: int, word: Sequence[int]) -> NormalForm:
     >>> normal_form(3, (1, 2, 1)) == normal_form(3, (2, 1, 2))
     True
     """
-    factors: list[Factor] = []
-    power = 0    # that of delta to the right of the letter
-    for k in reversed(word):
+    letters = []
+    for k in word:
         place = abs(k) - 1
         generator = (*range(place), place + 1, place, *range(place + 2, n))
-        factors.append(shifted(generator if k > 0 else left_complement(generator), power))
-        power -= k < 0
-    return NormalForm.of_factors(n, power, reversed(factors))
+        letters.append(NormalForm(n, 0, (generator,)) if k > 0 else NormalForm(n, -1, (left_complement(generator),)))
+    return product(n, letters)
+
+
+# ---- the ultra summit set ----
+
+class _LimitReachedError(Exception):
+    """A search needs more steps than it may use."""
+
+
+class _Steps:
+    """The steps of one search: the cyclings, the decyclings and the canonical factors looked at."""
+
+    def __init__(self, max_steps: int) -> None:
+        self.max_steps = max_steps
+        self.used = 0
+
+    def take(self) -> None:
+        """Count one step, or raise _LimitReachedError if there is none left."""
+        if self.used >= self.max_steps:
+            raise _LimitReachedError
+        self.used += 1
+
+
+class Conjugate(NamedTuple):
+    """The braid by^(-1) X by, for a braid X that is clear from the context."""
+    braid: NormalForm
+    by: NormalForm
+
+
+def _factor_braid(A: Factor) -> NormalForm:
+    """A canonical factor other than delta and e as a braid."""
+    return NormalForm(len(A), 0, (A,))
+
+
+def cycling(X: NormalForm) -> Conjugate:
+    """c(X), and T for by (module docstring)."""
+    if not X.factors:
+        return Conjugate(X, NormalForm(X.n_strands, 0, ()))
+    first, *others = X.factors
+    T = shifted(first, -X.power)
+    return Conjugate(NormalForm.of_factors(X.n_strands, X.power, [*others, T]), _factor_braid(T))
+
+
+def decycling(X: NormalForm) -> Conjugate:
+    """d(X), and A_k^(-1) for by (module docstring)."""
+    if not X.factors:
+        return Conjugate(X, NormalForm(X.n_strands, 0, ()))
+    *others, last = X.factors
+    braid = NormalForm.of_factors(X.n_strands, X.power, [shifted(last, X.power), *others])
+    return Conjugate(braid, _factor_braid(last).inverse())
+
+
+def _repeated(X: NormalForm, move: Callable[[NormalForm], Conjugate], steps: _Steps) -> Conjugate:
+    """The first braid that comes twice when X is moved again and again. inf never goes down under cycling and sup never
+    goes up under decycling, so all braids between the two times have the same."""
+    places = {X: 0}
+    path: list[NormalForm] = []
+    while True:
+        steps.take()
+        braid, by = move(X)
+        if braid in places:
+            return Conjugate(braid, product(X.n_strands, path[:places[braid]]))
+        path.append(by)
+        places[braid] = len(path)
+        X = braid
+
+
+def ultra_summit_element(X: NormalForm, steps: _Steps) -> Conjugate:
+    """An element of the ultra summit set of X: cycling gives the largest inf, then decycling the smallest sup, and then
+    cycling an element that comes back."""
+    by = NormalForm(X.n_strands, 0, ())
+    for move in (cycling, decycling, cycling):
+        X, more = _repeated(X, move, steps)
+        by *= more
+    return Conjugate(X, by)
+
+
+def conjugated(Y: NormalForm, s: Factor) -> NormalForm:
+    """s^(-1) Y s, for Y = delta^u A_1 ... A_k. This is delta^(u - 1) tau^u(s') A_1 ... A_k s for the left complement
+    s' of s, since s^(-1) = delta^(-1) s'."""
+    return NormalForm.of_factors(Y.n_strands, Y.power - 1, [shifted(left_complement(s), Y.power), *Y.factors, s])
+
+
+# For each element Z of an ultra summit set but the first, another element Y and a factor s with s^(-1) Y s = Z
+Links = dict[NormalForm, tuple[NormalForm, Factor] | None]
+
+
+def _circuit(Y: NormalForm, known: Links, steps: _Steps) -> Links | None:
+    """The elements after Y on its circuit under cycling with their links, or None if Y is on no circuit. known has
+    whole circuits without Y, so Y is on no circuit if cycling reaches one of them."""
+    links: Links = {}
+    X = Y
+    while True:
+        steps.take()
+        braid, by = cycling(X)
+        if braid == Y:
+            return links
+        if braid in links or braid in known:
+            return None
+        links[braid] = X, by.factors[0]
+        X = braid
+
+
+def explore(start: NormalForm, target: NormalForm | None, steps: _Steps) -> Links:
+    """The ultra summit set of one of its elements, circuit by circuit (module docstring). It ends early with the
+    circuit that has the target.
+
+    The canonical factors are not listed if there are more of them than steps, since the search could not end. Then only
+    the first circuit is looked at. Raises _LimitReachedError."""
+    n = start.n_strands
+    found: Links = {start: None}
+    found.update(_circuit(start, {}, steps) or {})
+    if target in found or not start.factors:    # delta^u has no other conjugate with the same inf and sup
+        return found
+    if comb(2 * n, n) // (n + 1) > steps.max_steps:
+        raise _LimitReachedError
+    firsts = [start]    # one element of each circuit
+    for Y in firsts:    # grows below
+        minimal: list[Factor] = []
+        for s in canonical_factors(n)[1:]:
+            steps.take()
+            if any(is_left_factor(smaller, s) for smaller in minimal):
+                continue
+            braid = conjugated(Y, s)
+            if (braid.inf, braid.sup) != (start.inf, start.sup):
+                continue
+            if braid not in found:
+                circuit = _circuit(braid, found, steps)
+                if circuit is None:
+                    continue
+                found[braid] = Y, s
+                found.update(circuit)
+                firsts.append(braid)
+                if target in found:
+                    return found
+            minimal.append(s)
+    return found
+
+
+def ultra_summit_set(X: NormalForm, max_steps: int) -> set[NormalForm] | None:
+    """The ultra summit set of X, or None if one of the two searches, for its first element and for the others, needs
+    more than max_steps."""
+    try:
+        return set(explore(ultra_summit_element(X, _Steps(max_steps)).braid, None, _Steps(max_steps)))
+    except _LimitReachedError:
+        return None
+
+
+# ---- conjugate braids ----
+
+class ConjugacySearch(NamedTuple):
+    """The outcome of find_conjugation, with a braid by such that by^(-1) first by = second if there is one."""
+    outcome: Literal['conjugate', 'not conjugate', 'limit']
+    by: NormalForm | None = None
+
+
+def _conjugation(links: Links, target: NormalForm) -> NormalForm:
+    """The braid b with b^(-1) Y b = target, for the first element Y of the links."""
+    path, link = [], links[target]
+    while link is not None:
+        braid, s = link
+        path.append(NormalForm.of_factors(braid.n_strands, 0, (s,)))    # s can be delta
+        link = links[braid]
+    return product(target.n_strands, path[::-1])
+
+
+def find_conjugation(first: NormalForm, second: NormalForm, max_steps: int) -> ConjugacySearch:
+    """Decide whether two braids on the same number of strands are conjugate.
+
+    There are up to four searches, and each may use max_steps: for an element of each ultra summit set, for the second
+    of these elements in the ultra summit set of the first braid, and, if that search reaches the limit, for the first
+    in that of the second braid. The outcome is 'limit' if one of the elements is not found or if both of the last
+    searches reach the limit. So exchanging the braids gives the same outcome."""
+    try:
+        X, Y = (ultra_summit_element(braid, _Steps(max_steps)) for braid in (first, second))
+    except _LimitReachedError:
+        return ConjugacySearch('limit')
+    if (X.braid.inf, X.braid.sup) != (Y.braid.inf, Y.braid.sup):
+        return ConjugacySearch('not conjugate')
+    for forward in (True, False):
+        start, target = (X.braid, Y.braid) if forward else (Y.braid, X.braid)
+        try:
+            links = explore(start, target, _Steps(max_steps))
+        except _LimitReachedError:
+            continue
+        if target not in links:
+            return ConjugacySearch('not conjugate')
+        between = _conjugation(links, target)
+        by = product(first.n_strands, (X.by, between if forward else between.inverse(), Y.by.inverse()))
+        return ConjugacySearch('conjugate', by)
+    return ConjugacySearch('limit')

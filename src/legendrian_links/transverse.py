@@ -44,7 +44,7 @@ from typing import Literal
 
 from sympy import isprime
 
-from .algebra.braid_conjugacy import normal_form
+from .algebra.braid_conjugacy import find_conjugation, normal_form
 from .algebra.transverse_homology import StepLimitError, TransverseHomology
 from .algebra.transverse_link_homology import crossing_signs, strand_components
 from .grid_diagrams import GridDiagram
@@ -54,6 +54,7 @@ from .knot_diagrams import knot_grid
 from .plat_diagram import PlatDiagram
 
 MAX_STEPS = 5_000_000    # the default of max_steps
+MAX_CONJUGACY_STEPS = 100_000    # the default of max_steps of braid_conjugacy
 
 
 @dataclass(frozen=True)
@@ -175,7 +176,7 @@ def _check_knot(braid: Braid) -> None:
         raise ValueError(f"The closure of the braid has {braid.n_components} components, and only knots are supported")
 
 
-# ---- equal braids ----
+# ---- equal and conjugate braids ----
 
 def same_braid(first: Braid, second: Braid) -> bool:
     """Whether two Braids are the same braid: they have as many strands, and the relations of the braid group lead from
@@ -189,6 +190,66 @@ def same_braid(first: Braid, second: Braid) -> bool:
     for braid in (first, second):
         _check_braid(braid)
     return normal_form(first.n_strands, first.word) == normal_form(second.n_strands, second.word)
+
+
+@dataclass(frozen=True)
+class BraidConjugacy:
+    """The answer of braid_conjugacy."""
+    verdict: Literal['conjugate', 'not conjugate', 'undecided']
+    first: Braid
+    second: Braid
+    by: Braid | None = None    # for 'conjugate', a braid with by^(-1) first by = second
+
+
+def _conjugated_by(braid: Braid, by: Braid) -> Braid:
+    """The word by^(-1) braid by."""
+    return Braid(braid.n_strands, (*(-k for k in reversed(by.word)), *braid.word, *by.word))
+
+
+def braid_conjugacy(first: Braid, second: Braid, max_steps: int = MAX_CONJUGACY_STEPS) -> BraidConjugacy:
+    """Decide whether two braids are conjugate, that is, whether by^(-1) first by = second for some braid by. The
+    closures may be links.
+
+    - 'conjugate' comes with such a braid by. It is checked before it is returned. Conjugate braids have the same
+      transverse closure (NT, Proposition 4).
+    - 'not conjugate' says nothing about the closures: positive stabilizations can still lead from one braid to the
+      other, and then their transverse closures are the same.
+    - 'undecided' means that the search reached max_steps.
+
+    The braids are compared by their ultra summit sets (algebra/braid_conjugacy.py). Exchanging them gives the same
+    verdict. The word of by need not be a shortest one.
+
+    :param max_steps: the most steps for each of up to four searches: one for an element of each ultra summit set and,
+        from each of the two braids, one for the rest of its set. A step is a cycling, a decycling or a canonical factor
+        looked at, and not a time
+
+    Raises TypeError for anything but two Braids and an integer, and ValueError for different numbers of strands and for
+    a max_steps below 1.
+
+    >>> first, second = Braid(3, (1, 1, 2, -1)), Braid(3, (1, 2))
+    >>> result = braid_conjugacy(first, second)
+    >>> result.verdict, result.by
+    ('conjugate', Braid(n_strands=3, word=(1,)))
+    >>> back = [-k for k in reversed(result.by.word)]
+    >>> same_braid(Braid(3, (*back, *first.word, *result.by.word)), second)    # a check of the answer
+    True
+    """
+    for braid in (first, second):
+        _check_braid(braid)
+    _check_steps(max_steps)
+    if first.n_strands != second.n_strands:
+        raise ValueError(f"Only braids on the same number of strands can be conjugate, and these have "
+                         f"{first.n_strands} and {second.n_strands}")
+    if first.writhe != second.writhe:
+        return BraidConjugacy('not conjugate', first, second)
+    outcome, found = find_conjugation(normal_form(first.n_strands, first.word),
+                                      normal_form(second.n_strands, second.word), max_steps)
+    if found is None:
+        return BraidConjugacy('undecided' if outcome == 'limit' else 'not conjugate', first, second)
+    by = Braid(first.n_strands, found.with_central_power_removed().word())
+    if not same_braid(_conjugated_by(first, by), second):
+        raise RuntimeError(f"braid_conjugacy has a bug: {by} does not conjugate {first} to {second}")
+    return BraidConjugacy('conjugate', first, second, by)
 
 
 # ---- shorter words ----
@@ -281,11 +342,11 @@ def _check_prime(p: int) -> None:
         raise ValueError(f"p must be prime, not {p}")
 
 
-def _check_steps(max_steps: int) -> None:
+def _check_steps(max_steps: int, name: str = 'max_steps') -> None:
     if not isinstance(max_steps, int) or isinstance(max_steps, bool):
-        raise TypeError(f"max_steps must be an integer, not {max_steps!r}")
+        raise TypeError(f"{name} must be an integer, not {max_steps!r}")
     if max_steps < 1:
-        raise ValueError(f"max_steps must be at least 1, not {max_steps}")
+        raise ValueError(f"{name} must be at least 1, not {max_steps}")
 
 
 def _check_nonzero(name: str, value: int, p: int) -> None:
