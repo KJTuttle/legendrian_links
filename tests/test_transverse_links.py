@@ -18,6 +18,7 @@ import pytest
 
 from legendrian_links import transverse_links
 from legendrian_links.algebra import transverse_link_homology
+from legendrian_links.algebra.braid_conjugacy import normal_form
 from legendrian_links.algebra.transverse_homology import PolynomialRing, StepLimitError, variable_number
 from legendrian_links.algebra.transverse_link_homology import (
     TransverseLinkHomology,
@@ -29,7 +30,13 @@ from legendrian_links.atlas import ATLAS_LINKS, grid as atlas_grid, plat as atla
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.grid_moves import XO, exchange_moves, stabilize
 from legendrian_links.plat_diagram import PlatDiagram
-from legendrian_links.transverse import Braid, augmentation_numbers, compare_transverse_knots, transverse_pushoff
+from legendrian_links.transverse import (
+    Braid,
+    augmentation_numbers,
+    braid_conjugacy,
+    compare_transverse_knots,
+    transverse_pushoff,
+)
 from legendrian_links.transverse_links import (
     TransverseLinkReason,
     compare_transverse_links,
@@ -43,6 +50,7 @@ from test_transverse import (
     NG_KNOTS,
     lengthened,
     matrices_of_numbers,
+    no_conjugacy,
     nonzero,
     plat_of,
     product,
@@ -649,7 +657,30 @@ class TestComparison(unittest.TestCase):
         self.assertEqual((result.verdict, result.reason), (verdict, TransverseLinkReason[reason]), (first, second))
         if reason != 'AUGMENTATION_NUMBERS':
             self.assertEqual((result.left_out, result.removed if reason != 'NO_DIFFERENCE' else ()), (((), ()), ()))
+        self.assertIsNone(result.order)
         return result
+
+    def assert_order(self, first, second, result):
+        """That the answer is 'same' with an order that fits the self-linking and linking numbers. For each component,
+        the braids of its strands alone are conjugate too."""
+        self.assertEqual((result.verdict, result.reason, result.braids),
+                         ('same', TransverseLinkReason.CONJUGATE_BRAIDS, (first, second)))
+        self.assertEqual((result.conjugacy.verdict, result.removed, result.left_out), ('conjugate', (), ((), ())))
+        self.assertIn(result.order, transverse_links._fitting_orders(first, second))
+        for c, its_component in enumerate(result.order):
+            alone = component_alone(first, c), component_alone(second, its_component)
+            self.assertEqual(braid_conjugacy(*alone).verdict, 'conjugate')
+
+    def assert_not_different(self, first, second):
+        """'same', with the checks for it, or 'undecided', and 'undecided' by the numbers alone. Returns the verdict."""
+        result = self.compare(first, second)
+        if result.verdict == 'same':
+            self.assert_order(*result.braids, result)
+        else:
+            self.assert_reason(first, second, 'NO_DIFFERENCE')
+        with no_conjugacy(transverse_links):
+            self.assert_reason(first, second, 'NO_DIFFERENCE')
+        return result.verdict
 
     def assert_removed(self, first, second, expected):
         """'different', with exactly these orders removed."""
@@ -699,13 +730,60 @@ class TestComparison(unittest.TestCase):
     def test_same_link(self):
         """Longer forms, and a rotation that numbers the components the other way."""
         rng = random.Random(10)
-        for braid in (HOPF, WHITEHEAD, Braid(2, (-1,) * 4), Braid(3, (1, 1, 2, 2)), Braid(3, (1, 1, 2, 2, 2)),
-                      Braid(3, (1, -2, 1, -2, 1, -2))):
-            self.assert_reason(braid, lengthened(rng, braid), 'NO_DIFFERENCE')
+        verdicts = [self.assert_not_different(braid, lengthened(rng, braid)) for braid in (
+            HOPF, WHITEHEAD, Braid(2, (-1,) * 4), Braid(3, (1, 1, 2, 2)), Braid(3, (1, 1, 2, 2, 2)),
+            Braid(3, (1, -2, 1, -2, 1, -2))) for _ in range(2)]
+        self.assertGreater(verdicts.count('same'), 5)
         first, second = Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1))
         self.assertEqual((first.self_linking_numbers, second.self_linking_numbers), ((-1, 1), (1, -1)))
         self.assertEqual((first.shortened(), second.shortened()), (first, second))
-        self.assert_reason(first, second, 'NO_DIFFERENCE')
+        self.assertEqual(self.assert_not_different(first, second), 'same')
+        self.assertEqual(compare_transverse_links(first, second).order, (1, 0))
+
+    def test_order(self):
+        """Conjugates of braids with 2 to 4 components. All numbers agree when the components are sent along by order,
+        and not always when they are sent the other way."""
+        rng, seen, one_way = random.Random(14), {2: 0, 3: 0, 4: 0}, 0
+        # Three components with the linking numbers 1, 0 and 2, and conjugations that send them around in a circle
+        pairs = [(Braid(3, (1, 1, 2, 2, 2, 2)), by) for by in ((1, 2), (2, 1), (-1, 2), (-2, -1))]
+        for n in rng.choices((3, 4, 4), k=100):
+            letters = [k for k in range(1 - n, n) if k]
+            pairs.append((random_braid(rng, n, 7).shortened(), rng.choices(letters, k=3)))
+        for braid, by in pairs:
+            n, r = braid.n_strands, braid.n_components
+            if r == 1 or n < 3 or max(map(abs, by)) >= n:
+                continue
+            conjugate, _ = conjugated_with(braid, braid.strand_components, by)
+            # The word of the normal form, as shortened() would undo the conjugation
+            other = Braid(n, normal_form(n, conjugate.word).word()).shortened()
+            if other.n_strands < n:
+                continue
+            seen[r] += 1
+            with self.subTest(braid=braid, other=other):
+                result = self.compare(braid, other)
+                self.assert_order(braid, other, result)
+                inverse = tuple(result.order.index(c) for c in range(r))
+                numbers = [link_augmentation_numbers(link, 3) for link in (braid, other)]
+                agree = [{(sent(lams, order), sent(mus, order)): number for (lams, mus), number in numbers[0].items()}
+                         == numbers[1] for order in (result.order, inverse)]
+                self.assertTrue(agree[0])
+                one_way += not agree[1]
+        self.assertGreater(min(*seen.values(), one_way), 3, (seen, one_way))
+
+    def test_conjugate_braids(self):
+        """primes and max_steps make no difference to 'same', and no number is computed."""
+        first, second = Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1))
+        with mock.patch.object(transverse_links, 'TransverseLinkHomology', side_effect=AssertionError):
+            for options in ({}, {'primes': ()}, {'max_steps': 1}):
+                self.assert_order(first, second, self.compare(first, second, **options))
+
+    def test_conjugacy_limit(self):
+        """If the search for a conjugation reaches its limit, or does not start, the numbers decide."""
+        first, second = Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1))
+        result = self.assert_reason(first, second, 'NO_DIFFERENCE', max_conjugacy_steps=1)
+        self.assertEqual(result.conjugacy.verdict, 'undecided')
+        self.assertIsNone(self.assert_reason(Braid(2), WHITEHEAD, 'AUGMENTATION_NUMBERS').conjugacy)
+        self.assertIsNone(self.assert_reason(HOPF, Braid(2, (1,) * 4), 'LINKING').conjugacy)
 
     def test_against_all_orders(self):
         """The verdict and the removed orders against all numbers in all orders, for pairs of random braids with the
@@ -717,10 +795,18 @@ class TestComparison(unittest.TestCase):
             if braid.n_components > 1:
                 by_data.setdefault(str(data), {})[braid] = None
         pairs = [pair for braids in by_data.values() for pair in itertools.combinations(list(braids)[:4], 2)]
-        verdicts, some_left = {'different': 0, 'undecided': 0}, 0
+        verdicts, some_left, n_same = {'different': 0, 'undecided': 0}, 0, 0
         for first, second in pairs:
             with self.subTest(first=first, second=second):
-                fits, result = orders_that_fit(first, second), self.compare(first, second)
+                fits, full = orders_that_fit(first, second), self.compare(first, second)
+                with no_conjugacy(transverse_links):
+                    result = self.compare(first, second)
+                if full.verdict == 'same':
+                    self.assertIn(full.order, fits)
+                    n_same += 1
+                else:
+                    self.assertEqual((full.verdict, full.reason, full.removed, full.left_out),
+                                     (result.verdict, result.reason, result.removed, result.left_out))
                 self.assertEqual(result.verdict, 'undecided' if fits else 'different')
                 self.assertEqual({removed.order for removed in result.removed} & set(fits), set())
                 for removed in result.removed:
@@ -730,7 +816,7 @@ class TestComparison(unittest.TestCase):
                     self.assertNotEqual(*removed.numbers)
                 verdicts[result.verdict] += 1
                 some_left += bool(fits) and tuple(range(first.n_components)) not in fits
-        self.assertGreater(min(*verdicts.values(), some_left), 3, (verdicts, some_left))
+        self.assertGreater(min(*verdicts.values(), some_left, n_same), 3, (verdicts, some_left, n_same))
 
     def test_knots(self):
         rng = random.Random(12)
@@ -783,8 +869,9 @@ class TestComparison(unittest.TestCase):
         code = ("from legendrian_links.transverse_links import Braid, compare_transverse_links as compare\n"
                 "links = [Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1, 2, -2)), Braid(2), "
                 "Braid(3, (1, -2, 1, -2, 1))]\n"
-                "print([compare(*pair, max_steps=m) for pair in (links[:2], links[2:])"
-                " for m in (100, 300, 1000, 10**6)])")
+                "print([compare(*pair, max_steps=m, max_conjugacy_steps=1) for pair in (links[:2], links[2:])"
+                " for m in (100, 300, 1000, 10**6)])\n"
+                "print(compare(*links[:2]))")
         processes = [subprocess.Popen([sys.executable, '-c', code], env={**os.environ, 'PYTHONHASHSEED': seed},
                                       stdout=subprocess.PIPE, text=True) for seed in ('1', '2')]
         outputs = [process.communicate()[0] for process in processes]
@@ -792,6 +879,7 @@ class TestComparison(unittest.TestCase):
         self.assertEqual(outputs[0], outputs[1])
         self.assertIn("'different'", outputs[0])
         self.assertIn('left_out=(((2, (1, 1), (1, 1)),', outputs[0])
+        self.assertIn("'same'", outputs[0])
 
 
 # ---- grids and plats ----
@@ -845,12 +933,14 @@ class TestPushoff(unittest.TestCase):
             X, O = grid.to_xo()
             plats = [PlatDiagram.from_grid(X=X, O=O, orientation_flips=list(flips), lazy_disks=True)
                      for flips in itertools.product((False, True), repeat=2)]
-            self.assertIn('undecided', [compare_transverse_links(grid, pd).verdict for pd in plats], name)
+            self.assertIn('same', [compare_transverse_links(grid, pd).verdict for pd in plats], name)
+            with no_conjugacy(transverse_links):
+                self.assertIn('undecided', [compare_transverse_links(grid, pd).verdict for pd in plats], name)
 
     def test_moves(self):
         """Exchange moves and stabilizations at NE, SW and SE keep the pushoff, and one at NW is a transverse
         stabilization of one component (NT, arXiv:0812.3665v2, Proposition 3 and Table 1)."""
-        rng = random.Random(13)
+        rng, verdicts = random.Random(13), []
         for name in ('L2a1_1', 'm(L4a1)_1', 'L7a5_2', 'L9n4_2', 'L6a3_3', 'L9n15_1', 'm(L9n11)_1'):
             start = atlas_grid(name)
             grid = XO(*map(tuple, start.to_xo()))
@@ -863,12 +953,15 @@ class TestPushoff(unittest.TestCase):
             with self.subTest(name=name, grid=grid):
                 sl, linking = linking_data(transverse_link_pushoff(diagram(grid)))
                 self.assertEqual((sl, linking), grid_data(start))
-                result = compare_transverse_links(start, diagram(grid), max_steps=300_000)
+                verdicts.append(compare_transverse_links(start, diagram(grid), max_steps=1).verdict)
+                with no_conjugacy(transverse_links):
+                    result = compare_transverse_links(start, diagram(grid), max_steps=300_000)
                 self.assertEqual((result.verdict, result.left_out[0]), ('undecided', ()))
                 lower = transverse_link_pushoff(diagram(stabilize(*grid, rng.randrange(len(grid.X)) + 1, 'NW')))
                 self.assertIn(linking_data(lower), [(sorted((sl[0] - 2, sl[1])), linking),
                                                     (sorted((sl[0], sl[1] - 2)), linking)])
                 self.assertEqual(compare_transverse_links(start, lower).reason, TransverseLinkReason.LINKING)
+        self.assertEqual((verdicts.count('same'), verdicts.count('undecided')), (3, 4))
 
     def test_knots(self):
         """For a knot this is transverse_pushoff."""
@@ -890,7 +983,8 @@ class TestRefusals(unittest.TestCase):
         for arguments, error, message in (
                 ((HOPF, (1, 1)), TypeError, 'not tuple'), ((HOPF, HOPF, (2, 4)), ValueError, 'must be prime, not 4'),
                 ((HOPF, HOPF, (3, 3)), ValueError, 'twice'), ((HOPF, HOPF, 3), TypeError, 'primes must be a sequence'),
-                ((HOPF, HOPF, (2,), 0), ValueError, 'max_steps must be at least 1')):
+                ((HOPF, HOPF, (2,), 0), ValueError, 'max_steps must be at least 1'),
+                ((HOPF, HOPF, (2,), 1, 0), ValueError, 'max_conjugacy_steps must be at least 1')):
             with self.subTest(arguments=arguments), self.assertRaisesRegex(error, message):
                 compare_transverse_links(*arguments)
 
