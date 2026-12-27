@@ -392,14 +392,17 @@ def _circuit(Y: NormalForm, known: Links, steps: _Steps) -> Links | None:
         X = braid
 
 
-def explore(start: NormalForm, target: NormalForm | None, steps: _Steps) -> Links:
+def explore(start: NormalForm, target: NormalForm | None, steps: _Steps, found: Links | None = None) -> Links:
     """The ultra summit set of one of its elements, circuit by circuit (module docstring). It ends early with the
     circuit that has the target.
 
     The canonical factors are not listed if there are more of them than steps, since the search could not end. Then only
-    the first circuit is looked at. Raises _LimitReachedError."""
+    the first circuit is looked at. Raises _LimitReachedError. A new, empty dict can be given for found. It is filled
+    and returned, and at the limit it has the whole circuits that were found so far, or only the start."""
     n = start.n_strands
-    found: Links = {start: None}
+    if found is None:
+        found = {}
+    found[start] = None
     found.update(_circuit(start, {}, steps) or {})
     if target in found or not start.factors:    # delta^u has no other conjugate with the same inf and sup
         return found

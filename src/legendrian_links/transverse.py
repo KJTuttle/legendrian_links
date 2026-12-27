@@ -50,6 +50,7 @@ from typing import Literal
 from sympy import isprime
 
 from .algebra.braid_conjugacy import find_conjugation, normal_form
+from .algebra.braid_moves import find_steps
 from .algebra.transverse_homology import StepLimitError, TransverseHomology
 from .algebra.transverse_link_homology import crossing_signs, strand_components
 from .grid_diagrams import GridDiagram
@@ -60,6 +61,7 @@ from .plat_diagram import PlatDiagram
 
 MAX_STEPS = 5_000_000    # the default of max_steps
 MAX_CONJUGACY_STEPS = 100_000    # the default of max_steps of braid_conjugacy, and of max_conjugacy_steps
+MAX_MOVE_STEPS = 100_000    # the default of max_steps of find_braid_moves
 
 
 @dataclass(frozen=True)
@@ -319,6 +321,48 @@ def check_braid_moves(first: Braid, second: Braid, moves: Sequence[BraidMove]) -
             return False
         here = move.braid
     return same_braid(here, second)
+
+
+def find_braid_moves(first: Braid, second: Braid, max_steps: int = MAX_MOVE_STEPS) -> tuple[BraidMove, ...] | None:
+    """Look for a chain of conjugations, positive stabilizations and destabilizations from one braid to another. Then
+    both have the same transverse closure, which can be a link (NT, Proposition 4 and p. 1).
+
+    None means only that no chain was found. It does not mean that the closures are different. If the self-linking
+    numbers or the numbers of components differ, there is no chain and no search.
+
+    The search is that of algebra/braid_moves.py. It goes through conjugacy classes from both braids at once, by
+    destabilizations and by a move that contains the exchange moves (NT, p. 5). The number of strands goes up only
+    inside this move, by 1. Exchanging the two braids does not change whether a chain is found, but can change the
+    chain.
+
+    check_braid_moves has accepted every chain that is returned. Neighbouring conjugations are put together, and an
+    empty chain means that the two are the same braid.
+
+    :param max_steps: the most steps for each of the two braids. A step is a cycling, a decycling, a canonical factor
+        looked at, a new word or a word that leads to a class, and not a time
+
+    Raises TypeError for anything but two Braids and an integer, and ValueError for a max_steps below 1.
+
+    >>> first, second = Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))
+    >>> moves = find_braid_moves(first, second)
+    >>> [(move.kind, move.braid) for move in moves]
+    [('conjugation', Braid(n_strands=3, word=(1, 1, 1, 2))), ('destabilization', Braid(n_strands=2, word=(1, 1, 1)))]
+    >>> check_braid_moves(first, second, moves)
+    True
+    """
+    for braid in (first, second):
+        _check_braid(braid)
+    _check_steps(max_steps)
+    if (first.self_linking, first.n_components) != (second.self_linking, second.n_components):
+        return None
+    steps = find_steps((first.n_strands, first.word), (second.n_strands, second.word), max_steps)
+    if steps is None:
+        return None
+    moves = tuple(BraidMove(step.kind, Braid(step.n_strands, step.word),
+                            None if step.by is None else Braid(step.n_strands, step.by)) for step in steps)
+    if not check_braid_moves(first, second, moves):
+        raise RuntimeError(f"find_braid_moves has a bug: {moves} do not lead from {first} to {second}")
+    return moves
 
 
 # ---- shorter words ----
