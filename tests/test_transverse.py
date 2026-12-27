@@ -29,10 +29,12 @@ from legendrian_links.grid_moves import XO, exchange_moves, stabilize
 from legendrian_links.plat_diagram import PlatDiagram
 from legendrian_links.transverse import (
     Braid,
+    BraidConjugacy,
     TransverseReason,
     augmentation_number,
     augmentation_numbers,
     compare_transverse_knots,
+    same_braid,
     transverse_pushoff,
 )
 from test_grid_equivalence import CHEKANOV, DS_GRIDS, FIGURE_EIGHT, G, diagram, minus as reversed_knot
@@ -576,6 +578,12 @@ class TestLimit(unittest.TestCase):
             self.assertEqual(augmentation_number(braid, 3, 2, 1, 10 ** 6), 5)
 
 
+def no_conjugacy(module):
+    """A patch with which the comparison of a module finds no conjugation and goes on to the numbers."""
+    return mock.patch.object(module, 'braid_conjugacy',
+                             side_effect=lambda first, second, max_steps: BraidConjugacy('undecided', first, second))
+
+
 class TestComparison(unittest.TestCase):
     def assert_different(self, first, second, place, numbers, **options):
         """'different' by the numbers at the place (p, lam, mu), in both orders and with the same list."""
@@ -592,6 +600,27 @@ class TestComparison(unittest.TestCase):
             self.assertEqual((result.verdict, result.reason, result.self_linking, result.p, result.numbers),
                              ('different', TransverseReason.SELF_LINKING, numbers, None, None))
 
+    def assert_same(self, first, second):
+        """'same' in both orders and a braid that conjugates the shortened braids. By the numbers it is 'undecided'."""
+        for knots in ((first, second), (second, first)):
+            result = compare_transverse_knots(*knots)
+            self.assertEqual((result.verdict, result.reason, result.p, result.numbers, result.left_out),
+                             ('same', TransverseReason.CONJUGATE_BRAIDS, None, None, ()))
+            shortened = [(knot if isinstance(knot, Braid) else transverse_pushoff(knot)).shortened() for knot in knots]
+            answer = result.conjugacy
+            self.assertEqual((answer.verdict, answer.first, answer.second), ('conjugate', *shortened))
+            by = answer.by.word
+            word = (*(-k for k in reversed(by)), *answer.first.word, *by)
+            self.assertTrue(same_braid(Braid(answer.first.n_strands, word), answer.second))
+        with no_conjugacy(transverse):
+            self.assert_undecided(first, second)
+
+    def assert_not_different(self, first, second):
+        """'same' or 'undecided', with the checks for it. Returns the verdict."""
+        verdict = compare_transverse_knots(first, second).verdict
+        (self.assert_same if verdict == 'same' else self.assert_undecided)(first, second)
+        return verdict
+
     def assert_undecided(self, first, second, left_out=(), **options):
         for knots in ((first, second), (second, first)):
             result = compare_transverse_knots(*knots, **options)
@@ -604,6 +633,7 @@ class TestComparison(unittest.TestCase):
             with self.subTest(name=name):
                 result = self.assert_different(*NG_KNOTS[name], (3, lam, 1), tuple(halves[1::2]), primes=(3,))
                 self.assertEqual((result.self_linking, result.left_out), ((sl, sl), ()))
+                self.assertEqual((result.conjugacy.verdict, result.conjugacy.by), ('not conjugate', None))
                 self.assert_undecided(*NG_KNOTS[name], primes=(2,))
 
     def test_order_of_primes(self):
@@ -618,30 +648,55 @@ class TestComparison(unittest.TestCase):
 
     def test_same_knot(self):
         """Longer forms, the transverse mirror and grids that differ by moves, which are never 'different'."""
-        rng = random.Random(10)
+        rng, verdicts = random.Random(10), []
         for name in ('m(7_2)', '9_44'):
             for braid in NG_KNOTS[name]:
-                self.assert_undecided(braid, lengthened(rng, lengthened(rng, braid)))
-                self.assert_undecided(braid, braid.mirror())
+                verdicts.append(self.assert_not_different(braid, lengthened(rng, lengthened(rng, braid))))
+                verdicts.append(self.assert_not_different(braid, braid.mirror()))
         for start in (G, FIGURE_EIGHT, TREFOIL, *CHEKANOV, *NG_GRIDS['m(7_2)']):
             grid = start
             for corner in ('NE', 'SW', 'SE'):
                 grid = stabilize(*grid, rng.randrange(len(grid.X)) + 1, corner)
                 for _ in range(3):
                     grid = rng.choice(exchange_moves(*grid) or [grid])
-            self.assert_undecided(diagram(start), diagram(grid))
+            verdicts.append(self.assert_not_different(diagram(start), diagram(grid)))
+        self.assertEqual((verdicts.count('same'), verdicts.count('undecided')), (10, 5))
+
+    def test_conjugate_braids(self):
+        first, _ = NG_KNOTS['m(7_2)']
+        self.assert_same(first, first.mirror())
+        # primes and max_steps make no difference to 'same', and no number is computed
+        with mock.patch.object(transverse, 'TransverseHomology', side_effect=AssertionError):
+            for options in ({'primes': ()}, {'max_steps': 1}):
+                self.assertEqual(compare_transverse_knots(first, first.mirror(), **options),
+                                 compare_transverse_knots(first, first.mirror()))
+
+    def test_not_conjugate_braids(self):
+        """Braids that are not conjugate are not 'different' for that."""
+        braid, _ = NG_KNOTS['m(10_132)']
+        self.assert_undecided(braid, braid.mirror())
+        self.assertEqual(compare_transverse_knots(braid, braid.mirror()).conjugacy.verdict, 'not conjugate')
+        for first, second in ((Braid(1), Braid(2, (-1,))), (Braid(1), NG_KNOTS['9_48'][0])):
+            self.assertIsNone(compare_transverse_knots(first, second, primes=()).conjugacy)    # other sl or n_strands
+
+    def test_conjugacy_limit(self):
+        """If the search for a conjugation reaches its limit, the numbers decide."""
+        first, second = NG_KNOTS['m(7_2)']
+        self.assert_undecided(first, first.mirror(), max_conjugacy_steps=1)
+        result = self.assert_different(first, second, (3, 2, 1), (0, 5), max_conjugacy_steps=1)
+        self.assertEqual(result.conjugacy.verdict, 'undecided')
 
     def test_braid_grid_and_plat(self):
         first, _ = NG_KNOTS['m(7_2)']
         grids = NG_GRIDS['m(7_2)']
-        self.assert_undecided(first, diagram(grids[0]))
+        self.assert_same(first, diagram(grids[0]))
         self.assert_different(first, diagram(grids[1]), (3, 2, 1), (0, 5))
         # One orientation of the plat is that of the grid. The reverse has the number 5 (test_other_orientation)
         X, O = map(list, grids[0])
         plats = [PlatDiagram.from_grid(X=X, O=O, orientation_flips=[flip], lazy_disks=True) for flip in (False, True)]
         same, reverse = sorted(plats, key=lambda pd: compare_transverse_knots(first, pd).verdict, reverse=True)
-        self.assert_undecided(first, same)
-        self.assert_undecided(diagram(grids[0]), same)
+        self.assert_same(first, same)
+        self.assert_same(diagram(grids[0]), same)
         self.assert_different(first, reverse, (3, 2, 1), (0, 5))
 
     def test_orientation_of_a_plat(self):
@@ -691,7 +746,8 @@ class TestComparison(unittest.TestCase):
         """The same answer and the same list with other values of PYTHONHASHSEED."""
         code = ("from legendrian_links.transverse import Braid, compare_transverse_knots as compare\n"
                 f"knots = [Braid(b.n_strands, b.word) for b in {NG_KNOTS['m(7_6)']!r}]\n"
-                "print([compare(*knots, max_steps=m) for m in (2000, 4000, 6000, 8000, 10000, 10**6)])")
+                "print([compare(*knots, max_steps=m) for m in (2000, 4000, 6000, 8000, 10000, 10**6)])\n"
+                "print(compare(knots[0], knots[0].mirror()))")
         processes = [subprocess.Popen([sys.executable, '-c', code], env={**os.environ, 'PYTHONHASHSEED': seed},
                                       stdout=subprocess.PIPE, text=True) for seed in ('1', '2')]
         outputs = [process.communicate()[0] for process in processes]
@@ -699,6 +755,7 @@ class TestComparison(unittest.TestCase):
         self.assertEqual(outputs[0], outputs[1])
         self.assertIn('different', outputs[0])
         self.assertIn('left_out=((', outputs[0])
+        self.assertIn("'same'", outputs[0])
 
     def test_refusals(self):
         knot = Braid(1)
@@ -710,7 +767,9 @@ class TestComparison(unittest.TestCase):
                  ValueError, '1-handles'),
                 ((knot, (1, 1, 1)), TypeError, 'not tuple'), ((knot, knot, (2, 4)), ValueError, 'must be prime, not 4'),
                 ((knot, knot, (3, 3)), ValueError, 'twice'), ((knot, knot, 3), TypeError, 'primes must be a sequence'),
-                ((knot, knot, (2,), 0), ValueError, 'max_steps must be at least 1')):
+                ((knot, knot, (2,), 0), ValueError, 'max_steps must be at least 1'),
+                ((knot, knot, (2,), 1, 0), ValueError, 'max_conjugacy_steps must be at least 1'),
+                ((knot, knot, (2,), 1, 2.0), TypeError, 'max_conjugacy_steps must be an integer')):
             with self.subTest(arguments=arguments), self.assertRaisesRegex(error, message):
                 compare_transverse_knots(*arguments)
 
