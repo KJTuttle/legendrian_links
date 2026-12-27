@@ -19,8 +19,13 @@ same_braid decides whether two words are the same braid, and braid_conjugacy whe
 search in algebra/braid_conjugacy.py. Conjugate braids have the same transverse closure. Braids that are not conjugate
 can have the same one too, because of the positive stabilizations.
 
-compare_transverse_knots compares two transverse knots by sl, by a conjugation of their braids and by the augmentation
-numbers. Its answer is 'same', 'different' or 'undecided', and 'undecided' does not mean that the knots are the same.
+find_braid_moves looks for a chain of conjugations, positive stabilizations and their inverses from one braid to
+another, by the search in algebra/braid_moves.py, and check_braid_moves replays a chain. The search is not complete, so
+it proves nothing if it finds no chain.
+
+compare_transverse_knots compares two transverse knots by sl, by a conjugation of their braids, by the augmentation
+numbers and by a chain of braid moves. Its answer is 'same', 'different' or 'undecided', and 'undecided' does not mean
+that the knots are the same.
 
 The positive transverse pushoff of an oriented Legendrian knot in R^3 has sl = tb - rot (Etnyre, Lemma 2.22). Legendrian
 isotopies and negative stabilizations of the Legendrian knot keep it, and a positive stabilization is a transverse
@@ -29,7 +34,8 @@ are. If the pushoffs are the same, the Legendrian knots become Legendrian isotop
 (NT, p. 6), and need not be Legendrian isotopic themselves. The orientation counts: the reverse of a Legendrian knot has
 the opposite rot and can have other numbers. transverse_pushoff reads a braid of the pushoff off a grid.
 
-A Braid can have a link as its closure, also in same_braid and braid_conjugacy. The functions here for pushoffs,
+A Braid can have a link as its closure, also in same_braid, braid_conjugacy, find_braid_moves and check_braid_moves. The
+other functions here for pushoffs,
 augmentation numbers and comparisons are about knots, and refuse a link. transverse_links.py has those for links.
 
 Sources:

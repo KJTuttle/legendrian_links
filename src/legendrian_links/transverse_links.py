@@ -14,10 +14,12 @@ transverse links are different if no numbering of the components of the second o
 linking numbers and augmentation numbers of the first one, all with the same numbering and for all primes at once.
 Different numbers under one numbering prove nothing if another one fits, and equal numbers prove nothing.
 
-Conjugate braids have the same transverse closure, for links too (NT, Proposition 4 and p. 1), and the conjugating braid
-says which component goes to which.
+Conjugate braids have the same transverse closure, for links too (NT, Proposition 4 and p. 1), and so have braids that a
+chain of conjugations and positive stabilizations joins (transverse.find_braid_moves). The conjugating braids say which
+component goes to which.
 
-compare_transverse_links looks for a conjugation of the braids and then for a difference. Its answer is 'same',
+compare_transverse_links looks for a conjugation of the braids, then for a difference, and then for such a chain. Its
+answer is 'same',
 'different' or 'undecided', and 'undecided' does not mean that the links are the same.
 
 The positive transverse pushoff of a Legendrian link given by a grid is the closure of the braid of the grid (NT,
