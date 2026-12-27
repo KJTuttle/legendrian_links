@@ -25,7 +25,7 @@ are. The orientation counts: the reverse of a Legendrian knot has the opposite r
 transverse_pushoff reads a braid of the pushoff off a grid.
 
 A Braid can have a link as its closure. The functions here for pushoffs, augmentation numbers and comparisons are about
-knots, and refuse a link.
+knots, and refuse a link. transverse_links.py has those for links.
 
 Sources:
 

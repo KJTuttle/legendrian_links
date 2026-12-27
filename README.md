@@ -27,7 +27,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
 | (Bi)linearized homology over $\mathbb{Z}$ with its torsion, for knots | — | `DGA.integral_homology(...)`, `algebra/integral.py` | [Torsion over the integers](#torsion-over-the-integers) |
-| Transverse knots: augmentation numbers of their transverse homology, and a comparison | — | `transverse.compare_transverse_knots(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
+| Transverse knots and links: augmentation numbers of their transverse homology, and a comparison | — | `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
 | Bounds on contact homology after Legendrian surgery | `surgery_ch` | `compute_surgery_ch(...)`, `legendrian-surgery` | [Surgery contact homology](#surgery-contact-homology) |
 | Symplectic homology after Legendrian surgery | `sh` | `compute_symplectic_homology(...)`, `legendrian-surgery --sh` | [Symplectic homology](#symplectic-homology) |
 
@@ -941,7 +941,37 @@ These two braids for $m(7_2)$ from Ng's table (p. 31) have the same self-linking
 - **The limit.** `max_steps` (5,000,000) limits the work for each number, which is up to about 5 seconds and 270 MB of memory in our measurements. `augmentation_number` raises `StepLimitError` if a number needs more. The comparison leaves it out and lists its `(p, lam, mu)` in `result.left_out`. Numbers after the first difference are not tried, so they are not listed.
 - **Options.** `primes=(2, 3)` are the primes to use, from the smallest on.
 
-It is for knots, not links, and not for diagrams with 1-handles. The [code explanation](docs/code_explanation.md#29-transverse-knots-braids-and-augmentation-numbers) has the definitions, the conventions and the sources.
+**Links.** The functions above are for knots. `transverse_links.py` has the same for transverse links, with one $\lambda$ and one $\mu$ for each component (T. Ekholm, J. Etnyre, L. Ng and M. Sullivan, [arXiv:1010.0450v2](https://arxiv.org/abs/1010.0450v2)). The values of $\lambda$ and $\mu$ are in the convention used for knots above, applied to each component, and not in the convention of that paper. The components of the closure of a braid are numbered from 0 by their first strands, from the top at the left edge. `Braid.strand_components` has the component of each strand, `Braid.self_linking_numbers` the self-linking number of each component, and `Braid.linking_number(a, b)` the linking number of two of them.
+
+These are the unlink of two components and the Whitehead link. In both, each component has self-linking number $-1$ and the linking number is 0:
+
+```python
+>>> from legendrian_links.transverse_links import compare_transverse_links, link_augmentation_number
+>>> unlink, whitehead = Braid(2), Braid(3, [1, -2, 1, -2, 1])
+>>> whitehead.strand_components, whitehead.self_linking_numbers, whitehead.linking_number(0, 1)
+((0, 1, 1), (-1, -1), 0)
+>>> link_augmentation_number(whitehead, p=3, lams=(1, 2), mus=(1, 2))    # one value for each component
+2
+>>> result = compare_transverse_links(unlink, whitehead)
+>>> result.verdict
+'different'
+>>> for removed in result.removed:
+...     print(removed.order, removed.p, removed.lams, removed.mus, removed.numbers)
+(0, 1) 2 (1, 1) (1, 1) (0, 1)
+(1, 0) 2 (1, 1) (1, 1) (0, 1)
+```
+
+These two are different as topological links too. The example only shows how the functions are used.
+
+- **Orders of the components.** The components of two links can correspond in several ways. `compare_transverse_links` finds every order in which the self-linking and linking numbers agree, and looks for an augmentation number that excludes it. In `removed.order`, entry `i` is the component of the second link for component `i` of the first one. `removed.lams` and `removed.mus` belong to the components of the first link, and `removed.numbers` has the number of the first link and then that of the second. The answer is `'different'` only if no order is left. It does not say whether the two are the same as topological links. If both are pushoffs and the answer is `'different'`, the oriented Legendrian links are different too.
+- **`'undecided'`** means only that no difference was found. Equal numbers prove nothing.
+- **Shortened braids.** Both braids are shortened first, which can change the numbering of the components. All component numbers in the result are those of `result.braids`.
+- **Grids and plats.** `compare_transverse_links` also takes a `GridDiagram` or a `PlatDiagram` of a Legendrian link, and `transverse_link_pushoff(diagram)` returns a braid of its positive transverse pushoff. The orientation of each component counts. For a plat, `orientation_flips` has one entry for each component.
+- **All numbers.** `link_augmentation_numbers(braid, p)` returns them as `{(lams, mus): number}`. For $r$ components there are $(p-1)^{2r}$ of them: over $\mathbb{F}_3$, 16 for two components and 64 for three.
+- **Time and memory.** We took every 10th of the 215 two-component links of the atlas and computed all numbers of its pushoff over $\mathbb{F}_3$. For 20 of these 22 links that took at most about 6 seconds, and for 16 of them less than 1 second. For the other two every number needs more than `max_steps`. Four braids with 5 strands and 11 letters took 2 to 13 seconds. The whole program used up to 82 MB of memory.
+- **The limit.** `max_steps` (5,000,000) limits the work for each number, and `result.left_out` lists the numbers that it left out, separately for each link. It can take a while to find that every number of a link is out of reach: 49 seconds for the 16 numbers of the pushoff of the atlas link `m(L9n10)_1` over $\mathbb{F}_3$. Over $\mathbb{F}_5$ many numbers on 5 strands reach the default limit. A larger `max_steps` can bring some of them within reach.
+
+Neither module takes diagrams with 1-handles. The code explanation has the definitions, the conventions and the sources, for [knots](docs/code_explanation.md#29-transverse-knots-braids-and-augmentation-numbers) and for [links](docs/code_explanation.md#210-transverse-links).
 
 ### Poincaré polynomials and spectral sequences
 
@@ -1441,6 +1471,7 @@ Raising it far can crash Python.
 | `src/legendrian_links/symmetry_test.py` | A test that can prove that the symmetry group of a knot is trivial (see [Is the symmetry group trivial?](#is-the-symmetry-group-trivial)). |
 | `src/legendrian_links/cobordisms.py` | Published reasons why there is no exact Lagrangian cobordism between two Legendrian knots (see [Lagrangian cobordisms between Legendrian knots](#lagrangian-cobordisms-between-legendrian-knots)). |
 | `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, and their augmentation numbers (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`. |
+| `src/legendrian_links/transverse_links.py` | The same for transverse links, with one $\lambda$ and one $\mu$ for each component (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations are in `algebra/transverse_link_homology.py`. |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
