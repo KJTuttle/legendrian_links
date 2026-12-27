@@ -13,7 +13,7 @@ The augmentation number of a transverse knot, for a prime p and nonzero l and m 
 the hat version of its degree 0 transverse homology to F_p that send lambda to l and mu to m (Ng, Definition 5.4). Two
 transverse knots with different numbers for some p, l and m are not transversely isotopic (Ng, Proposition 5.5). Equal
 numbers prove nothing. A transverse knot and its transverse mirror always have the same numbers (Ng, Proposition 4.6 and
-p. 29), so they can never be told apart in this way. The relations and the count are in algebra/transverse_homology.py.
+p. 29), so the numbers can never tell them apart. The relations and the count are in algebra/transverse_homology.py.
 
 same_braid decides whether two words are the same braid, and braid_conjugacy whether two braids are conjugate, by the
 search in algebra/braid_conjugacy.py. Conjugate braids have the same transverse closure. Braids that are not conjugate
@@ -23,9 +23,13 @@ find_braid_moves looks for a chain of conjugations, positive stabilizations and 
 another, by the search in algebra/braid_moves.py, and check_braid_moves replays a chain. The search is not complete, so
 it proves nothing if it finds no chain.
 
+compare_closed_3_braids decides whether two transverse knots with the same sl are the same, for the closures of braids
+on at most 3 strands. It uses the classification of closed 3-braids by Birman and Menasco (BM2, Theorems 1 and 3) and
+the symbols in algebra/three_braids.py. It can tell some transverse knots from their transverse mirrors.
+
 compare_transverse_knots compares two transverse knots by sl, by a conjugation of their braids, by the augmentation
-numbers and by a chain of braid moves. Its answer is 'same', 'different' or 'undecided', and 'undecided' does not mean
-that the knots are the same.
+numbers, by a chain of braid moves and, for braids on at most 3 strands, by this classification. Its answer is 'same',
+'different' or 'undecided', and 'undecided' does not mean that the knots are the same.
 
 The positive transverse pushoff of an oriented Legendrian knot in R^3 has sl = tb - rot (Etnyre, Lemma 2.22). Legendrian
 isotopies and negative stabilizations of the Legendrian knot keep it, and a positive stabilization is a transverse
@@ -35,8 +39,8 @@ are. If the pushoffs are the same, the Legendrian knots become Legendrian isotop
 the opposite rot and can have other numbers. transverse_pushoff reads a braid of the pushoff off a grid.
 
 A Braid can have a link as its closure, also in same_braid, braid_conjugacy, find_braid_moves and check_braid_moves. The
-other functions here for pushoffs,
-augmentation numbers and comparisons are about knots, and refuse a link. transverse_links.py has those for links.
+other functions here for pushoffs, augmentation numbers, closed 3-braids and comparisons are about knots, and refuse a
+link. transverse_links.py has pushoffs, augmentation numbers and comparisons for links.
 
 Sources:
 
@@ -44,19 +48,22 @@ Sources:
   2189-2219).
 - NT: L. Ng and D. Thurston, "Grid diagrams, braids, and contact geometry", arXiv:0812.3665v2.
 - Etnyre: J. Etnyre, "Legendrian and transversal knots", arXiv:math/0306256v2.
+- BM: J. Birman and W. Menasco, "A note on transversal knots which are closed 3-braids", arXiv:math/0703669v3.
+- BM2: J. Birman and W. Menasco, "A note on closed 3-braids", arXiv:0802.1072v2.
 """
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from itertools import product
 from typing import Literal
 
 from sympy import isprime
 
-from .algebra.braid_conjugacy import find_conjugation, normal_form
-from .algebra.braid_moves import find_steps
+from .algebra.braid_conjugacy import _LimitReachedError, _Steps, find_conjugation, normal_form
+from .algebra.braid_moves import Step, _backwards, _joined, find_steps, power_word, swap_steps
+from .algebra.three_braids import FlypeForm, XuSymbol, flype_forms, xu_symbol
 from .algebra.transverse_homology import StepLimitError, TransverseHomology
 from .algebra.transverse_link_homology import crossing_signs, strand_components
 from .grid_diagrams import GridDiagram
@@ -362,13 +369,180 @@ def find_braid_moves(first: Braid, second: Braid, max_steps: int = MAX_MOVE_STEP
     if (first.self_linking, first.n_components) != (second.self_linking, second.n_components):
         return None
     steps = find_steps((first.n_strands, first.word), (second.n_strands, second.word), max_steps)
-    if steps is None:
-        return None
+    return None if steps is None else _checked_moves(first, second, steps, 'find_braid_moves')
+
+
+def _checked_moves(first: Braid, second: Braid, steps: Sequence[Step], function: str) -> tuple[BraidMove, ...]:
+    """The steps as BraidMoves, or RuntimeError with the name of the function that made them if they are wrong."""
     moves = tuple(BraidMove(step.kind, Braid(step.n_strands, step.word),
                             None if step.by is None else Braid(step.n_strands, step.by)) for step in steps)
     if not check_braid_moves(first, second, moves):
-        raise RuntimeError(f"find_braid_moves has a bug: {moves} do not lead from {first} to {second}")
+        raise RuntimeError(f"{function} has a bug: {moves} do not lead from {first} to {second}")
     return moves
+
+
+# ---- closed 3-braids ----
+
+class ThreeBraidReason(Enum):
+    """What the answer of compare_closed_3_braids rests on."""
+    CONJUGATE = 'the braids are conjugate on 3 strands'
+    POSITIVE_FLYPE = 'a positive flype joins the braids'
+    NEGATIVE_FLYPE = 'a negative flype joins the braids, and no positive one'
+    KNOT_TYPES = 'the oriented knot types are different'
+    LIMIT = 'a search reached max_steps'
+
+
+@dataclass(frozen=True)
+class Flype:
+    """A flype from the class of one braid on 3 strands to that of another. For form = (u, v, w, e) it leads from
+    F(u, v, w, e) = sigma_1^u sigma_2^v sigma_1^w sigma_2^e to F(w, v, u, e)."""
+    form: FlypeForm
+    first_by: Braid    # first_by^(-1) first first_by = F(u, v, w, e)
+    second_by: Braid    # second_by^(-1) second second_by = F(w, v, u, e)
+
+
+@dataclass(frozen=True)
+class ClosedThreeBraids:
+    """The answer of compare_closed_3_braids."""
+    verdict: Literal['same', 'different', 'undecided']
+    reason: ThreeBraidReason
+    first: Braid    # on 3 strands, after positive stabilizations if the given braid has fewer
+    second: Braid
+    symbols: tuple[XuSymbol, XuSymbol] | None = None    # of first and second. None if max_steps was reached before
+    flype: Flype | None = None    # for POSITIVE_FLYPE and NEGATIVE_FLYPE
+    moves: tuple[BraidMove, ...] | None = None    # for 'same', from the given first braid to the given second one
+
+
+def _stabilizations(braid: Braid) -> list[Step]:
+    """The positive stabilizations that lead from a braid on at most 3 strands to one on 3."""
+    return [Step('stabilization', n, (*braid.word, *range(braid.n_strands, n))) for n in range(braid.n_strands + 1, 4)]
+
+
+def _on_3_strands(braid: Braid) -> Braid:
+    """The braid after these stabilizations."""
+    return Braid(3, (*braid.word, *range(braid.n_strands, 3)))
+
+
+def _flype_chain(flype: Flype, second: Braid) -> list[Step]:
+    """The steps from the first braid of a positive flype to the second one, both on 3 strands. The flype is the swap of
+    algebra/braid_moves.py from F(u, v, w, 1) to sigma_1^u sigma_2 sigma_1^w sigma_2^v, which is conjugate to
+    F(w, v, u, 1)."""
+    u, v, w, _ = flype.form
+    a, b = power_word(1, u), power_word(1, w)
+    back = tuple(-k for k in reversed(flype.second_by.word))
+    return [Step('conjugation', 3, flype.form.word(), flype.first_by.word), *swap_steps(3, a, v, b),
+            Step('conjugation', 3, flype.form.exchanged().word(), (*a, 2)), Step('conjugation', 3, second.word, back)]
+
+
+def _leading_forms(braids: tuple[Braid, Braid], symbols: tuple[XuSymbol, XuSymbol], max_steps: int
+                   ) -> tuple[tuple[FlypeForm, ...], list[FlypeForm]]:
+    """All flype forms of the first of two braids on 3 strands that are not conjugate, and those of them whose flypes
+    lead to the class of the second one. Raises _LimitReachedError.
+
+    If there is one, the two are the only classes of 3-braids of their link type (BM2, Theorem 1). The flypes of the
+    forms of each class then lead to the other, so exchanging u and w in the forms of one gives exactly those of the
+    other. RuntimeError if not, which would be a bug."""
+    forms = [flype_forms(braid.word, _Steps(max_steps)) for braid in braids]
+    leading = [[form for form in own if xu_symbol(form.exchanged().word(), _Steps(max_steps)) == symbol]
+               for own, symbol in zip(forms, symbols[::-1], strict=True)]
+    if any(leading) and sorted(form.exchanged() for form in forms[0]) != sorted(forms[1]):
+        raise RuntimeError(f"compare_closed_3_braids has a bug: a flype joins {braids[0]} and {braids[1]}, but their "
+                           f"flype forms {forms[0]} and {forms[1]} do not correspond")
+    return forms[0], leading[0]
+
+
+def compare_closed_3_braids(first: Braid, second: Braid, max_steps: int = MAX_CONJUGACY_STEPS) -> ClosedThreeBraids:
+    """Decide whether two transverse knots with the same self-linking number are transversely isotopic, for the closures
+    of braids on at most 3 strands.
+
+    Positive stabilizations keep the transverse knot (NT, Proposition 4). So both braids are taken on 3 strands. With
+    F(u, v, w, e) = sigma_1^u sigma_2^v sigma_1^w sigma_2^e the first of these that holds is the answer:
+
+    - CONJUGATE, 'same': the braids are conjugate.
+    - POSITIVE_FLYPE, 'same': they are conjugate to F(u, v, w, 1) and F(w, v, u, 1). A positive flype is a transverse
+      isotopy (BM2, p. 3).
+    - NEGATIVE_FLYPE, 'different': they are conjugate to F(u, v, w, -1) and F(w, v, u, -1), and no positive flype leads
+      to another class. The knots have the same type, but are different transverse knots (BM2, Theorem 3, and BM,
+      Theorem 3). Each is the transverse mirror of the other (Ng, p. 25).
+    - KNOT_TYPES, 'different': none of these. A link type of braid index 3 has at most two classes of 3-braids, and if
+      there are two, a flype joins them (BM2, Theorem 1). So the oriented knot types are different if one of them has
+      braid index 3. Otherwise the braids are conjugate to sigma_1^k sigma_2 and sigma_1^(k + 2) sigma_2^(-1), since the
+      exponent sums are equal. The closures are the torus knots (2, k) and (2, k + 2), with determinants |k| and
+      |k + 2|. These are equal only for k = -1, and then the braids are conjugate. A knot and its reverse can have
+      different types here.
+    - LIMIT, 'undecided': a search reached max_steps.
+
+    The flypes are found by the symbols of the conjugacy classes and Table II of BM2 (algebra/three_braids.py). The
+    conjugating braids in flype and the chain in moves are checked before they are returned: check_braid_moves(first,
+    second, moves) checks the chain again. Exchanging the braids gives the same verdict and reason.
+
+    :param max_steps: the most steps for each search: those of braid_conjugacy, and those for the symbol and for the
+        flype forms of a braid. A step is a cycling, a decycling or a canonical factor looked at, and not a time
+
+    Raises TypeError for anything but two Braids and an integer, and ValueError for a braid on more than 3 strands, for
+    links, for different self-linking numbers and for a max_steps below 1.
+
+    >>> first, second = Braid(3, (1, 1, 1, -2, -2, 1, 1, -2)), Braid(3, (1, 1, -2, -2, 1, 1, 1, -2))
+    >>> answer = compare_closed_3_braids(first, second)    # BM2, Table III, the first row
+    >>> answer.verdict, answer.reason.name, tuple(answer.flype.form)
+    ('different', 'NEGATIVE_FLYPE', (3, -2, 2, -1))
+    >>> compare_closed_3_braids(Braid(1), Braid(3, (1, 1, 1, -2))).reason.name    # the unknot and a trefoil
+    'KNOT_TYPES'
+    """
+    for braid in (first, second):
+        _check_knot(braid)
+        if braid.n_strands > 3:
+            raise ValueError(f"Only braids on at most 3 strands are supported, and this one has {braid.n_strands}")
+    _check_steps(max_steps)
+    if first.self_linking != second.self_linking:
+        raise ValueError(f"The self-linking numbers {first.self_linking} and {second.self_linking} differ, so the "
+                         f"transverse knots are different")
+    braids = _on_3_strands(first), _on_3_strands(second)
+    limit = ClosedThreeBraids('undecided', ThreeBraidReason.LIMIT, *braids)
+    conjugacy = braid_conjugacy(*braids, max_steps)
+    try:
+        symbols = xu_symbol(braids[0].word, _Steps(max_steps)), xu_symbol(braids[1].word, _Steps(max_steps))
+    except _LimitReachedError:
+        return limit
+    limit = replace(limit, symbols=symbols)
+    if conjugacy.verdict == 'undecided':
+        return limit
+    if (conjugacy.verdict == 'conjugate') != (symbols[0] == symbols[1]):
+        raise RuntimeError(f"compare_closed_3_braids has a bug: {braids[0]} and {braids[1]} are {conjugacy.verdict}, "
+                           f"but have the symbols {symbols[0]} and {symbols[1]}")
+
+    def same(reason: ThreeBraidReason, between: list[Step], flype: Flype | None = None) -> ClosedThreeBraids:
+        """The answer 'same' with a chain, for the steps between the two braids on 3 strands."""
+        down = _backwards(second.n_strands, second.word, _stabilizations(second))
+        chain = [] if same_braid(first, second) else _joined([*_stabilizations(first), *between, *down])
+        moves = _checked_moves(first, second, chain, 'compare_closed_3_braids')
+        return ClosedThreeBraids('same', reason, *braids, symbols, flype, moves)
+
+    if conjugacy.by is not None:
+        return same(ThreeBraidReason.CONJUGATE, [Step('conjugation', 3, braids[1].word, conjugacy.by.word)])
+    try:
+        forms, leading = _leading_forms(braids, symbols, max_steps)
+    except _LimitReachedError:
+        return limit
+    if not leading:
+        return ClosedThreeBraids('different', ThreeBraidReason.KNOT_TYPES, *braids, symbols)
+    # A shortest one, by a rule that gives the same flype for both orders of the braids
+    form = min([form for form in leading if form.e == 1] or leading,
+               key=lambda form: (len(form.word()), min(form, form.exchanged())))
+    if form.e == -1 and any(e == 1 or u == 1 or w == 1 or v == 2 for u, v, w, e in forms):
+        raise RuntimeError(f"compare_closed_3_braids has a bug: only negative flypes join {braids[0]} and {braids[1]}, "
+                           f"but the class of the first one admits a positive flype by its forms {forms}")
+    ways = [braid_conjugacy(braid, Braid(3, end.word()), max_steps)
+            for braid, end in zip(braids, (form, form.exchanged()), strict=True)]
+    if any(way.verdict == 'undecided' for way in ways):
+        return limit
+    if ways[0].by is None or ways[1].by is None:
+        raise RuntimeError(f"compare_closed_3_braids has a bug: {braids[0]} and {braids[1]} have the symbols of the "
+                           f"two braids of the flype {form}, but are not conjugate to them")
+    flype = Flype(form, ways[0].by, ways[1].by)
+    if form.e == 1:
+        return same(ThreeBraidReason.POSITIVE_FLYPE, _flype_chain(flype, braids[1]), flype)
+    return ClosedThreeBraids('different', ThreeBraidReason.NEGATIVE_FLYPE, *braids, symbols, flype)
 
 
 # ---- shorter words ----
@@ -526,6 +700,8 @@ class TransverseReason(Enum):
     CONJUGATE_BRAIDS = 'the shortened braids are conjugate'
     BRAID_MOVES = 'conjugations and positive stabilizations lead from one shortened braid to the other'
     AUGMENTATION_NUMBER = 'an augmentation number differs'
+    NEGATIVE_FLYPE = 'closed 3-braids that a negative flype joins, and no positive one'
+    KNOT_TYPES = 'closed 3-braids of different knot types'
     NO_DIFFERENCE = 'no difference was found, which does not mean that the transverse knots are the same'
 
 
@@ -543,8 +719,18 @@ class TransverseComparison:
     # The answer of braid_conjugacy for the shortened braids. None if it was not asked for, which is the case if the
     # self-linking numbers or the numbers of strands differ
     conjugacy: BraidConjugacy | None = None
-    # For BRAID_MOVES, the chain of find_braid_moves from the first shortened braid to the second one
+    # For BRAID_MOVES, the chain from the first shortened braid to the second one
     moves: tuple[BraidMove, ...] | None = None
+    # The answer of compare_closed_3_braids for the shortened braids. None if it was not asked for, which is the case if
+    # an earlier step decides or if one of these braids has more than 3 strands
+    three_braids: ClosedThreeBraids | None = None
+
+
+# What an answer of compare_closed_3_braids that is not 'undecided' gives for compare_transverse_knots
+_THREE_BRAID_REASONS = {ThreeBraidReason.CONJUGATE: TransverseReason.BRAID_MOVES,
+                        ThreeBraidReason.POSITIVE_FLYPE: TransverseReason.BRAID_MOVES,
+                        ThreeBraidReason.NEGATIVE_FLYPE: TransverseReason.NEGATIVE_FLYPE,
+                        ThreeBraidReason.KNOT_TYPES: TransverseReason.KNOT_TYPES}
 
 
 def _check_primes(primes: Sequence[int]) -> None:
@@ -588,19 +774,27 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     strands and are conjugate (braid_conjugacy), the knots are the same. Otherwise the augmentation numbers are compared
     for each p in primes, from the smallest on, and for lam and then mu from 1 to p - 1. The first difference ends the
     function. If there is none, a chain of conjugations, positive stabilizations and destabilizations from one shortened
-    braid to the other is looked for (find_braid_moves). If one is found, the knots are the same.
+    braid to the other is looked for (find_braid_moves). If one is found, the knots are the same. If none is found and
+    both shortened braids have at most 3 strands, the classification of closed 3-braids decides
+    (compare_closed_3_braids), unless it reaches max_conjugacy_steps.
 
     - 'same' means that the transverse knots are transversely isotopic. The reason is CONJUGATE_BRAIDS or BRAID_MOVES.
       The conjugating braid is conjugacy.by, for the shortened braids conjugacy.first and conjugacy.second. The chain is
       moves, and check_braid_moves(first.shortened(), second.shortened(), moves) checks it, for the braids or the
       pushoffs of the knots. If both knots are pushoffs, the oriented Legendrian knots become Legendrian isotopic after
       enough negative stabilizations of both (NT, p. 6). They need not be Legendrian isotopic themselves.
-    - 'different' means that the transverse knots are different, and says nothing about the knot types. If both are
-      pushoffs, the oriented Legendrian knots are different too.
+    - 'different' means that the transverse knots are different. If both are pushoffs, the oriented Legendrian knots are
+      different too. The reasons SELF_LINKING and AUGMENTATION_NUMBER say nothing about the knot types. For
+      NEGATIVE_FLYPE both knots have the same type, and for KNOT_TYPES their types as oriented knots are different.
+      three_braids has the details for these two.
     - 'undecided' means that neither was shown. Braids that are not conjugate can still have the same transverse
       closure, and the search for a chain can miss one. So neither 'not conjugate' in conjugacy nor a search without a
-      chain makes the knots 'different'. In particular, a transverse knot and its transverse mirror always have the same
-      sl and the same numbers, so they are 'same' or 'undecided', also when they are different (Ng, p. 29).
+      chain makes the knots 'different'. If both shortened braids have at most 3 strands, the answer is 'undecided' only
+      if compare_closed_3_braids reaches its limit.
+
+    A transverse knot and its transverse mirror always have the same sl and the same numbers (Ng, Proposition 4.6 and
+    p. 29). So here they can be 'different' only by NEGATIVE_FLYPE or KNOT_TYPES, for shortened braids on at most 3
+    strands. With more strands they are 'same' or 'undecided', also when they are different.
 
     The orientation of a Legendrian knot counts. A PlatDiagram orients its knot by a rule of its own, so a grid and the
     plat that PlatDiagram.from_grid makes of it can be 'different', because the plat has the reverse of the knot of the
@@ -611,7 +805,8 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     left_out has only those before it. Exchanging the two knots gives the same verdict, reason, p, lam, mu and left_out.
 
     :param max_steps: the most steps for each number of each knot (see augmentation_number)
-    :param max_conjugacy_steps: the most steps for each search for a conjugation (see max_steps of braid_conjugacy)
+    :param max_conjugacy_steps: the most steps for each search for a conjugation (see max_steps of braid_conjugacy) and
+        for each search of compare_closed_3_braids
     :param max_move_steps: the most steps for each braid in the search for a chain (see max_steps of find_braid_moves).
         If there is a conjugation or a chain within these two limits, the answer is 'same' for all primes and max_steps
 
@@ -629,6 +824,10 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     >>> result = compare_transverse_knots(first, second)
     >>> result.verdict, result.reason.name, check_braid_moves(first.shortened(), second.shortened(), result.moves)
     ('same', 'BRAID_MOVES', True)
+    >>> first = Braid(3, (1, 1, 1, -2, -2, 1, 1, -2))
+    >>> result = compare_transverse_knots(first, first.mirror())    # BM2, Table III, the first row
+    >>> result.verdict, result.reason.name, tuple(result.three_braids.flype.form)
+    ('different', 'NEGATIVE_FLYPE', (3, -2, 2, -1))
     """
     _check_primes(primes)
     _check_steps(max_steps)
@@ -660,5 +859,13 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
     if moves is not None:
         return TransverseComparison('same', TransverseReason.BRAID_MOVES, self_linking, left_out=tuple(left_out),
                                     conjugacy=conjugacy, moves=moves)
+    # Last, so that this step changes only an answer 'undecided'
+    three_braids = None
+    if max(braid.n_strands for braid in braids) <= 3:
+        three_braids = compare_closed_3_braids(braids[0], braids[1], max_conjugacy_steps)
+        if three_braids.verdict != 'undecided':
+            return TransverseComparison(three_braids.verdict, _THREE_BRAID_REASONS[three_braids.reason], self_linking,
+                                        left_out=tuple(left_out), conjugacy=conjugacy, moves=three_braids.moves,
+                                        three_braids=three_braids)
     return TransverseComparison('undecided', TransverseReason.NO_DIFFERENCE, self_linking, left_out=tuple(left_out),
-                                conjugacy=conjugacy)
+                                conjugacy=conjugacy, three_braids=three_braids)
