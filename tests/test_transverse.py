@@ -586,7 +586,7 @@ def no_conjugacy(module):
     def undecided(first, second, max_steps):
         return BraidConjugacy('undecided', first, second)
 
-    return mock.patch.multiple(module, create=True, braid_conjugacy=undecided,
+    return mock.patch.multiple(module, braid_conjugacy=undecided,
                                find_braid_moves=lambda first, second, max_steps: None)
 
 
