@@ -5,8 +5,12 @@ Ng and Vafa, arXiv:1304.5778v2, and DET is Dalton, Etnyre and Traynor, arXiv:210
 """
 import contextlib
 import doctest
+import functools
 import itertools
+import os
 import random
+import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -21,9 +25,22 @@ from legendrian_links.algebra.transverse_link_homology import (
     labels_after,
     link_action,
 )
-from legendrian_links.transverse import Braid, augmentation_numbers
-from legendrian_links.transverse_links import link_augmentation_number, link_augmentation_numbers
-from test_transverse import NG_KNOTS, matrices_of_numbers, nonzero, product, random_knot, stabilized
+from legendrian_links.transverse import Braid, augmentation_numbers, compare_transverse_knots
+from legendrian_links.transverse_links import (
+    TransverseLinkReason,
+    compare_transverse_links,
+    link_augmentation_number,
+    link_augmentation_numbers,
+)
+from test_transverse import (
+    NG_KNOTS,
+    lengthened,
+    matrices_of_numbers,
+    nonzero,
+    product,
+    random_knot,
+    stabilized,
+)
 
 M72_LINK = Braid(5, (3, 3, -2, 3, 2, 1, 1, 2, -1, 4, 4))    # Ng's first braid of m(7_2) with an unknot around it
 
@@ -579,7 +596,205 @@ class TestLimit(unittest.TestCase):
             link_augmentation_numbers(braid, 3, 1000)
 
 
+# ---- the comparison ----
+
+HOPF, WHITEHEAD = Braid(2, (1, 1)), Braid(3, (1, -2, 1, -2, 1))
+
+
+@functools.cache
+def all_numbers(braid):
+    return [link_augmentation_numbers(braid, p) for p in (2, 3)]
+
+
+def sent(values, order):
+    """The values with values[i] at the place order[i]."""
+    result = [0] * len(order)
+    for i, value in enumerate(values):
+        result[order[i]] = value
+    return tuple(result)
+
+
+def orders_that_fit(first, second):
+    """The orders of the components of the second braid in which everything over F_2 and F_3 is as for the first one, by
+    the definition."""
+    def linking(braid, a, b):
+        return braid.linking_number(a, b)
+
+    pairs = list(itertools.combinations(range(first.n_components), 2))
+    return [order for order in itertools.permutations(range(first.n_components))
+            if sent(first.self_linking_numbers, order) == second.self_linking_numbers
+            and all(linking(first, a, b) == linking(second, order[a], order[b]) for a, b in pairs)
+            and all({(sent(lams, order), sent(mus, order)): number for (lams, mus), number in ours.items()} == theirs
+                    for ours, theirs in zip(all_numbers(first), all_numbers(second), strict=True))]
+
+
+class TestComparison(unittest.TestCase):
+    def compare(self, first, second, **options):
+        """The answer, after a check that the other direction has the same verdict and reason."""
+        there, back = (compare_transverse_links(*links, **options) for links in ((first, second), (second, first)))
+        self.assertEqual((there.verdict, there.reason, there.braids), (back.verdict, back.reason, back.braids[::-1]))
+        return there
+
+    def assert_reason(self, first, second, reason, **options):
+        result = self.compare(first, second, **options)
+        verdict = 'undecided' if reason == 'NO_DIFFERENCE' else 'different'
+        self.assertEqual((result.verdict, result.reason), (verdict, TransverseLinkReason[reason]), (first, second))
+        if reason != 'AUGMENTATION_NUMBERS':
+            self.assertEqual((result.left_out, result.removed if reason != 'NO_DIFFERENCE' else ()), (((), ()), ()))
+        return result
+
+    def assert_removed(self, first, second, expected):
+        """'different', with exactly these orders removed."""
+        result = compare_transverse_links(first, second)
+        self.assertEqual((result.verdict, result.reason), ('different', TransverseLinkReason.AUGMENTATION_NUMBERS))
+        self.assertEqual([(order.order, order.p, order.lams, order.mus, order.numbers) for order in result.removed],
+                         expected)
+        self.assertEqual((result.braids, result.left_out), ((first, second), ((), ())))
+
+    # In each pair the components with the knot type of Ng's table are different transverse knots (Ng,
+    # arXiv:1010.0451v2, p. 31). For m(7_6) both components have the same sl, so that two orders fit the linking data.
+
+    @pytest.mark.slow
+    def test_m72(self):
+        first, second = (Braid(5, half[0]) for half in KNOT_AND_UNKNOT['m(7_2)'])
+        self.assert_removed(first, second, [((0, 1), 3, (1, 2), (1, 2), (0, 10))])
+
+    @pytest.mark.slow
+    def test_m72_exchanged(self):
+        first, second = (Braid(5, half[0]) for half in KNOT_AND_UNKNOT['m(7_2)'])
+        self.assert_removed(second, first, [((0, 1), 3, (1, 2), (1, 2), (10, 0))])
+
+    @pytest.mark.slow
+    def test_m76(self):
+        first, second = (Braid(5, half[0]) for half in KNOT_AND_UNKNOT['m(7_6)'])
+        self.assert_removed(first, second, [((0, 1), 3, (1, 2), (1, 2), (10, 0)), ((1, 0), 3, (1, 2), (1, 2), (10, 2))])
+
+    @pytest.mark.slow
+    def test_m76_exchanged(self):
+        first, second = (Braid(5, half[0]) for half in KNOT_AND_UNKNOT['m(7_6)'])
+        self.assert_removed(second, first, [((0, 1), 3, (1, 2), (1, 2), (0, 10)), ((1, 0), 3, (1, 2), (1, 2), (0, 2))])
+
+    def test_unlink_and_whitehead_link(self):
+        for first, second, numbers in ((Braid(2), WHITEHEAD, (0, 1)), (WHITEHEAD, Braid(2), (1, 0))):
+            self.assert_removed(first, second, [(order, 2, (1, 1), (1, 1), numbers) for order in ((0, 1), (1, 0))])
+
+    def test_without_augmentation_numbers(self):
+        with mock.patch.object(transverse_links, 'TransverseLinkHomology', side_effect=AssertionError):
+            self.assert_reason(HOPF, Braid(3, (1, 1, 2, 2)), 'COMPONENTS')
+            self.assert_reason(Braid(1), Braid(2), 'COMPONENTS')
+            for first, second in ((HOPF, Braid(2, (1, 1, 1, 1))), (HOPF, stabilized(HOPF, -1)),
+                                  (WHITEHEAD, stabilized(WHITEHEAD, -1)),
+                                  # sl = -1, -1, -1 and w - n = 1 for both, but the linking numbers 1, 0, 1 and 2, 0, 0
+                                  (Braid(3, (1, 1, 2, 2)), Braid(3, (1, 1, 1, 1)))):
+                self.assert_reason(first, second, 'LINKING')
+
+    def test_same_link(self):
+        """Longer forms, and a rotation that numbers the components the other way."""
+        rng = random.Random(10)
+        for braid in (HOPF, WHITEHEAD, Braid(2, (-1,) * 4), Braid(3, (1, 1, 2, 2)), Braid(3, (1, 1, 2, 2, 2)),
+                      Braid(3, (1, -2, 1, -2, 1, -2))):
+            self.assert_reason(braid, lengthened(rng, braid), 'NO_DIFFERENCE')
+        first, second = Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1))
+        self.assertEqual((first.self_linking_numbers, second.self_linking_numbers), ((-1, 1), (1, -1)))
+        self.assertEqual((first.shortened(), second.shortened()), (first, second))
+        self.assert_reason(first, second, 'NO_DIFFERENCE')
+
+    def test_against_all_orders(self):
+        """The verdict and the removed orders against all numbers in all orders, for pairs of random braids with the
+        same self-linking and linking numbers."""
+        rng, by_data = random.Random(11), {}
+        for _ in range(900):
+            braid = random_braid(rng, rng.choice((2, 3, 3)), 7).shortened()
+            data = sorted(braid.self_linking_numbers), sorted(linking_numbers(braid).values())
+            if braid.n_components > 1:
+                by_data.setdefault(str(data), {})[braid] = None
+        pairs = [pair for braids in by_data.values() for pair in itertools.combinations(list(braids)[:4], 2)]
+        verdicts, some_left = {'different': 0, 'undecided': 0}, 0
+        for first, second in pairs:
+            with self.subTest(first=first, second=second):
+                fits, result = orders_that_fit(first, second), self.compare(first, second)
+                self.assertEqual(result.verdict, 'undecided' if fits else 'different')
+                self.assertEqual({removed.order for removed in result.removed} & set(fits), set())
+                for removed in result.removed:
+                    ours, theirs = (all_numbers(braid)[{2: 0, 3: 1}[removed.p]] for braid in (first, second))
+                    lams, mus = (sent(values, removed.order) for values in (removed.lams, removed.mus))
+                    self.assertEqual(removed.numbers, (ours[removed.lams, removed.mus], theirs[lams, mus]))
+                    self.assertNotEqual(*removed.numbers)
+                verdicts[result.verdict] += 1
+                some_left += bool(fits) and tuple(range(first.n_components)) not in fits
+        self.assertGreater(min(*verdicts.values(), some_left), 3, (verdicts, some_left))
+
+    def test_knots(self):
+        rng = random.Random(12)
+        knots = [Braid(1), *NG_KNOTS['m(7_2)'], *NG_KNOTS['m(7_6)'], *(random_knot(rng, 3, 7) for _ in range(3))]
+        for first, second in itertools.combinations(knots, 2):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(self.compare(first, second).verdict, compare_transverse_knots(first, second).verdict)
+
+    def test_primes(self):
+        for primes, reason in (((), 'NO_DIFFERENCE'), ((3,), 'AUGMENTATION_NUMBERS'), ((3, 2), 'AUGMENTATION_NUMBERS')):
+            result = self.assert_reason(Braid(2), WHITEHEAD, reason, primes=primes)
+            self.assertEqual({removed.p for removed in result.removed}, {min(primes)} if primes else set())
+
+    def test_limit(self):
+        """A number that is known for one link only decides nothing, and its place is in the list of the other link."""
+        hard = Braid(5, KNOT_AND_UNKNOT['m(7_6)'][0][0])
+        self.assertEqual((hard.self_linking_numbers, hard.linking_number(0, 1)), ((-1, -1), 1))
+        places = tuple((p, lams, mus) for p in (2, 3) for lams, mus in itertools.product(units(p, 2), repeat=2))
+        result = compare_transverse_links(HOPF, hard, max_steps=1000)
+        self.assertEqual((result.verdict, result.removed, result.left_out), ('undecided', (), ((), places)))
+        result = compare_transverse_links(hard, HOPF, max_steps=1000)
+        self.assertEqual((result.verdict, result.removed, result.left_out), ('undecided', (), (places, ())))
+        self.assertEqual(compare_transverse_links(HOPF, hard, max_steps=1).left_out, (places, places))
+        with self.assertRaises(StepLimitError):
+            link_augmentation_number(hard, 3, (2, 2), (1, 1), 1000)
+
+    def test_limits_between(self):
+        """At every limit each difference is right, and each number in a list is not known alone either."""
+        first, second = WHITEHEAD, Braid(3, (-2, -2, -2, 1, 1, 1, 1, -2, 1))
+        lists, verdicts = set(), set()
+        for max_steps in (100, 1000, 2000, 5000, 30_000):
+            result = self.compare(first, second, max_steps=max_steps)
+            for braid, left_out in zip(result.braids, result.left_out, strict=True):
+                self.assertEqual(len(set(left_out)), len(left_out))
+                for p, lams, mus in left_out:
+                    with self.assertRaises(StepLimitError):
+                        link_augmentation_number(braid, p, lams, mus, max_steps)
+            for removed in result.removed:
+                values = [removed.lams, removed.mus], [sent(values, removed.order) for values in
+                                                       (removed.lams, removed.mus)]
+                self.assertEqual(removed.numbers, tuple(
+                    link_augmentation_number(braid, removed.p, *its_values, max_steps)
+                    for braid, its_values in zip(result.braids, values, strict=True)))
+            lists.add(result.left_out)
+            verdicts.add(result.verdict)
+        self.assertEqual((len(lists), verdicts), (5, {'undecided', 'different'}))
+
+    def test_hash_seeds(self):
+        """The same answer and the same lists with other values of PYTHONHASHSEED."""
+        code = ("from legendrian_links.transverse_links import Braid, compare_transverse_links as compare\n"
+                "links = [Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1, 2, -2)), Braid(2), "
+                "Braid(3, (1, -2, 1, -2, 1))]\n"
+                "print([compare(*pair, max_steps=m) for pair in (links[:2], links[2:])"
+                " for m in (100, 300, 1000, 10**6)])")
+        processes = [subprocess.Popen([sys.executable, '-c', code], env={**os.environ, 'PYTHONHASHSEED': seed},
+                                      stdout=subprocess.PIPE, text=True) for seed in ('1', '2')]
+        outputs = [process.communicate()[0] for process in processes]
+        self.assertEqual([process.returncode for process in processes], [0, 0])
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertIn("'different'", outputs[0])
+        self.assertIn('left_out=(((2, (1, 1), (1, 1)),', outputs[0])
+
+
 class TestRefusals(unittest.TestCase):
+    def test_comparison(self):
+        for arguments, error, message in (
+                ((HOPF, (1, 1)), TypeError, 'not tuple'), ((HOPF, HOPF, (2, 4)), ValueError, 'must be prime, not 4'),
+                ((HOPF, HOPF, (3, 3)), ValueError, 'twice'), ((HOPF, HOPF, 3), TypeError, 'primes must be a sequence'),
+                ((HOPF, HOPF, (2,), 0), ValueError, 'max_steps must be at least 1')):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(error, message):
+                compare_transverse_links(*arguments)
+
     def test_numbers(self):
         hopf, ones = Braid(2, (1, 1)), (1, 1)
         for arguments, error, message in (

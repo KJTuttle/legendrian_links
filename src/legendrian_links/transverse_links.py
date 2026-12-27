@@ -14,17 +14,33 @@ transverse links are different if no numbering of the components of the second o
 linking numbers and augmentation numbers of the first one, all with the same numbering and for all primes at once.
 Different numbers under one numbering prove nothing if another one fits, and equal numbers prove nothing.
 
+compare_transverse_links looks for such a difference. Its answer is 'different' or 'undecided', and 'undecided' does not
+mean that the links are the same.
+
 algebra/transverse_link_homology.py has the relations, the count and the sources EENS, Survey and Ng.
 """
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from itertools import product
+from dataclasses import dataclass
+from enum import Enum
+from itertools import combinations, permutations, product
+from typing import Literal
 
+from .algebra.transverse_homology import StepLimitError
 from .algebra.transverse_link_homology import TransverseLinkHomology
-from .transverse import MAX_STEPS, Braid, _check_braid, _check_nonzero, _check_prime, _check_steps
+from .transverse import (
+    MAX_STEPS,
+    Braid,
+    _check_braid,
+    _check_nonzero,
+    _check_prime,
+    _check_primes,
+    _check_steps,
+)
 
 Values = tuple[int, ...]    # one value for each component
+Place = tuple[int, Values, Values]    # (p, lams, mus)
 
 
 # ---- augmentation numbers ----
@@ -93,3 +109,148 @@ def link_augmentation_numbers(braid: Braid, p: int, max_steps: int = MAX_STEPS) 
     _check_steps(max_steps)
     homology = TransverseLinkHomology(braid.n_strands, braid.word, p, max_steps)
     return {(lams, mus): _number(homology, lams, mus) for lams, mus in _places(p, braid.n_components)}
+
+
+# ---- comparing two transverse links ----
+
+class TransverseLinkReason(Enum):
+    """What the answer of compare_transverse_links rests on."""
+    COMPONENTS = 'the numbers of components differ'
+    LINKING = 'no numbering of the components fits the self-linking and linking numbers'
+    AUGMENTATION_NUMBERS = 'every numbering that fits these has an augmentation number that differs'
+    NO_DIFFERENCE = 'no difference was found, which does not mean that the transverse links are the same'
+
+
+@dataclass(frozen=True)
+class RemovedOrder:
+    """An order of the components that a difference excludes. order[i] is the component of the second link for component
+    i of the first one. The first link has the first of the numbers, at (p, lams, mus). The second link has the other
+    one, at the same values sent along: lams[i] and mus[i] for its component order[i]."""
+    order: tuple[int, ...]
+    p: int
+    lams: Values
+    mus: Values
+    numbers: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class TransverseLinkComparison:
+    """The answer of compare_transverse_links and the numbers behind it."""
+    verdict: Literal['different', 'undecided']
+    reason: TransverseLinkReason
+    braids: tuple[Braid, Braid]    # the shortened braids, whose components all numbers of components here refer to
+    removed: tuple[RemovedOrder, ...] = ()    # the orders that augmentation numbers exclude
+    # For each link the (p, lams, mus) at which its number was needed and max_steps left it out, for its own components
+    left_out: tuple[tuple[Place, ...], tuple[Place, ...]] = ((), ())
+
+
+class _KnownNumbers:
+    """The augmentation numbers of a braid over F_p, each computed once and when it is asked for."""
+
+    def __init__(self, braid: Braid, p: int, max_steps: int) -> None:
+        self.homology = TransverseLinkHomology(braid.n_strands, braid.word, p, max_steps)
+        self.numbers: dict[tuple[Values, Values], int | None] = {}
+
+    def at(self, lams: Values, mus: Values) -> int | None:
+        """The number, or None if it needs more than max_steps."""
+        if (lams, mus) not in self.numbers:
+            try:
+                self.numbers[lams, mus] = _number(self.homology, lams, mus)
+            except StepLimitError:
+                self.numbers[lams, mus] = None
+        return self.numbers[lams, mus]
+
+    def left_out(self) -> list[Place]:
+        """The places that were asked for and are not known, in the order of the questions."""
+        return [(self.homology.p, *place) for place, number in self.numbers.items() if number is None]
+
+
+def _fitting_orders(first: Braid, second: Braid) -> list[tuple[int, ...]]:
+    """The orders of the components of the second closure in which it has the self-linking and linking numbers of the
+    first one, with as many components."""
+    components = range(first.n_components)
+    first_sl, second_sl = first.self_linking_numbers, second.self_linking_numbers
+    linking = {(a, b): first.linking_number(a, b) for a, b in combinations(components, 2)}
+    second_linking = {(a, b): second.linking_number(a, b) for a, b in permutations(components, 2)}
+    return [order for order in permutations(components)
+            if all(first_sl[c] == second_sl[order[c]] for c in components)
+            and all(number == second_linking[order[a], order[b]] for (a, b), number in linking.items())]
+
+
+def _sent(values: Values, order: tuple[int, ...]) -> Values:
+    """The values for the second link that has values[i] at its component order[i]."""
+    return tuple(values[order.index(c)] for c in range(len(order)))
+
+
+def _first_difference(first: _KnownNumbers, second: _KnownNumbers, order: tuple[int, ...]) -> RemovedOrder | None:
+    """The first place at which both numbers are known and differ, for this order of the components, or None. A number
+    that is not known decides nothing. Both numbers of a place are always asked for, so that left_out has both."""
+    p = first.homology.p
+    for lams, mus in _places(p, len(order)):
+        numbers = first.at(lams, mus), second.at(_sent(lams, order), _sent(mus, order))
+        if numbers[0] is not None and numbers[1] is not None and numbers[0] != numbers[1]:
+            return RemovedOrder(order, p, lams, mus, (numbers[0], numbers[1]))
+    return None
+
+
+def compare_transverse_links(first: Braid, second: Braid, primes: Sequence[int] = (2, 3), max_steps: int = MAX_STEPS
+                             ) -> TransverseLinkComparison:
+    """Try to show that two transverse links are not transversely isotopic. A Braid stands for its closure.
+
+    Both braids are shortened first, and all numbers of components in the answer are those of the shortened braids. If
+    the links have as many components, these are the steps:
+
+    - find the orders of the components of the second link in which it has the self-linking numbers and the linking
+      numbers of the first one;
+    - for each p in primes, from the smallest on, and for each order that is left, go through the augmentation numbers
+      of the first link, for lams and then mus in order, with those of the second link at the same values sent along.
+      The first difference removes the order.
+
+    The answer:
+
+    - 'different' means that no order is left, so the transverse links are different. It does not say whether they are
+      the same as topological links.
+    - 'undecided' means that no difference was found, and not that the links are the same.
+
+    A number that needs more than max_steps removes no order, and left_out lists its place. After an order is removed
+    its other places are not tried, so left_out has only the places that were needed. Exchanging the two links gives the
+    same verdict.
+
+    :param max_steps: the most steps for each number of each link (see link_augmentation_number)
+
+    Raises TypeError for objects of another type, and TypeError or ValueError for a p that is not prime or given twice
+    and for a wrong max_steps.
+
+    >>> unlink, whitehead = Braid(2), Braid(3, (1, -2, 1, -2, 1))    # both have sl = -1, -1 and linking number 0
+    >>> result = compare_transverse_links(unlink, whitehead)
+    >>> result.verdict, result.reason.name
+    ('different', 'AUGMENTATION_NUMBERS')
+    >>> for removed in result.removed:
+    ...     print(removed.order, removed.p, removed.lams, removed.mus, removed.numbers)
+    (0, 1) 2 (1, 1) (1, 1) (0, 1)
+    (1, 0) 2 (1, 1) (1, 1) (0, 1)
+    """
+    _check_primes(primes)
+    _check_steps(max_steps)
+    for braid in (first, second):
+        _check_braid(braid)
+    braids = first.shortened(), second.shortened()
+    if braids[0].n_components != braids[1].n_components:
+        return TransverseLinkComparison('different', TransverseLinkReason.COMPONENTS, braids)
+    orders = _fitting_orders(*braids)
+    if not orders:
+        return TransverseLinkComparison('different', TransverseLinkReason.LINKING, braids)
+    removed: list[RemovedOrder] = []
+    left_out: tuple[list[Place], list[Place]] = ([], [])
+    for p in sorted(primes):
+        known = _KnownNumbers(braids[0], p, max_steps), _KnownNumbers(braids[1], p, max_steps)
+        differences = {order: _first_difference(*known, order) for order in orders}
+        removed += [difference for difference in differences.values() if difference is not None]
+        orders = [order for order in orders if differences[order] is None]
+        for places, numbers in zip(left_out, known, strict=True):
+            places += numbers.left_out()
+        if not orders:
+            break
+    verdict: Literal['different', 'undecided'] = 'undecided' if orders else 'different'
+    reason = TransverseLinkReason.NO_DIFFERENCE if orders else TransverseLinkReason.AUGMENTATION_NUMBERS
+    return TransverseLinkComparison(verdict, reason, braids, tuple(removed), (tuple(left_out[0]), tuple(left_out[1])))
