@@ -1,4 +1,5 @@
-"""The moves behind an answer of compare_legendrian_knots, step by step, with a picture before and after each move.
+"""The moves behind an answer of compare_legendrian_knots, compare_transverse_knots or compare_transverse_links, step by
+step, with a picture before and after each move.
 
 describe_steps turns the certificate of an answer into sections of steps. It adds no mathematics: it checks the
 certificate, writes its moves out one at a time, and checks every step before it returns them.
@@ -18,15 +19,36 @@ each picture differs from the one before only by the move:
 
 A shift is a cyclic permutation of the columns and of the rows. It keeps the Legendrian knot (Ozsvath, Szabo and
 Thurston, arXiv:math/0611841, Lemma 4.3 and Proposition 4.4).
+
+Braids. The conventions, and the sources NT and BM2, are those of transverse.py. A picture is a word, drawn from left to
+right, whose closure is meant. A conjugating braid can have a hundred letters, and c^(-1) X c then explains nothing. So
+a conjugation is shown as single moves, if a short search finds some:
+
+- The search goes from both ends at once, breadth first, through cyclic words. A move is one relation of the braid group
+  at any place (_neighbours in algebra/braid_moves.py), or turning the braid over, which is conjugation by the half
+  twist. It stops at MAX_PICTURE_WORDS words. It is only for the pictures and changes no answer.
+- A cyclic word comes with the component of the closure that each strand at its left edge belongs to. So a path that
+  sends the components elsewhere than the conjugating braid does ends at another place, and is not found.
+- The words are drawn as linear ones. Crossings slide around the closed braid only if a relation goes across the place
+  where the braid is cut open, and at the end.
+- If the search finds nothing, the conjugation is one step.
+
+A stabilization and a destabilization are one step each. Before a destabilization, moves of the same kind bring the
+crossing that is removed to the end of the word. The braid and the component of each strand are then the same as before.
 """
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
-from itertools import pairwise
-from typing import Literal, assert_never
+from itertools import combinations, groupby
+from string import ascii_uppercase
+from typing import Literal, NamedTuple
 
+from .algebra.braid_moves import Word, _first_rotation, _neighbours, _rewritten, half_twist, inverse_word, turned
+from .algebra.three_braids import FlypeForm
+from .algebra.transverse_link_homology import labels_after
 from .grid_diagrams import GridDiagram
 from .grid_equivalence import (
     Chain,
@@ -51,7 +73,28 @@ from .grid_moves import (
 )
 from .knot_diagrams import knot_grid
 from .plat_diagram import PlatDiagram
+from .transverse import (
+    Braid,
+    BraidMove,
+    TransverseComparison,
+    TransverseReason,
+    _check_knot,
+    _conjugated_by,
+    check_braid_moves,
+    compare_closed_3_braids,
+    same_braid,
+    transverse_pushoff,
+)
+from .transverse_links import (
+    TransverseLinkComparison,
+    TransverseLinkReason,
+    _order_along,
+    transverse_link_pushoff,
+)
 
+MAX_PICTURE_WORDS = 20_000    # the most cyclic words in the search for the single moves of one conjugation
+
+Diagram = Braid | GridDiagram | PlatDiagram
 Names = tuple[int, ...]
 Line = Literal['column', 'row']
 LINES: tuple[Line, Line] = 'column', 'row'
@@ -98,9 +141,75 @@ class GridPicture:
         return _classical(*_reverse_columns(self.grid))
 
 
-def _plain(picture: GridPicture) -> GridPicture:
+class Crossing(NamedTuple):
+    """A crossing of a braid. The strands are given by their places at the left edge, counted from 1 at the top. upper
+    is the one that comes in at the upper place and leaves at the lower one."""
+    upper: int
+    lower: int
+    over: int    # the one of the two that passes over
+
+
+class Mark(NamedTuple):
+    """Crossings that take part in a move, as places in the word, counted from 1, and the label of their block."""
+    label: str
+    places: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class BraidPicture:
+    """A braid as it is drawn, whose closure is meant. components has a name, 0, 1, ..., for the component of each
+    strand from the top at the left edge. A component keeps its name through all steps. Its number, which is that of
+    Braid.strand_components, can change."""
+    n_strands: int
+    word: Word
+    components: Names
+    marks: tuple[Mark, ...] = ()
+
+    @property
+    def braid(self) -> Braid:
+        """The braid without names and marks."""
+        return Braid(self.n_strands, self.word)
+
+    @cached_property
+    def crossings(self) -> tuple[Crossing, ...]:
+        """The crossing of each letter. For sigma_i the upper strand goes down in front of the other one, and for its
+        inverse behind it (NT, Section 2.2)."""
+        crossings, places = [], list(range(1, self.n_strands + 1))
+        for letter in self.word:
+            i = abs(letter)
+            upper, lower = places[i - 1:i + 1]
+            crossings.append(Crossing(upper, lower, upper if letter > 0 else lower))
+            places[i - 1:i + 1] = lower, upper
+        return tuple(crossings)
+
+    @cached_property
+    def self_linking_numbers(self) -> dict[int, int]:
+        """The self-linking number of each component, by its name."""
+        numbers, braid = self._numbers(), self.braid
+        return {name: braid.self_linking_numbers[numbers[name]] for name in sorted(numbers)}
+
+    @cached_property
+    def linking_numbers(self) -> dict[tuple[int, int], int]:
+        """The linking number of each two components, by their names."""
+        numbers = self._numbers()
+        return {(a, b): self.braid.linking_number(numbers[a], numbers[b]) for a, b in combinations(sorted(numbers), 2)}
+
+    def _numbers(self) -> dict[int, int]:
+        """The number of the component with each name. Raises RuntimeError if the names do not fit the closure."""
+        pairs = set(zip(self.components, self.braid.strand_components, strict=True))
+        numbers = dict(pairs)
+        _require(len(pairs) == len(numbers) == self.braid.n_components, f"{self} has wrong names of components")
+        return numbers
+
+
+Picture = GridPicture | BraidPicture
+
+
+def _plain(picture: Picture) -> Picture:
     """The picture without marks."""
-    return replace(picture, marked_columns=(), marked_rows=())
+    if isinstance(picture, GridPicture):
+        return replace(picture, marked_columns=(), marked_rows=())
+    return replace(picture, marks=())
 
 
 def _drawn(grid: XO, first_name: int) -> GridPicture:
@@ -151,7 +260,56 @@ class Stabilization:
     undone: bool = False
 
 
-Move = Shift | Exchange | Stabilization
+@dataclass(frozen=True)
+class Relation:
+    """A relation of the braid group: the letters old, the first of which is letter number place of the word, become
+    new. If old is empty, the new letters are put in there."""
+    place: int
+    old: Word
+    new: Word
+
+
+@dataclass(frozen=True)
+class Slide:
+    """The first crossings slide around the closed braid to the end of the word, or, if number is negative, the last
+    -number ones to the beginning."""
+    number: int
+
+
+@dataclass(frozen=True)
+class Turn:
+    """The closed braid on n_strands strands is turned over. This is conjugation by the half twist."""
+    n_strands: int
+
+
+@dataclass(frozen=True)
+class Conjugation:
+    """by^(-1) before by = after."""
+    by: Word
+
+
+@dataclass(frozen=True)
+class Rewriting:
+    """Another word for the same braid."""
+
+
+@dataclass(frozen=True)
+class BraidStabilization:
+    """The positive stabilization from a braid B on n_strands strands to B sigma_n on one more. undone tells that the
+    step goes the other way."""
+    n_strands: int
+    undone: bool = False
+
+
+@dataclass(frozen=True)
+class FlypeMove:
+    """The flype from sigma_1^u sigma_2^v sigma_1^w sigma_2^e to sigma_1^w sigma_2^v sigma_1^u sigma_2^e, for the form
+    (u, v, w, e)."""
+    form: FlypeForm
+
+
+GridMove = Shift | Exchange | Stabilization
+WordMove = Relation | Slide | Turn | Conjugation | Rewriting | BraidStabilization | FlypeMove
 
 
 # ---- steps ----
@@ -159,24 +317,27 @@ Move = Shift | Exchange | Stabilization
 @dataclass(frozen=True)
 class Step:
     """A move with a title, sentences about it, and the pictures before and after it. All numbers in the sentences are
-    those of the move."""
-    move: Move
+    those of the move. warning is a sentence for a step that does not keep the knot, and empty for all others."""
+    move: GridMove | WordMove
     title: str
     text: tuple[str, ...]
-    before: GridPicture
-    after: GridPicture
+    before: Picture
+    after: Picture
+    warning: str = ''
 
 
 @dataclass(frozen=True)
 class Section:
     """Steps that belong together: each starts with the picture after the one before it. The first section of an answer
     has no steps, but the pictures of the two diagrams, each with its label. link_type is that of the links of grids:
-    steps of type I keep L+, and steps of type II keep L-."""
+    steps of type I keep L+, and steps of type II keep L-. main has the same way in fewer and larger steps, and is empty
+    if there is no such way."""
     name: str
     text: tuple[str, ...]
     steps: tuple[Step, ...] = ()
-    pictures: tuple[tuple[str, GridPicture], ...] = ()
+    pictures: tuple[tuple[str, Picture], ...] = ()
     link_type: LinkType | None = None
+    main: tuple[Step, ...] = ()
 
 
 # ---- sentences about grids ----
@@ -283,16 +444,17 @@ def _new_places(move: Stabilization) -> tuple[int, int]:
 
 
 class _GridWalk:
-    """A drawn grid and the steps that have changed it, for links of one type."""
+    """A drawn grid and the steps that have changed it, for links of one type. next_name is larger than all names so
+    far, also those of columns and rows that are gone, so that no name is used twice."""
 
-    def __init__(self, start: GridPicture, link_type: LinkType) -> None:
+    def __init__(self, start: GridPicture, link_type: LinkType, next_name: int) -> None:
         self.here = start
         self.link_type = link_type
+        self.next_name = next_name
         self.steps: list[Step] = []
-        self.next_name = max(*start.columns, *start.rows) + 1    # larger than all names so far
 
-    def _add(self, move: Move, text: tuple[str, tuple[str, ...]], after: GridPicture, before_marks: tuple[Names, Names],
-             after_marks: tuple[Names, Names]) -> None:
+    def _add(self, move: GridMove, text: tuple[str, tuple[str, ...]], after: GridPicture,
+             before_marks: tuple[Names, Names], after_marks: tuple[Names, Names]) -> None:
         """Add a step. The marks are the names of columns and of rows."""
         before = replace(self.here, marked_columns=before_marks[0], marked_rows=before_marks[1])
         self.here = after
@@ -386,16 +548,353 @@ def _square_marks(smaller: GridPicture, larger: GridPicture, move: Stabilization
 
 
 def _grid_section(name: str, text: tuple[str, ...], start: GridPicture, links: Sequence[Link], end: XO, end_name: str,
-                  link_type: LinkType) -> tuple[Section, GridPicture]:
-    """The section for links of one type from a drawn grid to another one, and the last picture."""
-    walk = _GridWalk(start, link_type)
+                  link_type: LinkType, next_name: int) -> tuple[Section, GridPicture, int]:
+    """The section for links of one type from a drawn grid to another one, the last picture, and the next name that is
+    free (_GridWalk)."""
+    walk = _GridWalk(start, link_type, next_name)
     for link in links:
         walk.follow(link)
     walk.shift_to(end, f"Now the grid is {end_name} as it was given.")
     if not walk.steps:
         text = (*text, f"This grid is {end_name} already, so there is no move here.")
     return Section(name, text, tuple(walk.steps), () if walk.steps else ((f"This is {end_name}", walk.here),),
-                   link_type), walk.here
+                   link_type), walk.here, walk.next_name
+
+
+# ---- sentences about braids ----
+
+NG_THURSTON = 'Ng and Thurston, arXiv:0812.3665v2'
+BIRMAN_MENASCO = 'Birman and Menasco, arXiv:0802.1072v2'
+SUBSCRIPTS = str.maketrans('0123456789', '₀₁₂₃₄₅₆₇₈₉')
+SUPERSCRIPTS = str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹')
+
+
+def word_name(word: Word) -> str:
+    """A word with powers.
+
+    >>> word_name((1, 1, -2, 1, -3, -3)), word_name(())
+    ('σ₁² σ₂⁻¹ σ₁ σ₃⁻²', '1 (the trivial braid)')
+    """
+    if not word:
+        return '1 (the trivial braid)'
+    names = []
+    for letter, run in groupby(word):
+        exponent = len(list(run)) * (1 if letter > 0 else -1)
+        power = '' if exponent == 1 else str(exponent).translate(SUPERSCRIPTS)
+        names.append('σ' + str(abs(letter)).translate(SUBSCRIPTS) + power)
+    return ' '.join(names)
+
+
+def component_name(name: int) -> str:
+    """The letter for the name of a component: A, B, ..., Z, A1, B1, ..."""
+    turn, letter = divmod(name, len(ascii_uppercase))
+    return ascii_uppercase[letter] + (str(turn) if turn else '')
+
+
+def _signed(number: int) -> str:
+    """A number with a minus sign as in formulas."""
+    return str(number).replace('-', '−')
+
+
+def _word_text(move: WordMove, noun: str) -> tuple[str, tuple[str, ...]]:
+    """The title and the sentences of a move. noun is 'knot' or 'link'."""
+    match move:
+        case Relation(_, old, new):
+            same = "This only moves the strands, so it is still the same braid."
+            if not new:
+                return 'Pull two strands apart', (
+                    f"{word_name(old[:1])} and {word_name(old[1:])} are next to each other and undo each other. So "
+                    f"both crossings disappear (Reidemeister II).", same)
+            if not old:
+                return 'Lay two strands over each other', (
+                    f"The two crossings {word_name(new[:1])} and {word_name(new[1:])} appear next to each other. They "
+                    f"undo each other (Reidemeister II).", same)
+            if len(old) == 2:
+                return f"Exchange {word_name(old[:1])} and {word_name(old[1:])}", (
+                    "The two crossings have no strand in common, so they slide past each other.", same)
+            return 'Move a strand across a crossing', (
+                f"{word_name(old)} = {word_name(new)}. One of three strands moves across the crossing of the other two "
+                f"(Reidemeister III).", same)
+        case Slide(number):
+            crossings = 'crossing' if abs(number) == 1 else f"{abs(number)} crossings"
+            way = f"first {crossings}", 'end'
+            if number < 0:
+                way = f"last {crossings}", 'beginning'
+            return f"Slide {_counted(abs(number), 'crossing')} around", (
+                f"Slide the {way[0]} around the closed braid to the {way[1]} of the word.",
+                f"This is a conjugation. Only the place where the closed braid is cut open moves, so the transverse "
+                f"{noun} stays the same ({NG_THURSTON}, Proposition 4).")
+        case Turn(n):
+            return 'Turn the braid over', (
+                f"Turn the closed braid by half a turn about its core, so that the top strand becomes the bottom one. "
+                f"Each σᵢ becomes the σ with index {n} − i, with the same sign.",
+                f"This is conjugation by the half twist, and it keeps the transverse {noun} ({NG_THURSTON}, "
+                f"Proposition 4).")
+        case Conjugation(by):
+            size = f", which has {_counted(len(by), 'crossing')}" if len(by) > 8 else ''
+            return 'Conjugate', (
+                f"Conjugating a braid X by a braid c gives c⁻¹ X c. In the closed braid the two new pieces meet and "
+                f"undo each other. Here c = {word_name(by)}{size}.",
+                f"The second picture shows the result, written with another word. A conjugation keeps the transverse "
+                f"{noun} ({NG_THURSTON}, Proposition 4).")
+        case Rewriting():
+            return 'Write the same braid with another word', (
+                "The two words are words for the same braid: the relations of the braid group lead from one to the "
+                "other.",)
+        case BraidStabilization(n, undone):
+            letter = word_name((n,))
+            if undone:
+                return f"Remove the last strand with {letter}", (
+                    f"Strand {n + 1} is used only in the last crossing {letter}, which is positive. Pulling the loop "
+                    f"tight removes both.",
+                    f"This is a positive stabilization, read backwards. It keeps the transverse {noun} ({NG_THURSTON}, "
+                    f"Proposition 4).")
+            return f"Add a strand with {letter}", (
+                f"Strand {n + 1} is added at the bottom, with one positive crossing {letter} at the end of the word.",
+                f"A positive stabilization keeps the transverse {noun} ({NG_THURSTON}, Proposition 4).")
+        case FlypeMove((u, v, w, e)):
+            sign = 'positive' if e == 1 else 'negative'
+            return f"A {sign} flype", (
+                f"The word is σ₁ᵘ σ₂ᵛ σ₁ʷ σ₂ᵋ with u = {_signed(u)}, v = {_signed(v)}, w = {_signed(w)} and "
+                f"ε = {_signed(e)}. The flype turns a part of the diagram over. In the word the blocks u and w change "
+                f"places.", "A flype keeps the knot type.")
+
+
+# ---- the search for single moves ----
+
+Coloured = tuple[Word, Names]    # a word, and the component of each strand at the left edge
+
+
+def _cyclic(word: Word, components: Names) -> Coloured:
+    """The same for all rotations of a word, with the components of the strands carried along: the smallest rotation,
+    and if several places give it, the smallest components."""
+    place = _first_rotation(word)
+    components = tuple(labels_after(components, word[:place]))
+    word = word[place:] + word[:place]
+    if len(set(components)) == 1:
+        return word, components
+    period = next((k for k in range(1, len(word)) if word[k:] + word[:k] == word), 0)
+    fitting = [components]
+    while period and (after := tuple(labels_after(fitting[-1], word[:period]))) != components:
+        fitting.append(after)
+    return word, min(fitting)
+
+
+def _single_moves(n: int, start: Coloured, goal: Coloured) -> list[Coloured] | None:
+    """Cyclic words from start to goal, one relation or one turn at a time, or None if MAX_PICTURE_WORDS words give no
+    path. A relation can also be read backwards, as the search goes on from both ends."""
+    ends = _cyclic(*start), _cyclic(*goal)
+    if ends[0] == ends[1]:
+        return [ends[0]]
+    before: tuple[dict[Coloured, Coloured | None], ...] = {ends[0]: None}, {ends[1]: None}
+    todo = deque([ends[0]]), deque([ends[1]])
+
+    def back(side: int, coloured: Coloured | None) -> list[Coloured]:
+        path = []
+        while coloured is not None:
+            path.append(coloured)
+            coloured = before[side][coloured]
+        return path
+
+    while todo[0] or todo[1]:
+        side = 0 if todo[0] and (not todo[1] or len(before[0]) <= len(before[1])) else 1
+        word, components = here = todo[side].popleft()
+        others = [_cyclic(new, tuple(labels_after(components, by))) for new, by in _neighbours(word)]
+        for other in (*others, _cyclic(turned(n, word), components[::-1])):
+            if other in before[side]:
+                continue
+            if len(before[0]) + len(before[1]) >= MAX_PICTURE_WORDS:
+                return None
+            before[side][other] = here
+            if other in before[1 - side]:
+                return [*back(0, other)[::-1], *back(1, other)[1:]]
+            todo[side].append(other)
+    return None
+
+
+# ---- walking along braids ----
+
+def _places(first: int, number: int) -> tuple[Mark, ...]:
+    """The mark for number crossings from number first on, or none."""
+    return (Mark('', tuple(range(first, first + number))),) if number else ()
+
+
+class _BraidWalk:
+    """A drawn braid and the steps that have changed it. noun is 'knot' or 'link'."""
+
+    def __init__(self, start: BraidPicture, noun: str) -> None:
+        self.here = start
+        self.noun = noun
+        self.steps: list[Step] = []
+
+    def add(self, move: WordMove, after: BraidPicture, before_marks: tuple[Mark, ...] = (),
+            after_marks: tuple[Mark, ...] = (), warning: str = '') -> None:
+        """Add a step. after has no marks."""
+        self.steps.append(Step(move, *_word_text(move, self.noun), replace(self.here, marks=before_marks),
+                               replace(after, marks=after_marks), warning))
+        self.here = after
+
+    def slide(self, number: int) -> None:
+        """Slide crossings around the closed braid (Slide)."""
+        here, m = self.here, len(self.here.word)
+        cut, few = number % m, abs(number)
+        after = replace(here, word=here.word[cut:] + here.word[:cut],
+                        components=tuple(labels_after(here.components, here.word[:cut])))
+        ends = _places(1, few), _places(m - few + 1, few)
+        self.add(Slide(number), after, *(ends if number > 0 else ends[::-1]))
+
+    def relation(self, place: int, old: Word, new: Word) -> None:
+        """Put new in place of the letters old, the first of which is number place."""
+        word = self.here.word
+        after = replace(self.here, word=word[:place - 1] + new + word[place - 1 + len(old):])
+        self.add(Relation(place, old, new), after, _places(place, len(old)), _places(place, len(new)))
+
+    def single_move(self, goal: Coloured) -> None:
+        """Add the relation or the turn that leads to a cyclic word, after a slide if the relation goes across the place
+        where the braid is cut open."""
+        n, word, components = self.here.n_strands, self.here.word, self.here.components
+        m = len(word)
+        for first in range(m):
+            rotated, carried = word[first:] + word[:first], tuple(labels_after(components, word[:first]))
+            for length in range(2, min(3, m) + 1):
+                old = rotated[:length]
+                new = _rewritten(old)
+                if new is None or _cyclic(new + rotated[length:], carried) != goal:
+                    continue
+                at_the_end, at_the_start = m - first, first + length - m    # letters on the two sides of the cut
+                if at_the_start <= 0:
+                    self.relation(first + 1, old, new)
+                elif at_the_end <= at_the_start:
+                    self.slide(-at_the_end)
+                    self.relation(1, old, new)
+                else:
+                    self.slide(at_the_start)
+                    self.relation(m - length + 1, old, new)
+                return
+        for first in range(m + 1):
+            for k in (*range(1, n), *range(-1, -n, -1)):
+                if _cyclic((*word[:first], k, -k, *word[first:]), components) == goal:
+                    self.relation(first + 1, (), (k, -k))
+                    return
+        after = replace(self.here, word=turned(n, word), components=components[::-1])
+        _require(_cyclic(after.word, after.components) == goal, f"no single move leads from {self.here} to {goal}")
+        self.add(Turn(n), after)
+
+    def single_moves(self, goal: Coloured) -> bool:
+        """Go to a word, with these components, by single moves. False if the search finds none, and then nothing is
+        added."""
+        path = _single_moves(self.here.n_strands, (self.here.word, self.here.components), goal)
+        if path is None:
+            return False
+        for coloured in path[1:]:
+            self.single_move(coloured)
+        if (self.here.word, self.here.components) != goal:
+            m = len(self.here.word)
+            self.slide(next(number for number in sorted(range(-((m - 1) // 2), m // 2 + 1), key=abs) if number and (
+                self.here.word[number % m:] + self.here.word[:number % m],
+                tuple(labels_after(self.here.components, self.here.word[:number % m]))) == goal))
+        return True
+
+
+NOT_FOUND = "No path of single moves was found for this, so it is shown in one step."
+
+
+def _changed_word(start: BraidPicture, move: Conjugation | Rewriting, after: BraidPicture, noun: str
+                  ) -> tuple[tuple[Step, ...], tuple[Step, ...], tuple[str, ...]]:
+    """The single moves from a braid to another word for it or for a conjugate, the same in one step, and the sentence
+    that says if none were found. Then the first ones are the one step too."""
+    large, small = _BraidWalk(start, noun), _BraidWalk(start, noun)
+    large.add(move, after)
+    if small.single_moves((after.word, after.components)):
+        return tuple(small.steps), tuple(large.steps), ()
+    return tuple(large.steps), tuple(large.steps), (NOT_FOUND,)
+
+
+def _section(name: str, text: tuple[str, ...], steps: tuple[Step, ...], main: tuple[Step, ...]) -> Section:
+    """A section, without main steps if these are the same."""
+    return Section(name, text, steps, main=() if main == steps else main)
+
+
+def _conjugation_section(here: BraidPicture, by: Word, word: Word, noun: str) -> tuple[list[Section], BraidPicture]:
+    """The section for a conjugation by a braid, with the result written as a given word, and the picture at its end.
+    There is no section if the picture stays the same."""
+    after = replace(here, word=word, components=tuple(labels_after(here.components, by)))
+    if after == here:
+        return [], here
+    steps, main, note = _changed_word(here, Conjugation(by), after, noun)
+    return [_section('Conjugation', note, steps, main)], after
+
+
+def _strand_section(here: BraidPicture, move: BraidMove, noun: str) -> tuple[Section, BraidPicture]:
+    """The section for a stabilization or a destabilization, and the picture at its end. Where the word that is needed
+    is another one for the same braid, moves to it are part of the section."""
+    n, word = here.n_strands, move.braid.word
+    steps: tuple[Step, ...] = ()
+    main: tuple[Step, ...] = ()
+    note: tuple[str, ...] = ()
+    if move.kind == 'destabilization':
+        longer = replace(here, word=(*word, n - 1))
+        if longer != here:
+            steps, main, note = _changed_word(here, Rewriting(), longer, noun)
+        walk = _BraidWalk(longer, noun)
+        walk.add(BraidStabilization(n - 1, undone=True),
+                 BraidPicture(n - 1, word, here.components[:-1]), _places(len(word) + 1, 1))
+        return _section('Destabilization', note, (*steps, *walk.steps), (*main, *walk.steps)), walk.here
+    walk = _BraidWalk(here, noun)
+    walk.add(BraidStabilization(n), BraidPicture(n + 1, (*here.word, n), (*here.components, here.components[-1])),
+             after_marks=_places(len(here.word) + 1, 1))
+    after = replace(walk.here, word=word)
+    if after != walk.here:
+        steps, main, note = _changed_word(walk.here, Rewriting(), after, noun)
+    return _section('Stabilization', note, (*walk.steps, *steps), (*walk.steps, *main)), after
+
+
+def _chain_sections(start: BraidPicture, moves: Sequence[BraidMove], end: Braid, noun: str
+                    ) -> tuple[list[Section], BraidPicture]:
+    """The sections for a chain of moves from a braid, and the picture at the end, which has the word of the last
+    braid."""
+    sections, here = [], start
+    for move in moves:
+        if move.by is not None:
+            new, here = _conjugation_section(here, move.by.word, move.braid.word, noun)
+        else:
+            section, here = _strand_section(here, move, noun)
+            new = [section]
+        sections += new
+    after = replace(here, word=end.word)
+    if after != here:
+        steps, main, note = _changed_word(here, Rewriting(), after, noun)
+        sections.append(_section('Another word', note, steps, main))
+    return sections, after
+
+
+NOT_AN_ISOTOPY = (
+    "This step is not a transverse isotopy. The program listed the flypes of the two braids up to conjugation, and no "
+    "positive flype leads from one to the other. So the two transverse knots are different, although they have the "
+    f"same knot type ({BIRMAN_MENASCO}, Theorem 3).")
+
+
+def _flype_marks(form: FlypeForm, order: str) -> tuple[Mark, ...]:
+    """The marks of the four blocks of a side of a flype, which stand in this order. The blocks u and w are powers of
+    sigma_1, and v and ε are powers of sigma_2."""
+    lengths = {'u': abs(form.u), 'v': abs(form.v), 'w': abs(form.w), 'ε': abs(form.e)}
+    marks, place = [], 1
+    for label in order:
+        marks.append(Mark(label, tuple(range(place, place + lengths[label]))))
+        place += lengths[label]
+    return tuple(marks)
+
+
+def _flype_sections(start: BraidPicture, form: FlypeForm, first_by: Word, second_by: Word, end: Braid
+                    ) -> tuple[list[Section], BraidPicture]:
+    """The sections for a negative flype: a conjugation to its first side, the flype, and a conjugation from its second
+    side. first_by and second_by conjugate the two given braids to the sides."""
+    sections, here = _conjugation_section(start, first_by, form.word(), 'knot')
+    walk = _BraidWalk(here, 'knot')
+    walk.add(FlypeMove(form), replace(here, word=form.exchanged().word()), _flype_marks(form, 'uvwε'),
+             _flype_marks(form, 'wvuε'), NOT_AN_ISOTOPY)
+    last, here = _conjugation_section(walk.here, inverse_word(second_by), end.word, 'knot')
+    return [*sections, Section('Flype', (), tuple(walk.steps)), *last], here
 
 
 # ---- checking the steps ----
@@ -430,10 +929,9 @@ def _ends_of(picture: GridPicture, line: Line, number: int) -> tuple[int, ...]:
     return tuple(column for column, rows in enumerate(zip(*picture.grid, strict=True), 1) if number in rows)
 
 
-def _is_grid_step(step: Step) -> bool:
+def _is_grid_step(move: GridMove | WordMove, before: GridPicture, after: GridPicture) -> bool:
     """Whether a step on grids is right, with all numbers of its move. This compares the edges by their names, and the
     grids by grid_moves.py. It uses nothing of what made the step."""
-    before, after, move = step.before, step.after, step.move
     match move:
         case Shift():
             return (_edges(before) == _edges(after) and _is_rotation(before.columns, after.columns, move.columns)
@@ -462,21 +960,81 @@ def _is_grid_step(step: Step) -> bool:
             edges.update({old_column: (row, edges[old_column][1]), column: (old_row, row)})
             return (_edges(larger) == edges and tuple(c for c in larger.columns if c != column) == smaller.columns
                     and tuple(r for r in larger.rows if r != row) == smaller.rows)
-    assert_never(move)
+    return False
 
 
-def _check_grid_section(section: Section) -> None:
-    """Raise RuntimeError unless every step is right, starts where the one before it ends, and keeps tb and rot of L+
-    for type I and those of L- for type II."""
+def _is_braid_step(move: GridMove | WordMove, before: BraidPicture, after: BraidPicture) -> bool:
+    """Whether a step on braids is right, with all numbers of its move, and the components go where it sends them.
+    Braids are compared by same_braid."""
+    if (before.self_linking_numbers, before.linking_numbers) != (after.self_linking_numbers, after.linking_numbers):
+        return False
+    n, word = before.n_strands, before.word
+    same_strands = before.components == after.components
+    no_marks = not before.marks and not after.marks
+    match move:
+        case Relation(place, old, new):
+            start, rest = word[:place - 1], word[place - 1 + len(old):]
+            return (word == start + old + rest and after.word == start + new + rest and same_strands
+                    and before.marks == _places(place, len(old)) and after.marks == _places(place, len(new))
+                    and same_braid(before.braid, after.braid))
+        case Slide(number):
+            first = word[:number] if number > 0 else word[:len(word) + number]
+            ends = _places(1, abs(number)), _places(len(word) - abs(number) + 1, abs(number))
+            return (0 < abs(number) < len(word) and after.word == word[len(first):] + first
+                    and (before.marks, after.marks) == (ends if number > 0 else ends[::-1])
+                    and after.components == tuple(labels_after(before.components, first)))
+        case Turn():
+            return (move.n_strands == n and no_marks and after.components == before.components[::-1]
+                    and same_braid(_conjugated_by(before.braid, Braid(n, half_twist(n))), after.braid))
+        case Conjugation(by):
+            return (no_marks and after.components == tuple(labels_after(before.components, by))
+                    and same_braid(_conjugated_by(before.braid, Braid(n, by)), after.braid))
+        case Rewriting():
+            return no_marks and same_strands and same_braid(before.braid, after.braid)
+        case BraidStabilization():
+            smaller, larger = (after, before) if move.undone else (before, after)
+            return (move.n_strands == smaller.n_strands == larger.n_strands - 1
+                    and larger.word == (*smaller.word, smaller.n_strands)
+                    and larger.components == (*smaller.components, smaller.components[-1])
+                    and larger.marks == _places(len(larger.word), 1) and not smaller.marks)
+        case FlypeMove(form):
+            return (n == after.n_strands == 3 and word == form.word() and after.word == form.exchanged().word()
+                    and same_strands and before.marks == _flype_marks(form, 'uvwε')
+                    and after.marks == _flype_marks(form, 'wvuε'))
+    return False
+
+
+def _is_right(step: Step) -> bool:
+    """Whether a step is right."""
+    before, after = step.before, step.after
+    if isinstance(before, GridPicture) and isinstance(after, GridPicture):
+        return _is_grid_step(step.move, before, after)
+    if isinstance(before, BraidPicture) and isinstance(after, BraidPicture):
+        return _is_braid_step(step.move, before, after)
+    return False
+
+
+def _check_steps(steps: Sequence[Step], start: Picture, end: Picture) -> None:
+    """Raise RuntimeError unless every step is right and they lead from one picture to another one."""
+    here = start
+    for step in steps:
+        _require(_plain(step.before) == here, f"the step {step.move} does not start at {here}")
+        _require(_is_right(step), f"the step {step.move} from {step.before} to {step.after} is wrong")
+        here = _plain(step.after)
+    _require(here == end, f"the steps end at {here} and not at {end}")
+
+
+def _check_grid_section(section: Section, start: GridPicture, end: GridPicture) -> None:
+    """Raise RuntimeError unless every step is right, they lead from one picture to another one, and all keep tb and rot
+    of L+ for type I and those of L- for type II."""
+    _check_steps(section.steps, start, end)
     for step in section.steps:
-        _require(_is_grid_step(step), f"the step {step.move} from {step.before} to {step.after} is wrong")
-        kept = [picture.classical if section.link_type == 'I' else picture.classical_minus
-                for picture in (step.before, step.after)]
-        _require(kept[0] == kept[1], f"the step {step.move} changes tb or rot from {kept[0]} to {kept[1]}")
-        _require(all(set(picture.marked_columns) <= set(picture.columns) and set(picture.marked_rows) <= set(
-            picture.rows) for picture in (step.before, step.after)), f"the step {step.move} marks an unknown edge")
-    for one, other in pairwise(section.steps):
-        _require(_plain(one.after) == _plain(other.before), f"the steps {one.move} and {other.move} do not join")
+        for picture in (step.before, step.after):
+            assert isinstance(picture, GridPicture)
+            kept = [grid.classical if section.link_type == 'I' else grid.classical_minus for grid in (start, picture)]
+            _require(kept[0] == kept[1], f"the step {step.move} changes tb or rot from {kept[0]} to {kept[1]}")
+            _require(set(picture.marked_columns) <= set(picture.columns) and set(picture.marked_rows) <= set(
+                picture.rows), f"the step {step.move} marks an unknown edge")
 
 
 # ---- comparisons of Legendrian knots ----
@@ -506,8 +1064,9 @@ def _origin(diagram: GridDiagram | PlatDiagram, which: str) -> tuple[str, ...]:
     return ()
 
 
-def _legendrian_sections(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram, comparison: Comparison
-                         ) -> tuple[Section, ...]:
+def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison) -> tuple[Section, ...]:
+    if isinstance(first, Braid) or isinstance(second, Braid):
+        raise TypeError("The comparison is one of Legendrian knots, which are given by grids or plats, not by braids")
     if comparison.answer == 'undecided' or comparison.reason is Reason.CLASSICAL_INVARIANTS:
         raise _no_moves(comparison.answer, comparison.reason.value)
     _check_belongs(check_certificate(first, second, comparison))
@@ -516,28 +1075,31 @@ def _legendrian_sections(first: GridDiagram | PlatDiagram, second: GridDiagram |
     start = _drawn(grids[0], 0)
     origins = (*_origin(first, 'first'), *_origin(second, 'second'))
     if isinstance(certificate, Chain):
-        section, end = _grid_section('From the first grid to the second', (), start, certificate.links, grids[1],
-                                     'the second grid', 'I')
+        section, end, _ = _grid_section('From the first grid to the second', (), start, certificate.links, grids[1],
+                                        'the second grid', 'I', start.size)
         if not section.steps:
             origins += ("The two grids are the same, so there is no move to show.",)
+        _check_grid_section(section, start, end)
         sections = [section] if section.steps else []
         _require(end.grid == grids[1], "the steps do not end at the second grid")
     else:
         assert isinstance(certificate, SeparatedGrids)    # check_certificate accepts nothing else
         _check_classes(certificate)
-        to_a, grid_a = _grid_section('From the first grid to A', (
+        to_a, grid_a, name = _grid_section('From the first grid to A', (
             "These moves keep the first knot, so A is another grid of it.",), start, certificate.first_to_a,
-            certificate.grid_a, 'the grid A', 'I')
-        a_to_b, end = _grid_section('From A to B', L_PLUS_AND_MINUS, grid_a, certificate.a_to_b, certificate.grid_b,
-                                    'the grid B', 'II')
+            certificate.grid_a, 'the grid A', 'I', start.size)
+        a_to_b, last, name = _grid_section('From A to B', L_PLUS_AND_MINUS, grid_a, certificate.a_to_b,
+                                           certificate.grid_b, 'the grid B', 'II', name)
         # The edges of the second knot get names of their own, as they have nothing to do with those above
-        last_name = max(name for section in (to_a, a_to_b) for picture in (start, grid_a, end, *(
-            step.after for step in section.steps)) for name in (*picture.columns, *picture.rows))
-        end = _drawn(grids[1], last_name + 1)
-        to_b, grid_b = _grid_section('From the second grid to B', (
+        end = _drawn(grids[1], name)
+        to_b, grid_b, _ = _grid_section('From the second grid to B', (
             "These moves keep the second knot, so B is another grid of it.",), end, certificate.second_to_b,
-            certificate.grid_b, 'the grid B', 'I')
-        _require((grid_a.grid, grid_b.grid) == (certificate.grid_a, certificate.grid_b), "the steps miss A or B")
+            certificate.grid_b, 'the grid B', 'I', name + end.size)
+        _check_grid_section(to_a, start, grid_a)
+        _check_grid_section(to_b, end, grid_b)
+        _check_grid_section(a_to_b, grid_a, last)
+        _require((grid_a.grid, grid_b.grid, last.grid) == (certificate.grid_a, certificate.grid_b, certificate.grid_b),
+                 "the steps miss A or B")
         sections = [to_a, to_b, a_to_b]
         size = certificate.exchange_class_size
         reached = "only A itself" if size == 1 else f"{size} grids, with A itself, and the program lists them all"
@@ -549,8 +1111,6 @@ def _legendrian_sections(first: GridDiagram | PlatDiagram, second: GridDiagram |
             f"join them ({DYNNIKOV_SHASTIN}, Theorem 4.2). This theorem is about knots whose orientation-preserving "
             f"symmetry group is trivial. The user stated that it is, and the program did not check it. The answer "
             f"rests on this statement.")
-    for section in sections:
-        _check_grid_section(section)
     return (Section('The two grids', origins, pictures=(('The first grid', start), ('The second grid', end))),
             *sections)
 
@@ -567,25 +1127,137 @@ def _check_classes(certificate: SeparatedGrids) -> None:
         raise ValueError(f"The certificate is wrong: the exchange class of A does not have {size} grids without B")
 
 
+# ---- comparisons of transverse knots and links ----
+
+def _braid_origin(diagram: Diagram, given: Braid, shortened: Braid, which: str, noun: str) -> tuple[str, ...]:
+    """What the program did with a diagram before the steps start, with the word of its braid and the shortened one."""
+    if isinstance(diagram, Braid) and given == shortened:
+        return ()
+    word = f"{word_name(given.word)} on {_counted(given.n_strands, 'strand')}"
+    if isinstance(diagram, Braid):
+        text = f"The {which} braid was given as {word}."
+    else:
+        kind = "grid" if isinstance(diagram, GridDiagram) else (
+            "plat. The program turned it into a grid of the same Legendrian " + noun + " and made this smaller")
+        text = (f"The {which} diagram was given as a {kind}. It stands for its transverse pushoff, which is the "
+                f"closure of the braid {word} ({NG_THURSTON}, Section 2.4).")
+    if given != shortened:
+        text += (f" The program shortened this braid before it compared. The shortened braid, shown here, is "
+                 f"{word_name(shortened.word)} on {_counted(shortened.n_strands, 'strand')}. Shortening keeps the "
+                 f"transverse {noun}: it uses only relations of the braid group, conjugations and undone positive "
+                 f"stabilizations ({NG_THURSTON}, Proposition 4).")
+    return (text,)
+
+
+def _component_text(start: BraidPicture, end: BraidPicture) -> str:
+    """Which component of the first braid is which one of the second, by their numbers."""
+    numbers = [picture._numbers() for picture in (start, end)]
+    pairs = [f"{component_name(name)} is number {numbers[0][name]} of the first braid and number {numbers[1][name]} of "
+             f"the second" for name in sorted(numbers[0])]
+    return (f"The link has {len(pairs)} components. Each keeps its letter and its colour through all steps, also where "
+            f"its number changes. In the numbering of the program, which starts at 0, {', '.join(pairs)}.")
+
+
+def _check_flype(braids: tuple[Braid, Braid], comparison: TransverseComparison) -> None:
+    """Raise ValueError unless compare_closed_3_braids gives this negative flype again. A knot whose shortened braid has
+    fewer than 3 strands never has this reason (see KNOT_TYPES there), so the two braids are on 3 strands."""
+    given = comparison.three_braids
+    _check_belongs(given is not None and given.flype is not None and (given.first, given.second) == braids)
+    # It has the steps that it needs, as the comparison came to an end with fewer
+    again = compare_closed_3_braids(*braids, max_steps=10**12)
+    _check_belongs(given is not None and (again.reason, again.flype) == (given.reason, given.flype))
+
+
+def _transverse_sections(first: Diagram, second: Diagram, comparison: TransverseComparison | TransverseLinkComparison
+                         ) -> tuple[Section, ...]:
+    if comparison.reason not in (TransverseReason.CONJUGATE_BRAIDS, TransverseReason.BRAID_MOVES,
+                                 TransverseReason.NEGATIVE_FLYPE, TransverseLinkReason.CONJUGATE_BRAIDS,
+                                 TransverseLinkReason.BRAID_MOVES):
+        raise _no_moves(comparison.verdict, comparison.reason.value)
+    is_link = isinstance(comparison, TransverseLinkComparison)
+    pushoff, noun = (transverse_link_pushoff, 'link') if is_link else (transverse_pushoff, 'knot')
+    given = [diagram if isinstance(diagram, Braid) else pushoff(diagram) for diagram in (first, second)]
+    if not is_link:
+        for braid in given:
+            _check_knot(braid)
+    braids = given[0].shortened(), given[1].shortened()
+    start = BraidPicture(braids[0].n_strands, braids[0].word, braids[0].strand_components)
+    conjugacy = comparison.conjugacy
+    if comparison.reason is TransverseReason.NEGATIVE_FLYPE:
+        assert isinstance(comparison, TransverseComparison)
+        _check_flype(braids, comparison)
+        assert comparison.three_braids is not None and comparison.three_braids.flype is not None
+        flype = comparison.three_braids.flype
+        for braid, by, form in zip(braids, (flype.first_by, flype.second_by), (flype.form, flype.form.exchanged()),
+                                   strict=True):
+            _check_belongs(same_braid(_conjugated_by(braid, by), Braid(3, form.word())))
+        sections, end = _flype_sections(start, flype.form, flype.first_by.word, flype.second_by.word, braids[1])
+    else:
+        if comparison.reason.name == 'CONJUGATE_BRAIDS':
+            _check_belongs(conjugacy is not None and conjugacy.by is not None
+                           and (conjugacy.first, conjugacy.second) == braids)
+            assert conjugacy is not None and conjugacy.by is not None
+            moves: Sequence[BraidMove] = (BraidMove('conjugation', braids[1], conjugacy.by),)
+            if not conjugacy.by.word:
+                moves = ()    # the two are the same braid
+        else:
+            _check_belongs(comparison.moves is not None)
+            moves = comparison.moves or ()
+        _check_belongs(check_braid_moves(*braids, moves))
+        if isinstance(comparison, TransverseLinkComparison):
+            order = _order_along(braids[0], moves)
+            _check_belongs((comparison.braids, comparison.order) == (braids, order))
+        if moves:
+            sections, end = _chain_sections(start, moves, braids[1], noun)
+        else:
+            sections, end = [], replace(start, word=braids[1].word)
+    for way in ([section.steps for section in sections], [section.main or section.steps for section in sections]):
+        if sections:
+            _check_steps([step for steps in way for step in steps], start, end)
+    _require(end.braid == braids[1], "the steps do not end at the second braid")
+    text = (*_braid_origin(first, given[0], braids[0], 'first', noun),
+            *_braid_origin(second, given[1], braids[1], 'second', noun))
+    if start.braid.n_components > 1:
+        assert isinstance(comparison, TransverseLinkComparison) and comparison.order is not None
+        _require(end._numbers() == dict(enumerate(comparison.order)), "the components do not go where the answer says")
+        text += (_component_text(start, end),)
+    if not sections:
+        text += ("The two braids are the same, so there is no move to show." if start.word == end.word else
+                 "The two words are words for the same braid, so there is no move to show.",)
+    return (Section('The two braids', text, pictures=(('The first braid', start), ('The second braid', end))),
+            *sections)
+
+
 # ---- all steps of an answer ----
 
-def describe_steps(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram, comparison: Comparison
-                   ) -> tuple[Section, ...]:
+def describe_steps(first: Diagram, second: Diagram,
+                   comparison: Comparison | TransverseComparison | TransverseLinkComparison) -> tuple[Section, ...]:
     """The moves behind an answer, as sections of steps. The first section has no steps. It has the pictures of the two
     diagrams and what the reader has to know about them.
 
     :param first: the first of the two diagrams that were compared, and second the second one
-    :param comparison: what compare_legendrian_knots(first, second, ...) returned
+    :param comparison: what compare_legendrian_knots, compare_transverse_knots or compare_transverse_links returned for
+        first and second
 
-    'same' has one section, for the chain of links of type I. 'different' by Theorem 4.2 has three: from the first grid
-    to A, from the second grid to B, and from A to B by links of type II. A plat is first turned into a grid. If the two
-    diagrams are the same already, there is only the first section.
+    These answers have moves:
 
-    The certificate is checked first (check_certificate). For Theorem 4.2 the exchange class of A is also listed again.
-    Then each step is checked, and that it starts where the one before it ends.
+    - 'same' for Legendrian knots: one section for the chain of links of type I.
+    - 'different' for them by Theorem 4.2: three sections, from the first grid to A, from the second grid to B, and from
+      A to B by links of type II.
+    - 'same' for transverse knots and links: one section for each step of the chain, or one for the conjugation.
+    - 'different' for transverse knots by a negative flype: the conjugation to one side of the flype, the flype, and the
+      conjugation from its other side. A conjugation that changes nothing is left out.
 
-    Raises TypeError for objects of another type, and ValueError if the answer has no moves, which are 'undecided' and
-    'different' by tb or rot, or if the comparison does not belong to the two diagrams.
+    A plat is first turned into a grid, and for transverse knots and links a grid or a plat into a braid. The steps for
+    braids start at the shortened braids (Braid.shortened). If the two grids or braids are the same already, there is
+    only the first section.
+
+    The certificate is checked first, by check_certificate or check_braid_moves. For Theorem 4.2 the exchange class of A
+    is listed again, and for a flype compare_closed_3_braids is asked again. Then each step is checked, and that it
+    starts where the one before it ends.
+
+    Raises TypeError for objects of another type, and ValueError if the answer has no moves, such as 'undecided' and
+    'different' by a number, or if the comparison does not belong to the two diagrams.
 
     >>> knot = GridDiagram.from_xo([8, 4, 3, 2, 5, 7, 6, 1], [2, 1, 7, 6, 8, 4, 3, 5])    # 9_42
     >>> reverse = GridDiagram.from_xo([2, 1, 7, 6, 8, 4, 3, 5], [8, 4, 3, 2, 5, 7, 6, 1])
@@ -595,7 +1267,15 @@ def describe_steps(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatD
     [('The two grids', 0), ('From the first grid to the second', 33)]
     >>> sections[1].steps[0].title
     'Stabilize at the X in column 1'
+    >>> from legendrian_links.transverse import compare_transverse_knots
+    >>> first, second = Braid(3, (1, 1, 2, 2, 1, 2)), Braid(3, (2, 1, 1, 2, 2, 1))
+    >>> _, section = describe_steps(first, second, compare_transverse_knots(first, second))
+    >>> [step.title for step in section.steps]
+    ['Slide 1 crossing around']
     """
-    if not isinstance(comparison, Comparison):
-        raise TypeError(f"Expected the Comparison of two Legendrian knots, not {type(comparison).__name__}")
-    return _legendrian_sections(first, second, comparison)
+    if isinstance(comparison, Comparison):
+        return _legendrian_sections(first, second, comparison)
+    if isinstance(comparison, TransverseComparison | TransverseLinkComparison):
+        return _transverse_sections(first, second, comparison)
+    raise TypeError(f"Expected the answer of compare_legendrian_knots, compare_transverse_knots or "
+                    f"compare_transverse_links, not {type(comparison).__name__}")

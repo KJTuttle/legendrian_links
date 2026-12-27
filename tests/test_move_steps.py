@@ -1,17 +1,23 @@
 """The moves behind an answer, step by step (move_steps.py).
 
 The checks here are written on their own and not with those of the module. A grid is compared by its edges: the names of
-the columns and the rows in which the X's and the O's lie.
+the columns and the rows in which the X's and the O's lie. A braid is compared by same_braid, and the components of its
+closure are followed along the strands.
 """
 import doctest
 import random
 import unittest
 from dataclasses import replace
-from itertools import pairwise
+from functools import partial
+from itertools import pairwise, product
 from unittest import mock
+
+import pytest
 
 import legendrian_links as ll
 from legendrian_links import move_steps
+from legendrian_links.algebra.braid_moves import half_twist, power_word
+from legendrian_links.algebra.three_braids import FlypeForm
 from legendrian_links.grid_diagrams import GridDiagram
 from legendrian_links.grid_equivalence import (
     Chain,
@@ -21,11 +27,46 @@ from legendrian_links.grid_equivalence import (
     Stabilization as LinkStabilization,
     check_certificate,
     compare_legendrian_knots,
+    find_link,
 )
 from legendrian_links.grid_moves import CORNERS, destabilizations, exchange_moves, normal_form, stabilize
 from legendrian_links.knot_diagrams import knot_grid
-from legendrian_links.move_steps import Exchange, GridPicture, Shift, Stabilization, describe_steps
+from legendrian_links.move_steps import (
+    BraidPicture,
+    BraidStabilization,
+    Conjugation,
+    Exchange,
+    FlypeMove,
+    GridPicture,
+    Mark,
+    Relation,
+    Rewriting,
+    Shift,
+    Slide,
+    Stabilization,
+    Turn,
+    describe_steps,
+    word_name,
+)
+from legendrian_links.transverse import (
+    Braid,
+    BraidMove,
+    ThreeBraidReason,
+    TransverseComparison,
+    TransverseReason,
+    compare_transverse_knots,
+    find_braid_moves,
+    same_braid,
+    transverse_pushoff,
+)
+from legendrian_links.transverse_links import (
+    TransverseLinkComparison,
+    TransverseLinkReason,
+    _order_along,
+    compare_transverse_links,
+)
 from test_grid_equivalence import DS_GRIDS
+from test_transverse import NG_GRIDS, NG_KNOTS
 
 
 def diagram(grid):
@@ -40,6 +81,14 @@ FIGURE_EIGHT_PLATS = [ll.PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], orientation_flips
 README_PLATS = [ll.PlatDiagram(8, crossings, lazy_disks=True) for crossings in (
     [1, 2, 3, 4, 2, 3, 5, 6, 0, 4, 1, 3, 0, 6, 4, 1, 0, 6, 5, 3, 2, 4, 3, 2, 1],
     [1, 2, 3, 4, 5, 6, 4, 5, 6, 2, 5, 3, 6, 0, 5, 2, 6, 5, 4, 6, 5, 4, 3, 2, 1])]
+
+# The braid and the grid of type 9_44 of the README (Ng, arXiv:1010.0451v2, p. 31)
+BRAID_9_44 = Braid(4, (-3, 1, 2, -3, -2, 3, 1, -2, -3))
+GRID_9_44 = GridDiagram.from_xo([5, 8, 9, 2, 6, 1, 7, 4, 3], [9, 1, 4, 7, 8, 5, 3, 2, 6])
+# The first pair of Table III of Birman and Menasco, arXiv:0802.1072v2
+FLYPE_PAIR = Braid(3, (1, 1, 1, -2, -2, 1, 1, -2)), Braid(3, (1, 1, -2, -2, 1, 1, 1, -2))
+# Two words for one braid
+SAME_BRAID = Braid(3, (1, 2, 1, 1, 2, 2)), Braid(3, (2, 1, 2, 1, 2, 2))
 
 
 def marks(picture):
@@ -147,6 +196,17 @@ class GridChecks(unittest.TestCase):
             self.assertEqual(without_marks(one.after), without_marks(other.before))
             self.assertFalse(isinstance(one.move, Shift) and isinstance(other.move, Shift), 'two shifts in a row')
 
+    def check_names(self, *sections):
+        """A name that is gone does not come back for another edge."""
+        for kind in ('columns', 'rows'):
+            here, gone = set(), set()
+            for step in (step for section in sections for step in section.steps):
+                for picture in (step.before, step.after):
+                    names = set(getattr(picture, kind))
+                    self.assertFalse(names & gone)
+                    gone |= here - names
+                    here = names
+
     def check_ends(self, section, first, second):
         self.assertEqual((section.steps[0].before.grid, section.steps[-1].after.grid), (first, second))
 
@@ -197,6 +257,7 @@ class TestGridSteps(GridChecks):
         names = [{name for section in part for step in section.steps for picture in (step.before, step.after)
                   for name in (*picture.columns, *picture.rows)} for part in ((to_a, a_to_b), (to_b,))]
         self.assertFalse(names[0] & names[1])
+        self.check_names(to_a, a_to_b)
         self.assertIn('L− is Legendrian for the mirror image', a_to_b.text[0])
         self.assertIn('columns in reverse order', a_to_b.text[1])
         self.assertIn('exchange moves reach from A only A itself. B is not among them', overview.text[-2])
@@ -216,6 +277,19 @@ class TestGridSteps(GridChecks):
                          [knot_grid(grid) for grid in grids])
         self.check_section(a_to_b)
         self.check_ends(a_to_b, *map(knot_grid, grids))
+
+    def test_names_from_section_to_section(self):
+        """A column that is gone in the section to A does not give its name to a new one on the way to B."""
+        grids = [diagram(DS_GRIDS[name]) for name in ('9_45 1R', '9_45 2R')]    # DS, Proposition 7.4
+        comparison = compare_legendrian_knots(*grids, trivial_symmetry=True)
+        grid_a = comparison.certificate.grid_a
+        detour = find_link(grid_a, grid_a, 'I', stabilizations=1).link
+        comparison = replace(comparison, certificate=replace(comparison.certificate, first_to_a=(detour,)))
+        _, to_a, _, a_to_b = describe_steps(*grids, comparison)
+        for section in (to_a, a_to_b):
+            self.check_section(section)
+            self.assertTrue(any(isinstance(step.move, Stabilization) for step in section.steps))
+        self.check_names(to_a, a_to_b)
 
     def test_sentences(self):
         """The sentences for moves whose numbers are known."""
@@ -326,7 +400,8 @@ class TestRandomChains(GridChecks):
                 if link is None:
                     continue
                 start = move_steps._drawn(link.grid_1, 0)
-                section, end = move_steps._grid_section('A to B', (), start, (link,), link.grid_2, 'B', 'II')
+                section, end, _ = move_steps._grid_section('A to B', (), start, (link,), link.grid_2, 'B', 'II',
+                                                            start.size)
                 if section.steps:
                     self.check_section(section)
                 self.assertEqual(end.grid, link.grid_2)
@@ -350,7 +425,461 @@ class TestRandomChains(GridChecks):
                                  [True, True])
 
 
+def carried(names, word):
+    """Names of the strands at the left edge, taken along the strands to the right edge."""
+    strands = dict(enumerate(names, 1))
+    for i in map(abs, word):
+        strands[i], strands[i + 1] = strands[i + 1], strands[i]
+    return tuple(strands[place] for place in range(1, len(names) + 1))
+
+
+def inverse(word):
+    return tuple(-k for k in reversed(word))
+
+
+class BraidChecks(unittest.TestCase):
+
+    def check_picture(self, picture):
+        n, word = picture.n_strands, picture.word
+        # The closure joins the ends of the strands, so a component has one name, and other components have others
+        self.assertEqual(carried(picture.components, word), picture.components)
+        self.assertEqual(len(set(picture.components)), Braid(n, word).n_components)
+        # The strands of each crossing are at the places of the letter, and the one that goes down is over if it is
+        # positive
+        here = list(range(1, n + 1))
+        for letter, (upper, lower, over) in zip(word, picture.crossings, strict=True):
+            i = abs(letter)
+            self.assertEqual(here[i - 1:i + 1], [upper, lower])
+            self.assertEqual(over, upper if letter > 0 else lower)
+            here[i - 1:i + 1] = lower, upper
+        # The self-linking number of a component is that of the braid of its strands alone
+        for name, number in picture.self_linking_numbers.items():
+            strands = {strand for strand, other in enumerate(picture.components, 1) if other == name}
+            own = [letter for letter, crossing in zip(word, picture.crossings, strict=True)
+                   if {crossing.upper, crossing.lower} <= strands]
+            self.assertEqual(number, sum(1 if letter > 0 else -1 for letter in own) - len(strands))
+        total = sum(picture.self_linking_numbers.values()) + 2 * sum(picture.linking_numbers.values())
+        self.assertEqual(total, Braid(n, word).self_linking)
+
+    def check_step(self, step):
+        move, before, after = step.move, step.before, step.after
+        for picture in (before, after):
+            self.check_picture(picture)
+        self.assertEqual(before.self_linking_numbers, after.self_linking_numbers)
+        self.assertEqual(before.linking_numbers, after.linking_numbers)
+        n, word = before.n_strands, before.word
+        marked = [[picture.word[place - 1] for mark in picture.marks for place in mark.places]
+                  for picture in (before, after)]
+        if isinstance(move, Relation):
+            self.assertTrue(same_braid(Braid(n, word), Braid(after.n_strands, after.word)))
+            self.assertEqual((tuple(marked[0]), tuple(marked[1])), (move.old, move.new))
+            self.assertIn((len(move.old), len(move.new)), ((0, 2), (2, 0), (2, 2), (3, 3)))
+            # Without the marked letters the words are the same, cut at the same place
+            rests = [[letter for place, letter in enumerate(picture.word, 1)
+                      if not any(place in mark.places for mark in picture.marks)] for picture in (before, after)]
+            self.assertEqual(rests[0], rests[1])
+            self.assertEqual(word[:move.place - 1], after.word[:move.place - 1])
+            self.assertEqual(before.components, after.components)
+        elif isinstance(move, Slide):
+            cut = move.number % len(word)
+            self.assertEqual(after.word, word[cut:] + word[:cut])
+            self.assertEqual(after.components, carried(before.components, word[:cut]))
+            self.assertEqual(marked[0], marked[1])
+            few = abs(move.number)
+            self.assertLessEqual(2 * few, len(word))
+            first, last = tuple(range(1, few + 1)), tuple(range(len(word) - few + 1, len(word) + 1))
+            self.assertEqual([picture.marks[0].places for picture in (before, after)],
+                             [first, last] if move.number > 0 else [last, first])
+        elif isinstance(move, Turn):
+            twist = half_twist(n)
+            self.assertTrue(same_braid(Braid(n, (*inverse(twist), *word, *twist)), Braid(n, after.word)))
+            self.assertEqual(after.components, carried(before.components, twist))
+        elif isinstance(move, Conjugation):
+            self.assertTrue(same_braid(Braid(n, (*inverse(move.by), *word, *move.by)), Braid(n, after.word)))
+            self.assertEqual(after.components, carried(before.components, move.by))
+        elif isinstance(move, Rewriting):
+            self.assertTrue(same_braid(Braid(n, word), Braid(n, after.word)))
+            self.assertEqual(before.components, after.components)
+        elif isinstance(move, BraidStabilization):
+            smaller, larger = (after, before) if move.undone else (before, after)
+            m = smaller.n_strands
+            self.assertEqual((move.n_strands, larger.n_strands, larger.word), (m, m + 1, (*smaller.word, m)))
+            self.assertEqual(larger.components[:-1], smaller.components)
+            self.assertEqual(marked, [[m], []] if move.undone else [[], [m]])
+        else:
+            self.assertIsInstance(move, FlypeMove)
+            self.check_flype(step)
+
+    def check_flype(self, step):
+        u, v, w, e = step.move.form
+        blocks = {'u': power_word(1, u), 'v': power_word(2, v), 'w': power_word(1, w), 'ε': power_word(2, e)}
+        for picture, order in ((step.before, 'uvwε'), (step.after, 'wvuε')):
+            self.assertEqual([mark.label for mark in picture.marks], list(order))
+            self.assertEqual([tuple(picture.word[place - 1] for place in mark.places) for mark in picture.marks],
+                             [blocks[label] for label in order])
+            self.assertEqual(picture.word, sum((blocks[label] for label in order), ()))
+
+    def check_sections(self, first, second, sections):
+        """Check all steps, and that both ways, by single moves and by main steps, lead from the first shortened braid
+        to the second one. Returns the kinds of the moves."""
+        overview, *others = sections
+        (_, start), (_, end) = overview.pictures
+        self.assertEqual((overview.steps, start.braid, end.braid), ((), first.shortened(), second.shortened()))
+        for way in ([section.steps for section in others], [section.main or section.steps for section in others]):
+            steps = [step for steps in way for step in steps]
+            for step in steps:
+                with self.subTest(move=step.move, word=step.before.word):
+                    self.check_step(step)
+            pictures = [start, *(picture for step in steps for picture in (step.before, step.after)), end]
+            for one, other in zip(pictures[::2], pictures[1::2], strict=True):
+                self.assertEqual(replace(one, marks=()), replace(other, marks=()))
+        return [type(step.move) for section in others for step in section.steps]
+
+    def check_order(self, sections, order):
+        """Component i of the first braid is component order[i] of the second one."""
+        (_, start), (_, end) = sections[0].pictures
+        self.assertEqual(start.components, start.braid.strand_components)
+        self.assertEqual(tuple(order[name] for name in end.components), end.braid.strand_components)
+
+
+class TestBraidSteps(BraidChecks):
+
+    def test_9_44(self):
+        """The braid and the grid of the README, which are not conjugate (Ng, p. 31)."""
+        comparison = compare_transverse_knots(BRAID_9_44, GRID_9_44)
+        sections = describe_steps(BRAID_9_44, GRID_9_44, comparison)
+        self.check_sections(BRAID_9_44, transverse_pushoff(GRID_9_44), sections)
+        self.assertEqual([section.name for section in sections[1:]],
+                         ['Conjugation', 'Stabilization', 'Conjugation', 'Destabilization', 'Conjugation'])
+        for section in sections[1:]:
+            self.assertFalse(any(isinstance(step.move, Conjugation | Rewriting) for step in section.steps))
+        self.assertIn('was given as a grid. It stands for its transverse pushoff, which is the closure of the braid '
+                      + word_name(transverse_pushoff(GRID_9_44).word), sections[0].text[0])
+
+    def test_conjugation_alone(self):
+        first, second = Braid(3, (1, 1, 2, 2, 1, 2)), Braid(3, (2, 1, 1, 2, 2, 1))
+        comparison = compare_transverse_knots(first, second)
+        self.assertEqual(comparison.reason.name, 'CONJUGATE_BRAIDS')
+        sections = describe_steps(first, second, comparison)
+        self.assertEqual(self.check_sections(first, second, sections), [Slide])
+        step, = sections[1].steps
+        self.assertEqual((step.move, step.title), (Slide(-1), 'Slide 1 crossing around'))
+        self.assertTrue(step.text[0].startswith('Slide the last crossing around the closed braid to the beginning'))
+        main, = sections[1].main
+        self.assertEqual(main.move, Conjugation(comparison.conjugacy.by.word))
+
+    def test_different_numbers_of_strands(self):
+        """The search for a chain shows a knot on 3 strands and on 2. Only one of the braids is shortened already."""
+        first, second = Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))
+        comparison = compare_transverse_knots(first, second)
+        self.assertEqual(comparison.reason.name, 'BRAID_MOVES')
+        sections = describe_steps(first, second, comparison)
+        kinds = self.check_sections(first, second, sections)
+        self.assertEqual(kinds.count(BraidStabilization), 1)
+        self.assertEqual(sections[-1].steps[-1].title, 'Remove the last strand with σ₂')
+
+    def test_negative_flype(self):
+        """BM2, Table III, the first row, as it is and with the braids conjugated."""
+        first, second = FLYPE_PAIR
+        kinds, names = [], []
+        for by_1, by_2 in (((), ()), ((2, 1, -2), ()), ((1, 2), (2, 2)), ((1, 1), (1, 2, 2))):
+            braids = [Braid(3, (*inverse(by), *braid.word, *by)) for braid, by in ((first, by_1), (second, by_2))]
+            comparison = compare_transverse_knots(*braids)
+            self.assertEqual(comparison.reason.name, 'NEGATIVE_FLYPE')
+            sections = describe_steps(*braids, comparison)
+            kinds.append(self.check_sections(*braids, sections))
+            names.append(' '.join(section.name for section in sections[1:]))
+            flypes = [step for section in sections for step in section.steps if isinstance(step.move, FlypeMove)]
+            self.assertEqual(len(flypes), 1)
+            self.assertIn('not a transverse isotopy', flypes[0].warning)
+            self.assertIn('arXiv:0802.1072v2, Theorem 3', flypes[0].warning)
+            self.assertFalse(any(step.warning for section in sections for step in section.steps if step not in flypes))
+        self.assertEqual(kinds[0], [FlypeMove])
+        self.assertEqual(flypes[0].text[0].split(' and ε')[0], 'The word is σ₁ᵘ σ₂ᵛ σ₁ʷ σ₂ᵋ with u = 3, v = −2, w = 2')
+        self.assertEqual(names, ['Flype', 'Conjugation Flype', *['Conjugation Flype Conjugation'] * 2])
+
+    def test_no_moves(self):
+        trefoil = Braid(2, (1, 1, 1))
+        for first, second, sentence in ((trefoil, trefoil, 'The two braids are the same'),
+                                        (*SAME_BRAID, 'words for the same braid')):
+            for compare in (compare_transverse_knots, compare_transverse_links):
+                comparison = compare(first, second)
+                self.assertEqual(comparison.verdict, 'same')
+                sections = describe_steps(first, second, comparison)
+                self.assertEqual(len(sections), 1)
+                self.assertEqual([picture.braid for _, picture in sections[0].pictures], [first, second])
+                self.assertIn(sentence, sections[0].text[-1])
+                self.assertIn('no move to show', sections[0].text[-1])
+
+    def test_shortened_braid(self):
+        """The words of the braid that was given and of the shortened one are both in the first section."""
+        first = Braid(4, (3, 1, 2, -1, 1, 1, 1, -3, 3))
+        sections = describe_steps(first, Braid(2, (1, 1, 1)), compare_transverse_knots(first, Braid(2, (1, 1, 1))))
+        text, _ = sections[0].text
+        for part in ('The first braid was given as σ₃ σ₁ σ₂ σ₁⁻¹ σ₁³ σ₃⁻¹ σ₃ on 4 strands.', 'is σ₁³ on 2 strands',
+                     'Shortening keeps the transverse knot'):
+            self.assertIn(part, text)
+
+    def test_plat(self):
+        plat = FIGURE_EIGHT_PLATS[0]
+        braid = transverse_pushoff(plat)
+        sections = describe_steps(plat, braid, compare_transverse_knots(plat, braid))
+        self.assertIn('was given as a plat. The program turned it into a grid of the same Legendrian knot',
+                      sections[0].text[0])
+        self.check_sections(braid, braid, sections)
+
+    def test_limit(self):
+        """Without a path of single moves a conjugation is one step, and the section says so."""
+        first, second = BRAID_9_44, GRID_9_44
+        comparison = compare_transverse_knots(first, second)
+        with mock.patch.object(move_steps, 'MAX_PICTURE_WORDS', 3):
+            sections = describe_steps(first, second, comparison)
+        kinds = self.check_sections(first, transverse_pushoff(second), sections)
+        self.assertEqual(kinds.count(Conjugation), 3)
+        for section in sections[1:]:
+            if section.name == 'Conjugation':
+                self.assertEqual((section.text, section.main), ((move_steps.NOT_FOUND,), ()))
+        # The braid c is in the sentence, with the number of its crossings
+        by = next(move.by for move in comparison.moves if move.by is not None)
+        self.assertIn(f'Here c = {word_name(by.word)}, which has {len(by.word)} crossings.',
+                      sections[1].steps[0].text[0])
+
+
+class TestLinkSteps(BraidChecks):
+
+    def check_links(self, first, second):
+        comparison = compare_transverse_links(first, second, primes=())
+        self.assertEqual(comparison.verdict, 'same')
+        sections = describe_steps(first, second, comparison)
+        kinds = self.check_sections(first, second, sections)
+        self.check_order(sections, comparison.order)
+        return comparison, sections, kinds
+
+    def test_two_components(self):
+        comparison, sections, kinds = self.check_links(Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1)))
+        self.assertEqual((comparison.order, kinds), ((1, 0), [Slide]))
+        self.assertIn('A is number 0 of the first braid and number 1 of the second, B is number 1 of the first braid '
+                      'and number 0 of the second.', sections[0].text[-1])
+
+    def test_three_components(self):
+        """sigma_2^2 and sigma_1^2 on 3 strands. Turning the braid over leads from one word to the other, but only with
+        a slide do the components go where the conjugating braid of the answer sends them."""
+        first, second = Braid(3, (2, 2)), Braid(3, (1, 1))
+        comparison, sections, kinds = self.check_links(first, second)
+        self.assertEqual((comparison.order, sorted(kind.__name__ for kind in kinds)), ((2, 0, 1), ['Slide', 'Turn']))
+        # In one step the components follow the conjugating braid too
+        with mock.patch.object(move_steps, 'MAX_PICTURE_WORDS', 2):
+            sections = describe_steps(first, second, comparison)
+        self.assertEqual(self.check_sections(first, second, sections), [Conjugation])
+        self.check_order(sections, comparison.order)
+        self.assertEqual(sections[1].text, (move_steps.NOT_FOUND,))
+
+    def test_other_order(self):
+        """A slide of one crossing leads from sigma_2 sigma_1^2 sigma_2 to sigma_1^2 sigma_2^2. But it sends the
+        components elsewhere than the answer says. So this way must not be shown, and neither for the longer words."""
+        first, second = Braid(3, (2, 1, 1, 2)), Braid(3, (1, 1, 2, 2))
+        comparison, _, kinds = self.check_links(first, second)
+        slid = carried(first.strand_components, first.word[:1])
+        self.assertEqual((comparison.order, second.strand_components), ((2, 0, 1), (0, 1, 2)))
+        self.assertNotEqual(tuple(comparison.order[name] for name in slid), second.strand_components)
+        self.assertEqual(kinds, [Turn, Slide])
+        for words in (((2, 1, 1, -2, 1, 1), (1, 1, -2, 1, 1, 2)), ((-2, 1, -2, -2, -1, -2), (-1, -2, -2, 1, -2, -2)),
+                      ((-1, -2, -1, -2, 1, 2), (1, 2, -1, -2, -1, -2))):
+            self.check_links(*(Braid(3, word) for word in words))
+
+    def test_cyclic_words(self):
+        """The search has one form for all rotations of a word, also if the word has a period."""
+        for word in ((1, 1, 2, 2), (1, 2) * 3, (1, 1) * 2, (2, 2, 1, 1) * 2, (-1, 2) * 3, ()):
+            components = Braid(3, word).strand_components
+            forms = {move_steps._cyclic(word[k:] + word[:k], carried(components, word[:k])) for k in range(12)}
+            self.assertEqual(len(forms), 1, word)
+
+    def test_all_small_links(self):
+        """Pairs of conjugate braids on 2 and 3 strands. For some of them the shortest path without the components would
+        give another order."""
+        rng, orders, found = random.Random(6), set(), 0
+        braids = [Braid(n, word) for n, size in ((2, 2), (2, 4), (3, 2), (3, 3), (3, 4), (3, 5))
+                  for word in product([k for i in range(1, n) for k in (i, -i)], repeat=size)]
+        braids = [braid for braid in braids if braid.n_components > 1 and braid.shortened() == braid]
+        for first in rng.sample(braids, 60):
+            n, word = first.n_strands, first.word
+            by = tuple(rng.choice((1, -1)) * rng.randrange(1, n) for _ in range(3))
+            second = Braid(n, (*inverse(by), *word, *by)).shortened()
+            if second.n_strands != n:
+                continue
+            comparison, _, kinds = self.check_links(first, second)
+            orders.add(comparison.order)
+            found += Conjugation not in kinds
+        self.assertGreater(len(orders), 2)
+        self.assertGreater(found, 25)
+
+    def test_chain(self):
+        """A chain of moves between links, with a stabilization."""
+        a, b, c = power_word(1, 3), power_word(1, 4), power_word(2, -3)
+        first, second = Braid(3, (*a, *c, *b, 2)), Braid(3, (*a, 2, *b, *c))
+        self.assertEqual(first.n_components, 2)
+        sections = self.sections_of_chain(first, second, find_braid_moves(first, second))
+        self.assertIn(BraidStabilization, self.check_sections(first, second, sections))
+
+    def sections_of_chain(self, first, second, chain):
+        """The sections for a chain, given as an answer 'same'."""
+        braids = first.shortened(), second.shortened()
+        self.assertEqual(braids, (first, second))
+        comparison = TransverseLinkComparison('same', TransverseLinkReason.BRAID_MOVES, braids, moves=tuple(chain),
+                                              order=_order_along(first, chain))
+        sections = describe_steps(first, second, comparison)
+        self.check_order(sections, comparison.order)
+        return sections
+
+    def test_other_words_in_a_chain(self):
+        """check_braid_moves compares braids and not words. So the word after a step can be another one than expected.
+        The steps then lead to it, with every strand in its component."""
+        first = Braid(3, (1, 1, 2, 1, 1, 2))
+        chain = [BraidMove('stabilization', Braid(4, (1, 1, 2, 1, 1, 1, -1, 2, 3))),
+                 BraidMove('destabilization', first)]
+        sections = self.sections_of_chain(first, first, chain)
+        self.assertEqual(self.check_sections(first, first, sections),
+                         [BraidStabilization, Relation, Relation, BraidStabilization])
+        self.assertEqual([type(step.move) for step in sections[1].main], [BraidStabilization, Rewriting])
+        self.assertEqual([type(step.move) for step in sections[2].main], [Rewriting, BraidStabilization])
+
+    def test_last_word_of_a_chain(self):
+        """The chain ends at another word for the second braid."""
+        first, second = Braid(3, (1, 1, 2, 1, 1, 2, 1)), Braid(3, (2, 1, 2, 2, 1, 2, 1))
+        self.assertTrue(same_braid(first, second))
+        chain = [BraidMove('conjugation', Braid(3, (1, 1, 2, 1, 1, 1, 2)), Braid(3, (1, 1, 2))),
+                 BraidMove('conjugation', first, Braid(3, (-2, -1, -1)))]
+        sections = self.sections_of_chain(first, second, chain)
+        self.check_sections(first, second, sections)
+        self.assertEqual([section.name for section in sections[1:]], ['Conjugation', 'Conjugation', 'Another word'])
+
+
+class TestCrossings(BraidChecks):
+
+    def test_over_and_under(self):
+        """In sigma_1 the top strand passes over the second one (NT, Section 2.2), and in its inverse under it."""
+        picture = BraidPicture(3, (1, -1, -2), (0, 0, 1))
+        self.assertEqual(picture.crossings, ((1, 2, 1), (2, 1, 1), (2, 3, 3)))
+
+    def test_like_the_grid(self):
+        """The vertical edges of a grid pass over. In its braid the strand of a column moves over the strands between.
+        So the over strand of all letters of a column is the same."""
+        for name in ('9_42 R', '9_44 1R'):
+            X, O = DS_GRIDS[name]
+            braid = transverse_pushoff(diagram((X, O)))
+            picture = BraidPicture(braid.n_strands, braid.word, braid.strand_components)
+            heights = sorted((row for row in X if X.index(row) < O.index(row)), reverse=True)
+            letters = iter(picture.crossings)
+            strands = list(range(1, braid.n_strands + 1))
+            for x, o in zip(X, O, strict=True):
+                place = heights.index(x)
+                strand = strands.pop(place)
+                heights.pop(place)
+                new_place = sum(height > o for height in heights)
+                for _ in range(abs(new_place - place)):
+                    self.assertEqual(next(letters).over, strand)
+                heights.insert(new_place, o)
+                strands.insert(new_place, strand)
+            self.assertIsNone(next(letters, None))
+
+
+@pytest.mark.slow
+class TestNgTable(BraidChecks):
+
+    def test_chains_to_the_grids(self):
+        """The chains between the braids and the grids of Ng's table (pp. 31 and 32)."""
+        n_chains = 0
+        for name, braids in NG_KNOTS.items():
+            for braid, grid in zip(braids, NG_GRIDS[name], strict=True):
+                pushoff = transverse_pushoff(diagram(grid))
+                moves = find_braid_moves(braid.shortened(), pushoff.shortened())
+                if moves is None:
+                    continue
+                comparison = TransverseComparison('same', TransverseReason.BRAID_MOVES, (braid.self_linking,) * 2,
+                                                  moves=moves)
+                self.check_sections(braid, pushoff, describe_steps(braid, pushoff, comparison))
+                n_chains += 1
+        self.assertGreater(n_chains, 15)
+
+
 class TestRefusals(unittest.TestCase):
+
+    def test_transverse_answers_without_moves(self):
+        first, second = Braid(4, (3, 3, -2, 3, 2, 1, 1, 2, -1)), Braid(4, (3, 3, -2, 3, 2, -1, 2, 1, 1))    # Ng, p. 31
+        for braids, compare, reason in (
+                ((first, second), compare_transverse_knots, 'an augmentation number differs'),
+                ((first, Braid(1)), compare_transverse_knots, 'the self-linking numbers differ'),
+                ((Braid(1), Braid(3, (1, 1, 1, -2))), partial(compare_transverse_knots, primes=()), 'knot types'),
+                ((Braid(2), Braid(3, (1, -2, 1, -2, 1))), compare_transverse_links, 'every numbering'),
+                ((Braid(1), Braid(2)), compare_transverse_links, 'the numbers of components differ')):
+            comparison = compare(*braids)
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, f'no moves to show.*{reason}'):
+                describe_steps(*braids, comparison)
+        undecided = compare_transverse_knots(first, second, primes=(), max_move_steps=1)
+        with self.assertRaisesRegex(ValueError, "no moves to show.*'undecided'"):
+            describe_steps(first, second, undecided)
+
+    def test_other_braids(self):
+        first, second = Braid(3, (1, 1, 2, 2, 1, 2)), Braid(3, (2, 1, 1, 2, 2, 1))
+        other = Braid(3, (1, 1, 2, 1, 1, 2, 1, 2))
+        chain = Braid(3, (1, 2, 2, 2, -1, 2)), Braid(2, (1, 1, 1))
+        for braids, compare in (((first, second), compare_transverse_knots), (FLYPE_PAIR, compare_transverse_knots),
+                                ((first, second), compare_transverse_links), (chain, compare_transverse_knots),
+                                (chain, compare_transverse_links)):
+            comparison = compare(*braids)
+            for wrong in ((braids[1], braids[0]), (braids[0], other), (other, braids[1])):
+                with (self.subTest(braids=braids, wrong=wrong),
+                      self.assertRaisesRegex(ValueError, 'does not belong to the two diagrams')):
+                    describe_steps(*wrong, comparison)
+
+    def test_changed_certificates(self):
+        """A certificate for the right braids that is wrong or gone."""
+        first, second = Braid(3, (1, 1, 2, 2, 1, 2)), Braid(3, (2, 1, 1, 2, 2, 1))
+        comparison = compare_transverse_knots(first, second)
+        flype = compare_transverse_knots(*FLYPE_PAIR)
+        three = flype.three_braids
+        form = FlypeForm(2, -2, 3, -1)
+        links = Braid(3, (1, 1, 2, 2, 2)), Braid(3, (1, 2, 2, 2, 1))
+        link = compare_transverse_links(*links)
+        for braids, wrong in (
+                ((first, second), replace(comparison, conjugacy=replace(comparison.conjugacy, by=Braid(3, (1, 1))))),
+                ((first, second), replace(comparison, conjugacy=None)),
+                ((first, second), replace(comparison, conjugacy=replace(comparison.conjugacy, first=second))),
+                ((first, first), replace(comparison, reason=TransverseReason.BRAID_MOVES)),
+                ((first, second), replace(comparison, reason=TransverseReason.BRAID_MOVES)),
+                (FLYPE_PAIR, replace(flype, three_braids=None)),
+                (FLYPE_PAIR, replace(flype, three_braids=replace(three, flype=replace(three.flype, form=form)))),
+                (FLYPE_PAIR, replace(flype, three_braids=replace(three, flype=replace(three.flype,
+                                                                                      first_by=Braid(3, (1,)))))),
+                (FLYPE_PAIR, replace(flype, three_braids=replace(three, reason=ThreeBraidReason.POSITIVE_FLYPE))),
+                (links, replace(link, order=(0, 1)))):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, 'does not belong'):
+                describe_steps(*braids, wrong)
+
+    def test_wrong_steps_on_braids_are_noticed(self):
+        """The module checks the numbers of each move, the marks and the components before it returns the steps."""
+        sections = [*describe_steps(BRAID_9_44, GRID_9_44, compare_transverse_knots(BRAID_9_44, GRID_9_44)),
+                    *describe_steps(*FLYPE_PAIR, compare_transverse_knots(*FLYPE_PAIR))]
+        steps = [step for section in sections for step in (*section.steps, *section.main)]
+        wrong = {Relation: {'place': 1, 'old': (1, 1), 'new': (1, 1)}, Slide: {'number': 3}, Turn: {'n_strands': 9},
+                 Conjugation: {'by': (1, 2, 3)}, BraidStabilization: {'n_strands': 7},
+                 FlypeMove: {'form': FlypeForm(1, 1, 1, -1)}}
+        tried = set()
+        for step in steps:
+            self.assertTrue(move_steps._is_right(step))
+            for name, value in wrong[type(step.move)].items():
+                if getattr(step.move, name) != value:
+                    tried.add((type(step.move), name))
+                    changed = replace(step, move=replace(step.move, **{name: value}))
+                    self.assertFalse(move_steps._is_right(changed), (step.move, name, value))
+            for side in ('before', 'after'):
+                picture = getattr(step, side)
+                moved = tuple(mark._replace(places=tuple(place + 1 for place in mark.places)) for mark in picture.marks)
+                for marks_ in (moved, (*picture.marks, Mark('x', (1,)))):
+                    if marks_ != picture.marks:
+                        changed = replace(step, **{side: replace(picture, marks=marks_)})
+                        self.assertFalse(move_steps._is_right(changed), (step.move, side, marks_))
+        self.assertEqual(len(tried), sum(map(len, wrong.values())))
 
     def test_no_moves(self):
         trefoil = GridDiagram.from_xo([1, 2, 3, 4, 5], [4, 5, 1, 2, 3])
@@ -387,8 +916,14 @@ class TestRefusals(unittest.TestCase):
         comparison = compare_legendrian_knots(KNOT_9_42, REVERSE_9_42)
         with self.assertRaises(TypeError):
             describe_steps(KNOT_9_42, REVERSE_9_42, 'same')
+        for first in ('9_42', Braid(2, (1, 1, 1))):
+            with self.assertRaises(TypeError):
+                describe_steps(first, REVERSE_9_42, comparison)
+        trefoil = Braid(2, (1, 1, 1))
         with self.assertRaises(TypeError):
-            describe_steps('9_42', REVERSE_9_42, comparison)
+            describe_steps(trefoil, 'trefoil', compare_transverse_knots(trefoil, trefoil))
+        with self.assertRaisesRegex(ValueError, 'components'):
+            describe_steps(trefoil, Braid(2, (1, 1)), compare_transverse_knots(trefoil, trefoil))
 
     def test_a_wrong_step_is_noticed(self):
         """If the module made a wrong picture, describe_steps would raise."""
@@ -409,13 +944,13 @@ class TestRefusals(unittest.TestCase):
                  Stabilization: {'column': 5, 'row': 5, 'corner': 'NE', 'size': 5}}
         tried = 0
         for step in section.steps:
-            self.assertTrue(move_steps._is_grid_step(step))
+            self.assertTrue(move_steps._is_right(step))
             for name, value in wrong[type(step.move)].items():
                 if name == 'line':
                     value = 'row' if step.move.line == 'column' else 'column'
                 if getattr(step.move, name) != value:
                     tried += 1
-                    self.assertFalse(move_steps._is_grid_step(replace(step, move=replace(step.move, **{name: value}))),
+                    self.assertFalse(move_steps._is_right(replace(step, move=replace(step.move, **{name: value}))),
                                      (step.move, name, value))
         self.assertGreater(tried, 80)
 
