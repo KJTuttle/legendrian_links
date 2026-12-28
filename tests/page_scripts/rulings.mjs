@@ -1,7 +1,7 @@
 // The page that save_rulings in ruling_pages.py writes. The regions of the eyes are read from the drawn paths and
 // compared with the eyes in the data and with the drawn strands.
 import assert from 'node:assert/strict';
-import {byId, checkCrossing, data, document, piecesOf, set} from './saved_page.mjs';
+import {byId, checkCrossing, data, document, piecesOf, set, stageWidth, window} from './saved_page.mjs';
 
 const {strands: n, places, rulings} = data;
 const stage = byId('stage');
@@ -302,6 +302,46 @@ function checkSettings() {
   set('layout', 'one');
 }
 
+// The size that is chosen for the reader: from 60 to 100 in steps of 5, and the largest one at which the front fits
+function checkFitted(room) {
+  const size = Number(byId('size').value);
+  const widthAt = (percent) => 48 + percent / 100 * (2 * CUSP + WIDTH * places.length) + 6;
+  assert([60, 65, 70, 75, 80, 85, 90, 95, 100].includes(size), `size ${size}`);
+  assert(size === 60 || widthAt(size) <= room, `the front is too wide at ${size} %`);
+  assert(size === 100 || widthAt(size + 5) > room, `the front could be larger than ${size} %`);
+  assert(all('svg').every((svg) => isClose(Number(svg.attributes.width) + 6, widthAt(size))));
+  assert.equal(byId('size-value').textContent, `${size} %`);
+}
+
+function checkFitting() {
+  checkFitted(stageWidth);
+  const layouts = rulings.length ? ['all', 'one'] : ['one'];
+  for (const layout of layouts) {
+    set('layout', layout);
+    for (const room of [5000, 1000, 700, 500, 300, stageWidth]) {
+      stage.clientWidth = room;
+      window.fire('resize');
+      checkFitted(room);
+    }
+  }
+  // Another setting does not count as moving the slider
+  set('numbers', false);
+  set('numbers', true);
+  stage.clientWidth = 640;
+  window.fire('resize');
+  checkFitted(640);
+  // Once the reader moves it, it stays, in another window and with another layout and ruling
+  for (const size of ['145', '100']) {
+    set('size', size);
+    stage.clientWidth = 300;
+    window.fire('resize');
+    byId('next').fire('click');
+    byId('back').fire('click');
+    for (const layout of layouts) set('layout', layout);
+    assert.deepEqual([byId('size').value, byId('size-value').textContent], [size, `${size} %`]);
+  }
+}
+
 function checkNoRuling() {
   for (const id of ['list', 'controls', 'shading-setting', 'layout-setting']) assert(byId(id).hidden, id);
   assert.equal(all('article').length, 1);
@@ -319,6 +359,7 @@ assert(byId('number').textContent.startsWith(data.numberText));
 assert.equal(byId('number').textContent.includes(data.noRuling ?? '?'), rulings.length === 0);
 assert.equal(byId('number').classes.has('warning'), !data.isComplete);
 assert.equal(byId('numbers-setting').hidden, places.length === 0);
+checkFitting();
 if (rulings.length) {
   checkMoving();
   checkFollowing();

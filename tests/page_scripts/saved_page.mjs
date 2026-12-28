@@ -25,13 +25,15 @@ Object.assign(Element.prototype, {
   },
   scrollIntoView() {},
   focus() {},
+  clientWidth: 5000,
 });
 Object.defineProperty(Element.prototype, 'parentNode', {get() { return this.parent; }});
 
-const {elements, scripts} = JSON.parse(readFileSync(0, 'utf8'));
+// stageWidth is the room for the pictures, if it is given
+export const {elements, scripts, stageWidth} = JSON.parse(readFileSync(0, 'utf8'));
 export let tick = null;    // what Play repeats
 const page = openPage(elements, 'http://localhost/', {setInterval: (work) => { tick = work; return 1; }, clearInterval() { tick = null; }});
-export const {document} = page;
+export const {document, window} = page;
 // No element with an id is ever replaced, and the search of the stand-in goes through the whole page
 const known = new Map();
 const search = document.getElementById;
@@ -41,6 +43,7 @@ document.createElementNS = (_, tag) => new Element(tag);
 byId('data').textContent = scripts[0];
 for (const input of document.querySelectorAll('input')) input.checked = 'checked' in input.attributes;
 for (const select of document.querySelectorAll('select')) select.value = select.querySelector('option').attributes.value;
+if (stageWidth) byId('stage').clientWidth = stageWidth;
 page.run(scripts[1]);
 export const data = JSON.parse(scripts[0]);
 

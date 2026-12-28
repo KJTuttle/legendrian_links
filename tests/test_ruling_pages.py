@@ -1,6 +1,7 @@
 """The pages of save_rulings (ruling_pages.py): what the check before a page is written refuses, the sentences and the
 data of the page, and its script. The list of the rulings itself is checked in test_rulings.py."""
 import doctest
+import itertools
 import json
 import logging
 import subprocess
@@ -292,13 +293,14 @@ class TestPage(unittest.TestCase):
         """The script of the page, run by Node on a stand-in for a browser (page_scripts/rulings.mjs)."""
         script = Path(__file__).parent / 'page_scripts' / 'rulings.mjs'
 
-        def run(page):
+        def run(page, width):
             return subprocess.run([NODE, str(script)], capture_output=True, text=True, encoding='utf-8', timeout=60,
-                                  input=json.dumps({'elements': page.elements, 'scripts': page.scripts}))
+                                  input=json.dumps({'elements': page.elements, 'scripts': page.scripts,
+                                                     'stageWidth': width}))
 
         pages = [self.page(pd, rho, title='</script><b>', **given) for pd, rho, given in PAGES]
         with ThreadPoolExecutor(3) as pool:
-            for done in pool.map(run, pages):
+            for done in pool.map(run, pages, itertools.islice(itertools.cycle((5000, 700, 300)), len(pages))):
                 self.assertEqual(done.returncode, 0, done.stderr[-3000:])
 
 

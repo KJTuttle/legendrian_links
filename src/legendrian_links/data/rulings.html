@@ -59,6 +59,7 @@
   }
 }
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -92,6 +93,7 @@ main { min-width: 0; padding: 1rem 1.5rem 3rem; }
 }
 .bar button.go { border-color: var(--accent); background: var(--accent); color: var(--paper); font-weight: 600; }
 .bar button[aria-disabled=true] { opacity: .45; cursor: default; }
+#size-value { min-width: 3.2em; font-variant-numeric: tabular-nums; }
 label { display: inline-flex; gap: .4rem; align-items: center; font-size: .92rem; }
 select { padding: .2rem .3rem; font: inherit; }
 input { accent-color: var(--accent); }
@@ -181,7 +183,7 @@ svg text { fill: var(--ink); font-size: 13px; font-weight: 700; }
     <div class="bar" id="settings">
       <label id="shading-setting"><input type="checkbox" id="shading" checked> Shading</label>
       <label id="numbers-setting"><input type="checkbox" id="numbers" checked> Numbers of the crossings</label>
-      <label>Size <input type="range" id="size" min="50" max="200" step="10" value="100"></label>
+      <label>Size <input type="range" id="size" min="50" max="200" step="5" value="100"> <span id="size-value"></span></label>
       <label id="layout-setting">Layout
         <select id="layout">
           <option value="one">one ruling at a time</option><option value="all">all below each other</option>
@@ -200,8 +202,11 @@ svg text { fill: var(--ink); font-size: 13px; font-weight: 700; }
 const byId = (id) => document.getElementById(id);
 const DATA = JSON.parse(byId('data').textContent);
 const N_COLOURS = 8;
+const FITTED = {smallest: 60, largest: 100, step: 5};    // the sizes to start with, in percent
+const SIDES = 6;         // the padding of .scroll at the left and the right together
 let at = 0;              // the number of the ruling that is shown, from 0
 let followed = null;     // the key of the eye or the crossing that the reader follows
+let isSizeSet = false;   // whether the reader has moved the slider for the size
 
 
 // ---- making elements ----
@@ -238,6 +243,11 @@ function platShape(scale) {
   const y = (place) => top + place * step;
   return {width, step, cusp, left, y, tip: (place) => y(place - place % 2 + 0.5), right: left + DATA.places.length * width,
           bottom: y(DATA.strands - 1) + top};
+}
+
+function frontWidth(scale) {
+  const {left, right} = platShape(scale);
+  return right + left;
 }
 
 // The curves of a front, each as the control points of a cubic curve, from left to right. The curve of a strand at a
@@ -338,7 +348,7 @@ function drawRuling(ruling) {
   const marks = ruling ? ruling.switches.flatMap((number) => drawSwitch(ruling, number - 1, shape, scale)) : [];
   const letters = ruling ? eyeLetters(ruling, shape) : [];
   const label = `Front with ${counted(DATA.strands, 'strand')} and ${counted(points.length, 'crossing')}`;
-  return frame(shape.right + shape.left, shape.bottom, label, [...columns, ...letters], eyes,
+  return frame(frontWidth(scale), shape.bottom, label, [...columns, ...letters], eyes,
                [...behind, ...marks, ...drawStrands(shape), ...above]);
 }
 
@@ -414,7 +424,20 @@ function showStage() {
   const shown = DATA.rulings.length ? DATA.rulings.map((ruling, index) => [ruling, index]) : [[null, 0]];
   byId('stage').setAttribute('class', `${isAll() ? 'all' : 'one'}${byId('shading').checked ? '' : ' plain'}`);
   byId('stage').replaceChildren(...(isAll() ? shown : [shown[at]]).map(([ruling, index]) => article(ruling, index)));
+  byId('size-value').textContent = `${byId('size').value} %`;
   showFollowed();
+}
+
+// Until the reader moves the slider, the size is the largest one at which the whole front can be seen, within the limits
+// of FITTED. All rulings have the same front, so it is the same size for all
+function fitSize() {
+  if (isSizeSet) return;
+  const room = byId('stage').clientWidth - SIDES;
+  let size = FITTED.largest;
+  while (size > FITTED.smallest && frontWidth(size / 100) > room) size -= FITTED.step;
+  if (Number(byId('size').value) === size) return;
+  byId('size').value = String(size);
+  showStage();
 }
 
 function showList() {
@@ -527,11 +550,16 @@ byId('stage').addEventListener('click', (event) => {
   if (part) follow(part);
 });
 byId('stage').addEventListener('keydown', pickKey);
-byId('settings').addEventListener('input', showStage);
+byId('settings').addEventListener('input', (event) => {
+  if (event.target === byId('size')) isSizeSet = true;
+  showStage();
+});
+window.addEventListener('resize', fitSize);
 document.addEventListener('keydown', pageKey);
 showHeader();
 showList();
 showStage();
+fitSize();
 if (DATA.rulings.length) showPosition();
 </script>
 </body>
