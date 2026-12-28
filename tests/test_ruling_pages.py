@@ -277,7 +277,7 @@ class TestPage(unittest.TestCase):
         self.assertEqual([file.name for file in self.path.parent.iterdir()], ['rulings.html'])
 
     def test_missing_place(self):
-        """A template without one of its places, or with one too many, is noticed, for this page and that of save_steps."""
+        """A template that lacks a place or has one too many is noticed, for this page and for that of save_steps."""
         wrong = self.path.with_name('template.html')
         braids = Braid(2, (1, 1, 1)), Braid(2, (1, 1, 1))
         answer = compare_transverse_links(*braids)

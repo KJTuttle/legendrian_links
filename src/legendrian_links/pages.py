@@ -4,8 +4,8 @@ A page is one HTML file that needs no other file and no network. Its template in
 
 - TITLE is the title, as text.
 - DATA is the data of the page, as JSON.
-- ELEMENTS, STRANDS, CROSSINGS and FRONT are the parts of data/plat_drawing.js, the script that the pages use to draw. In
-  that file a line // @@NAME@@ starts each part. A template has the parts that its module names, and no others.
+- ELEMENTS, STRANDS, CROSSINGS and FRONT are the parts of data/plat_drawing.js, the script that the pages use to draw.
+  In that file a line // @@NAME@@ starts each part. A template has the parts that its module names, and no others.
 """
 from __future__ import annotations
 
