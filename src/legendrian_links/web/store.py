@@ -6,6 +6,9 @@ summaries.
 Results are keyed by request_key, which includes a fingerprint of the code (see code_fingerprint), so a result saved
 by other code is never shown. Past max_bytes the least recently used results are removed.
 
+The answers of the search for moves between two knots (moves.py) are in a table of their own, so no list or count of
+results has them. They share the size limit with the results.
+
 The file is LEGENDRIAN_WEB_STORE (default results.sqlite3 in the user's cache folder; 'off' keeps nothing), and its
 size limit LEGENDRIAN_WEB_STORE_MB (default 500)."""
 from __future__ import annotations
@@ -32,6 +35,8 @@ STORE_ENV = 'LEGENDRIAN_WEB_STORE'
 STORE_MB_ENV = 'LEGENDRIAN_WEB_STORE_MB'
 DEFAULT_STORE_MB = 500
 STORE_OFF_WORDS = ('off', 'none', 'false', '0')
+# The tables that share the size limit
+TABLES = ('results', 'pairs')
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS results (
@@ -50,15 +55,29 @@ CREATE TABLE IF NOT EXISTS results (
 );
 CREATE INDEX IF NOT EXISTS results_classical ON results (classical);
 CREATE INDEX IF NOT EXISTS results_last_used ON results (last_used);
+CREATE TABLE IF NOT EXISTS pairs (
+    key TEXT PRIMARY KEY,
+    data BLOB NOT NULL,
+    page BLOB NOT NULL,
+    seconds REAL NOT NULL,
+    created REAL NOT NULL,
+    last_used REAL NOT NULL,
+    size INTEGER NOT NULL
+);
 """
 
 
-def code_fingerprint() -> str:
-    """A hash of the package's Python files and the web app's templates: it changes whenever the code that computes
-    or draws a page changes."""
-    root = Path(__file__).resolve().parent.parent
+PACKAGE_ROOT = Path(__file__).resolve().parent.parent
+# The files besides the code and the templates of the web app that a page of steps is made of (move_steps.steps_page)
+STEPS_FILES = ('data/move_steps.html', 'data/plat_drawing.js')
+
+
+def code_fingerprint(root: Path = PACKAGE_ROOT) -> str:
+    """A hash of the package's Python files, the web app's templates and STEPS_FILES: it changes whenever the code that
+    computes or draws a page changes. root is the folder of the package."""
     digest = hashlib.sha256()
-    for path in sorted([*root.rglob('*.py'), *(root / 'web' / 'static').glob('*.html')]):
+    for path in sorted([*root.rglob('*.py'), *(root / 'web' / 'static').glob('*.html'),
+                        *(root / name for name in STEPS_FILES)]):
         digest.update(str(path.relative_to(root)).encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()[:16]
@@ -97,6 +116,15 @@ class SavedResult:
     size: int
     html: str = ''
     data: dict[str, Any] | None = None
+
+
+@dataclass
+class SavedPair:
+    """One saved answer about two knots: data as moves.py made it, and the page of steps, or '' if there is none."""
+    data: dict[str, Any]
+    page: str
+    seconds: float
+    created: float
 
 
 def _pack(text: str) -> bytes:
@@ -179,15 +207,45 @@ class ResultStore:
             self._evict(db)
 
     def _evict(self, db: sqlite3.Connection) -> None:
-        """Remove the least recently used results until the total size is at most max_bytes."""
-        total = db.execute('SELECT COALESCE(SUM(size), 0) FROM results').fetchone()[0]
+        """Remove the least recently used entries of both tables until the total size is at most max_bytes."""
+        total = sum(db.execute(f'SELECT COALESCE(SUM(size), 0) FROM {table}').fetchone()[0] for table in TABLES)
         if total <= self.max_bytes:
             return
-        for key, size in db.execute('SELECT key, size FROM results ORDER BY last_used').fetchall():
+        entries = ' UNION ALL '.join(f"SELECT '{table}', key, size, last_used FROM {table}" for table in TABLES)
+        for table, key, size, _ in db.execute(f'{entries} ORDER BY last_used').fetchall():
             if total <= self.max_bytes:
                 break
-            db.execute('DELETE FROM results WHERE key = ?', (key,))
+            db.execute(f'DELETE FROM {table} WHERE key = ?', (key,))
             total -= size
+
+    @_nothing_saved_on_error(lambda: None)
+    def put_pair(self, key: str, data: dict[str, Any], page: str, seconds: float) -> None:
+        """Save an answer about two knots, replacing any under the same key, then remove the oldest entries past
+        max_bytes."""
+        if self.path is None:
+            return
+        data_blob, page_blob = _pack(json.dumps(data)), _pack(page)
+        now = time.time()
+        with self._lock, self._connect() as db:
+            db.execute(
+                'INSERT OR REPLACE INTO pairs (key, data, page, seconds, created, last_used, size) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                (key, data_blob, page_blob, seconds, now, now, len(data_blob) + len(page_blob)))
+            self._evict(db)
+
+    @_nothing_saved_on_error(lambda: None)
+    def get_pair(self, key: str) -> SavedPair | None:
+        """The saved answer about two knots under key, or None."""
+        if self.path is None:
+            return None
+        with self._connect() as db:
+            row = db.execute('SELECT data, page, seconds, created FROM pairs WHERE key = ?', (key,)).fetchone()
+            if row is None:
+                return None
+            # The answer is good even when the disk is full or the file can only be read
+            with suppress(sqlite3.OperationalError):
+                db.execute('UPDATE pairs SET last_used = ? WHERE key = ?', (time.time(), key))
+        return SavedPair(json.loads(_unpack(row[0])), _unpack(row[1]), row[2], row[3])
 
     @_nothing_saved_on_error(lambda: None)
     def get(self, key: str) -> SavedResult | None:
