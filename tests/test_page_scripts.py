@@ -6,8 +6,12 @@ import subprocess
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
+from urllib.parse import urlencode
 
+from legendrian_links.web import jobs
 from legendrian_links.web.app import APP
+from test_web_features import app_config
 
 HERE = Path(__file__).resolve().parent
 STATIC = Path(APP.root_path) / 'static'
@@ -76,6 +80,21 @@ class TestPageScripts(unittest.TestCase):
     def test_results(self):
         self.run_node('results', self.page('/?n_strands=4&crossings=1,1,1&auto_dgas=lch'),
                       script=(STATIC / 'app.js').read_text(encoding='utf-8'))
+
+    def test_waiting_for_moves(self):
+        """After a Stop the page of /moves says so and does not load again."""
+        def wait_for_stop(func, arg, timeout, memory_mb, stop):
+            stop.wait(60)
+            raise jobs.ComputationStopped
+
+        query = urlencode({'a': 'm3_1', 'b': '4_1'})
+        with app_config(COMPUTE_WAIT=0, COMPUTE_TIMEOUT=60), mock.patch.object(jobs, 'run_with_timeout', wait_for_stop):
+            response = APP.test_client().get(f'/moves?{query}')
+            APP.test_client().post(f'/stop?{query}')
+        self.assertEqual(response.status_code, 202)
+        self.run_node('waiting', response.get_data(as_text=True), progress=f'/api/progress?{query}',
+                      script=(STATIC / 'app.js').read_text(encoding='utf-8'),
+                      stopped='Stopped. This shows nothing about the knots, which can be the same or different.')
 
 
 if __name__ == '__main__':

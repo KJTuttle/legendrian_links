@@ -18,8 +18,10 @@ at once, default 2), LEGENDRIAN_WEB_WAIT (seconds a page waits before it shows "
 LEGENDRIAN_WEB_STORE and LEGENDRIAN_WEB_STORE_MB (see store.py)."""
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from functools import lru_cache, partial
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlencode
@@ -71,6 +73,7 @@ from legendrian_links.web.compute import (
     compute_results,
     diagram_dependent_values,
     draw_svg,
+    is_knot,
     looks_like_polynomial,
     n_one_handles,
     polynomial_key,
@@ -91,6 +94,14 @@ from legendrian_links.web.jobs import (
     read_number_env,
     read_timeout,
     run_with_timeout,
+)
+from legendrian_links.web.moves import (
+    MovesResult,
+    knot_of,
+    pair_key,
+    pair_label,
+    search_code,
+    search_moves,
 )
 from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names, has_words
 from legendrian_links.web.store import (
@@ -121,6 +132,7 @@ MAX_SEARCH_WORDS = 8
 
 INDEX_TEMPLATE = JINJA_ENV.get_template('index.html')
 COMPARE_TEMPLATE = JINJA_ENV.get_template('compare.html')
+MOVES_TEMPLATE = JINJA_ENV.get_template('moves.html')
 SIMILAR_TEMPLATE = JINJA_ENV.get_template('similar.html')
 EDITOR_TEMPLATE = JINJA_ENV.get_template('editor.html')
 
@@ -207,15 +219,15 @@ def finished_result(job: Job, timeout: float, memory_mb: int) -> PageResult:
     return PageResult(200, html=outcome.html, data=outcome.data)
 
 
-def computing_state(job: Job, label: str) -> dict[str, Any]:
-    """What the still-computing pages say about the job that computes label."""
+def computing_state(job: Job, label: str, verb: str = 'computing') -> dict[str, Any]:
+    """What the still-computing pages say about the job that computes label. verb says what the job does with it."""
     jobs: JobRunner = APP.config['JOBS']
     seconds, limit = int(job.seconds_running()), APP.config['COMPUTE_TIMEOUT']
     if job.state == 'queued':
         ahead = jobs.queue_position(job) + 1
         message = f"Waiting for {counted(ahead, 'other computation')} to finish before {label} starts."
     else:
-        message = f"Still computing {label}: {seconds} s so far{f' (the limit is {limit:g} s)' if limit else ''}."
+        message = f"Still {verb} {label}: {seconds} s so far{f' (the limit is {limit:g} s)' if limit else ''}."
     # With no time limit the computation runs in the server process, where nothing can stop it
     return {'message': message, 'can_stop': bool(limit), 'refresh': REFRESH_SECONDS}
 
@@ -374,21 +386,29 @@ def form_page() -> Response:
 @APP.route('/api/progress')
 def api_progress() -> Response:
     """JSON for the pages that wait for a computation: whether the result of the URL arguments is still computing, with
-    the message to show, and whether the user stopped it. It never starts a computation or takes its result."""
+    the message to show, and whether the user stopped it. With a and b it is about the search for moves between two
+    knots (/moves). It never starts a computation or takes its result."""
+    code, jobs = APP.config['CODE_FINGERPRINT'], APP.config['JOBS']
     try:
-        req = request_from(request.args)
+        if is_pair(request.args):
+            pair = pair_from(request.args)
+            job, state = jobs.get(pair_key(*pair, code)), partial(moves_state, pair=pair)
+        else:
+            req = request_from(request.args)
+            job, state = jobs.get(request_key(req, code)), partial(computing_state, label=request_label(req))
     except BadRequest:
         return jsonify(computing=False, stopped=False)
-    jobs: JobRunner = APP.config['JOBS']
-    job = jobs.get(request_key(req, APP.config['CODE_FINGERPRINT']))
     if job is None or job.state == 'done' or job.stop.is_set():
         return jsonify(computing=False, stopped=job is not None and job.stop.is_set())
-    return jsonify(computing=True, stopped=False, message=computing_state(job, request_label(req))['message'])
+    return jsonify(computing=True, stopped=False, message=state(job)['message'])
 
 
 @APP.route('/stop', methods=['POST'])
 def stop() -> Response:
-    """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form."""
+    """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form. With a and
+    b it stops the search for moves between two knots, and goes back to /moves."""
+    if is_pair(request.args):
+        return stop_moves()
     try:
         req = request_from(request.args)
     except BadRequest as e:
@@ -437,20 +457,23 @@ def api_search() -> Response:
 
 @lru_cache(maxsize=256)
 def cached_svg(n_strands: int, crossings: tuple[int, ...], handles: tuple[int, ...], n_copy: int,
-               reverse_front: bool) -> str:
+               reverse_front: bool, flips: tuple[bool, ...] | None = None) -> str:
     """draw_svg for a plat, remembered for the editor and the compare page, which ask for the same drawings again."""
     return draw_svg(LinkRequest(n_strands=n_strands, crossings=list(crossings), strands_per_handle=list(handles),
-                                n_copy=n_copy, reverse_front=reverse_front))
+                                n_copy=n_copy, reverse_front=reverse_front,
+                                orientation_flips=None if flips is None else list(flips)))
 
 
 @APP.route('/draw.svg')
 def draw() -> Response:
     """The Lagrangian resolution of the plat of the URL arguments (link, n_strands and crossings, or a grid, with
-    n_copy and reverse_front), as SVG. Other arguments are ignored."""
+    n_copy and reverse_front), as SVG. With oriented=true it has the orientations that orientation_flips gives, and
+    otherwise those that the code picks. Other arguments are ignored."""
     try:
         req = request_from(request.args)
         svg = cached_svg(req.n_strands, tuple(req.crossings), tuple(req.strands_per_handle), req.n_copy,
-                         req.reverse_front)
+                         req.reverse_front,
+                         tuple(req.orientation_flips or ()) or None if request.args.get('oriented') == 'true' else None)
     except (BadRequest, ValueError) as e:
         return make_response(str(e), 400, {'Content-Type': 'text/plain; charset=utf-8'})
     return make_response(svg, 200, {'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'max-age=3600'})
@@ -626,10 +649,12 @@ def compare() -> Response:
     given = [side for side in sides if side is not None]
     computing = next((side['computing'] for side in given if side['computing']), None)
     a, b = sides
-    rows = reference = dependent = more = None
+    rows = reference = dependent = more = moves_url = None
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
         more = more_to_compare([a, b])
+        if is_knot(a['data']) and is_knot(b['data']) and not any(row['differ'] for row in rows):
+            moves_url = f"/moves?{pair_query(request.args)}"
         dependent = table_rows(diagram_dependent_values(a['data']), diagram_dependent_values(b['data']))
         reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
     failed = [side['status'] for side in given if side['status'] >= 400]
@@ -638,8 +663,198 @@ def compare() -> Response:
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
-                                   reference=reference, more=more, computing=computing, notes=notes)
+                                   reference=reference, more=more, moves_url=moves_url, computing=computing,
+                                   notes=notes)
     return make_response(page, status)
+
+
+# --- Looking for moves between two knots ---
+
+# What the page says about a search that ended without an answer
+NOTHING_SHOWN = 'This shows nothing about the knots, which can be the same or different.'
+
+
+@dataclass(frozen=True)
+class MovesState:
+    """Where the search between two knots stands. status is the HTTP status of its page: 200 with result; 202 while it
+    runs (job); 500 or 503 with error. stopped says that the user stopped it."""
+    status: int
+    result: MovesResult | None = None
+    job: Job | None = None
+    error: str = ''
+    stopped: bool = False
+
+
+def is_pair(args: Mapping[str, str]) -> bool:
+    """Whether URL arguments are of two links (a and b, as on /compare) and not of one."""
+    return 'a' in args or 'b' in args
+
+
+def pair_from(args: Mapping[str, str]) -> tuple[LinkRequest, LinkRequest]:
+    """The checked requests of a and b."""
+    texts = [args.get(name, '').strip() for name in 'ab']
+    if not all(texts):
+        raise BadRequest('This needs two links, a and b')
+    return request_from(side_args(texts[0])), request_from(side_args(texts[1]))
+
+
+def pair_query(args: Mapping[str, str], **more: str) -> str:
+    """The URL arguments a and b as they were given, and more, as a query string."""
+    return urlencode({'a': args.get('a', '').strip(), 'b': args.get('b', '').strip(), **more})
+
+
+def moves_state(job: Job, pair: tuple[LinkRequest, LinkRequest]) -> dict[str, Any]:
+    """computing_state for the search between two knots."""
+    return computing_state(job, f"the search for moves between {pair_label(*pair)}", verb='running')
+
+
+def save_moves(store: ResultStore, job: Job) -> None:
+    """Save the answer of a search in the store, if it went well (errors are not saved)."""
+    if job.error is None and isinstance(job.result, MovesResult):
+        store.put_pair(job.key, job.result.data(), job.result.page, job.seconds_running())
+
+
+def get_moves(pair: tuple[LinkRequest, LinkRequest], start: bool = True, restart: bool = True) -> MovesState:
+    """The search between two knots: saved, finished, or running, after waiting up to APP.config['COMPUTE_WAIT'] for it.
+
+    start says whether to start a search if there is none, and restart whether to do so after the user stopped it. A
+    finished job is kept for a while (jobs.FINISHED_JOB_SECONDS), so that a search that ran into a limit does not start
+    again when another page that waited on it loads."""
+    store: ResultStore = APP.config['STORE']
+    jobs: JobRunner = APP.config['JOBS']
+    key = pair_key(*pair, APP.config['CODE_FINGERPRINT'])
+    saved = store.get_pair(key)
+    if saved is not None:
+        return MovesState(200, result=MovesResult.from_data(saved.data, saved.page))
+    job = jobs.get(key)
+    was_stopped = job is not None and job.stop.is_set()
+    if (was_stopped and not restart) or (job is None and not start):
+        return MovesState(503, stopped=True)
+    job = jobs.submit(key, search_moves, pair, APP.config['COMPUTE_TIMEOUT'], APP.config['COMPUTE_MEMORY_MB'],
+                      on_done=partial(save_moves, store))
+    if not job.wait(APP.config['COMPUTE_WAIT']):
+        return MovesState(202, job=job)
+    return finished_moves(job)
+
+
+def finished_moves(job: Job) -> MovesState:
+    """The MovesState of a finished job."""
+    timeout, memory_mb = APP.config['COMPUTE_TIMEOUT'], APP.config['COMPUTE_MEMORY_MB']
+    match job.error:
+        case None:
+            return MovesState(200, result=job.result)
+        case ComputationStopped():
+            return MovesState(503, stopped=True)
+        case ComputationTimeout():
+            return MovesState(503, error=(
+                f"The search was stopped after {timeout:g} second{'' if timeout == 1 else 's'}, the time limit of the "
+                f"web app, which the {TIMEOUT_ENV} environment variable sets."))
+        case ComputationOutOfMemory() | MemoryError():
+            return MovesState(503, error=(
+                f"The search needed more than the {memory_mb} MB of memory the web app allows, and was stopped."))
+        case ComputationCrashed():
+            return MovesState(500, error=f"The search failed: {job.error}. The details are in the server log.")
+    return MovesState(500, error=f"The search failed: {job.error!r}.")
+
+
+def moves_side(text: str, which: str) -> tuple[dict[str, Any], LinkRequest | None]:
+    """One side of /moves, for its page, and its request, or None if it is not a knot in R^3. which is 'first' or
+    'second'."""
+    args = side_args(text)
+    side: dict[str, Any] = {'text': text, 'query': query_of(args), 'label': '', 'error': '', 'choices': [],
+                            'naming_note': ''}
+    try:
+        req = request_from(args)
+        side['label'] = pair_label(req)
+        knot_of(req, which)
+    except BadRequest as e:
+        side.update(error=e.message, naming_note=naming_note(e.choices),
+                    choices=[{'name': item.name, 'note': item.note, 'side': query_with(args, link=item.name)}
+                             for item in e.choices])
+    except ValueError as e:
+        side['error'] = f"Bad link arguments: {e}"
+    else:
+        return side, req
+    return side, None
+
+
+@APP.route('/moves')
+def moves() -> Response:
+    """Look for moves that show that two knots are the same, by moves.search_moves. a and b are as on /compare. /stop
+    leads here with stopped=true, which starts no search. waiting=true is for a page that reloads itself without
+    JavaScript: it does not start a search again that was stopped."""
+    args = request.args
+    texts = [args.get(name, '').strip() for name in 'ab']
+    sides: list[dict[str, Any] | None] = [None, None]
+    pair = []
+    for i, (text, which) in enumerate(zip(texts, ('first', 'second'), strict=True)):
+        if text:
+            side, req = moves_side(text, which)
+            sides[i] = side
+            pair += [req] if req is not None else []
+            for choice in side['choices']:
+                choice['url'] = '/moves?' + pair_query({**args, 'ab'[i]: choice['side']})
+    ignored = sorted({name for name in args if name not in ('a', 'b', 'stopped', 'waiting')})
+    page: dict[str, Any] = {
+        'sides': sides, 'query': pair_query(args), 'nothing_shown': NOTHING_SHOWN,
+        'notes': [f"This page reads only a and b, so it ignored {', '.join(ignored)}."] if ignored else []}
+    if len(pair) < 2:
+        return make_response(MOVES_TEMPLATE.render(page), 400)
+    first, second = pair
+    state = get_moves((first, second), start='stopped' not in args,
+                      restart='stopped' not in args and 'waiting' not in args)
+    result = state.result
+    return make_response(MOVES_TEMPLATE.render(
+        page, state=state, result=result, label=pair_label(first, second),
+        computing=moves_state(state.job, (first, second)) if state.job is not None else None,
+        python_code=search_code(first, second, result) if result and result.answer == 'undecided' else ''),
+        state.status)
+
+
+def stop_moves() -> Response:
+    """Stop the search between the knots a and b, and go back to its page, which does not start it again."""
+    jobs: JobRunner = APP.config['JOBS']
+    try:
+        jobs.stop(pair_key(*pair_from(request.args), APP.config['CODE_FINGERPRINT']))
+    except BadRequest:
+        # The page says what is wrong
+        return make_response(redirect(f"/moves?{pair_query(request.args)}", 303))
+    return make_response(redirect(f"/moves?{pair_query(request.args, stopped='true')}", 303))
+
+
+# Marks a page that is complete in itself, so that the browser version leaves it as it is (browser/app_bridge.py)
+COMPLETE_PAGE = {'Content-Type': 'text/html; charset=utf-8', 'X-Complete-Page': 'true'}
+
+
+def steps_response(filename: bool) -> Response:
+    """The page with the moves between the knots a and b, if the search has found them, as a file if filename is set. In
+    every other case this leads to /moves, which waits for the search and says how it ended."""
+    try:
+        pair = pair_from(request.args)
+        for req, which in zip(pair, ('first', 'second'), strict=True):
+            knot_of(req, which)
+    except ValueError:
+        # /moves says what is wrong
+        return make_response(redirect(f"/moves?{pair_query(request.args)}"))
+    state = get_moves(pair, restart=False)
+    if state.result is None or state.result.answer != 'same':
+        more = {'stopped': 'true'} if state.stopped else {}
+        return make_response(redirect(f"/moves?{pair_query(request.args, **more)}"))
+    stem = re.sub('[^A-Za-z0-9-]+', '_', f"moves {pair_label(*pair)}").strip('_')
+    disposition = {'Content-Disposition': f'attachment; filename="{stem}.html"'} if filename else {}
+    return make_response(state.result.page, 200, {**COMPLETE_PAGE, **disposition})
+
+
+@APP.route('/steps')
+def steps() -> Response:
+    """The moves between the knots a and b, step by step (move_steps.steps_page)."""
+    return steps_response(filename=False)
+
+
+@APP.route('/export.steps')
+def export_steps() -> Response:
+    """The page of /steps as a file."""
+    return steps_response(filename=True)
 
 
 # How many saved results with the same tb and |rot| /similar reads, the most recently used first

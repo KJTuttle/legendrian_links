@@ -1,0 +1,55 @@
+{% extends "layout.html" %}
+{% from "choices_macro.html" import choices_list %}
+{% from "computing_macro.html" import computing_form, computing_refresh %}
+{% from "guide_macro.html" import guide %}
+{% block head %}{{ computing_refresh(computing, "/moves?" ~ query ~ "&waiting=true") }}{% endblock %}
+{% block title %}Look for moves{% if label %} between {{ label }}{% endif %}{% endblock %}
+{% block body %}
+<h1>Look for moves between two knots</h1>
+<p>This page searches for moves that join the grids of two Legendrian knots in R³.
+  <a href="/compare?{{ query }}">Compare the invariants</a> of the two knots.</p>
+
+{% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
+{% if not sides[0] or not sides[1] %}<div class="error" role="alert"><p>This page needs two knots, and one is not given.</p></div>{% endif %}
+
+{% if computing %}
+{{ computing_form(computing, query, label, "Stopped. " ~ nothing_shown) }}
+{% elif state and state.stopped %}
+<p class="note" role="status" data-stopped>Stopped. {{ nothing_shown }} <a href="/moves?{{ query }}">Search again</a></p>
+{% elif state and state.error %}
+<div class="error" role="alert"><p>{{ state.error }} {{ nothing_shown }}</p></div>
+{% elif result and result.answer == "same" %}
+<p><b>These are the same Legendrian knot</b>{% if result.reversed %} after the orientation of the second one is reversed{% else %} as they are drawn, with their orientations{% endif %}.
+  The program found moves between their grids and checked each one.</p>
+<p><a href="/steps?{{ query }}">See the moves step by step</a>, or <a href="/export.steps?{{ query }}">save that page as a file</a>.</p>
+{% elif result and result.answer == "different" %}
+<p><b>These are different Legendrian knots:</b> the first one has tb = {{ result.first[0] | formula }} and
+  |rot| = {{ result.first[1] | abs }}, and the second one has tb = {{ result.second[0] | formula }} and |rot| = {{ result.second[1] | abs }}.</p>
+{% elif result %}
+<p><b>The search did not decide.</b> It found no moves that join the two knots. This does not show that they are
+  different: they can be the same or different.</p>
+<p>{% if result.reason == "SYMMETRY_NOT_STATED" %}A theorem may tell the two knots apart if the symmetry group of the knot is known to be
+  trivial, which this page cannot know. See {{ guide("is-the-symmetry-group-trivial", "Is the symmetry group trivial?") }}
+  {%- elif result.reason == "LIMIT_REACHED" %}A search stopped at its limit, and a larger search in Python may find moves.
+  {%- elif result.reason == "NO_LINK" %}The searches ended without reaching a limit. More steps in Python may still find moves.
+  {%- endif %}</p>
+<p>This Python code goes on with a larger search, which can take long:</p>
+<pre class="code"><code id="python-code">{{ python_code }}</code></pre>
+<button type="button" class="copy js-only" data-copy-from="python-code">Copy</button>
+{% endif %}
+
+<div class="sides">
+  {% for side in sides %}
+  <section>
+    <h2>{{ 'First' if loop.first else 'Second' }}:
+      {%- if not side %} not given{% elif side['label'] %} <a href="/?{{ side['query'] }}">{{ side['label'] }}</a>{% else %} {{ side['text'] }}{% endif %}</h2>
+    {% if side and side['error'] %}
+    <div class="error" role="alert"><p>{{ side['error'].rstrip('.') }}{{ ':' if side['choices'] else '.' }}</p>
+      {{ choices_list(side['choices'], side['naming_note']) }}
+    </div>
+    {% endif %}
+    {% if side and side['label'] %}<img src="/draw.svg?{{ side['query'] }}{% if not side['error'] %}&amp;oriented=true{% endif %}" alt="Lagrangian resolution of {{ side['label'] }}" loading="lazy">{% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 {% from "guide_macro.html" import guide %}
 {% from "choices_macro.html" import choices_list %}
-{% from "computing_macro.html" import computing_refresh, computing_status %}
+{% from "computing_macro.html" import computing_form, computing_refresh %}
 {% block head %}{{ computing_refresh(computing) }}{% endblock %}
 {% block title %}Legendrian links{% if label %}: {{ label }}{% endif %}{% endblock %}
 {% block body %}
@@ -22,10 +22,7 @@
 </div>{% endif %}
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
 {% if computing %}
-<form method="post" action="/stop?{{ query }}" class="computing">
-  {{ computing_status(computing, query, label) }}
-  {% if computing["can_stop"] %}<button type="submit">Stop</button>{% endif %}
-</form>
+{{ computing_form(computing, query, label) }}
 {% endif %}
 
 <details id="form" {% if form_open or (not summary and not computing) %}open{% endif %}>

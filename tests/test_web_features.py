@@ -746,7 +746,7 @@ class TestPages(unittest.TestCase):
         def offered(url):
             _, html = self.get(url)
             verdict = html[html.index('They agree on every invariant'):html.index('<table class="compare">')]
-            return {name: unescape(url) for url, name in re.findall(r'<a href="(.*?)">(.*?)</a>', verdict)}
+            return {name: unescape(url) for url, name in re.findall(r'<a href="(/compare.*?)">(.*?)</a>', verdict)}
         with app_config():
             more = offered('/compare?' + urlencode({'a': 'm3_1&auto_dgas=lch', 'b': 'm3_1&reverse_front=true'}))
             self.assertEqual(list(more), ['ruling polynomials', 'RSFT', 'LCH mod 3'])

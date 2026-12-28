@@ -565,6 +565,11 @@ def n_one_handles(data: dict[str, Any]) -> int:
     return len(data['request']['strands_per_handle'] or [])
 
 
+def is_knot(data: dict[str, Any]) -> bool:
+    """Whether a summary is of a knot in R^3: one component and no 1-handles."""
+    return len(data['diagram']['components']) == 1 and not n_one_handles(data)
+
+
 def comparable_invariants(data: dict[str, Any]) -> dict[str, Any]:
     """The invariants of the unoriented Legendrian link in a summary, by name: two diagrams of the same link agree on
     every one they both have, up to the number of pages of spec_poly polynomials (see comparison_keys). Augmentation
@@ -805,9 +810,10 @@ SVG_TEMPLATE = JINJA_ENV.get_template('diagram.svg')
 
 
 def draw_svg(req: LinkRequest) -> str:
-    """The Lagrangian resolution of the plat of a request as a standalone SVG document, without disks or DGAs."""
+    """The Lagrangian resolution of the plat of a request as a standalone SVG document, without disks or DGAs, with the
+    orientations that the request gives."""
     pd = ll.PlatDiagram(n_strands=req.n_strands, front_crossings=req.crossings, n_copy=req.n_copy,
-                        reverse_front=req.reverse_front,
+                        reverse_front=req.reverse_front, orientation_flips=req.orientation_flips,
                         num_one_handle=len(req.strands_per_handle), num_strands_per_handle=req.strands_per_handle,
                         lazy_disks=True, lazy_lch=True, lazy_rsft=True)
     return SVG_TEMPLATE.render(ctx=get_diagram_context(pd))

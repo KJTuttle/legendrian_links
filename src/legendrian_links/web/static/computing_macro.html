@@ -1,11 +1,21 @@
-{# What a page says while a result is computing. app.js asks data-progress how far it is. computing: from computing_state #}
-{% macro computing_status(computing, query, label) -%}
-<p role="status" data-progress="/api/progress?{{ query }}" data-refresh="{{ computing['refresh'] }}" data-label="{{ label }}">
+{# What a page says while a result is computing. app.js asks data-progress how far it is, and shows when_stopped if it was
+   stopped. computing: from computing_state #}
+{% macro computing_status(computing, query, label, when_stopped='') -%}
+<p role="status" data-progress="/api/progress?{{ query }}" data-refresh="{{ computing['refresh'] }}" data-label="{{ label }}"
+  {%- if when_stopped %} data-when-stopped="{{ when_stopped }}"{% endif %}>
   <span class="message" aria-live="off">{{ computing["message"] }}</span>
   This page shows the result when it is ready. You can leave and come back to the same address later.</p>
 {%- endmacro %}
 
-{# Without JavaScript the page reloads itself instead #}
-{% macro computing_refresh(computing) -%}
-{% if computing %}<noscript><meta http-equiv="refresh" content="{{ computing['refresh'] }}"></noscript>{% endif %}
+{# computing_status with a Stop button #}
+{% macro computing_form(computing, query, label, when_stopped='') -%}
+<form method="post" action="/stop?{{ query }}" class="computing">
+  {{ computing_status(computing, query, label, when_stopped) }}
+  {% if computing["can_stop"] %}<button type="submit">Stop</button>{% endif %}
+</form>
+{%- endmacro %}
+
+{# Without JavaScript the page reloads itself instead, from url if there is one #}
+{% macro computing_refresh(computing, url='') -%}
+{% if computing %}<noscript><meta http-equiv="refresh" content="{{ computing['refresh'] }}{% if url %}; url={{ url }}{% endif %}"></noscript>{% endif %}
 {%- endmacro %}
