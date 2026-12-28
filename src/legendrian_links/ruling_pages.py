@@ -17,7 +17,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
-from .pages import DATA_FOLDER, SUPERSCRIPTS, check_title, filled_template, write_page
+from . import pages
+from .pages import DATA_FOLDER, FRONT_PARTS, check_title, filled_template, write_page
 from .plat_diagram import PlatDiagram
 from .rulings import (
     MAX_PAIRINGS,
@@ -134,9 +135,7 @@ def check_rulings(front: RulingFront, found: NormalRulings, max_rulings: int, ma
 
 def _power_text(power: int) -> str:
     """z to a power, for example z² or 1."""
-    if power == 0:
-        return '1'
-    return 'z' if power == 1 else 'z' + str(power).translate(SUPERSCRIPTS)
+    return pages.power_text('z', power)
 
 
 def polynomial_text(polynomial: dict[int, int]) -> str:
@@ -145,9 +144,7 @@ def polynomial_text(polynomial: dict[int, int]) -> str:
     >>> polynomial_text({0: 2, 2: 1}), polynomial_text({1: 3, 3: 1}), polynomial_text({})
     ('z² + 2', 'z³ + 3z', '0')
     """
-    terms = [str(coefficient) if power == 0 else ('' if coefficient == 1 else str(coefficient)) + _power_text(power)
-             for power, coefficient in sorted(polynomial.items(), reverse=True)]
-    return ' + '.join(terms) or '0'
+    return pages.polynomial_text(polynomial, 'z')
 
 
 def _definition(is_link: bool) -> str:
@@ -259,4 +256,5 @@ def save_rulings(path: str | os.PathLike[str], pd: PlatDiagram, rho: int = 0, *,
     front = ruling_front_in_r3(pd, rho, maslov_shifts)
     check_rulings(front, found, max_rulings, max_pairings)
     title = "Normal rulings of a plat" if title is None else title
-    return write_page(path, filled_template(TEMPLATE, title, _page_data(title, front, found, maslov_shifts)), overwrite)
+    data = _page_data(title, front, found, maslov_shifts)
+    return write_page(path, filled_template(TEMPLATE, title, data, FRONT_PARTS), overwrite)

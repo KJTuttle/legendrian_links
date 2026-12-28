@@ -225,44 +225,7 @@ const crossingKey = (j) => `crossing 0 ${j + 1}`;    // as in crossingNumbers
 
 @@CROSSINGS@@
 
-// The numbers of the strands that meet at each crossing: the upper one just before it, the lower one, and the one that
-// passes over. That is the upper one, which goes down to the right
-function platCrossings() {
-  const order = Array.from({length: DATA.strands}, (_, place) => place + 1);
-  return DATA.places.map((place) => {
-    const [upper, lower] = [order[place], order[place + 1]];
-    [order[place], order[place + 1]] = [lower, upper];
-    return [upper, lower, upper];
-  });
-}
-
-// Where the front is on the page
-function platShape(scale) {
-  const [width, step, cusp, top] = [44 * scale, 38 * scale, 32 * scale, 16];
-  const left = cusp + 24;
-  const y = (place) => top + place * step;
-  return {width, step, cusp, left, y, tip: (place) => y(place - place % 2 + 0.5), right: left + DATA.places.length * width,
-          bottom: y(DATA.strands - 1) + top};
-}
-
-function frontWidth(scale) {
-  const {left, right} = platShape(scale);
-  return right + left;
-}
-
-// The curves of a front, each as the control points of a cubic curve, from left to right. The curve of a strand at a
-// crossing is that of crossingCurve
-const leftCusp = ({left, cusp, y, tip}, place) => [
-  [left - cusp, tip(place)], [left - cusp / 2, tip(place)], [left - cusp / 2, y(place)], [left, y(place)]];
-const rightCusp = ({right, cusp, y, tip}, place) => [
-  [right, y(place)], [right + cusp / 2, y(place)], [right + cusp / 2, tip(place)], [right + cusp, tip(place)]];
-
-function strandAt({left, width, y}, j, from, to) {
-  const x = left + j * width;
-  return [[x, y(from)], [x + width / 2, y(from)], [x + width / 2, y(to)], [x + width, y(to)]];
-}
-
-const curveTo = (points) => `C${points.slice(1).map(rounded).join(' ')}`;
+@@FRONT@@
 
 // The two corners of a switch: the upper one goes down from the place at the crossing and back up to it, the lower one the
 // other way around. Each is a curve from from to to on the first strand, and the same on the way back on the second one
@@ -318,14 +281,6 @@ function drawSwitch(ruling, j, shape, scale) {
   });
   const [cx, cy] = [shape.left + (j + 0.5) * shape.width, shape.y(place + 0.5)];
   return [...corners, drawing('circle', {class: 'ring', cx, cy, r: 15 * scale})];
-}
-
-function drawStrands(shape) {
-  const {left, width, y, cusp, tip} = shape;
-  const braid = {strands: DATA.strands, word: DATA.places.map((place) => place + 1), crossings: platCrossings()};
-  const begin = (place) => `M${rounded([left - cusp, tip(place)])}${curveTo(leftCusp(shape, place))}`;
-  const {paths} = strandPaths(braid, {left, width, y, begin, end: (place) => curveTo(rightCusp(shape, place))}, true);
-  return paths.map((d) => drawing('path', {class: 'line', d}));
 }
 
 function eyeLetters(ruling, {left, right, cusp, tip}) {

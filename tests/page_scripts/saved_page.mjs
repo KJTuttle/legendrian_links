@@ -1,5 +1,5 @@
-// Opens a page that save_steps or save_rulings writes, read from the input as {elements, scripts}, and runs its script. Has
-// what the checks of both pages need to read the drawn paths.
+// Opens a page that save_steps, save_rulings or save_linearized_homology writes, read from the input as {elements, scripts},
+// and runs its script. Has what the checks of these pages need to read the drawn paths.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Element, openPage} from './dom.mjs';
@@ -29,8 +29,8 @@ Object.assign(Element.prototype, {
 });
 Object.defineProperty(Element.prototype, 'parentNode', {get() { return this.parent; }});
 
-// stageWidth is the room for the pictures, if it is given
-export const {elements, scripts, stageWidth} = JSON.parse(readFileSync(0, 'utf8'));
+// stageWidth is the room for the pictures, if it is given, and views what a page of linearized homology has to show
+export const {elements, scripts, stageWidth, views} = JSON.parse(readFileSync(0, 'utf8'));
 export let tick = null;    // what Play repeats
 const page = openPage(elements, 'http://localhost/', {setInterval: (work) => { tick = work; return 1; }, clearInterval() { tick = null; }});
 export const {document, window} = page;

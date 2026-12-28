@@ -1085,7 +1085,7 @@ for the trefoil.
   [arXiv:1308.4662](https://arxiv.org/abs/1308.4662). Theorem 1.1 (exercise 2).
 - C. Leverson, *Augmentations and rulings of Legendrian knots*, [arXiv:1403.4982](https://arxiv.org/abs/1403.4982).
   Theorem 3.1 (step 8).
-- B. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9
+- P. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9
   (2005), [arXiv:math/0411206](https://arxiv.org/abs/math/0411206). All five augmentations give `q + 2` (step 11).
 - L. Ng, *Computable Legendrian invariants*, Topology 42 (2003),
   [arXiv:math/0011265](https://arxiv.org/abs/math/0011265). The resolution, section 2; the rotation number,

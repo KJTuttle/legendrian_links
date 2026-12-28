@@ -1376,8 +1376,8 @@ reported as an error.
 `move_steps.py` shows the moves behind an answer of sections 2.7, 2.9 and 2.10. `describe_steps` takes the two diagrams
 and the answer, and returns sections of steps. Each step has a move, sentences about it, and a picture before and after
 it. `save_steps` writes them as one HTML file, with the code in `pages.py` and `data/plat_drawing.js` that the pages of
-rulings (section 6.4) use too. This adds no mathematics and changes no answer. DS, NT and BM2 are the
-papers of sections 2.7 and 2.9.
+rulings (section 6.4) and of linearized homology (section 7.2) use too. This adds no mathematics and changes no answer.
+DS, NT and BM2 are the papers of sections 2.7 and 2.9.
 
 These answers have moves:
 
@@ -2520,7 +2520,8 @@ sweep from the right keeps. Beyond it there is a `SweepLimitError`.
 
 **The page.** `save_rulings` in `ruling_pages.py` writes the rulings as an HTML page. Between two crossings an eye is
 shaded between its two strands. At a switch its edge goes to the crossing and back, and at another crossing along its
-strand. Before the file is written, `check_rulings` checks the list with code that the list does not use:
+strand. The front is drawn by the part of `data/plat_drawing.js` that the page of the linearized homology (section 7.2)
+uses too. Before the file is written, `check_rulings` checks the list with code that the list does not use:
 
 - Every ruling starts at the left cusps and closes at the right ones. Its eyes are exchanged at the crossings without a
   switch and stay at the others. The two eyes at a switch are disjoint or nested, and its degree is 0 mod $`\rho`$. The
@@ -3436,6 +3437,85 @@ The tests check that it gives the same polynomials as `bilin_poincare_poly`.
 
 The trefoil walkthrough (step 11) goes through the matrices for the trefoil, and shows a pair of
 augmentations whose bilinearized homology differs from both linearized ones.
+
+#### Cancelling pairs, and the page that shows it
+
+`save_linearized_homology` in `linearized_pages.py` writes the linearized homology of a plat in $`\mathbb{R}^3`$ over
+$`\mathbb{F}_p`$, at $`t_j = -1`$, as an HTML page. The page shows the linearized complex of an augmentation and then
+cancels one pair of chords after the other. The augmentations are $`\mathbb{Z}`$-graded: $`\varepsilon`$ is 0 on every
+chord of nonzero degree. A plat with none can still have ungraded ones, and the page does not look for those.
+
+**The arrows.** Let $`d(x, y)`$ be the coefficient of $`y`$ in the linearized differential of $`x`$. There is an arrow
+$`x \to y`$ if it is not 0. It goes from a degree $`k`$ to the degree $`k - 1`$. The linearized differential is the
+linear part of $`\phi_\varepsilon \partial \phi_\varepsilon^{-1}`$ with $`\phi_\varepsilon(x) = x + \varepsilon(x)`$
+(Etnyre and Ng, [arXiv:1811.10966v5](https://arxiv.org/abs/1811.10966), Section 4.1). So a term
+$`c\, w_1 \cdots w_k`$ of $`\partial x`$ adds
+$`c\, \varepsilon(w_1) \cdots \varepsilon(w_{i-1})\, \varepsilon(w_{i+1}) \cdots \varepsilon(w_k)`$ to $`d(x, w_i)`$ for
+each $`i`$. A letter that is twice in a word counts at each of its places.
+
+**One step.** Take an arrow $`a \to b`$ with $`u = d(a, b)`$. In a field $`u`$ is invertible. The chords $`a`$ and
+$`b`$ go away with all their arrows, and for all other chords $`z`$ and $`w`$
+
+```math
+d'(z, w) = d(z, w) - d(z, b)\, u^{-1}\, d(a, w).
+```
+
+The new complex is homotopy equivalent to the old one (Bar-Natan,
+[arXiv:math/0606318v1](https://arxiv.org/abs/math/0606318v1), Lemma 4.2). Exactly the arrows $`z \to w`$ with
+$`z \to b`$ and $`a \to w`$ change. They can appear, get another coefficient or vanish.
+
+**The order.** Each step cancels the first arrow $`a \to b`$ that is there, sorted by the degree of $`a`$ from high to
+low, then by the number of $`a`$, then by the number of $`b`$. When no arrow is left, the differential is 0, and the
+chords that are left give the homology: each one of degree $`k`$ adds $`q^k`$ to the Poincaré polynomial. Which chords
+are left depends on the order. How many are left in each degree does not, as this is the dimension of the homology.
+
+**The cycles.** A chord that is left need not be a cycle of the first complex. It stands for the class of a cycle
+$`r_z`$. To find it, start with $`r_x = x`$ for all chords. When $`a`$ and $`b`$ cancel, $`r_z`$ becomes
+$`r_z - u^{-1} d(z, b)\, r_a`$ for all other $`z`$, with the $`d`$ from before the step. This follows the map
+$`g(z) = z - u^{-1} d(z, b)\, a`$ from the new complex to the old one, a homotopy equivalence by the change of basis in
+the proof of Bar-Natan's lemma. So at the end the classes of the $`r_z`$ are a basis of the homology.
+
+`cancel_pairs` in `algebra/cancelling.py` does this for a complex with numbered generators. Take the trefoil over
+$`\mathbb{F}_2`$ with the augmentation that is 1 on chord 3 only:
+
+```pycon
+>>> from legendrian_links.algebra.cancelling import cancel_pairs
+>>> on_3 = next(aug for aug in pd.lch_dga.augmentations if pd.lch_dga.exact_values(aug) == [0, 0, 1, 0, 0])
+>>> linearized = pd.lch_dga.get_bilin_differential(on_3, on_3)
+>>> {str(x): str(d.expression) for x, d in linearized.items() if d.expression != 0}
+{'{4}': '{1} + {3}', '{5}': '{1} + {3}'}
+>>> cancelled = cancel_pairs({1: 0, 2: 0, 3: 0, 4: 1, 5: 1}, {(4, 1): 1, (4, 3): 1, (5, 1): 1, (5, 3): 1}, 2)
+>>> cancelled.steps
+(Step(pair=(4, 1), unit=1, changes=(Change(source=5, target=3, before=1, after=0),)),)
+>>> cancelled.left, cancelled.cycles
+((2, 3, 5), (((2, 1),), ((3, 1),), ((4, 1), (5, 1))))
+
+```
+
+The chords 4 and 1 cancel, and the arrow $`5 \to 3`$ vanishes, as $`1 - 1 \cdot 1 \cdot 1 = 0`$. Two chords of degree 0
+and one of degree 1 are left, so $`P(q) = q + 2`$. Chord 5 stands for the cycle $`5 + 4`$.
+
+**The list.** The number of all augmentations comes from the sweep of the front (`aug_sweep.plat_count`), before any is
+listed. If there are more than `max_augmentations`, there is a `ValueError` with their number, so a page never has only
+a part of the polynomials. The list comes from the solver, sorted by the values $`0, \dots, p - 1`$ at the chords 1, 2
+and so on. The augmentations are grouped by their polynomials, and the page shows the first `per_polynomial` of each group.
+If one augmentation is given, nothing is counted or listed.
+
+**The check.** Before the file is written, `check_page` checks what the page shows. It uses no code from
+`algebra/cancelling.py` but its types:
+
+- The list has as many augmentations as the sweep counted, and none is there twice. Each one is an augmentation, and has
+  the polynomial of its group, computed again from the ranks. The groups and the augmentations in them are in their
+  order.
+- The first complex is the same from the sympy path and from the slots and factors above. Its arrows lower the degree by
+  1, and $`d^2 = 0`$.
+- Each step cancels the first arrow, and $`d(g(z)) = g(d'(z))`$ holds for each chord $`z`$ that stays, compared at all
+  chords. This holds for the right $`d'`$ only, as $`g(z)`$ contains $`z`$ once and no other chord that stays.
+- At the end there is no arrow, and the number of chords in each degree is that of `bilin_poincare_poly`. Each $`r_z`$
+  is the image of $`z`$ under all the maps $`g`$ and a cycle of the first complex, and the $`r_z`$ are linearly
+  independent modulo the image of $`d`$.
+
+If something is wrong, there is a `RuntimeError` and no file.
 
 ### 7.3 A second example: the figure eight knot
 
@@ -5410,7 +5490,7 @@ All paths are under `src/legendrian_links/`.
 | `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, `same_braid`, `braid_conjugacy`, `find_braid_moves`, `check_braid_moves`, `compare_closed_3_braids` and `compare_transverse_knots` (section 2.9). |
 | `transverse_links.py` | The same for links: `transverse_link_pushoff`, the augmentation numbers with one $`\lambda`$ and one $`\mu`$ for each component, and `compare_transverse_links`, which goes through the orders of the components (section 2.10). |
 | `move_steps.py` | The moves behind an answer of the comparisons of Legendrian and transverse knots, one step at a time: `describe_steps`, and `save_steps`, which writes them as an HTML page with the template `data/move_steps.html` (section 2.11). |
-| `pages.py` | What the pages of `move_steps.py` and `ruling_pages.py` have in common: `filled_template` puts the title, the data and the parts of `data/plat_drawing.js`, the script that draws strands and crossings, into a template, and `write_page` writes the file. |
+| `pages.py` | What the pages of `move_steps.py`, `ruling_pages.py` and `linearized_pages.py` have in common: `filled_template` puts the title, the data and the parts of `data/plat_drawing.js` that the template needs, the script that draws strands, crossings and fronts, into a template, `polynomial_text` writes a polynomial, and `write_page` writes the file. |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
@@ -5424,6 +5504,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/aug_table.py` | `AugTable`: a list of augmentations as an integer array, for a DGA that takes them from a source other than the solver (section 6.8). |
 | `algebra/bilinearized.py` | The bilinearized homology of all pairs of augmentations over $`\mathbb{Z}/p`$, in blocks of pairs (section 7.2). `DGA.set_all_bilin` uses it. |
 | `algebra/bitsliced.py` | Counts of linearized homology over $`\mathbb{Z}/2`$ (`DGA.linearized_poincare_counts`), 64 augmentations at a time, from the solver's compressed solutions or from a table. |
+| `algebra/cancelling.py` | `cancel_pairs`, which cancels pairs of generators of a complex over $`\mathbb{F}_p`$ one at a time, with the arrows that each step changes, the generators that are left and their cycles (section 7.2). |
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and their numbers (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/integral.py` | (Bi)linearized homology over $`\mathbb{Z}`$ of a knot, with its torsion: invariant factors, `AbelianGroup`, `integral_homology`, and `integral_augmentations`, the search for integer augmentations with bounded values (section 7.5). |
 | `algebra/braid_conjugacy.py` | The normal form of a braid in the band generators, cycling and decycling, the ultra summit set, and the search for a braid that conjugates two braids (section 2.9). |
@@ -5440,6 +5521,7 @@ All paths are under `src/legendrian_links/`.
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `rotation_complex.py` (the smaller complex of section 11.6), `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's normalized augmentation number and the number of augmentations over all units for plats in $`\mathbb{R}^3`$ and the list of their rulings, `normal_rulings` (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
 | `ruling_pages.py` | `save_rulings`, which writes the normal rulings of a plat in $`\mathbb{R}^3`$ as an HTML page with the template `data/rulings.html`, and `check_rulings`, which checks them before (section 6.4). |
+| `linearized_pages.py` | `save_linearized_homology`, which writes the linearized homology of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ as an HTML page with the template `data/linearized.html`, and `check_page`, which checks it before (section 7.2). |
 | `differential_sweep.py` | The sweep of a front that gives the words of the LCH differential of a plat in $`\mathbb{R}^3`$ without its disks (`differential_words`), on plain integers (section 5.7). |
 | `aug_choice.py` | What the rulings of a front say about the augmentations of its LCH DGA before any search: that there are none, or whether `aug_method='auto'` takes the sweep or the solver (section 6.8). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
@@ -5561,6 +5643,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements; the unit and associativity of the products in every degree | `test_aug_category.py` |
 | Telling knots apart by the augmentation category (section 6.6) | tables of dimensions and products of Legendrian mirrors; Chekanov's $`m(5_2)`$ pair; a knot against itself, with the other orientation and after cyclic permutations of a grid | `test_aug_invariants.py` |
 | Obstructions to Lagrangian cobordisms (section 7.4) | Pan's examples, Proposition 5.7 and the proof of Theorem 5.19; each condition alone, on polynomials, on numbers of classes and on tables of dimensions; the inequality of the ruling polynomials with fractions; the number of augmentations against their list; Legendrian isotopies and opened crossings of positive braids (Casals and Ng), where a cobordism exists and no reason may be found; the last two tests again from the bilinearized homology; limits and refusals | `test_cobordisms.py` |
+| Cancelling pairs of generators (section 7.2) | an example over $`\mathbb{F}_5`$ by hand; random complexes with a known homology; the chain map of every step; the order; refusals | `test_cancelling.py` |
+| The page of the linearized homology (section 7.2) | the trefoil, $`m(5_2)`$ and $`m(8_{21})`$ (Melvin and Shrestha; Etnyre and Ng, Examples 4.3 and 4.6), and an example over $`\mathbb{F}_5`$ by hand; wrong steps, cycles, polynomials and lists, which are refused; on random plats: the first complex by substitution in sympy, the dimensions by counting all vectors, another order of cancelling, and for knots the front turned around and the symmetry of the dimensions; the data read back from the page, and its script in Node (skipped without Node) | `test_linearized_pages.py` |
 | Homology over $`\mathbb{Z}`$ and its torsion (section 7.5) | Lipshitz and Ng's $`m(8_{21})`$ and their family; Bourgeois and Connolly's trefoil; their theorems and the ranks over $`\mathbb{F}_2`$, $`\mathbb{F}_3`$ and $`\mathbb{F}_5`$ on samples of augmentations; invariant factors against gcds of minors and against sympy; the search against a plain loop over all values; the check of an augmentation against the solver over $`\mathbb{F}_p`$; refusals | `test_integral.py` |
 | Ng's $`L_\infty`$ operations (section 5.5) | Ng's Hopf link and $`(2, 2n)`$ torus links; the master equation on random plats and on `data/links.json`; $`\ell_1`$ against the LCH differential over $`\mathbb{Z}`$; the part of $`\ell_2`$ without disks against Ng's count of arcs (Proposition 3.8); symmetry, the Leibniz rule and the relations for up to 4 inputs, on algebraic data with $`\ell_3 \neq 0`$; moving base points | `test_l_infinity.py`, `test_l_infinity_plats.py` |
 | $`H_0`$ with its Poisson bracket (section 5.6) | the ring, lifts and brackets of plats of the unknot, the trefoil, the Hopf link and others; isomorphisms between plats of one link; refusals and bad data; the change of letters on algebraic data and on atlas links; on random plats: the Jacobi identity, the brackets with the relations, the classes of boundaries, of products and of $`\ell_2`$, and two orders of removing the pairs; which atlas links and links of `data/links.json` work | `test_l_infinity_h0.py` |
@@ -5751,6 +5835,10 @@ section, but readers jumping between sections should watch for these.
 - **The list of the rulings.** `normal_rulings` and `save_rulings` take plats in $`\mathbb{R}^3`$, and raise `ValueError`
   with 1-handles. They list at most `max_rulings` rulings, by default 100, and always give the number of all. They do not
   give the returns of a ruling or its number of augmentations. A page has one $`\rho`$ (section 6.4).
+- **The page of the linearized homology.** `save_linearized_homology` takes plats in $`\mathbb{R}^3`$ whose components all
+  have rotation number 0, over a field $`\mathbb{F}_p`$, with $`\mathbb{Z}`$-graded augmentations at $`t_j = -1`$. It
+  raises `ValueError` for 1-handles and for other rotation numbers. By default it takes at most 10,000 augmentations and
+  shows 10 for each polynomial. It does not show the bilinearized homology of two different augmentations (section 7.2).
 - **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
   none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
   number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are
@@ -5805,7 +5893,9 @@ section, but readers jumping between sections should watch for these.
 - F. Bourgeois and S. Connolly, *On torsion in (bi)linearized Legendrian contact homology in dimension 3*,
   [arXiv:2510.22360](https://arxiv.org/abs/2510.22360); numbers as in v1. The form of the linearized homology over
   $`\mathbb{Z}`$ (Theorem 1.1), the duality of the torsion (Corollary 2.2) and Example 4.1 (section 7.5).
-- B. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9 (2005).
+- D. Bar-Natan, *Fast Khovanov homology computations*, [arXiv:math/0606318](https://arxiv.org/abs/math/0606318); numbers
+  as in v1. Cancelling a pair of generators by Gaussian elimination (Lemma 4.2, section 7.2).
+- P. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9 (2005).
   The two linearized polynomials of $`m(8_{21})`$ in the tests (section 12.5).
 - S. Sivek's `lch.sage`, the Sage program that the augmentation search was adapted from.
 - S. Sivek, *A bordered Chekanov-Eliashberg algebra*, [arXiv:1004.4929](https://arxiv.org/abs/1004.4929); numbers as in
