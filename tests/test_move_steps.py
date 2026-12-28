@@ -22,7 +22,7 @@ from unittest import mock
 import pytest
 
 import legendrian_links as ll
-from legendrian_links import move_steps
+from legendrian_links import grid_diagrams, move_steps
 from legendrian_links.algebra.braid_moves import half_twist, power_word
 from legendrian_links.algebra.three_braids import FlypeForm
 from legendrian_links.grid_diagrams import GridDiagram
@@ -73,6 +73,7 @@ from legendrian_links.transverse import (
     TransverseReason,
     compare_transverse_knots,
     find_braid_moves,
+    grid_braid_columns,
     same_braid,
     transverse_pushoff,
 )
@@ -113,6 +114,19 @@ def marks(picture):
     """The X's and the O's of a grid, each with the names of its column and its row."""
     return {(kind, picture.columns[c], picture.rows[row - 1])
             for kind, rows in (('X', picture.X), ('O', picture.O)) for c, row in enumerate(rows)}
+
+
+def is_before_the_moves(section):
+    """Whether a section is about what comes before the first move: a plat as a grid, a smaller grid, or a braid."""
+    return section.name.startswith(('The first plat as', 'The second plat as', 'A smaller grid of', 'The braid of'))
+
+
+def without_origins(sections):
+    return tuple(section for section in sections if not is_before_the_moves(section))
+
+
+def names_and_steps(sections):
+    return [(section.name, len(section.steps)) for section in sections]
 
 
 def without_marks(picture):
@@ -254,7 +268,7 @@ class TestGridSteps(GridChecks):
     def test_plats(self):
         """Two plats of a figure eight knot with the two orientations. The steps start at the grid of the first one."""
         comparison = compare_legendrian_knots(*FIGURE_EIGHT_PLATS)
-        overview, section = describe_steps(*FIGURE_EIGHT_PLATS, comparison)
+        overview, section = without_origins(describe_steps(*FIGURE_EIGHT_PLATS, comparison))
         self.check_section(section)
         self.check_ends(section, *map(knot_grid, FIGURE_EIGHT_PLATS))
         grid = diagram(knot_grid(FIGURE_EIGHT_PLATS[1]))
@@ -262,13 +276,13 @@ class TestGridSteps(GridChecks):
                 "that keeps it a front.")
         self.assertEqual(overview.text, (f"Both diagrams were given as plats. Each {rest}",))
         for pair, which in (((FIGURE_EIGHT_PLATS[0], grid), 'first'), ((grid, FIGURE_EIGHT_PLATS[0]), 'second')):
-            overview, _ = describe_steps(*pair, compare_legendrian_knots(*pair))
+            overview, _ = without_origins(describe_steps(*pair, compare_legendrian_knots(*pair)))
             self.assertEqual(overview.text, (f"The {which} diagram was given as a plat. It {rest}",))
 
     def test_theorem_4_2(self):
         comparison = compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)
         certificate = comparison.certificate
-        overview, *sections, why = describe_steps(*README_PLATS, comparison)
+        overview, *sections, why = without_origins(describe_steps(*README_PLATS, comparison))
         ends = [(knot_grid(README_PLATS[0]), certificate.grid_a), (knot_grid(README_PLATS[1]), certificate.grid_b),
                 (certificate.grid_a, certificate.grid_b)]
         self.assertEqual([section.link_type for section in sections], ['I', 'I', 'II'])
@@ -572,7 +586,7 @@ class BraidChecks(unittest.TestCase):
     def check_sections(self, first, second, sections):
         """Check all steps, and that both ways, by single moves and by main steps, lead from the first shortened braid
         to the second one. Returns the kinds of the moves."""
-        overview, *others = sections
+        overview, *others = without_origins(sections)
         (_, start), (_, end) = overview.pictures
         self.assertEqual((overview.steps, start.braid, end.braid), ((), first.shortened(), second.shortened()))
         for way in ([section.steps for section in others], [section.main or section.steps for section in others]):
@@ -597,7 +611,7 @@ class TestBraidSteps(BraidChecks):
     def test_9_44(self):
         """The braid and the grid of the README, which are not conjugate (Ng, p. 31)."""
         comparison = compare_transverse_knots(BRAID_9_44, GRID_9_44)
-        sections = describe_steps(BRAID_9_44, GRID_9_44, comparison)
+        sections = without_origins(describe_steps(BRAID_9_44, GRID_9_44, comparison))
         self.check_sections(BRAID_9_44, transverse_pushoff(GRID_9_44), sections)
         self.assertEqual([section.name for section in sections[1:]],
                          ['Conjugation', 'Stabilization', 'Conjugation', 'Destabilization', 'Conjugation'])
@@ -713,7 +727,7 @@ class TestBraidSteps(BraidChecks):
         first, second = BRAID_9_44, GRID_9_44
         comparison = compare_transverse_knots(first, second)
         with mock.patch.object(move_steps, 'MAX_PICTURE_WORDS', 3):
-            sections = describe_steps(first, second, comparison)
+            sections = without_origins(describe_steps(first, second, comparison))
         kinds = self.check_sections(first, transverse_pushoff(second), sections)
         self.assertEqual(kinds.count(Conjugation), 3)
         for section in sections[1:]:
@@ -916,6 +930,302 @@ class TestShownPictures(unittest.TestCase):
         self.assertEqual(PlatPicture(4, (0, 1)).crossings, ((1, 2, 1), (1, 3, 1)))
 
 
+LINKS = json.loads((Path(ll.__file__).with_name('data') / 'links.json').read_text(encoding='utf-8'))
+
+
+def menu_plat(name):
+    return ll.PlatDiagram(LINKS[name]['n_strands'], LINKS[name]['front_crossings'], lazy_disks=True)
+
+
+def section_named(sections, name):
+    found, = (section for section in sections if section.name == name)
+    return found
+
+
+def edge_names(section):
+    """The names of the columns and rows of all grids in a section."""
+    pictures = [picture for _, picture in section.pictures]
+    pictures += [picture for step in section.steps for picture in (step.before, step.after)]
+    grids = [getattr(picture, 'grid', None) if isinstance(picture, ShownGrid) else picture for picture in pictures]
+    return {name for grid in grids if isinstance(grid, GridPicture) for name in (*grid.columns, *grid.rows)}
+
+
+class TestBeforeTheFirstMove(GridChecks):
+    """The sections that show how a plat becomes a grid, this a smaller one, and a grid a braid."""
+
+    def check_plat(self, section, plat, places):
+        (_, picture), (_, front), (_, grid) = section.pictures
+        self.assertEqual(picture, PlatPicture(plat.n_strands, tuple(plat.front_crossings)))
+        self.assertEqual((front.view, grid.view, front.grid, grid.grid.grid),
+                         ('front', 'grid', grid.grid, knot_grid(plat)))
+        self.assertEqual((front.numbers, grid.numbers), (places, places))
+
+    def check_braid(self, section, grid, letters, split_rows, given):
+        (_, shown), (_, braid) = section.pictures
+        self.assertEqual((shown.grid.grid, shown.split_rows, shown.split), (grid, split_rows, True))
+        self.assertEqual(present_letters(*grid), letters)
+        self.assertEqual((braid.braid, braid.n_strands), (given, len(split_rows)))
+        place, blocks = 1, []
+        for column, word in enumerate(letters, 1):
+            if word:
+                blocks.append(Mark(str(column), tuple(range(place, place + len(word)))))
+            place += len(word)
+        self.assertEqual(braid.marks, tuple(blocks))
+
+    def test_grid_of_ng_and_thurston(self):
+        """Ng and Thurston, Figures 1 and 5."""
+        grid = diagram(NT_GRID.grid)
+        braid = Braid(3, (-2, 1, 2, 2, 1, 1))
+        _, section, *_ = describe_steps(grid, braid, compare_transverse_knots(grid, braid))
+        self.assertEqual(section.name, 'The braid of the first grid')
+        self.check_braid(section, NT_GRID.grid, ((-2,), (1, 2), (), (2,), (), (1,), (1,)), (1, 3, 5), braid)
+        self.assertEqual(section.pictures[1][1].marks, (
+            Mark('1', (1,)), Mark('2', (2, 3)), Mark('4', (4,)), Mark('6', (5,)), Mark('7', (6,))))
+        self.assertIn('Some columns pass over no row', section.text[-1])
+
+    def test_trefoil_plat(self):
+        """The grid of this plat is not made smaller, so there is no section for that."""
+        plat = ll.PlatDiagram(4, [1, 1, 1], lazy_disks=True)
+        sections = describe_steps(plat, plat, compare_transverse_knots(plat, plat))
+        self.assertEqual(names_and_steps(sections), [
+            ('The two braids', 0), ('The first plat as a grid', 0), ('The braid of the first plat', 0),
+            ('The second plat as a grid', 0), ('The braid of the second plat', 0)])
+        for shown, braid in (sections[1:3], sections[3:]):
+            self.check_plat(shown, plat, ((2, 4), (3, 3), (4, 2)))
+            self.check_braid(braid, ((4, 3, 2, 1, 5), (1, 5, 4, 3, 2)), ((1, 2), (), (), (), (1, 2)), (2, 3, 4),
+                             transverse_pushoff(plat))
+
+    def test_figure_eight_plats(self):
+        places = (2, 6), (2, 5), (3, 3), (4, 6), (5, 4), (5, 3), (6, 2)
+        sections = describe_steps(*FIGURE_EIGHT_PLATS, compare_transverse_knots(*FIGURE_EIGHT_PLATS))
+        self.assertEqual(names_and_steps(sections), [
+            ('The two braids', 0),
+            ('The first plat as a grid', 0), ('A smaller grid of the first plat', 3),
+            ('The braid of the first plat', 0),
+            ('The second plat as a grid', 0), ('A smaller grid of the second plat', 5),
+            ('The braid of the second plat', 0), ('Conjugation', 1)])
+        for (shown, smaller, braid), plat, grid, letters, split_rows in (
+                (sections[1:4], FIGURE_EIGHT_PLATS[0], ((1, 4, 3, 5, 6, 2), (3, 2, 6, 1, 4, 5)),
+                 ((), (2,), (-1,), (2,), (), (-1,)), (1, 4, 5)),
+                (sections[4:7], FIGURE_EIGHT_PLATS[1], ((5, 4, 2, 3, 6, 1), (3, 6, 5, 1, 2, 4)),
+                 ((1,), (), (-2,), (), (1,), (-2,)), (2, 4, 5))):
+            self.check_plat(shown, plat, places)
+            self.check_section(smaller)
+            self.check_ends(smaller, knot_grid(plat), grid)
+            self.assertEqual(smaller.goal, ('Goal: the smaller grid', braid.pictures[0][1].grid))
+            self.check_braid(braid, grid, letters, split_rows, transverse_pushoff(plat))
+        sections = describe_steps(*FIGURE_EIGHT_PLATS, compare_legendrian_knots(*FIGURE_EIGHT_PLATS))
+        self.assertEqual(names_and_steps(sections), [
+            ('The two grids', 0), ('The first plat as a grid', 0), ('The second plat as a grid', 0),
+            ('From the first grid to the second', 31)])
+        for section, plat in zip(sections[1:3], FIGURE_EIGHT_PLATS, strict=True):
+            self.check_plat(section, plat, places)
+
+    def test_10_132(self):
+        """The plat m10_132_nv, and the grid that it becomes given as a grid. This one is not made smaller."""
+        plat = menu_plat('m10_132_nv')
+        X, O = (9, 7, 4, 11, 10, 2, 12, 3, 1, 8, 5, 6), (10, 11, 9, 8, 5, 12, 6, 7, 4, 1, 2, 3)
+        grid = diagram((X, O))
+        sections = describe_steps(grid, plat, compare_transverse_knots(grid, plat))
+        self.assertEqual(names_and_steps(sections), [
+            ('The two braids', 0), ('The braid of the first grid', 0), ('The second plat as a grid', 0),
+            ('A smaller grid of the second plat', 16), ('The braid of the second plat', 0), ('Conjugation', 15)])
+        _, of_grid, _, smaller, of_plat, _ = sections
+        self.check_section(smaller)
+        self.check_braid(of_plat, ((7, 6, 8, 9, 5, 2, 3, 4, 1), (5, 2, 3, 4, 1, 8, 9, 7, 6)),
+                         ((3,), (3,), (2,), (1,), (1, 2, 3), (-2, -1), (-2, -1), (), ()), (6, 7, 8, 9),
+                         transverse_pushoff(plat))
+        self.check_braid(of_grid, (X, O), present_letters(X, O), (1, 2, 3, 4, 7, 9), transverse_pushoff(grid))
+
+    def test_a_shorter_braid(self):
+        plat = menu_plat('K14n21563')
+        braid = transverse_pushoff(plat)
+        sections = describe_steps(plat, braid, compare_transverse_knots(plat, braid))
+        self.assertEqual([section.name for section in sections], [
+            'The two braids', 'The first plat as a grid', 'A smaller grid of the first plat',
+            'The braid of the first plat'])
+        picture = sections[-1].pictures[1][1]
+        self.assertEqual((picture.n_strands, len(picture.word)), (5, 24))
+        self.assertIn('The comparison starts at a shorter braid, which has 5 strands and 22 crossings.',
+                      sections[-1].text)
+        self.assertEqual(sections[0].pictures[0][1].braid, braid.shortened())
+
+    def test_9_42_plats(self):
+        """The plan and the last page are those of the two grids alone, but for the sentence about the plats."""
+        comparison = compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)
+        sections = describe_steps(*README_PLATS, comparison)
+        self.assertEqual(names_and_steps(sections), [
+            ('The question and the plan', 0), ('The first plat as a grid', 0), ('The second plat as a grid', 0),
+            ('From the first grid to A', 31), ('From the second grid to B', 46), ('From A to B', 12),
+            ('Why the knots are different', 0)])
+        grids = [diagram(knot_grid(plat)) for plat in README_PLATS]
+        alone = describe_steps(*grids, comparison)
+        plan, *moves = without_origins(sections)
+        self.assertEqual((plan.pictures, plan.routes, moves), (alone[0].pictures, alone[0].routes, list(alone[1:])))
+        self.assertEqual([line for line in plan.text if 'was turned into the grid' not in line], list(alone[0].text))
+
+    def test_no_crossings(self):
+        """An unknot on a grid of size 2: pictures, no blocks, and a sentence."""
+        grid, plat = GridDiagram.from_xo([1, 2], [2, 1]), ll.PlatDiagram(2, [], lazy_disks=True)
+        sections = describe_steps(grid, plat, compare_transverse_knots(grid, plat))
+        self.assertEqual([section.name for section in sections], [
+            'The two braids', 'The braid of the first grid', 'The second plat as a grid',
+            'The braid of the second plat'])
+        for section in (sections[1], sections[3]):
+            self.assertEqual((section.pictures[1][1].word, section.pictures[1][1].marks), ((), ()))
+            self.assertIn('the braid has no crossings', section.text[-1])
+        self.assertIn('They have no crossings.', sections[2].text[0])
+
+    def test_braids_and_links_have_none(self):
+        links = [diagram(((1, 2, 3, 4), (3, 4, 1, 2)))] * 2
+        for pair, compare in ((FLYPE_PAIR, compare_transverse_knots), (SAME_BRAID, compare_transverse_knots),
+                              (links, compare_transverse_links), (FIGURE_EIGHT_PLATS, compare_transverse_links)):
+            sections = describe_steps(*pair, compare(*pair))
+            self.assertFalse([section.name for section in sections if is_before_the_moves(section)])
+
+    def test_sentences(self):
+        """Each section names its source."""
+        sections = describe_steps(*FIGURE_EIGHT_PLATS, compare_transverse_knots(*FIGURE_EIGHT_PLATS))
+        for section, source in zip(sections[1:4], (
+                'arXiv:math/0611841, proof of Proposition 4.4', 'arXiv:1810.06460v4, Theorem 4.1',
+                'arXiv:0812.3665v2, Section 2.4'), strict=True):
+            self.assertIn(source, ' '.join(section.text))
+
+    # ---- the names of the edges ----
+
+    def test_names_of_legendrian_plats(self):
+        """The grids of the plats have the names that they have on the first page. In a 'same' answer those of the
+        second one are carried over from the first one, so an edge can be followed from one to the other."""
+        comparisons = (compare_legendrian_knots(*FIGURE_EIGHT_PLATS), FIGURE_EIGHT_PLATS), (
+            compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1), README_PLATS)
+        for comparison, plats in comparisons:
+            sections = describe_steps(*plats, comparison)
+            first_page = dict(sections[0].pictures)
+            for which in ('first', 'second'):
+                section = section_named(sections, f'The {which} plat as a grid')
+                for _, shown in section.pictures[1:]:
+                    self.assertEqual(shown.grid, first_page[f'The {which} grid'])
+        sections = describe_steps(*FIGURE_EIGHT_PLATS, comparisons[0][0])
+        _, first, second, moves = sections
+        (start, end) = first.pictures[2][1].grid, second.pictures[2][1].grid
+        self.assertEqual((start, end), (without_marks(moves.steps[0].before), without_marks(moves.steps[-1].after)))
+        self.assertTrue(set(start.columns) & set(end.columns) and set(start.rows) & set(end.rows))
+
+    def test_names_of_two_transverse_diagrams(self):
+        """No edge of the second diagram has the name of an edge of the first one."""
+        grid = diagram(knot_grid(FIGURE_EIGHT_PLATS[1]))
+        for pair in (FIGURE_EIGHT_PLATS, (FIGURE_EIGHT_PLATS[0], grid), (grid, FIGURE_EIGHT_PLATS[0]), (grid, grid)):
+            sections = [section for section in describe_steps(*pair, compare_transverse_knots(*pair))
+                        if is_before_the_moves(section)]
+            first, second = (set().union(*(edge_names(section) for section in sections if f' {which} ' in section.name))
+                             for which in ('first', 'second'))
+            self.assertTrue(first and second)
+            self.assertFalse(first & second)
+
+    def test_names_of_one_transverse_diagram(self):
+        """From the grid of a plat through the smaller grid to the one with split rows, the edges keep their names."""
+        sections = describe_steps(*FIGURE_EIGHT_PLATS, compare_transverse_knots(*FIGURE_EIGHT_PLATS))
+        for plat, smaller, braid in (sections[1:4], sections[4:7]):
+            self.assertEqual(plat.pictures[2][1].grid, without_marks(smaller.steps[0].before))
+            self.assertEqual(without_marks(smaller.steps[-1].after), braid.pictures[0][1].grid)
+            self.check_names(smaller)
+
+    # ---- pictures that would be wrong ----
+
+    def test_numbers_at_other_crossings(self):
+        """The points are right, and two crossings of the plat have each other's numbers."""
+        right = move_steps.plat_grid_with_crossings
+        for plat, swapped in ((ll.PlatDiagram(4, [1, 1, 1], lazy_disks=True), (0, 2)), (FIGURE_EIGHT_PLATS[0], (0, 1))):
+            grid, places = right(plat.n_strands, plat.front_crossings)
+            points = list(places)
+            i, j = swapped
+            points[i], points[j] = points[j], points[i]
+            picture = PlatPicture(plat.n_strands, tuple(plat.front_crossings))
+            shown = ShownGrid(drawn(*knot_grid(plat)), 'grid', places)
+            move_steps._check_numbers(picture, shown, [False])
+            upside_down = tuple((column, len(shown.grid.X) + 1 - row) for column, row in places)
+            for wrong in (tuple(points), places[:-1], (*places[:-1], places[0]), upside_down):
+                with self.subTest(wrong=wrong), self.assertRaisesRegex(RuntimeError, 'the numbers'):
+                    move_steps._check_numbers(picture, replace(shown, numbers=wrong), [False])
+            # The names of the points in the check of the conversion itself
+            left, right_cusps = ({point: k for k, point in enumerate(sorted(
+                v for component in grid.components for i, v in enumerate(component)
+                if grid.corner_type(0, i) == kind))} for kind in ('NW', 'SE'))
+            meetings = {numbers: grid_diagrams._grid_meetings(
+                grid, {(c - 1, len(shown.grid.X) - r): k for k, (c, r) in enumerate(numbers)}, left, right_cusps)[0]
+                for numbers in (places, tuple(points))}
+            expected = grid_diagrams._plat_meetings(plat.n_strands, plat.front_crossings, [False])[0]
+            over_and_under = {numbers: grid_diagrams._from_least([m for m in found if 'cusp' not in m[0]])
+                              for numbers, found in meetings.items()}
+            wanted = grid_diagrams._from_least([m for m in expected if 'cusp' not in m[0]])
+            self.assertEqual(over_and_under[places], wanted)
+            self.assertNotEqual(over_and_under[tuple(points)], wanted)
+            with (mock.patch.object(move_steps, 'plat_grid_with_crossings', lambda *_, p=tuple(points): (grid, p)),
+                  self.assertRaisesRegex(RuntimeError, 'the numbers')):
+                describe_steps(plat, plat, compare_legendrian_knots(plat, plat))
+
+    def test_a_letter_under_another_column(self):
+        """A letter that moves from the end of a column to the next one leaves the word as it is."""
+        grid, braid = diagram(NT_GRID.grid), Braid(3, (-2, 1, 2, 2, 1, 1))
+        comparison = compare_transverse_knots(grid, braid)
+        right = ((-2,), (1, 2), (), (2,), (), (1,), (1,))
+        self.assertEqual(move_steps.grid_braid_columns(NT_GRID.grid), (3, right))
+        for wrong in (((-2,), (1,), (2,), (2,), (), (1,), (1,)),    # letter 2 from column 2 to column 3
+                      ((-2, 1), (2,), (), (2,), (), (1,), (1,)), ((-2,), (1, 2), (), (2,), (1,), (), (1,))):
+            self.assertEqual([k for word in wrong for k in word], list(braid.word))
+            with (self.subTest(wrong=wrong),
+                  mock.patch.object(move_steps, 'grid_braid_columns', lambda _, w=wrong: (3, w)),
+                  self.assertRaisesRegex(RuntimeError, 'the columns give the letters')):
+                describe_steps(grid, braid, comparison)
+
+    def test_check_of_the_columns(self):
+        """The module's check of the letters of each column, against the way that is written out in the tests."""
+        for grid in random_knot_grids(81, 200):
+            letters = present_letters(*grid)
+            n_split = sum(grid.X.index(r) < grid.O.index(r) for r in grid.X)
+            self.assertEqual(grid_braid_columns(grid), (n_split, letters))
+            word = tuple(k for column in letters for k in column)
+            shown = ShownGrid(drawn(*grid), 'grid', split=True)
+            braid = Braid(len(shown.split_rows), word)
+            place, blocks = 1, []
+            for column, letters_here in enumerate(letters, 1):
+                if letters_here:
+                    blocks.append(Mark(str(column), tuple(range(place, place + len(letters_here)))))
+                place += len(letters_here)
+            picture = BraidPicture(braid.n_strands, word, braid.strand_components, tuple(blocks))
+            move_steps._check_columns(shown, picture, letters, braid)
+            wrong = [(picture, tuple(moved), braid) for moved in self.with_a_letter_moved(letters)]
+            if blocks:
+                later = blocks[0]._replace(places=tuple(place + 1 for place in blocks[0].places))
+                wrong += [(replace(picture, marks=(later, *blocks[1:])), letters, braid),
+                          (replace(picture, marks=(blocks[0]._replace(label='0'), *blocks[1:])), letters, braid),
+                          (picture, letters, Braid(braid.n_strands, word[1:]))]
+            for changed in wrong:
+                with self.assertRaises(RuntimeError, msg=(grid, changed)):
+                    move_steps._check_columns(shown, *changed)
+
+    @staticmethod
+    def with_a_letter_moved(letters):
+        """The letters of the columns with the last letter of one of them put at the start of the next one."""
+        for i, (here, after) in enumerate(pairwise(letters)):
+            if here:
+                yield (*letters[:i], here[:-1], (here[-1], *after), *letters[i + 2:])
+
+    def test_another_smaller_grid(self):
+        """The steps must end at the grid whose braid was compared."""
+        plat = FIGURE_EIGHT_PLATS[0]
+        comparison = compare_transverse_knots(plat, plat)
+        start = drawn(*knot_grid(plat))
+        reduction = move_steps.reduce_grid(start.grid, 10_000)
+        less = reduction._replace(grid=start.grid, links=())
+        other = Braid(3, (1, 2, 1, 2))
+        with self.assertRaisesRegex(RuntimeError, 'whose braid is not'):
+            move_steps._smaller_section('first', start, other, 7)
+        with (mock.patch.object(move_steps, 'reduce_grid', lambda *_: less),
+              self.assertRaisesRegex(RuntimeError, 'whose braid is not')):
+            describe_steps(plat, plat, comparison)
+
+
 class ReadPage(PageReader):
     """The page that save_steps writes, with its data."""
 
@@ -930,9 +1240,14 @@ class ReadPage(PageReader):
 
 def picture_from(data):
     """The picture that the data of the page describes."""
+    if data['kind'] == 'plat':
+        return PlatPicture(data['strands'], tuple(data['places']))
     if data['kind'] == 'grid':
         parts = data['X'], data['O'], data['columns'], data['rows'], data['marked']['column'], data['marked']['row']
-        return GridPicture(*map(tuple, parts))
+        grid = GridPicture(*map(tuple, parts))
+        if 'view' not in data:
+            return grid
+        return ShownGrid(grid, data['view'], tuple(map(tuple, data['numbers'])), data['splitRows'] is not None)
     return BraidPicture(data['strands'], tuple(data['word']), tuple(data['components']),
                         tuple(Mark(mark['label'], tuple(mark['places'])) for mark in data['marks']))
 
@@ -962,6 +1277,7 @@ class TestPage(unittest.TestCase):
     def answers(self):
         """Diagrams with their comparisons, one for each kind of page."""
         links = Braid(3, (2, 1, 1, 2)), Braid(3, (1, 1, 2, 2))
+        unknots = GridDiagram.from_xo([1, 2], [2, 1]), ll.PlatDiagram(2, [], lazy_disks=True)
         grids = [diagram(DS_GRIDS[name]) for name in ('9_45 2R', '9_45 1R')]    # A and B are the two grids
         trefoil = Braid(2, (1, 1, 1))
         return ((KNOT_9_42, REVERSE_9_42, compare_legendrian_knots(KNOT_9_42, REVERSE_9_42)),
@@ -969,7 +1285,10 @@ class TestPage(unittest.TestCase):
                 (BRAID_9_44, GRID_9_44, compare_transverse_knots(BRAID_9_44, GRID_9_44)),
                 (*FLYPE_PAIR, compare_transverse_knots(*FLYPE_PAIR)), (*links, compare_transverse_links(*links)),
                 (trefoil, trefoil, compare_transverse_knots(trefoil, trefoil)),
-                (*grids, compare_legendrian_knots(*grids, trivial_symmetry=True)))
+                (*grids, compare_legendrian_knots(*grids, trivial_symmetry=True)),
+                (*FIGURE_EIGHT_PLATS, compare_transverse_knots(*FIGURE_EIGHT_PLATS)),
+                (*FIGURE_EIGHT_PLATS, compare_legendrian_knots(*FIGURE_EIGHT_PLATS)),
+                (*unknots, compare_transverse_knots(*unknots)))
 
     def test_data(self):
         """The data in the page gives the sections back, and the numbers under the pictures are right."""
@@ -996,7 +1315,14 @@ class TestPage(unittest.TestCase):
                     self.check_numbers(picture, section.link_type)
 
     def check_numbers(self, data, link_type):
-        if data['kind'] == 'grid':
+        if data['kind'] == 'plat':
+            self.assertEqual(list(map(tuple, data['crossings'])), list(picture_from(data).crossings))
+        elif data.get('splitRows') is not None:
+            X, O = data['X'], data['O']
+            self.assertEqual(data['splitRows'], [r for r in range(1, len(X) + 1) if X.index(r) < O.index(r)])
+            columns = [column for column, _ in data['crossings']]
+            self.assertEqual([columns.count(c) for c in range(1, len(X) + 1)], list(map(len, present_letters(X, O))))
+        elif data['kind'] == 'grid':
             X, O = data['X'], data['O']
             grid = GridDiagram.from_xo(X, O)
             self.assertEqual(data['plus'], [grid.tb()[0], grid.rot()[0]])
@@ -1045,11 +1371,13 @@ class TestPage(unittest.TestCase):
                 'Two grids of the same Legendrian knot', 'Two grids of different Legendrian knots',
                 'Two braids of the same transverse knot', 'Two braids of different transverse knots',
                 'Two braids of the same transverse link', 'Two braids of the same transverse knot',
-                'Two grids of different Legendrian knots'), (
+                'Two grids of different Legendrian knots', 'Two braids of the same transverse knot',
+                'Two grids of the same Legendrian knot', 'Two braids of the same transverse knot'), (
                 'the same Legendrian knot.', 'symmetry group of the knot is trivial, as the user stated.',
                 'the same transverse knot.', 'different transverse knots of the same knot type.',
                 'the same transverse link.', 'the same transverse knot.',
-                'symmetry group of the knot is trivial, as the user stated.'), strict=True):
+                'symmetry group of the knot is trivial, as the user stated.', 'the same transverse knot.',
+                'the same Legendrian knot.', 'the same transverse knot.'), strict=True):
             data = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True)).data
             self.assertEqual(data['title'], title)
             self.assertIn(sentence, data['answer'])

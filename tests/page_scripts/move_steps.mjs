@@ -26,6 +26,7 @@ Object.assign(Element.prototype, {
   scrollIntoView() {},
   focus() {},
 });
+Object.defineProperty(Element.prototype, 'parentNode', {get() { return this.parent; }});
 
 const {elements, scripts} = JSON.parse(readFileSync(0, 'utf8'));
 let tick = null;    // what Play repeats
@@ -168,11 +169,11 @@ function checkPlat(svg, {strands: n, places}) {
 // Each number stands beside its crossing and further from all others
 function checkNumbers(svg, points) {
   const numbers = svg.querySelectorAll('.crossing');
-  assert.deepEqual(numbers.map((group) => group.querySelector('text').textContent), points.map((_, i) => String(i + 1)));
+  assert.deepEqual(numbers.map((group) => String(group.querySelector('text').textContent)), points.map((_, i) => String(i + 1)));
   numbers.forEach((group, i) => {
     const {cx, cy} = group.querySelector('circle').attributes;
     const away = points.map(([x, y]) => Math.hypot(x - cx, y - cy));
-    assert(away[i] < 14 && away.every((other, k) => k === i || other > away[i]), `the number ${i + 1} is not at its crossing`);
+    assert(away[i] < 14 && away.every((other, k) => k === i || other > away[i] + 3), `the number ${i + 1} is not at its crossing`);
   });
 }
 
@@ -374,7 +375,7 @@ function checkCrossings() {
   if (index < 0) return;
   const go = (i) => byId('list').fire('click', {target: byId('list').querySelectorAll('button')[i]});
   const followed = () => byId('stage').querySelectorAll('.followed').map((group) => group.textContent
-    || group.querySelector('text').textContent);
+    || String(group.querySelector('text')?.textContent));
   go(index);
   const svgs = drawingsIn('.pictures');
   byId('stage').fire('click', {target: svgs[0].querySelectorAll('.crossing')[1]});

@@ -445,8 +445,9 @@ function drawFront(grid, scale, section) {
   const highest = Math.min(...heights);
   const place = ([column, row]) => [(column + row + 1) * x, (row - column - highest + 1) * y];
   const strands = edgeStrands(edges, place, cornerPoints(edges));
+  // The next crossing above is 22 away, so a number is closer to its own one
   return frame(2 * n * x, (Math.max(...heights) - highest + 2) * y, `Legendrian front of the grid of size ${n}`, [], strands,
-               crossingNumbers(numbered(grid, place), section, [0, -11 * scale]));
+               crossingNumbers(numbered(grid, place), section, [0, -9 * scale]));
 }
 
 function gridSigns(grid, place, scale) {

@@ -55,7 +55,7 @@ from typing import Any, Literal, NamedTuple
 from .algebra.braid_moves import Word, _first_rotation, _neighbours, _rewritten, half_twist, inverse_word, turned
 from .algebra.three_braids import FlypeForm
 from .algebra.transverse_link_homology import labels_after
-from .grid_diagrams import GridDiagram
+from .grid_diagrams import GridDiagram, _from_least, _plat_meetings, plat_grid_with_crossings
 from .grid_equivalence import (
     Chain,
     Comparison,
@@ -65,6 +65,7 @@ from .grid_equivalence import (
     _classical,
     _reverse_columns,
     check_certificate,
+    reduce_grid,
 )
 from .grid_moves import (
     XO,
@@ -88,6 +89,7 @@ from .transverse import (
     _conjugated_by,
     check_braid_moves,
     compare_closed_3_braids,
+    grid_braid_columns,
     same_braid,
     transverse_pushoff,
 )
@@ -98,6 +100,7 @@ from .transverse_links import (
     transverse_link_pushoff,
 )
 
+MAX_PUSHOFF_GRIDS = 10_000    # max_grids of transverse_pushoff, for the smaller grid of a plat
 MAX_PICTURE_WORDS = 20_000    # the most cyclic words in the search for the single moves of one conjugation
 
 Diagram = Braid | GridDiagram | PlatDiagram
@@ -1107,6 +1110,179 @@ def _check_grid_section(section: Section, start: GridPicture, end: GridPicture) 
                 picture.rows), f"the step {step.move} marks an unknown edge")
 
 
+# ---- before the first move: plats, grids and their braids ----
+
+def _flips(plat: PlatDiagram) -> list[bool]:
+    """The flips with which PlatDiagram.to_grid orients the grid of a plat."""
+    return [knot['line_segments'][0].orientation == 'l' for knot in plat.knots]
+
+
+def _passes(shown: ShownGrid) -> list[tuple[str, int, int]]:
+    """How the knot of a grid goes through its crossings with numbers, in cyclic order: ('over' or 'under', number, 1
+    going to the right in the front or -1 going to the left). It starts at the X in column 1. Columns go from X to O and
+    pass over, and rows go from O to X. Right along a row and down a column is to the right in the front."""
+    X, O = shown.grid.grid
+    numbers = {point: number for number, point in enumerate(shown.numbers, 1)}
+    passes, column = [], 1
+    while True:
+        x, o = X[column - 1], O[column - 1]
+        down = 1 if o < x else -1
+        passes += [('over', numbers[column, row], down) for row in range(x, o, -down) if (column, row) in numbers]
+        end = X.index(o) + 1
+        right = 1 if end > column else -1
+        passes += [('under', numbers[c, o], right) for c in range(column, end, right) if (c, o) in numbers]
+        column = end
+        if column == 1:
+            return passes
+
+
+def _check_numbers(plat: PlatPicture, shown: ShownGrid, flips: Sequence[bool]) -> None:
+    """Raise RuntimeError unless the numbered points of a grid are exactly its crossings, one for each crossing of the
+    plat, and the knot goes through the crossings of the plat and of the grid in the same cyclic order and direction,
+    over or under in both."""
+    _require(len(shown.numbers) == len(plat.front_crossings) and sorted(shown.numbers) == sorted(shown.crossings),
+             f"the numbers {shown.numbers} are not at the crossings of {shown.grid.grid}")
+    meetings, = _plat_meetings(plat.n_strands, plat.front_crossings, flips)
+    in_plat = [(kind, number + 1, direction) for kind, number, direction in meetings if kind in ('over', 'under')]
+    in_grid = _passes(shown)
+    _require(len(in_grid) == len(in_plat) and (not in_plat or _from_least(in_grid) == _from_least(in_plat)),
+             f"the numbers {shown.numbers} are at other crossings of {shown.grid.grid} than those of the plat")
+
+
+def _column_letters(grid: XO) -> tuple[Word, ...]:
+    """The letters that each column gives to the braid of a grid, found from the rows that it crosses and not from a
+    list of strands as in grid_braid_columns. In column c, row r is present if it runs to the right over c, or if one of
+    the two pieces of a split row does. The strand in a present row with a present rows above it is in place a + 1, not
+    counting the strand of the column. So a column that goes down past this strand gives the letter a + 1, and one that
+    goes up gives -(a + 1)."""
+    X, O = grid
+    letters = []
+    for column, (start, end) in enumerate(zip(X, O, strict=True), 1):
+        present = [row for row in range(len(X), 0, -1) if row not in (start, end)
+                   and (O.index(row) + 1 < column < X.index(row) + 1
+                        or (X.index(row) < O.index(row) and not X.index(row) + 1 <= column <= O.index(row) + 1))]
+        places = [(row, place) for place, row in enumerate(present, 1)]
+        letters.append(tuple(place for row, place in places if end < row < start) if end < start else
+                       tuple(-place for row, place in reversed(places) if start < row < end))
+    return tuple(letters)
+
+
+def _check_columns(shown: ShownGrid, picture: BraidPicture, columns: Sequence[Word], given: Braid) -> None:
+    """Raise RuntimeError unless each column of a grid with split rows gives the letters in columns, the blocks of the
+    picture are these letters with the numbers of their columns, and all together are the braid that was given."""
+    _require(picture.n_strands == len(shown.split_rows), f"the braid has {picture.n_strands} strands and the grid has "
+             f"{len(shown.split_rows)} split rows")
+    found = _column_letters(shown.grid.grid)
+    _require(tuple(columns) == found, f"the columns give the letters {found} and not {tuple(columns)}")
+    _require(picture.braid == given and given.word == tuple(letter for word in columns for letter in word),
+             f"the columns give the braid {picture.braid} and not {given}")
+    places = [place for mark in picture.marks for place in mark.places]
+    _require(places == list(range(1, len(picture.word) + 1)) and [
+        (mark.label, tuple(picture.word[place - 1] for place in mark.places)) for mark in picture.marks] == [
+            (str(column), word) for column, word in enumerate(columns, 1) if word],
+        f"the blocks {picture.marks} are not the letters {tuple(columns)} of the columns")
+
+
+def _plat_section(which: str, plat: PlatDiagram, grid: GridPicture) -> Section:
+    """The front of a plat, the front of its grid and the grid, with the same numbers at their crossings."""
+    flips = _flips(plat)
+    made, numbers = plat_grid_with_crossings(plat.n_strands, plat.front_crossings, flips)
+    _require(made.to_xo() == (list(grid.X), list(grid.O)), f"{grid.grid} is not the grid of the {which} plat")
+    picture = PlatPicture(plat.n_strands, tuple(plat.front_crossings))
+    front, shown = ShownGrid(grid, 'front', numbers), ShownGrid(grid, 'grid', numbers)
+    _check_numbers(picture, shown, flips)
+    return Section(f'The {which} plat as a grid', (
+        f"These are the {which} plat, the front of its grid, and the grid. "
+        + ("A crossing has the same number in all three, counted from the left in the plat." if numbers else
+           "They have no crossings."),
+        f"The front of the grid is that of the plat, up to an isotopy of the plane that keeps it a front. So the knot "
+        f"is the same ({OSZT}, proof of Proposition 4.4)."),
+        pictures=((f'The {which} plat', picture), ('The front of its grid', front), ('Its grid', shown)))
+
+
+def _check_smaller(grid: GridPicture, given: Braid) -> None:
+    """Raise RuntimeError unless the smaller grid is the one whose braid was compared."""
+    n_strands, columns = grid_braid_columns(grid.grid)
+    _require((n_strands, tuple(letter for word in columns for letter in word)) == (given.n_strands, given.word),
+             f"the steps end at {grid.grid}, whose braid is not {given}")
+
+
+def _smaller_section(which: str, start: GridPicture, given: Braid, next_name: int
+                     ) -> tuple[tuple[Section, ...], GridPicture, int]:
+    """The steps from the grid of a plat to the smaller one from which transverse_pushoff reads the braid, the smaller
+    grid with the names that it has after them, and the next name that is free. There is no section if the grid of the
+    plat is not made smaller."""
+    reduction = reduce_grid(start.grid, MAX_PUSHOFF_GRIDS)
+    if not reduction.links:
+        _check_smaller(start, given)
+        return (), start, next_name
+    section, end, next_name = _grid_section(f'A smaller grid of the {which} plat', (
+        f"The program reads the braid from a smaller grid. These steps make the grid of the {which} plat smaller.",
+        f"Exchange moves and stabilizations of type I, done or undone, keep the Legendrian knot ({DYNNIKOV_SHASTIN}, "
+        f"Theorem 4.1)."), start, reduction.links, reduction.grid, 'the smaller grid', 'I', next_name)
+    _check_grid_section(section, start, end)
+    _check_smaller(end, given)
+    return (section,), end, next_name
+
+
+def _braid_section(which: str, kind: str, grid: GridPicture, given: Braid, shortened: Braid) -> Section:
+    """The grid with split rows, and its braid with a block for each column that gives letters."""
+    n_strands, columns = grid_braid_columns(grid.grid)
+    marks, place = [], 1
+    for column, word in enumerate(columns, 1):
+        if word:
+            marks.append(Mark(str(column), tuple(range(place, place + len(word)))))
+        place += len(word)
+    braid = Braid(n_strands, tuple(letter for word in columns for letter in word))
+    picture = BraidPicture(n_strands, braid.word, braid.strand_components, tuple(marks))
+    shown = ShownGrid(grid, 'grid', split=True)
+    _check_columns(shown, picture, columns, given)
+    if marks:
+        blocks = "Each block has the crossings of one column, with the number of the column."
+        if len(marks) < len(columns):
+            blocks += " Some columns pass over no row and have no block."
+    else:
+        blocks = "No column passes over a row, so the braid has no crossings."
+    text: tuple[str, ...] = (
+        "Each row that runs to the left is split into two pieces that run to the right. All rows pass under the "
+        "columns.",
+        f"This gives a braid, and its closure is the transverse pushoff of the knot ({NG_THURSTON}, Section 2.4). "
+        f"{blocks}")
+    if given != shortened:
+        text += (f"The comparison starts at a shorter braid, which has {_counted(shortened.n_strands, 'strand')} and "
+                 f"{_counted(len(shortened.word), 'crossing')}.",)
+    return Section(f'The braid of the {which} {kind}', text,
+                   pictures=(('The grid with split rows', shown), ('Its braid', picture)))
+
+
+def _legendrian_origins(diagrams: tuple[Diagram, Diagram], grids: tuple[GridPicture, GridPicture]
+                        ) -> tuple[Section, ...]:
+    """The sections before the first move for Legendrian knots: each plat with its grid, as the first page shows it."""
+    return tuple(_plat_section(which, diagram, grid)
+                 for which, diagram, grid in zip(('first', 'second'), diagrams, grids, strict=True)
+                 if isinstance(diagram, PlatDiagram))
+
+
+def _transverse_origins(diagrams: tuple[Diagram, Diagram], given: tuple[Braid, Braid], shortened: tuple[Braid, Braid]
+                        ) -> tuple[Section, ...]:
+    """The sections before the first move for transverse knots: how each plat becomes a grid and this a smaller one, and
+    how each grid becomes a braid. A diagram that is a braid has none. The edges of the second diagram have other names
+    than those of the first one."""
+    sections: list[Section] = []
+    next_name = 0
+    for which, diagram, braid, short in zip(('first', 'second'), diagrams, given, shortened, strict=True):
+        if isinstance(diagram, Braid):
+            continue
+        grid = _drawn(knot_grid(diagram), next_name)
+        next_name += grid.size
+        if isinstance(diagram, PlatDiagram):
+            sections.append(_plat_section(which, diagram, grid))
+            smaller, grid, next_name = _smaller_section(which, grid, braid, next_name)
+            sections += smaller
+        sections.append(_braid_section(which, _kind(diagram), grid, braid, short))
+    return tuple(sections)
+
+
 # ---- comparisons of Legendrian knots ----
 
 TO_A, TO_B, A_TO_B = 'From the first grid to A', 'From the second grid to B', 'From A to B'
@@ -1181,9 +1357,10 @@ def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison
                  "the steps miss A or B")
         sections = [to_a, to_b, a_to_b]
         _require(start.classical == end.classical, "tb or rot tells the knots apart, and Theorem 4.2 is not needed")
-        return _plan(origins, start, end, sections), *sections, _why_different(grid_a, grid_b, certificate)
+        return (_plan(origins, start, end, sections), *_legendrian_origins((first, second), (start, end)), *sections,
+                _why_different(grid_a, grid_b, certificate))
     return (Section('The two grids', origins, pictures=(('The first grid', start), ('The second grid', end))),
-            *sections)
+            *_legendrian_origins((first, second), (start, end)), *sections)
 
 
 def _plan(origins: tuple[str, ...], first: GridPicture, second: GridPicture, sections: Sequence[Section]) -> Section:
@@ -1368,8 +1545,9 @@ def _transverse_sections(first: Diagram, second: Diagram, comparison: Transverse
     if not sections:
         text += ("The two braids are the same, so there is no move to show." if start.word == end.word else
                  "The two words are words for the same braid, so there is no move to show.",)
+    before = () if is_link else _transverse_origins((first, second), (given[0], given[1]), braids)
     return (Section('The two braids', text, pictures=(('The first braid', start), ('The second braid', end))),
-            *sections)
+            *before, *sections)
 
 
 # ---- all steps of an answer ----
