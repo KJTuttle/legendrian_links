@@ -380,6 +380,18 @@ function checkCrossings() {
   const svgs = drawingsIn('.pictures');
   byId('stage').fire('click', {target: svgs[0].querySelectorAll('.crossing')[1]});
   assert.deepEqual(followed(), ['2', '2', '2']);
+  // The filled circle is behind the strands and the number in front of them
+  for (const svg of drawingsIn('.pictures')) {
+    const parts = [...svg.all()];
+    const circles = svg.querySelectorAll('.under-number');
+    const strands = svg.querySelectorAll('.strand').map((group) => parts.indexOf(group));
+    assert.deepEqual(circles.map((circle) => circle.classes.has('chosen')), circles.map((_, i) => i === 1));
+    assert(circles.every((circle) => parts.indexOf(circle) < Math.min(...strands)));
+    const numbers = svg.querySelectorAll('.crossing');
+    assert(numbers.every((group) => parts.indexOf(group) > Math.max(...strands)));
+    numbers.forEach((group, i) => ['cx', 'cy', 'r'].forEach((name) => (
+      assert.equal(group.querySelector('circle').attributes[name], circles[i].attributes[name]))));
+  }
   go(0);
   go(index);
   assert.deepEqual(followed(), ['2', '2', '2']);

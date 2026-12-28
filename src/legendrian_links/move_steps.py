@@ -1554,8 +1554,8 @@ def _transverse_sections(first: Diagram, second: Diagram, comparison: Transverse
         _require(end._numbers() == dict(enumerate(comparison.order)), "the components do not go where the answer says")
         text += (_component_text(start, end),)
     if not sections:
-        text += ("The two braids are the same, so there is no move to show." if start.word == end.word else
-                 "The two words are words for the same braid, so there is no move to show.",)
+        text += (("The two braids are the same" if start.word == end.word else
+                  "The two words are words for the same braid") + ", so there is no move between them to show.",)
     before = () if is_link else _transverse_origins((first, second), (given[0], given[1]), braids)
     return (Section('The two braids', text, pictures=(('The first braid', start), ('The second braid', end))),
             *before, *sections)

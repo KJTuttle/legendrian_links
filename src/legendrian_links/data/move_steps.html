@@ -130,11 +130,12 @@ svg .block { fill: var(--mark); stroke: var(--mark-edge); stroke-width: 1.6; }
 svg .block-label { fill: var(--ink); font-size: 14px; font-weight: 700; }
 svg .sign { stroke: var(--ink); stroke-width: 2; fill: var(--paper); pointer-events: none; }
 .pick { cursor: pointer; outline: none; }
+.under-number { fill: none; stroke-width: 1.6; }
+.under-number.chosen { fill: var(--mark); stroke: var(--mark-edge); }
 .crossing circle { fill: transparent; stroke: transparent; stroke-width: 1.6; }
 .crossing text { fill: var(--ink); font-size: 12px; font-weight: 700; }
 .crossing:hover circle { stroke: var(--soft); }
 .crossing:focus-visible circle { stroke: var(--followed); stroke-dasharray: 3 2; }
-.crossing.followed circle { fill: var(--mark); stroke: var(--mark-edge); }
 .crossing.followed:focus-visible circle { stroke-width: 3; }
 .strand { --colour: var(--strand); }
 .strand path { fill: none; stroke-linejoin: round; }
@@ -298,17 +299,19 @@ function text(content, x, y, attributes = {}) {
   return made;
 }
 
-// The numbers 1, 2, ... of the crossings at these points. right and down lead from a crossing to its number
+// The numbers 1, 2, ... of the crossings at these points. right and down lead from a crossing to its number. The numbers
+// go in front of the strands, and the circle that fills behind a chosen number goes under them, so that it hides nothing
 function crossingNumbers(points, section, [right, down]) {
-  return points.map(([x, y], i) => {
+  const places = points.map(([x, y], i) => ({cx: x + right, cy: y + down, r: 9, key: `crossing ${section} ${i + 1}`}));
+  const behind = places.map(({key, ...circle}) => drawing('circle', {class: 'under-number', 'data-key': key, ...circle}));
+  const above = places.map(({key, ...circle}, i) => {
     const label = `Crossing ${i + 1}`;
     const tooltip = drawing('title');
     tooltip.textContent = label;
-    const [cx, cy] = [x + right, y + down];
-    return drawing('g', {
-      class: 'pick crossing', 'data-key': `crossing ${section} ${i + 1}`, tabindex: -1, role: 'button', 'aria-label': label,
-    }, tooltip, drawing('circle', {cx, cy, r: 9}), text(i + 1, cx, cy + 4));
+    return drawing('g', {class: 'pick crossing', 'data-key': key, tabindex: -1, role: 'button', 'aria-label': label},
+                   tooltip, drawing('circle', circle), text(i + 1, circle.cx, circle.cy + 4));
   });
+  return {behind, above};
 }
 
 // The strands come after the marks, so that they lie on them. The first one can be reached with the Tab key
@@ -446,8 +449,9 @@ function drawFront(grid, scale, section) {
   const place = ([column, row]) => [(column + row + 1) * x, (row - column - highest + 1) * y];
   const strands = edgeStrands(edges, place, cornerPoints(edges));
   // The next crossing above is 22 away, so a number is closer to its own one
-  return frame(2 * n * x, (Math.max(...heights) - highest + 2) * y, `Legendrian front of the grid of size ${n}`, [], strands,
-               crossingNumbers(numbered(grid, place), section, [0, -9 * scale]));
+  const {behind, above} = crossingNumbers(numbered(grid, place), section, [0, -9 * scale]);
+  return frame(2 * n * x, (Math.max(...heights) - highest + 2) * y, `Legendrian front of the grid of size ${n}`, behind,
+               strands, above);
 }
 
 function gridSigns(grid, place, scale) {
@@ -487,9 +491,9 @@ function drawGrid(grid, scale, section) {
     `M${left + i * cell} ${top}v${n * cell}M${left} ${top + i * cell}h${n * cell}`)).join('');
   const behind = [...gridBands(grid, cell, left, top), drawing('path', {class: 'cells', d: lines})];
   if (numbers) behind.push(...gridNumbers(n, cell, left, top));
-  return frame(left + n * cell + 4, top + n * cell + below, `Grid of size ${n}`, behind,
-               edgeStrands(gridEdges(grid), place, null),
-               [...gridSigns(grid, place, scale), ...crossingNumbers(numbered(grid, place), section, [0.42 * cell, -0.3 * cell])]);
+  const crossings = crossingNumbers(numbered(grid, place), section, [0.42 * cell, -0.3 * cell]);
+  return frame(left + n * cell + 4, top + n * cell + below, `Grid of size ${n}`, [...behind, ...crossings.behind],
+               edgeStrands(gridEdges(grid), place, null), [...gridSigns(grid, place, scale), ...crossings.above]);
 }
 
 
@@ -599,8 +603,8 @@ function drawPlat(plat, scale, keyStart, section) {
   }));
   const points = plat.places.map((place, j) => [left + (j + 0.5) * width, y(place + 0.5)]);
   const label = `Plat with ${counted(plat.strands, 'strand')} and ${counted(points.length, 'crossing')}`;
-  return frame(right + left, y(plat.strands - 1) + top, label, [], strands,
-               crossingNumbers(points, section, [0, -17 * scale]));
+  const {behind, above} = crossingNumbers(points, section, [0, -17 * scale]);
+  return frame(right + left, y(plat.strands - 1) + top, label, behind, strands, above);
 }
 
 
@@ -854,6 +858,9 @@ function showFollowed() {
     const isFollowed = group.dataset.key === followed;
     group.classList.toggle('followed', isFollowed);
     group.setAttribute('aria-pressed', isFollowed);
+  }
+  for (const circle of byId('stage').querySelectorAll('.under-number')) {
+    circle.classList.toggle('chosen', circle.dataset.key === followed);
   }
   for (const figure of byId('stage').querySelectorAll('figure')) {
     const gone = figure.querySelector('.gone');    // only grids have it

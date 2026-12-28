@@ -675,7 +675,7 @@ class TestBraidSteps(BraidChecks):
                 self.assertEqual(len(sections), 1)
                 self.assertEqual([picture.braid for _, picture in sections[0].pictures], [first, second])
                 self.assertIn(sentence, sections[0].text[-1])
-                self.assertIn('no move to show', sections[0].text[-1])
+                self.assertIn('no move between them to show', sections[0].text[-1])
 
     def test_shortened_braid(self):
         """The words of the braid that was given and of the shortened one are both in the first section."""
