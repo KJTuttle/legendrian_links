@@ -53,9 +53,11 @@ from legendrian_links.move_steps import (
     FlypeMove,
     GridPicture,
     Mark,
+    PlatPicture,
     Relation,
     Rewriting,
     Shift,
+    ShownGrid,
     Slide,
     Stabilization,
     Turn,
@@ -82,7 +84,7 @@ from legendrian_links.transverse_links import (
 )
 from test_grid_equivalence import DS_GRIDS
 from test_page_scripts import NODE, PageReader
-from test_transverse import NG_GRIDS, NG_KNOTS
+from test_transverse import NG_GRIDS, NG_KNOTS, present_letters, random_knot_grids
 
 
 def diagram(grid):
@@ -878,6 +880,40 @@ class TestNgTable(BraidChecks):
                 self.check_sections(braid, pushoff, describe_steps(braid, pushoff, comparison))
                 n_chains += 1
         self.assertGreater(n_chains, 15)
+
+
+def drawn(X, O):
+    """A grid with the names 0, 1, ... for its columns and its rows."""
+    return GridPicture(tuple(X), tuple(O), tuple(range(len(X))), tuple(range(len(X))))
+
+
+NT_GRID = drawn((1, 5, 4, 3, 2, 7, 6), (4, 2, 7, 1, 6, 5, 3))    # Ng and Thurston, arXiv:0812.3665v2, Figure 1
+
+
+class TestShownPictures(unittest.TestCase):
+    """The pictures of what comes before the first move."""
+
+    def test_split_rows(self):
+        shown = ShownGrid(NT_GRID, 'grid', split=True)
+        self.assertEqual(shown.split_rows, (1, 3, 5))
+        self.assertEqual(ShownGrid(NT_GRID, 'grid').split_rows, ())
+        self.assertEqual(ShownGrid(NT_GRID, 'grid').crossings, NT_GRID.crossings)
+        for options in ({'view': 'front', 'split': True}, {'view': 'grid', 'split': True, 'numbers': ((1, 2),)}):
+            with self.assertRaises(ValueError):
+                ShownGrid(NT_GRID, **options)
+
+    def test_crossings_with_split_rows(self):
+        """Each column crosses as many pieces as it gives letters to the braid."""
+        for grid in random_knot_grids(5, 60):
+            shown = ShownGrid(drawn(*grid), 'grid', split=True)
+            columns = [column for column, _ in shown.crossings]
+            self.assertEqual([columns.count(c) for c in range(1, len(grid.X) + 1)],
+                             list(map(len, present_letters(*grid))))
+
+    def test_strands_of_a_plat(self):
+        """The strand that goes down to the right passes over."""
+        self.assertEqual(PlatPicture(4, (1, 1, 1)).crossings, ((2, 3, 2), (3, 2, 3), (2, 3, 2)))
+        self.assertEqual(PlatPicture(4, (0, 1)).crossings, ((1, 2, 1), (1, 3, 1)))
 
 
 class ReadPage(PageReader):

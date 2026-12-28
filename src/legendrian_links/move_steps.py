@@ -211,6 +211,62 @@ class BraidPicture:
 Picture = GridPicture | BraidPicture
 
 
+@dataclass(frozen=True)
+class PlatPicture:
+    """The front of a plat as it is drawn, as in PlatDiagram: strands are numbered from 0 at the top, the entry i of
+    front_crossings crosses the strands in places i and i + 1, and places 2j and 2j + 1 are joined by a cusp at both
+    ends. The crossings have the numbers 1, 2, ... from the left."""
+    n_strands: int
+    front_crossings: tuple[int, ...]
+
+    @cached_property
+    def crossings(self) -> tuple[Crossing, ...]:
+        """The two strands of each crossing, by their places at the left cusps, counted from 1. In a front the strand
+        that goes down to the right passes over, as for sigma_(i + 1) in a braid."""
+        return BraidPicture(self.n_strands, tuple(i + 1 for i in self.front_crossings), ()).crossings
+
+
+@dataclass(frozen=True)
+class ShownGrid:
+    """A grid that is always drawn in one view: as a grid or as its Legendrian front.
+
+    numbers has the (column, row) of the crossings 1, 2, ..., and is empty if they have no numbers. With split, each
+    row whose X is to the left of its O is drawn as two pieces that run to the right, one from the O to the right edge
+    and one from the left edge to the X. All pieces pass under the columns (NT, Section 2.4)."""
+    grid: GridPicture
+    view: Literal['grid', 'front']
+    numbers: tuple[tuple[int, int], ...] = ()
+    split: bool = False
+
+    def __post_init__(self) -> None:
+        if self.split and (self.view != 'grid' or self.numbers):
+            raise ValueError("Only a grid that is drawn as a grid and without numbers can have split rows")
+
+    @cached_property
+    def split_rows(self) -> tuple[int, ...]:
+        """The rows, counted from the bottom, that are split. There is one strand of the braid for each."""
+        X, O = self.grid.grid
+        return tuple(row for row in range(1, len(X) + 1) if X.index(row) < O.index(row)) if self.split else ()
+
+    @cached_property
+    def crossings(self) -> tuple[tuple[int, int], ...]:
+        """The (column, row) of each crossing that is drawn. A column crosses the rows between its two ends that have a
+        piece there."""
+        if not self.split:
+            return self.grid.crossings
+        X, O = self.grid.grid
+        found = []
+        for column, ends in enumerate(zip(X, O, strict=True), 1):
+            for row in range(min(ends) + 1, max(ends)):
+                x, o = X.index(row) + 1, O.index(row) + 1
+                if o < column < x or (x < o and not x <= column <= o):
+                    found.append((column, row))
+        return tuple(found)
+
+
+Shown = Picture | PlatPicture | ShownGrid
+
+
 def _plain(picture: Picture) -> Picture:
     """The picture without marks."""
     if isinstance(picture, GridPicture):
@@ -335,7 +391,8 @@ class Step:
 @dataclass(frozen=True)
 class Section:
     """Steps that belong together: each starts with the picture after the one before it. The first section of an answer
-    has no steps, but the pictures of the two diagrams, each with its label. link_type is that of the links of grids:
+    has no steps, but the pictures of the two diagrams, each with its label. The sections about what comes before the
+    first move have no steps either, unless a grid is made smaller. link_type is that of the links of grids:
     steps of type I keep L+, and steps of type II keep L-. main has the same way in fewer and larger steps, and is empty
     if there is no such way. For steps on grids, goal is the picture that they lead to, with its label. routes is only
     for the plan of an answer by Theorem 4.2 (_plan): the names of the three sections with moves, each with what they
@@ -344,7 +401,7 @@ class Section:
     name: str
     text: tuple[str, ...]
     steps: tuple[Step, ...] = ()
-    pictures: tuple[tuple[str, Picture], ...] = ()
+    pictures: tuple[tuple[str, Shown], ...] = ()
     link_type: LinkType | None = None
     main: tuple[Step, ...] = ()
     goal: tuple[str, Picture] | None = None
@@ -1137,7 +1194,8 @@ def _plan(origins: tuple[str, ...], first: GridPicture, second: GridPicture, sec
         f"Are these two Legendrian knots the same? Both have tb = {tb} and rot = {rot}, so these numbers do not tell "
         f"them apart. Moves alone can't show that two knots are different, so the page uses a theorem about two "
         f"further grids, A and B. The goal of the moves is to reach A and B.")
-    grid_a, grid_b = (section.steps[-1].after if section.steps else section.pictures[0][1] for section in sections[:2])
+    ends = [section.steps[-1].after if section.steps else section.pictures[0][1] for section in sections[:2]]
+    grid_a, grid_b = (end for end in ends if isinstance(end, GridPicture))
     return Section('The question and the plan', (question, *origins, *PLAN), pictures=(
         ('The first grid', first), ('Goal: the grid A', _plain(grid_a)), ('The second grid', second),
         ('Goal: the grid B', _plain(grid_b))), routes=(
@@ -1390,8 +1448,23 @@ def _braid_data(braid: BraidPicture) -> dict[str, Any]:
             'componentSl': {component_name(name): sl for name, sl in braid.self_linking_numbers.items()}}
 
 
-def _picture_data(picture: Picture, link_type: LinkType | None) -> dict[str, Any]:
-    return _grid_data(picture, link_type) if isinstance(picture, GridPicture) else _braid_data(picture)
+def _plat_data(plat: PlatPicture) -> dict[str, Any]:
+    """A plat for the page. places has the entries of front_crossings."""
+    return {'kind': 'plat', 'strands': plat.n_strands, 'places': plat.front_crossings, 'crossings': plat.crossings}
+
+
+def _shown_grid_data(shown: ShownGrid) -> dict[str, Any]:
+    """A grid that is always drawn in one view. splitRows is None if no row can be split."""
+    return {**_grid_data(shown.grid, None), 'crossings': shown.crossings, 'view': shown.view, 'numbers': shown.numbers,
+            'splitRows': shown.split_rows if shown.split else None}
+
+
+def _picture_data(picture: Shown, link_type: LinkType | None) -> dict[str, Any]:
+    if isinstance(picture, GridPicture):
+        return _grid_data(picture, link_type)
+    if isinstance(picture, ShownGrid):
+        return _shown_grid_data(picture)
+    return _plat_data(picture) if isinstance(picture, PlatPicture) else _braid_data(picture)
 
 
 def _section_data(section: Section) -> dict[str, Any]:
