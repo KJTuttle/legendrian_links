@@ -52,7 +52,7 @@ REASONS = {
     'NO_LINK': 'The searches ended without reaching a limit. More steps in Python may still find moves.',
 }
 NOTHING_SHOWN = 'This shows nothing about the knots, which can be the same or different.'
-OFFER = 'Look for moves that show they are the same knot'
+OFFER = 'Look for moves that show they are the same Legendrian knot'
 
 UNDECIDED_RESULT = MovesResult('undecided', (1, 0), (1, 0), (Try(1, False, 'undecided'),), reason='NO_LINK')
 
