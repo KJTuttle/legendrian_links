@@ -62,7 +62,15 @@ from typing import Literal
 from sympy import isprime
 
 from .algebra.braid_conjugacy import _LimitReachedError, _Steps, find_conjugation, normal_form
-from .algebra.braid_moves import Step, _backwards, _joined, find_steps, power_word, swap_steps
+from .algebra.braid_moves import (
+    Step,
+    _backwards,
+    _joined,
+    find_stabilization,
+    find_steps,
+    power_word,
+    swap_steps,
+)
 from .algebra.three_braids import FlypeForm, XuSymbol, flype_forms, xu_symbol
 from .algebra.transverse_homology import StepLimitError, TransverseHomology
 from .algebra.transverse_link_homology import crossing_signs, strand_components
@@ -761,6 +769,16 @@ def _homology_or_none(braid: Braid, p: int, max_steps: int) -> TransverseHomolog
         return None
 
 
+def _number_or_none(homology: TransverseHomology | None, lam: int, mu: int) -> int | None:
+    """The number of a knot, or None if it is not known."""
+    if homology is None:
+        return None
+    try:
+        return homology.number(lam, mu)
+    except StepLimitError:
+        return None
+
+
 def _numbers_or_none(homologies: Sequence[TransverseHomology | None], lam: int, mu: int) -> tuple[int, int] | None:
     """The numbers of both knots, or None if one of them is not known."""
     first, second = homologies
@@ -879,3 +897,115 @@ def compare_transverse_knots(first: Braid | GridDiagram | PlatDiagram, second: B
                                         three_braids=three_braids)
     return TransverseComparison('undecided', TransverseReason.NO_DIFFERENCE, self_linking, left_out=tuple(left_out),
                                 conjugacy=conjugacy, three_braids=three_braids)
+
+
+# ---- transverse stabilizations ----
+
+class StabilizationReason(Enum):
+    """What the answer of decide_stabilization rests on."""
+    BRAID_MOVES = 'conjugations and positive stabilizations lead to a braid with a negative stabilization at its end'
+    AUGMENTATION_NUMBER = 'an augmentation number at a mu other than -1 is not 0'
+    NOTHING_FOUND = 'neither moves nor such a number were found, which proves nothing'
+
+
+@dataclass(frozen=True)
+class StabilizationDecision:
+    """The answer of decide_stabilization and what it rests on."""
+    verdict: Literal['yes', 'no', 'undecided']
+    reason: StabilizationReason
+    braid: Braid    # the shortened braid of the transverse knot
+    # For 'yes', a braid B on n strands, and the chain from the shortened braid to B sigma_n^(-1) on n + 1 strands
+    smaller: Braid | None = None
+    moves: tuple[BraidMove, ...] | None = None
+    p: int | None = None    # for 'no', where the number is not 0
+    lam: int | None = None
+    mu: int | None = None
+    number: int | None = None
+    left_out: tuple[tuple[int, int, int], ...] = ()    # the (p, lam, mu) that max_steps left out before the end
+
+
+def _negative_stabilization(smaller: Braid) -> Braid:
+    """The braid B sigma_n^(-1) on n + 1 strands for a braid B on n strands."""
+    return Braid(smaller.n_strands + 1, (*smaller.word, -smaller.n_strands))
+
+
+def decide_stabilization(knot: Braid | GridDiagram | PlatDiagram, primes: Sequence[int] = (3, 5),
+                         max_steps: int = MAX_STEPS, max_move_steps: int = MAX_MOVE_STEPS) -> StabilizationDecision:
+    """Try to decide whether a transverse knot T is a transverse stabilization, that is, whether there is a transverse
+    knot whose transverse stabilization is T. A Braid stands for its closure, and a GridDiagram or a PlatDiagram for the
+    positive transverse pushoff of its oriented Legendrian knot (transverse_pushoff).
+
+    The braid is shortened. Then a chain of conjugations, positive stabilizations and destabilizations from it to a
+    braid B sigma_n^(-1) on n + 1 strands is looked for, where B is a word on the first n strands
+    (algebra/braid_moves.py). If there is none, the augmentation numbers are computed for each p in primes, from the
+    smallest on, and for lam from 1 to p - 1 and then mu from 1 to p - 2. The first number that is not 0 ends the
+    function.
+
+    - 'yes' means that T is the transverse stabilization of the closure of B, which is smaller. The moves keep T (NT,
+      Proposition 4), and B sigma_n^(-1) is a negative stabilization, whose closure is the transverse stabilization of
+      that of B (NT, Proposition 3; Ng, proof of Proposition 4.1). sl(B) = sl(T) + 2. moves is the chain, and
+      check_braid_moves(braid, Braid(n + 1, (*smaller.word, -n)), moves) checks it. This is one such knot, and the
+      answer does not say that it is the only one.
+    - 'no' means that T is not a transverse stabilization. All augmentation numbers of a stabilized transverse knot at a
+      mu other than -1 are 0 (Ng, footnote 4 on p. 29), and the one at p, lam and mu is not. The reason: on the closure
+      of B sigma_n^(-1), one relation of the hat version is -1 - mu = 0, so a ring map to F_p must send mu to -1.
+      Section 2.9 of docs/code_explanation.md has the proof.
+    - 'undecided' proves nothing: not that T is a stabilization, and not that it is not one. The search for a chain is
+      not complete, and all numbers at mu != -1 for the given primes can be 0 for a knot that is not a stabilization.
+      Braid(2, (1, 1, 1)) over F_3 is an example.
+
+    For a Legendrian knot the answer is about its pushoff. A positive Legendrian stabilization becomes the transverse
+    stabilization of the pushoff, and a negative one does not change it (NT, Proposition 3 and p. 6). So 'no' shows that
+    the oriented Legendrian knot is not a positive stabilization. It can still be a negative one. 'yes' does not say
+    that the Legendrian knot itself is a stabilization. The orientation counts (see transverse_pushoff).
+
+    If a number needs more than max_steps at some (p, lam, mu), this place decides nothing, and left_out of the result
+    lists it. If the function ends with a number that is not 0, left_out has only the places before it.
+
+    :param primes: different odd primes. In F_2 the only mu is 1 = -1, so 2 cannot give a 'no'. For primes=() the answer
+        is 'yes' or 'undecided'
+    :param max_steps: the most steps for each number (see augmentation_number)
+    :param max_move_steps: the most steps of the search for a chain, counted as for one braid in find_braid_moves. If it
+        reaches them, the numbers are tried. A chain that the shortened word shows by itself needs none
+
+    Raises TypeError for an object of another type, ValueError for a link and with 1-handles, and TypeError or
+    ValueError for a p that is 2, not prime or given twice and for a wrong max_steps or max_move_steps.
+
+    >>> knot = Braid(4, (1, 1, -2, -3, 1))
+    >>> result = decide_stabilization(knot)
+    >>> result.verdict, result.smaller, len(result.moves)
+    ('yes', Braid(n_strands=3, word=(1, 1, 1, -2)), 1)
+    >>> check_braid_moves(result.braid, Braid(4, (*result.smaller.word, -3)), result.moves)
+    True
+    >>> result = decide_stabilization(Braid(2, (1, 1, 1)))
+    >>> result.verdict, (result.p, result.lam, result.mu), result.number
+    ('no', (5, 1, 2), 1)
+    >>> decide_stabilization(Braid(2, (1, 1, 1)), primes=(3,)).verdict
+    'undecided'
+    """
+    _check_primes(primes)
+    if 2 in primes:
+        raise ValueError("primes must not have 2: the numbers that decide are those at a mu other than -1, and in F_2 "
+                         "the only mu is 1 = -1")
+    _check_steps(max_steps)
+    _check_steps(max_move_steps, 'max_move_steps')
+    given = knot if isinstance(knot, Braid) else transverse_pushoff(knot)
+    _check_knot(given)
+    braid = given.shortened()
+    found = find_stabilization(braid.n_strands, braid.word, max_move_steps)
+    if found is not None:
+        steps, word = found
+        smaller = Braid((steps[-1].n_strands if steps else braid.n_strands) - 1, word)
+        moves = _checked_moves(braid, _negative_stabilization(smaller), steps, 'decide_stabilization')
+        return StabilizationDecision('yes', StabilizationReason.BRAID_MOVES, braid, smaller, moves)
+    left_out: list[tuple[int, int, int]] = []
+    for p in sorted(primes):
+        homology = _homology_or_none(braid, p, max_steps)
+        for lam, mu in product(range(1, p), range(1, p - 1)):    # mu = p - 1 is -1
+            number = _number_or_none(homology, lam, mu)
+            if number is None:
+                left_out.append((p, lam, mu))
+            elif number != 0:
+                return StabilizationDecision('no', StabilizationReason.AUGMENTATION_NUMBER, braid, p=p, lam=lam, mu=mu,
+                                             number=number, left_out=tuple(left_out))
+    return StabilizationDecision('undecided', StabilizationReason.NOTHING_FOUND, braid, left_out=tuple(left_out))

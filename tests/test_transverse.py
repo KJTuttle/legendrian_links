@@ -17,11 +17,13 @@ import pytest
 
 from legendrian_links import transverse
 from legendrian_links.algebra import transverse_homology
+from legendrian_links.algebra.braid_moves import Step
 from legendrian_links.algebra.transverse_homology import (
     PolynomialRing,
     StepLimitError,
     TransverseHomology,
     braid_action,
+    relations,
     split_braid,
     variable_number,
 )
@@ -32,6 +34,7 @@ from legendrian_links.transverse import (
     Braid,
     BraidConjugacy,
     ClosedThreeBraids,
+    StabilizationReason,
     ThreeBraidReason,
     TransverseReason,
     augmentation_number,
@@ -39,6 +42,7 @@ from legendrian_links.transverse import (
     check_braid_moves,
     compare_closed_3_braids,
     compare_transverse_knots,
+    decide_stabilization,
     grid_braid_columns,
     same_braid,
     transverse_pushoff,
@@ -982,6 +986,326 @@ class TestComparison(unittest.TestCase):
                 ((knot, knot, (2,), 1, 1, '9'), TypeError, 'max_move_steps must be an integer')):
             with self.subTest(arguments=arguments), self.assertRaisesRegex(error, message):
                 compare_transverse_knots(*arguments)
+
+
+# ---- transverse stabilizations ----
+
+Q = 2 ** 61 - 1    # a prime
+
+
+def times(a, b):
+    """The product of two 2 x 2 matrices over F_Q, each as (top left, top right, bottom left, bottom right)."""
+    return ((a[0] * b[0] + a[1] * b[2]) % Q, (a[0] * b[1] + a[1] * b[3]) % Q,
+            (a[2] * b[0] + a[3] * b[2]) % Q, (a[2] * b[1] + a[3] * b[3]) % Q)
+
+
+def inverted(a):
+    """The inverse of a matrix with determinant 1."""
+    return a[3], -a[1] % Q, -a[2] % Q, a[0]
+
+
+def random_matrix(rng):
+    """A matrix in SL_2(F_Q)."""
+    a, b, c = (rng.randrange(1, Q) for _ in range(3))
+    return a, b, c, (1 + b * c) * pow(a, -1, Q) % Q
+
+
+def acted(word, matrices):
+    """What a braid makes of a tuple of matrices: sigma_i puts g h g^(-1) and g in place of g and h at the places i and
+    i + 1, and its inverse goes back. Braids that give different tuples are different."""
+    here = list(matrices)
+    for k in word:
+        i = abs(k)
+        g, h = here[i - 1:i + 1]
+        here[i - 1:i + 1] = (times(times(g, h), inverted(g)), g) if k > 0 else (h, times(times(inverted(h), g), h))
+    return here
+
+
+# Stabilizations whose words do not show it, on 4 and on 5 strands
+HIDDEN_4 = [Braid(4, word) for word in (
+    (2, 1, -2, 3, 2, -1, -3), (-1, 2, 3, -2, 1, 2, -3), (2, 1, -2, 3, -2, -2, -2, -1, -3),
+    (2, 2, 1, -2, 3, 2, -1, 2, -3), (2, 2, 2, 1, -2, 3, 2, -1, -2, 1, 2, 2, -3))]
+HIDDEN_5 = [Braid(5, word) for word in (
+    (3, 2, 1, 2, -3, -3, 4, 3, 1, -4), (3, 2, 1, -2, -3, 4, 3, 2, -1, -4), (2, 1, 1, -2, -3, 4, 3, 2, 3, 2, 1, -4))]
+
+
+class TestStabilization(unittest.TestCase):
+
+    def assert_yes(self, knot, moves=None, smaller=None, **options):
+        """'yes' with a chain that is replayed without same_braid, and with these moves and this B if they are given. A
+        move is given as its kind, its word and by."""
+        result = decide_stabilization(knot, **options)
+        self.assertEqual((result.verdict, result.reason, result.p, result.lam, result.mu, result.number,
+                          result.left_out), ('yes', StabilizationReason.BRAID_MOVES, None, None, None, None, ()), knot)
+        given = knot if isinstance(knot, Braid) else transverse_pushoff(knot)
+        self.assertEqual(result.braid, given.shortened())
+        self.replay(result)
+        self.assertEqual(result.smaller.self_linking, result.braid.self_linking + 2)
+        self.assertEqual(result.smaller.n_components, 1)
+        if result.smaller.n_strands <= 3:    # the same knot type (Ng, Theorem 1.4 (2))
+            self.assertEqual(values_of(result.braid, 3, 1, 1), values_of(result.smaller, 3, 1, 1))
+        if moves is not None:
+            self.assertEqual([(move.kind, move.braid.word, move.by and move.by.word) for move in result.moves], moves)
+        if smaller is not None:
+            self.assertEqual(result.smaller, smaller)
+        return result
+
+    def replay(self, result):
+        """Every move does what it says to random matrices, and the last braid is B sigma_n^(-1)."""
+        rng = random.Random(3)
+        matrices = [random_matrix(rng) for _ in range(12)]
+
+        def assert_same_braid(n, first, second):
+            self.assertEqual(acted(first, matrices[:n]), acted(second, matrices[:n]), result)
+
+        n, word = result.braid.n_strands, result.braid.word
+        for move in result.moves:
+            m, new = move.braid.n_strands, move.braid.word
+            if move.kind == 'conjugation':
+                self.assertEqual((m, move.by.n_strands), (n, n))
+                assert_same_braid(n, (*(-k for k in reversed(move.by.word)), *word, *move.by.word), new)
+            elif move.kind == 'stabilization':
+                self.assertEqual(m, n + 1)
+                assert_same_braid(m, (*word, n), new)
+            else:
+                self.assertEqual((move.kind, m), ('destabilization', n - 1))
+                assert_same_braid(n, word, (*new, m))
+            n, word = m, new
+        m = result.smaller.n_strands
+        self.assertEqual(m, n - 1)
+        assert_same_braid(n, word, (*result.smaller.word, -m))
+
+    def assert_no(self, knot, place=None, number=None, **options):
+        result = decide_stabilization(knot, **options)
+        self.assertEqual((result.verdict, result.reason, result.smaller, result.moves, result.left_out),
+                         ('no', StabilizationReason.AUGMENTATION_NUMBER, None, None, ()), knot)
+        self.assertNotEqual((result.mu + 1) % result.p, 0)
+        self.assertGreater(result.number, 0)
+        if place is not None:
+            self.assertEqual(((result.p, result.lam, result.mu), result.number), (place, number))
+        return result
+
+    def assert_undecided(self, knot, left_out=(), **options):
+        result = decide_stabilization(knot, **options)
+        self.assertEqual((result.verdict, result.reason, result.smaller, result.moves, result.p, result.lam, result.mu,
+                          result.number, result.left_out),
+                         ('undecided', StabilizationReason.NOTHING_FOUND, None, None, None, None, None, None, left_out))
+
+    def test_by_hand(self):
+        for knot, moves, smaller in (
+                (Braid(4, (1, 1, -2, -3, 1)), [('conjugation', (1, 1, 1, -2, -3), (1, 1, -2, -3))],
+                 Braid(3, (1, 1, 1, -2))),
+                (Braid(4, (2, 3, -1, 2, 3)), [('conjugation', (2, 1, 2, 1, -3), (1, 2, 1, 3, 2, 1, 2, 1, -3))],
+                 Braid(3, (2, 1, 2, 1))),
+                (Braid(2, (-1,)), [], Braid(1)),    # Ng, Example 2.3
+                (Braid(3, (-1, 2)), [], Braid(1)), (Braid(3, (-1, -2)), [], Braid(2, (-1,)))):
+            with self.subTest(knot=knot):
+                self.assert_yes(knot, moves, smaller)
+        self.assert_no(Braid(1), (3, 2, 1), 1)    # Ng, Example 2.3
+
+    def test_unknots(self):
+        """The numbers that Ng's Example 2.3 gives at U = 0 and V = 1."""
+        for p in (3, 5):
+            self.assertEqual(augmentation_numbers(Braid(1), p),
+                             {(lam, mu): int(lam * (1 + mu) % p == 1) for lam, mu in pairs(p)})
+            self.assertEqual(augmentation_numbers(Braid(2, (-1,)), p),
+                             {(lam, mu): int(mu == p - 1) for lam, mu in pairs(p)})
+
+    def table(self):
+        """The knots of Ng's table with a 'no', each with its place and its number: those over F_3 are printed there."""
+        for name, _, lam, _, *halves in NG_TABLE:
+            for which, number in enumerate((halves[1], halves[3])):
+                if number:
+                    yield name, which, (3, lam, 1), number
+        for name, which, lam, mu in (('m(7_2)', 0, 1, 3), ('m(7_6)', 1, 3, 1), ('9_44', 1, 2, 3), ('10_136', 1, 1, 3)):
+            yield name, which, (5, lam, mu), 1
+
+    def check_table(self, knots, moves):
+        """The answers for the knots of the table, given by name and number. moves is how many moves a 'yes' has."""
+        n_no = 0
+        for name, which, place, number in self.table():
+            with self.subTest(name=name, which=which):
+                self.assert_no(knots[name][which], place, number)
+                n_no += 1
+        self.assertEqual(n_no, 15)
+        for name in ('m(10_145)', 'm(10_161)', '12n_591'):
+            with self.subTest(name=name):
+                result = self.assert_yes(knots[name][0])
+                self.assertEqual([move.kind for move in result.moves], ['conjugation'] * moves)
+
+    def test_table_of_grids(self):
+        grids = {name: [diagram(grid) for grid in both] for name, both in NG_GRIDS.items()}
+        self.check_table(grids, 1)
+        for name, which in (('9_48', 1), ('m(10_132)', 0)):
+            with self.subTest(name=name):
+                self.assert_undecided(grids[name][which])
+
+    def test_table_of_braids(self):
+        self.check_table(NG_KNOTS, 0)
+        for name in ('m(10_145)', 'm(10_161)', '12n_591'):
+            braid = NG_KNOTS[name][0]
+            self.assertEqual(decide_stabilization(braid).smaller, Braid(braid.n_strands - 1, braid.word[:-1]))
+
+    def test_table_over_f3(self):
+        for name, which in (('m(7_2)', 0), ('m(7_6)', 1), ('9_44', 1), ('10_136', 1), ('9_48', 1), ('m(10_132)', 0)):
+            with self.subTest(name=name):
+                self.assert_undecided(NG_KNOTS[name][which], primes=(3,))
+
+    def test_hidden(self):
+        """The limit is small enough that the words of a class must be looked at before its moves are followed."""
+        for knot in (*HIDDEN_4, *HIDDEN_5):
+            with self.subTest(knot=knot):
+                result = self.assert_yes(knot, max_move_steps=10_000)
+                self.assertGreater(len(result.moves), 0)
+                if knot in HIDDEN_4:
+                    self.assertLessEqual({'stabilization', 'destabilization'}, {move.kind for move in result.moves})
+
+    def test_mu_of_minus_1(self):
+        """Without a chain a stabilization is 'undecided', although it has numbers that are not 0 at mu = -1."""
+        for knot in HIDDEN_4:
+            with self.subTest(knot=knot):
+                self.assert_undecided(knot, max_move_steps=1)
+                self.assertEqual(augmentation_numbers(knot, 3), {(1, 1): 0, (1, 2): 1, (2, 1): 0, (2, 2): 1})
+        self.assert_yes(Braid(2, (-1,)), [], Braid(1), max_move_steps=1)
+
+    def test_limit(self):
+        for name in ('9_48', 'm(10_161)'):
+            with self.subTest(name=name):
+                self.assert_undecided(NG_KNOTS[name][1], ((3, 1, 1), (3, 2, 1)), primes=(3,), max_steps=1000)
+        # With fewer steps than the relations alone need
+        self.assert_undecided(NG_KNOTS['9_48'][1], ((3, 1, 1), (3, 2, 1)), primes=(3,), max_steps=1, max_move_steps=1)
+
+    def test_left_out_before_a_no(self):
+        """A number over the limit decides nothing, and the function goes on to the next ones."""
+        number = TransverseHomology.number
+
+        def limited(homology, lam, mu):
+            if (homology.ring.p, lam) in ((3, 2), (5, 1)):
+                raise StepLimitError(1)
+            return number(homology, lam, mu)
+
+        with mock.patch.object(TransverseHomology, 'number', limited):
+            result = decide_stabilization(Braid(1))
+        self.assertEqual((result.verdict, (result.p, result.lam, result.mu), result.number, result.left_out),
+                         ('no', (5, 2, 2), 1, ((3, 2, 1), (5, 1, 1), (5, 1, 2), (5, 1, 3))))
+
+    def test_other_braids(self):
+        trefoil = Braid(2, (1, 1, 1))
+        self.assert_no(trefoil, (5, 1, 2), 1)
+        self.assert_undecided(trefoil, primes=(3,))
+        for knot in (Braid(2, (-1, -1, -1)), Braid(3, (1, -2, 1, -2))):
+            for primes in ((3, 5), (5, 3)):
+                self.assert_no(knot, (3, 2, 1), 1, primes=primes)
+        for knot in NEGATIVE:
+            self.assert_undecided(knot)
+        self.assert_undecided(Braid(1), primes=())
+
+    def test_plats(self):
+        """Both orientations. With the first one the Legendrian knot is not a positive stabilization."""
+        for crossings, tb, place, moves, smaller in (
+                ([0], -2, (3, 2, 1), [], Braid(1)),
+                ([0, 1, 1, 1], 0, (5, 1, 2), [('conjugation', (2, 1, 2, 1, -3), (1, 2, 1, 3, 2, 1, 2, 1, -3))],
+                 Braid(3, (2, 1, 2, 1))),
+                ([0, 1, 2, 2, 0, 0, 1, 1], -4, (3, 2, 1), None, Braid(3, (1, -2, 1, -2)))):
+            with self.subTest(crossings=crossings):
+                plats = [PlatDiagram(4 if len(crossings) > 1 else 2, crossings, orientation_flips=[flip],
+                                     lazy_disks=True) for flip in (False, True)]
+                self.assertEqual([(plat.knots[0]['tb'], plat.knots[0]['rot']) for plat in plats], [(tb, -1), (tb, 1)])
+                self.assert_no(plats[0], place, 1)
+                self.assert_yes(plats[1], moves, smaller)
+
+    def test_refusals(self):
+        knot = Braid(1)
+        for arguments, error, message in (
+                ((Braid(2, (1, 1)),), ValueError, '2 components'),
+                ((GridDiagram.from_xo([1, 2, 3, 4], [3, 4, 1, 2]),), ValueError, '2 components'),
+                ((PlatDiagram(2, [], num_one_handle=1, num_strands_per_handle=[2], lazy_disks=True),), ValueError,
+                 '1-handles'),
+                (('trefoil',), TypeError, 'not str'), ((knot, (2, 3)), ValueError, 'the only mu is 1 = -1'),
+                ((knot, (3, 4)), ValueError, 'must be prime, not 4'), ((knot, (3, 3)), ValueError, 'twice'),
+                ((knot, 3), TypeError, 'primes must be a sequence'),
+                ((knot, (3,), 0), ValueError, 'max_steps must be at least 1'),
+                ((knot, (3,), 1, 0), ValueError, 'max_move_steps must be at least 1'),
+                ((knot, (3,), 1, '9'), TypeError, 'max_move_steps must be an integer')):
+            with self.subTest(message=message), self.assertRaisesRegex(error, message):
+                decide_stabilization(*arguments)
+
+    def test_wrong_chain(self):
+        """A wrong chain from the search is an error and not an answer."""
+        wrong_by = Step('conjugation', 4, (1, 1, 1, -2, -3), (1,))
+        for found in (([], (1, 1, 1)), ([], (1, 1, 1, -2)), ([wrong_by], (1, 1, 1, -2))):
+            with (mock.patch.object(transverse, 'find_stabilization', return_value=found),
+                  self.assertRaisesRegex(RuntimeError, 'decide_stabilization has a bug')):
+                decide_stabilization(Braid(4, (1, 1, -2, -3, 1)))
+
+    def test_relation_of_a_stabilization(self):
+        """For B sigma_n^(-1) the entry (n, n) of the second matrix of Ng's Definition 2.1 is
+        -V - mu - c mu U a_(n(n+1)). At U = 0 and V = 1 it is -1 - mu, and so is Ng's d_00 (p. 16) there."""
+        rng, n_cases = random.Random(5), 0
+        for _ in range(60):
+            n = rng.randrange(1, 4)
+            smaller = Braid(1) if n == 1 else random_knot(rng, n, 7)
+            knot = stabilized(smaller, -1)
+            # The new strand comes first in Ng's numbering
+            new_first = Braid(n + 1, (*(k + 1 if k > 0 else k - 1 for k in smaller.word), -1))
+            for p in (3, 5):
+                lam, mu = rng.randrange(1, p), rng.randrange(1, p)
+                c = 1 if n > 1 else pow(lam, -1, p) * pow(mu, knot.writhe, p)
+                for U, V in ((0, 1), (rng.randrange(p), rng.randrange(p))):
+                    ring = PolynomialRing(p, n * (n + 1), 10 ** 7)
+                    split = split_braid(ring, n + 1, knot.word, 0)
+                    entry = relations(ring, split, knot.writhe, lam, mu, U, V)[2 * ((n - 1) * (n + 1) + n - 1) + 1]
+                    variable, = ring.variable(variable_number(n + 1, n - 1, n))
+                    expected = {0: (-V - mu) % p, variable: -c * mu * U % p}
+                    self.assertEqual(entry, nonzero(expected), (knot, p, lam, mu, U, V))
+                    n_cases += 1
+                split = split_braid(ring, n + 1, new_first.word, 0)
+                self.assertEqual(relations(ring, split, knot.writhe, lam, mu)[1], nonzero({0: (-1 - mu) % p}))
+        self.assertEqual(n_cases, 240)
+
+    def test_numbers_one_by_one(self):
+        """The number of a 'no' over F_3, counted by the definitions."""
+        rng, n_no = random.Random(6), 0
+        while n_no < 24:
+            result = decide_stabilization(random_knot(rng, 2 + n_no % 2, 8), primes=(3,), max_move_steps=2000)
+            if result.verdict != 'no' or result.braid.n_strands > 3:
+                continue
+            n_no += 1
+            case = result.lam, result.mu, 0, 1
+            self.assertEqual(counted_one_by_one(result.braid, 3, [case]), {case: result.number}, result.braid)
+
+    def test_other_braids_of_a_knot(self):
+        """Braids of the same transverse knot, and of its mirror, never have the answers 'yes' and 'no'."""
+        rng, verdicts = random.Random(7), collections.Counter()
+        options = {'max_move_steps': 2000}
+        for i in range(100):
+            knot = random_knot(rng, 2 + i % 3, 8)
+            results = [decide_stabilization(braid, **options) for braid in (
+                knot, conjugated(rng, knot), stabilized(knot), lengthened(rng, knot), knot.mirror())]
+            found = {result.verdict for result in results}
+            self.assertFalse({'yes', 'no'} <= found, knot)
+            self.assertLessEqual(len({(result.p, result.lam, result.mu, result.number) for result in results
+                                      if result.verdict == 'no'}), 1, knot)
+            for result in results:
+                if result.verdict == 'yes':
+                    self.replay(result)
+            verdicts[results[0].verdict] += 1
+        self.assertEqual(verdicts.total(), 100)
+        self.assertGreaterEqual(min(verdicts['yes'], verdicts['no']), 30, verdicts)
+
+    def test_random_stabilizations(self):
+        """A stabilization in other words is never 'no', and the search finds nearly all of these."""
+        rng, verdicts = random.Random(9), collections.Counter()
+        for i in range(100):
+            knot = stabilized(random_knot(rng, 2 + i % 3, 8), -1)
+            for _ in range(1 + i % 2):
+                knot = lengthened(rng, knot)
+            result = decide_stabilization(knot, primes=(3,), max_move_steps=10_000)
+            verdicts[result.verdict] += 1
+            if result.verdict == 'yes':
+                self.assert_yes(knot, primes=(3,), max_move_steps=10_000)
+        self.assertEqual((verdicts.total(), verdicts['no']), (100, 0))
+        self.assertGreaterEqual(verdicts['yes'], 95)
 
 
 class TestRefusals(unittest.TestCase):
