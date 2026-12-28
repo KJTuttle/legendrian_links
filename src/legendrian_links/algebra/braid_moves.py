@@ -49,6 +49,20 @@ What a side reaches does not depend on the other side, so exchanging the two bra
 found. The search is not complete: a chain can need braids with more strands than its two ends, or words that are not
 listed. So a search without a chain proves nothing.
 
+The search for a transverse stabilization (find_stabilization). A braid B sigma_n^(-1) on n + 1 strands, with B a word
+on the first n strands, is a negative stabilization of B, and its closure is the transverse stabilization of that of B
+(NT, Proposition 3). This search looks for steps from one braid to such a braid. The negative stabilization itself is
+no step, so it is only ever where a chain ends.
+
+- A word shows such a braid at its last end if -(n - 1) is a letter exactly once and n - 1 is not. For the word
+  u, -(n - 1), v, conjugation by u sigma_(n-1)^(-1) gives v u sigma_(n-1)^(-1), and B = v u. The same at its first end,
+  with sigma_1, after conjugation by the half twist (shown_stabilization).
+- The given word is looked at first, which takes no steps of the limit. Then the search goes through conjugacy classes
+  breadth first, as one side of find_steps does. All listed words of a class are looked at when it is entered, before
+  the moves from it lead on.
+
+This search is not complete either, so if it finds nothing, that proves nothing.
+
 Sources:
 
 - NT: L. Ng and D. Thurston, "Grid diagrams, braids, and contact geometry", arXiv:0812.3665v2.
@@ -277,7 +291,15 @@ class _Class:
 
     def chain(self, element: NormalForm) -> list[Step]:
         """The steps from the braid of this side to an element of this class that was found."""
-        chain = [Step('conjugation', self.n_strands, element.word(), self.to_element(element))]
+        return self._from_the_start(Step('conjugation', self.n_strands, element.word(), self.to_element(element)))
+
+    def chain_to_word(self, word: Word) -> list[Step]:
+        """The steps from the braid of this side to one of the words of this class."""
+        return self._from_the_start(Step('conjugation', self.n_strands, word, self.to_word(word)))
+
+    def _from_the_start(self, last: Step) -> list[Step]:
+        """The steps from the braid of this side to the word of this class, and then the last one."""
+        chain = [last]
         here = self
         while here.before is not None:
             before, word = here.before
@@ -383,4 +405,58 @@ def find_steps(first: tuple[int, Word], second: tuple[int, Word], max_steps: int
                 classes = (new, other.known[common]) if side is sides[0] else (other.known[common], new)
                 there, back = (each.chain(common) for each in classes)
                 return _joined([*there, *_backwards(*second, back)])
+    return None
+
+
+# ---- the search for a transverse stabilization ----
+
+def shown_stabilization(n: int, word: Word) -> tuple[list[Step], Word] | None:
+    """The steps from a word on n strands to B sigma_(n-1)^(-1) and the word B on n - 1 strands, if the word shows them
+    at its last end or else at its first end (module docstring). There is no step if the word already ends like this,
+    and otherwise one conjugation. None if the word shows nothing, as for n = 1, where there is no letter.
+
+    >>> shown_stabilization(4, (1, 1, -2, -3, 1))
+    ([Step(kind='conjugation', n_strands=4, word=(1, 1, 1, -2, -3), by=(1, 1, -2, -3))], (1, 1, 1, -2))
+    """
+    if n < 2:
+        return None
+    last = 1 - n
+    for twist in ((), half_twist(n)) if n > 2 else ((),):
+        at_the_end = turned(n, word) if twist else word
+        if at_the_end.count(last) != 1 or -last in at_the_end:
+            continue
+        place = at_the_end.index(last)
+        before, after = at_the_end[:place], at_the_end[place + 1:]
+        smaller = after + before
+        by = twist + ((*before, last) if after else ())
+        return [Step('conjugation', n, (*smaller, last), by)] if by else [], smaller
+    return None
+
+
+def _entered_classes(side: _Side) -> Iterator[_Class]:
+    """The classes of one side, breadth first, each when it is entered. The words of a class must be listed before the
+    next class is asked for, since the moves are those that the listed words show. Raises _LimitReachedError."""
+    yield from side._enter(side.n_strands, side.word, None, ())
+    for here in side.classes:    # this list grows while the loop runs
+        for word in list(here.words):
+            for move in moves(here.n_strands, word):
+                yield from side._enter(move[-1].n_strands, move[-1].word, (here, word), move)
+
+
+def find_stabilization(n: int, word: Word, max_steps: int) -> tuple[list[Step], Word] | None:
+    """Steps from a braid on n strands to a braid B sigma_m^(-1) on m + 1 strands and the word B on m strands. None if the
+    search finds none (module docstring). The steps are those of find_steps, and max_steps counts the same as for one
+    side there. The chain is not checked here."""
+    shown = shown_stabilization(n, word)
+    if shown is not None:
+        return shown
+    side = _Side(n, word, max_steps)
+    with suppress(_LimitReachedError):
+        for new in _entered_classes(side):
+            for listed in new.list_words(side.steps):
+                shown = shown_stabilization(new.n_strands, listed)
+                if shown is not None:
+                    steps, smaller = shown
+                    # The word of the last step may get shorter, and its last letter stays, as it has no inverse there
+                    return _joined([*new.chain_to_word(listed), *steps]), _without_pairs(smaller)
     return None
