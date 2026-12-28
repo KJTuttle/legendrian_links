@@ -573,28 +573,38 @@ def _without(word: tuple[int, ...], k: int) -> tuple[int, ...]:
 
 # ---- Legendrian knots ----
 
-def _grid_braid(grid: XO) -> Braid:
-    """The braid of a grid (NT, Section 2.4). Columns go from X to O and rows from O to X, and the vertical segments
-    pass over. A row that runs to the left is replaced by two pieces that run to the right under all columns: one from
-    the O to the right edge and one from the left edge to the X.
+def grid_braid_columns(grid: XO) -> tuple[int, tuple[tuple[int, ...], ...]]:
+    """The number of strands of the braid of a grid of a knot or link, and the letters that each column gives, from the
+    left. All letters one after the other are the word of the braid (NT, Section 2.4).
+
+    X[c] and O[c] are the rows of the X and the O in a column, counted from the bottom and from 1. Columns go from X to
+    O and rows from O to X, and the vertical segments pass over. A row that runs to the left is replaced by two pieces
+    that run to the right under all columns: one from the O to the right edge and one from the left edge to the X.
 
     The heights of the strands are kept as a list from the top. At the left edge it holds the rows whose X is to the
     left of their O. In each column the strand at the height of the X moves to the height of the O and passes over the
     strands between them. Going down past the strand below it, from place i to place i + 1, it makes the letter i, and
-    going up from place i + 1 to place i the letter -i."""
+    going up from place i + 1 to place i the letter -i.
+
+    >>> grid_braid_columns(XO((1, 5, 4, 3, 2, 7, 6), (4, 2, 7, 1, 6, 5, 3)))    # NT, Figure 1
+    (3, ((-2,), (1, 2), (), (2,), (), (1,), (1,)))
+    """
     column_of_x, column_of_o = ({row: column for column, row in enumerate(rows)} for rows in grid)
     heights = [row for row in range(len(grid.X), 0, -1) if column_of_x[row] < column_of_o[row]]
-    word: list[int] = []
+    columns: list[tuple[int, ...]] = []
     for start, end in zip(*grid, strict=True):
         place = heights.index(start)    # counted from 0
         heights.pop(place)
         new_place = sum(height > end for height in heights)
         heights.insert(new_place, end)
-        if new_place > place:
-            word += range(place + 1, new_place + 1)
-        else:
-            word += range(-place, -new_place)
-    return Braid(len(heights), tuple(word))
+        columns.append(tuple(range(place + 1, new_place + 1) if new_place > place else range(-place, -new_place)))
+    return len(heights), tuple(columns)
+
+
+def _grid_braid(grid: XO) -> Braid:
+    """The braid of a grid (NT, Section 2.4). grid_braid_columns has the construction."""
+    n_strands, columns = grid_braid_columns(grid)
+    return Braid(n_strands, tuple(letter for column in columns for letter in column))
 
 
 def _pushoff_braid(diagram: GridDiagram | PlatDiagram, grid: XO, max_grids: int) -> Braid:
