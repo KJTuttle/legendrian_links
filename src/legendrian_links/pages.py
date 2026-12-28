@@ -1,0 +1,62 @@
+"""What the modules that write a page have in common: move_steps.py (save_steps) and ruling_pages.py (save_rulings).
+
+A page is one HTML file that needs no other file and no network. Its template in data/ has places like @@NAME@@:
+
+- TITLE is the title, as text.
+- DATA is the data of the page, as JSON.
+- ELEMENTS, STRANDS and CROSSINGS are the parts of data/plat_drawing.js, the script that both pages use to draw. In that
+  file a line // @@NAME@@ starts each part.
+"""
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+DATA_FOLDER = Path(__file__).with_name('data')
+DRAWING = DATA_FOLDER / 'plat_drawing.js'
+SUPERSCRIPTS = str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹')
+
+
+def check_title(title: str | None) -> None:
+    """Raises TypeError for a title that is neither a string nor None."""
+    if title is not None and not isinstance(title, str):
+        raise TypeError(f"title has to be a string, not {type(title).__name__}")
+
+
+def script_parts() -> dict[str, str]:
+    """The parts of data/plat_drawing.js by name, without the line that starts each one."""
+    _, *found = re.split(r'^// @@(\w+)@@\n', DRAWING.read_text(encoding='utf-8'), flags=re.MULTILINE)
+    return {name: part.strip('\n') for name, part in zip(found[::2], found[1::2], strict=True)}
+
+
+def filled_template(template: Path, title: str, data: dict[str, Any]) -> str:
+    """The template with the title, the data and the shared parts of the script. In the data the characters <, > and &
+    are written as escapes of JSON, so that nothing in it can end the script or start a tag. The places are filled in
+    one pass, so a title that looks like a place stays as it is.
+
+    :raises RuntimeError: if the template does not have each place exactly once
+    """
+    text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    filling = {'TITLE': html.escape(title), 'DATA': re.sub('[<>&]', lambda match: f'\\u{ord(match[0]):04x}', text),
+               **script_parts()}
+    source = template.read_text(encoding='utf-8')
+    places = re.findall(r'@@(\w+)@@', source)
+    if sorted(places) != sorted(filling):
+        raise RuntimeError(f"The template {template} has the places {places}, not {list(filling)}")
+    return re.sub(r'@@(\w+)@@', lambda match: filling[match[1]], source)
+
+
+def write_page(path: str | os.PathLike[str], page: str, overwrite: bool) -> Path:
+    """Write a page as UTF-8, with the same line ends on every system. Returns the path.
+
+    :raises FileExistsError: if the file is there and overwrite is False
+    """
+    content = page.encode('utf-8')
+    path = Path(path)
+    with path.open('wb' if overwrite else 'xb') as file:
+        file.write(content)
+    return path

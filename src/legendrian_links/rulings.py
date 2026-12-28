@@ -35,7 +35,8 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Sequence
-from itertools import product
+from dataclasses import dataclass
+from itertools import islice, product
 from math import gcd, prod
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -298,6 +299,169 @@ def has_ruling(front: RulingFront, max_pairings: int | None = None) -> bool:
     :raises SweepLimitError: over max_pairings pairings (see _sums_by_switches)
     """
     return any(_sums_by_switches(front, max_pairings=max_pairings))
+
+
+# ---- the list of the rulings ----
+
+MAX_RULINGS = 100         # how many rulings normal_rulings lists, unless told otherwise
+MAX_PAIRINGS = 100_000    # how many pairings each of its sweeps keeps, unless told otherwise
+
+
+@dataclass(frozen=True)
+class NormalRuling:
+    """A normal ruling of a plat in R^3. It is determined by its switches.
+
+    :param switches: the crossings with a switch. Crossings are numbered 1, 2, ... from the left
+    :param eyes: the eye that the strand in each place belongs to, places from the top: eyes[k] just before crossing
+        k + 1, and eyes[-1] at the right end. Eye j starts at the left cusp of the places 2j - 1 and 2j
+    :param power: the power of z of this ruling in the ruling polynomial, #switches - #right cusps + #components
+    """
+    switches: tuple[int, ...]
+    eyes: tuple[tuple[int, ...], ...]
+    power: int
+
+
+@dataclass(frozen=True)
+class NormalRulings:
+    """The rho-graded normal rulings of a plat in R^3, or the first ones (normal_rulings).
+
+    :param rulings: the rulings that are listed. At the first crossing where two of them differ, the one with a switch
+        there comes first
+    :param number: how many rho-graded normal rulings there are, listed or not
+    :param degrees: the degree of each crossing (crossing_degrees)
+    """
+    rulings: tuple[NormalRuling, ...]
+    number: int
+    degrees: tuple[int, ...]
+
+    @property
+    def is_complete(self) -> bool:
+        """Whether all rulings are listed."""
+        return len(self.rulings) == self.number
+
+
+def _passed(pairing: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """The pairing after the strands at the positions i and i + 1, which are not partners, pass through each other. It
+    is also the pairing before a crossing without a switch, if pairing is the one after it."""
+    a, b = pairing[i], pairing[i + 1]
+    crossed = list(pairing)
+    crossed[i], crossed[i + 1] = b, a
+    crossed[a], crossed[b] = i + 1, i
+    return tuple(crossed)
+
+
+def _can_switch(pairing: tuple[int, ...], i: int, degree: int, rho: int) -> bool:
+    """Whether a switch is allowed at a crossing of the positions i and i + 1, which are not partners: its degree is 0
+    mod rho, and the two eyes are disjoint or nested (Leverson, arXiv:1403.4982, Definition 2.8 and Figure 7)."""
+    a, b = pairing[i], pairing[i + 1]
+    return _is_graded(degree, rho) and ((a < i and b > i + 1) or (i + 1 < b < a) or (b < a < i))
+
+
+def _closing_pairings(front: RulingFront, end: tuple[int, ...], limit: _PairingLimit) -> list[set[tuple[int, ...]]]:
+    """For each crossing, the pairings just before it from which the pairing end can be reached at the right end, and
+    {end} as the last entry. A sweep from right to left."""
+    closing = [{end}]
+    limit.add(1)
+    for crossing in reversed(range(len(front.front_crossings))):
+        i, degree = front.front_crossings[crossing], front.degrees[crossing]
+        before: set[tuple[int, ...]] = set()
+        for pairing in closing[-1]:
+            if pairing[i] == i + 1:
+                continue    # partners do not cross, so the strands here are no partners before and after the crossing
+            before.add(_passed(pairing, i))
+            if _can_switch(pairing, i, degree, front.rho):
+                before.add(pairing)
+        limit.add(len(before), crossing)
+        closing.append(before)
+    return closing[::-1]
+
+
+def _listed(front: RulingFront, start: tuple[int, ...], limit: _PairingLimit) -> Iterator[NormalRuling]:
+    """The rho-graded normal rulings of a front without 1-handles, in the order of NormalRulings. A step is taken only
+    if the right end can still be reached with the pairing start after it. So every start of a ruling that the search
+    meets goes on to a ruling."""
+    closing = _closing_pairings(front, start, limit)
+    n_crossings = len(front.front_crossings)
+    first_eyes = tuple(k // 2 + 1 for k in range(front.n_strands))
+    # What is still to do: the number of crossings that were passed, the pairing and the eyes after them, and whether
+    # the last one is a switch
+    waiting = [(0, start, first_eyes, False)] if start in closing[0] else []
+    eyes: list[tuple[int, ...]] = []
+    is_switch: list[bool] = []    # one entry more than crossings: the first one is for the left end
+    while waiting:
+        n_done, pairing, here, switched = waiting.pop()
+        del eyes[n_done:], is_switch[n_done:]
+        eyes.append(here)
+        is_switch.append(switched)
+        if n_done == n_crossings:
+            switches = tuple(k for k, one in enumerate(is_switch) if one)
+            yield NormalRuling(switches, tuple(eyes), len(switches) - front.n_right_cusps + front.n_components)
+            continue
+        i = front.front_crossings[n_done]
+        passed = _passed(pairing, i)
+        if passed in closing[n_done + 1]:
+            exchanged = (*here[:i], here[i + 1], here[i], *here[i + 2:])
+            waiting.append((n_done + 1, passed, exchanged, False))
+        if pairing in closing[n_done + 1] and _can_switch(pairing, i, front.degrees[n_done], front.rho):
+            waiting.append((n_done + 1, pairing, here, True))    # the last one in is the first one out
+
+
+def ruling_front_in_r3(pd: PlatDiagram, rho: int = 0, maslov_shifts: Sequence[int] | None = None) -> RulingFront:
+    """The RulingFront of a plat without 1-handles for which rho-graded rulings are defined.
+
+    :raises ValueError: for a plat with 1-handles, for rho < 0, and if rho does not divide 2 rot of every component
+    """
+    if pd.has_one_handles():
+        raise ValueError("The list of normal rulings is for plats in R^3, without 1-handles")
+    front = ruling_front(pd, rho, maslov_shifts)
+    if front is None:
+        raise ValueError(f"rho-graded rulings are not defined for rho = {rho}: rho has to divide 2 rot of every "
+                         f"component, and the rotation numbers are {[knot['rot'] for knot in pd.knots]}")
+    return front
+
+
+def normal_rulings(pd: PlatDiagram, rho: int = 0, maslov_shifts: Sequence[int] | None = None,
+                   max_rulings: int = MAX_RULINGS, max_pairings: int | None = MAX_PAIRINGS) -> NormalRulings:
+    """The rho-graded normal rulings of a plat in R^3, one by one (Leverson, arXiv:1403.4982, Definition 2.8, and
+    arXiv:1510.06071v1, Definition 2.11, for links). If there are more than max_rulings, only the first ones are listed.
+    The number of all rulings is always there. It is the value of the ruling polynomial at z = 1.
+
+    For links the rulings depend on the Maslov potentials of the components, as the ruling polynomial does.
+
+    >>> import legendrian_links as ll
+    >>> found = normal_rulings(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]))
+    >>> [(ruling.switches, ruling.power) for ruling in found.rulings], found.number
+    ([((1, 2, 3), 2), ((1,), 0), ((3,), 0)], 3)
+
+    :param maslov_shifts: maslov_shifts[j] is added to the Maslov potential of component j, as in crossing_degrees
+    :param max_rulings: how many rulings are listed at most, at least 1
+    :param max_pairings: how many pairings of the strands the sweep that counts the rulings may keep, and also the one
+        that finds how they can end. None for no limit
+    :raises ValueError: for a plat with 1-handles, for rho < 0, if rho does not divide 2 rot of every component (then
+        rho-graded rulings are not defined), and for max_rulings < 1
+    :raises SweepLimitError: over max_pairings pairings
+    """
+    if max_rulings < 1:
+        raise ValueError(f"max_rulings has to be at least 1, not {max_rulings}")
+    front = ruling_front_in_r3(pd, rho, maslov_shifts)
+    number = sum(sum(sums.values()) for sums in _sums_by_switches(front, max_pairings=max_pairings))
+    rulings: tuple[NormalRuling, ...] = ()
+    if number:
+        start, = end_pairings(front.n_strands)
+        rulings = tuple(islice(_listed(front, start, _PairingLimit(max_pairings)), max_rulings))
+    return NormalRulings(rulings, number, front.degrees)
+
+
+def number_of_endings(front: RulingFront, pairing: tuple[int, ...], n_done: int,
+                      max_pairings: int | None = None) -> int:
+    """In how many ways the pairing just after the first n_done crossings goes on to the right end of a front without
+    1-handles, as in a rho-graded normal ruling.
+
+    :raises SweepLimitError: over max_pairings pairings
+    """
+    rest = front._replace(front_crossings=front.front_crossings[n_done:], degrees=front.degrees[n_done:])
+    end, = end_pairings(front.n_strands)
+    return sum(_sweep(rest, pairing, _PairingLimit(max_pairings), 1).get(end, Counter()).values())
 
 
 class UnitsCount(NamedTuple):
