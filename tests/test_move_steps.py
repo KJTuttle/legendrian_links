@@ -63,6 +63,7 @@ from legendrian_links.move_steps import (
     Turn,
     describe_steps,
     save_steps,
+    steps_page,
     word_name,
 )
 from legendrian_links.transverse import (
@@ -1364,6 +1365,16 @@ class TestPage(unittest.TestCase):
                 self.assertNotRegex(page.source.split('id="data">')[1].split('</script>')[0], '[<>&]')
         with self.assertRaises(TypeError):
             save_steps(self.path, first, second, comparison, title=3, overwrite=True)
+
+    def test_page_as_a_string(self):
+        """steps_page gives what save_steps writes, for an answer of each kind."""
+        for first, second, comparison in self.answers():
+            for title in (None, 'a <title>'):
+                with self.subTest(answer=str(comparison)[:60], title=title):
+                    path = save_steps(self.path, first, second, comparison, title=title, overwrite=True)
+                    self.assertEqual(steps_page(first, second, comparison, title=title).encode(), path.read_bytes())
+        with self.assertRaises(TypeError):
+            steps_page(first, second, comparison, title=3)
 
     def test_headline(self):
         """The title and the sentence below it fit the answer."""

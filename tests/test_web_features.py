@@ -3,6 +3,7 @@ editor, drawing and disk outlines."""
 import contextlib
 import copy
 import csv
+import gzip
 import io
 import json
 import re
@@ -49,7 +50,7 @@ from legendrian_links.web.compute import (
     tex_symbol_name,
 )
 from legendrian_links.web.export import python_code, to_csv
-from legendrian_links.web.store import ResultStore
+from legendrian_links.web.store import STEPS_FILES, ResultStore, code_fingerprint
 
 MB = 1024 * 1024
 
@@ -228,6 +229,92 @@ class TestStore(unittest.TestCase):
         self.assertTrue(store.enabled)
         self.put(store, 'k1', 'm3_1')
         self.assertEqual(store.count(''), 1)
+
+    def test_pairs_are_apart_from_results(self):
+        store = ResultStore(self.path)
+        store.put_pair('k1', {'answer': 'same', 'name': 'm3_1 lch'}, '<p>steps ∂</p>', 2.5)
+        saved = store.get_pair('k1')
+        self.assertEqual((saved.data, saved.page, saved.seconds),
+                         ({'answer': 'same', 'name': 'm3_1 lch'}, '<p>steps ∂</p>', 2.5))
+        self.assertIsNone(store.get_pair('missing'))
+        self.assertIsNone(store.get('k1'))
+        self.assertEqual((store.search([]), store.search(['m3_1']), store.count(), store.count('')), ([], [], 0, 0))
+        self.put(store, 'k1', 'm4_1')
+        self.assertEqual((store.get('k1').label, store.get_pair('k1').page), ('m4_1', '<p>steps ∂</p>'))
+        disabled = ResultStore(None)
+        disabled.put_pair('k1', {}, '', 1.0)
+        self.assertIsNone(disabled.get_pair('k1'))
+
+    def test_store_made_before_the_table_of_pairs(self):
+        """A file with the one table of older versions opens, keeps its results and takes pairs."""
+        with sqlite3.connect(self.path) as db:
+            db.executescript("""
+                CREATE TABLE results (
+                    key TEXT PRIMARY KEY, label TEXT NOT NULL, query TEXT NOT NULL, html BLOB NOT NULL,
+                    data BLOB NOT NULL, classical TEXT NOT NULL, search_text TEXT NOT NULL, seconds REAL NOT NULL,
+                    created REAL NOT NULL, last_used REAL NOT NULL, size INTEGER NOT NULL,
+                    code TEXT NOT NULL DEFAULT '');
+                CREATE INDEX results_classical ON results (classical);
+                CREATE INDEX results_last_used ON results (last_used);""")
+            row = ('k1', 'm3_1', 'link=m3_1', gzip.compress(b'<p>old</p>'), gzip.compress(b'{"n": 1}'), '[[1, 0]]',
+                   'm3_1 lch', 1.0, 1.0, 1.0, 60, 'now')
+            db.execute(f"INSERT INTO results VALUES ({', '.join('?' * len(row))})", row)
+        db.close()
+        store = ResultStore(self.path)
+        self.assertTrue(store.enabled)
+        self.assertEqual((store.get('k1').html, store.get('k1').data), ('<p>old</p>', {'n': 1}))
+        self.assertEqual([r.label for r in store.search(['m3_1'], code='now')], ['m3_1'])
+        store.put_pair('p1', {'answer': 'undecided'}, '', 1.0)
+        self.assertEqual(ResultStore(self.path).get_pair('p1').data, {'answer': 'undecided'})
+        self.assertEqual(store.count(), 1)
+
+    def test_size_limit_counts_both_tables(self):
+        """The least recently used entry goes first, whichever table it is in."""
+        text = 'x'.join(str(n) for n in range(600))    # about 1 KB after gzip, so the limit leaves two entries
+
+        def add(store, kind, key):
+            if kind == 'result':
+                self.put(store, key, 'm3_1', html=text)
+            else:
+                store.put_pair(key, {}, text, 1.0)
+            time.sleep(0.01)
+
+        def there(store, kind, key):
+            return (store.get(key) if kind == 'result' else store.get_pair(key)) is not None
+
+        for number, (first, second) in enumerate([('result', 'pair'), ('pair', 'result'), ('pair', 'pair')]):
+            for newest in ('result', 'pair'):
+                for read_first in (False, True):
+                    with self.subTest(first=first, second=second, newest=newest, read_first=read_first):
+                        path = self.path.with_name(f'{number}{newest}{read_first}.sqlite3')
+                        store = ResultStore(path, max_bytes=2700)
+                        add(store, first, 'a')
+                        add(store, second, 'b')
+                        self.assertTrue(there(store, second, 'b'))
+                        if read_first:
+                            time.sleep(0.01)
+                            self.assertTrue(there(store, first, 'a'))    # used last, so kept
+                            time.sleep(0.01)
+                        add(store, newest, 'c')
+                        self.assertEqual([there(store, first, 'a'), there(store, second, 'b'),
+                                          there(store, newest, 'c')], [read_first, not read_first, True])
+
+    def test_fingerprint(self):
+        """It changes with the code, the templates of the web app and the files that a page of steps is made of."""
+        root = Path(tempfile.mkdtemp(prefix='legendrian-code-test-'))
+        files = ('grid_moves.py', 'web/app.py', 'web/static/compare.html', *STEPS_FILES)
+        self.assertEqual(set(STEPS_FILES), {'data/move_steps.html', 'data/plat_drawing.js'})
+        for name in files:
+            self.assertTrue((Path(ll.__file__).parent / name).is_file(), name)
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text('before', encoding='utf-8')
+        seen = {code_fingerprint(root)}
+        self.assertEqual(seen, {code_fingerprint(root)})
+        for name in files:
+            (root / name).write_text('after', encoding='utf-8')
+            seen.add(code_fingerprint(root))
+        self.assertEqual(len(seen), len(files) + 1)
+        self.assertEqual(code_fingerprint(), code_fingerprint(Path(ll.__file__).resolve().parent))
 
     def test_file_that_cannot_be_written(self):
         """A store that becomes full or read-only while the server runs still gives what it holds."""
@@ -659,7 +746,7 @@ class TestPages(unittest.TestCase):
         def offered(url):
             _, html = self.get(url)
             verdict = html[html.index('They agree on every invariant'):html.index('<table class="compare">')]
-            return {name: unescape(url) for url, name in re.findall(r'<a href="(.*?)">(.*?)</a>', verdict)}
+            return {name: unescape(url) for url, name in re.findall(r'<a href="(/compare.*?)">(.*?)</a>', verdict)}
         with app_config():
             more = offered('/compare?' + urlencode({'a': 'm3_1&auto_dgas=lch', 'b': 'm3_1&reverse_front=true'}))
             self.assertEqual(list(more), ['ruling polynomials', 'RSFT', 'LCH mod 3'])

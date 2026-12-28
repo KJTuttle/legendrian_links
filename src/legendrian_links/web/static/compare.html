@@ -47,6 +47,8 @@
 {% else %}
 <p>They agree on every invariant both sides computed, so these invariants cannot tell them apart.
   {%- if more %} Compare them again with {% for item in more %}<a href="{{ item['url'] }}">{{ item["name"] }}</a>{{ '.' if loop.last else ' or ' if loop.revindex == 2 else ', ' }}{% endfor %}{% endif %}</p>
+{% if moves_url %}<p><a href="{{ moves_url }}">Look for moves that show they are the same Legendrian knot</a>. The search can take a minute or more, and for
+  larger diagrams it often ends undecided.</p>{% endif %}
 {% endif %}
 <div class="scroll">
 <table class="compare">

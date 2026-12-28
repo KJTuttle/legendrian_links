@@ -706,6 +706,28 @@ their types, each exchange move, and that the chains join the right grids. For r
 class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group. A plat is converted to its
 grid again. `compare_legendrian_knots` does not call it. Section 2.11 shows the moves one at a time.
 
+**The search of the web app.** When `/compare` finds no invariant that tells two knots apart, it links to `/moves`. This
+page asks `compare_legendrian_knots` by the rules of `web/moves.py`:
+
+- *Orientations.* `/compare` compares knots without their orientations, but `compare_legendrian_knots` compares oriented
+  ones. So the second knot is tried as it is drawn, and with its orientation reversed. The argument `reverse_front` is
+  something else: it turns the front around and keeps the Legendrian knot.
+- *Which tries are made.* A try is made only if tb and rot of the second knot, in that orientation, are those of the
+  first knot. Reversing a knot keeps tb and changes the sign of rot. So if tb and $`|\mathrm{rot}|`$
+  agree, both orientations are tried when rot is 0, and otherwise one is.
+- *Rounds.* There are three, each with the knot as drawn first: `find_steps=0` with `max_grids=20_000`, `find_steps=1`
+  with `max_grids=20_000`, and `find_steps=0` with `max_grids=100_000`. The first `'same'` ends the search.
+- *Same.* One try gave `'same'` (DS, Theorem 4.1), and `check_certificate` accepts its moves. If it does not, this is an
+  error and no answer. The page says in which orientation the knots are the same.
+- *Different.* tb or $`|\mathrm{rot}|`$ differ, and then no try is made. This is the only reason for this answer.
+- *Undecided.* Everything else. The page gives the first of these reasons that some try had: `SYMMETRY_NOT_STATED`,
+  `LIMIT_REACHED`, `NO_LINK`. As above, this shows nothing about the knots.
+
+The page never uses rule 3. Theorem 4.2 needs a knot whose symmetry group is trivial, and nothing in the web app can know
+that. So `trivial_symmetry` is not set. If a try finds grids $`A`$ and $`B`$ as in rule 3, the pair stays undecided with
+the reason `SYMMETRY_NOT_STATED`. A search that is stopped, or that reaches the time or memory limit, has no answer at
+all.
+
 ### 2.8 Testing for a trivial symmetry group
 
 Theorem 4.2 of section 2.7 needs a knot $`K`$ whose orientation-preserving symmetry group is trivial. This is the group
@@ -1376,7 +1398,9 @@ reported as an error.
 `move_steps.py` shows the moves behind an answer of sections 2.7, 2.9 and 2.10. `describe_steps` takes the two diagrams
 and the answer, and returns sections of steps. Each step has a move, sentences about it, and a picture before and after
 it. `save_steps` writes them as one HTML file, with the code in `pages.py` and `data/plat_drawing.js` that the pages of
-rulings (section 6.4) and of linearized homology (section 7.2) use too. This adds no mathematics and changes no answer.
+rulings (section 6.4) and of linearized homology (section 7.2) use too. `steps_page` returns the same page as a string,
+and the web app shows it for two knots when its search finds moves (section 2.7). This adds no mathematics and changes no
+answer.
 DS, NT and BM2 are the papers of sections 2.7 and 2.9.
 
 These answers have moves:
@@ -5489,7 +5513,7 @@ All paths are under `src/legendrian_links/`.
 | `cobordisms.py` | `cobordism_test`, which looks for a published reason why there is no exact Lagrangian cobordism of Maslov number 0 from one Legendrian knot up to another, with its five tests (section 7.4). |
 | `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, `same_braid`, `braid_conjugacy`, `find_braid_moves`, `check_braid_moves`, `compare_closed_3_braids` and `compare_transverse_knots` (section 2.9). |
 | `transverse_links.py` | The same for links: `transverse_link_pushoff`, the augmentation numbers with one $`\lambda`$ and one $`\mu`$ for each component, and `compare_transverse_links`, which goes through the orders of the components (section 2.10). |
-| `move_steps.py` | The moves behind an answer of the comparisons of Legendrian and transverse knots, one step at a time: `describe_steps`, and `save_steps`, which writes them as an HTML page with the template `data/move_steps.html` (section 2.11). |
+| `move_steps.py` | The moves behind an answer of the comparisons of Legendrian and transverse knots, one step at a time: `describe_steps`, `save_steps`, which writes them as an HTML page, and `steps_page`, which returns the page as a string, with the template `data/move_steps.html` (section 2.11). |
 | `pages.py` | What the pages of `move_steps.py`, `ruling_pages.py` and `linearized_pages.py` have in common: `filled_template` puts the title, the data and the parts of `data/plat_drawing.js` that the template needs, the script that draws strands, crossings and fronts, into a template, `polynomial_text` writes a polynomial, and `write_page` writes the file. |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
@@ -5527,12 +5551,13 @@ All paths are under `src/legendrian_links/`.
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
 | `atlas.py` | The two-component links of Chongchitmate and Ng's atlas as plats, and helpers for comparing their linearized homology (section 2.6). |
 | `utils.py` | Logging, a decorator that logs when the main steps start and end, the checks of the Maslov shifts and of the $`t_j`$ given for the components of a link, the sign $`(-1)^n`$, and `SweepLimitError`, the error of the two sweeps of the front. |
-| `web/app.py` | The Flask web app: its pages (results, search, export, compare, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
+| `web/app.py` | The Flask web app: its pages (results, search, export, compare, moves between two knots and their steps, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
 | `web/arguments.py` | Checks the URL arguments (or the form) and turns them into a `LinkRequest`, with its label and the key it is saved under. |
 | `web/compute.py` | Builds the `PlatDiagram` of a request and renders the diagram and the tables, with the disk outlines for clickable disks, and the summary of the invariants that saved results, compare and export use. |
+| `web/moves.py` | The search for moves between two knots: its orientations, rounds and answers, the key it is saved under, and the Python code for a larger search (section 2.7). |
 | `web/names.py` | The names of links that the web app has, and finding them by the ways people write a name. |
 | `web/jobs.py` | Runs computations in background threads, each in a separate process with a time limit and a memory limit. In a browser, which has neither threads nor processes, it runs them directly. |
-| `web/store.py` | The saved results, in an SQLite file. |
+| `web/store.py` | The saved results, in an SQLite file, and in a table of their own the answers about two knots. Both tables share one size limit. |
 | `web/export.py` | The JSON, CSV and LaTeX exports and the Python code box. |
 | `data/links.json` | Named plats (such as `m3_1`, `4_1`, `polyfillable`, `m10_132_nv`), used by the web app, the scripts and the tests. |
 | `data/atlas_*.json` | The atlas links: their grids, the plats made from them, and their LCH profiles. |
@@ -5655,7 +5680,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | LCH of a sample of Petkova and Schwartz's atlas | the run over all 2,696 of its diagrams | `test_petkova_lch.py` |
 | The command-line tools and the web app | expected behavior; `test_web_features.py` also checks that the disks drawn for each LCH generator add up to its differential over $`\mathbb{Z}`$, and that the Python code box runs | `test_cli.py`, `test_web.py`, `test_web_app.py`, `test_web_features.py` |
 | The drawing on the result page: lines, orientation arrows, base points, circles around chords, outlines of disks and boxes of 1-handles | the plat asked for, and $`tb`$, the rotation numbers, the linking matrix and the terms of the differential, all read from the picture | `test_web_drawing.py` |
-| The scripts of the web pages: the plat editor, the marks in the drawing, and the page around the browser version | expected behavior, in Node on a small stand-in for a browser (skipped without Node) | `test_page_scripts.py` |
+| The web app's search for moves between two knots (section 2.7) | the pairs of Dynnikov and Shastin's Propositions 7.1 and 7.4, which must never be `'same'`; the front turned around, and rotation numbers of opposite signs; Jones and ruling polynomials, which agree whenever the answer is `'same'`, on random diagrams of one knot and of two knots with the same tb and $`|\mathrm{rot}|`$; the page of steps against `save_steps`; certificates that are refused, limits, Stop and saved answers | `test_moves_pages.py`, `test_browser.py` |
+| The scripts of the web pages: the plat editor, the marks in the drawing, a page that waits for a search, and the page around the browser version | expected behavior, in Node on a small stand-in for a browser (skipped without Node) | `test_page_scripts.py` |
 | The bilinearized homology of one pair | the older `ChainComplex` path | `test_dga.py` |
 | The bilinearized homology of all pairs at once (section 7.2) | one pair at a time, also where $`\partial^2 \ne 0`$; the ranks of random matrices; small DGAs by hand; the 256 pairs of $`m(8_{21})`$ in Bourgeois and Galant's Example 3.4 | `test_bilinearized.py` |
 | This document | its own examples (see the top) | `test_docs.py` |
@@ -5804,6 +5830,9 @@ section, but readers jumping between sections should watch for these.
   all of one type and at the X of the first column, and stops at `max_grids`. With `find_steps` it can miss helper grids,
   and it keeps their size, so knots whose grids have different sizes do not meet in it. The grid made from a plat need
   not become the smallest one of its knot. So `'undecided'` shows nothing about the knots (section 2.7).
+- **The search for moves in the web app.** `/moves` has the limits of `compare_legendrian_knots`, and fixed rounds with
+  small limits. It can stay undecided for two diagrams of one knot, above all for larger diagrams. It never uses Theorem
+  4.2, so it tells knots apart only by tb and $`|\mathrm{rot}|`$ (section 2.7).
 - **The test for a trivial symmetry group.** `trivial_symmetry_test` takes knots, not links, and uses only the Alexander
   polynomial. It often stays `'undecided'`, mostly because the polynomial allows a period 2, and always for a polynomial
   that is a product of cyclotomic ones or has a degree above 54. It never shows that a group is not trivial. `'trivial'`

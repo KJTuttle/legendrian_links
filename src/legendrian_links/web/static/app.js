@@ -165,7 +165,7 @@ function pageInUse() {
 
 // Waits for the computation that status tells about. Returns whether it was stopped
 async function waitForComputation(status) {
-  const {progress, refresh, label} = status.dataset;
+  const {progress, refresh, label, whenStopped} = status.dataset;
   for (;;) {
     await new Promise((resolve) => { setTimeout(resolve, 1000 * refresh); });
     let answer = {computing: true};
@@ -176,7 +176,7 @@ async function waitForComputation(status) {
       continue;
     }
     status.closest('form')?.querySelector('button')?.remove();
-    status.textContent = answer.stopped ? 'Stopped. Choose another link or fewer invariants.' : `The result for ${label} is ready.`;
+    status.textContent = answer.stopped ? (whenStopped || 'Stopped. Choose another link or fewer invariants.') : `The result for ${label} is ready.`;
     return answer.stopped;
   }
 }

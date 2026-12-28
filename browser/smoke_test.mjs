@@ -43,6 +43,16 @@ assert.ok(!ask('/form?link=m10_132_nv&auto_dgas=lch').text.includes('id="diagram
 ask('/editor?link=m3_1');
 ask('/compare?a=m3_1&b=m10_132_nv');
 ask(`/similar?${trefoil}`);
+const pair = 'a=m3_1&b=m3_1%26reverse_front%3Dtrue';
+const moves = ask(`/moves?${pair}`);
+assert.ok(moves.text.includes('<b>These are the same Legendrian knot</b>'));
+assert.ok(moves.text.includes('window.parent.shell'));
+const steps = ask(`/steps?${pair}`);
+assert.deepEqual([steps.type, steps.filename], ['text/html', '']);
+assert.ok(steps.text.startsWith('<!DOCTYPE html>') && !steps.text.includes('window.parent.shell'));
+const saved = ask(`/export.steps?${pair}`);
+assert.ok(saved.filename.endsWith('.html'));
+assert.equal(saved.text, steps.text);
 assert.equal(ask('/draw.svg?link=m3_1').type, 'image/svg+xml');
 assert.ok(ask(`/export.tex?${trefoil}`).filename.endsWith('.tex'));
 ask('/api/search?q=m3');
