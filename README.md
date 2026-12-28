@@ -25,6 +25,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Augmentations of plats in $\mathbb{R}^3$ by a sweep of the front | — | `pd.set_lch(aug_method='sweep')` or `'auto'`, `aug_sweep.plat_count` | [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep) |
 | Augmentations, (bi)linearized homology, spectral sequences | with `auto_dgas`; `spec_poly`, `lin_only` | `set_augmentations()`, `set_all_bilin()` | [Python interface](#python-interface) |
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
+| The normal rulings one by one, and an HTML page that shows them on the front, in $\mathbb{R}^3$ | — | `rulings.normal_rulings(pd, rho=...)`, `ruling_pages.save_rulings(...)` | [Listing the rulings](#listing-the-rulings) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
 | (Bi)linearized homology over $\mathbb{Z}$ with its torsion, for knots | — | `DGA.integral_homology(...)`, `algebra/integral.py` | [Torsion over the integers](#torsion-over-the-integers) |
 | Transverse knots and links: augmentation numbers of their transverse homology, conjugate braids, chains of braid moves, closed 3-braids, and a comparison | — | `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)`, `transverse.braid_conjugacy(...)`, `transverse.find_braid_moves(...)`, `transverse.compare_closed_3_braids(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
@@ -589,6 +590,37 @@ Section 6.8 of [docs/code_explanation.md](docs/code_explanation.md) explains the
 - For plats in $\mathbb{R}^3$ it also gives their number over each $\mathbb{F}_q$, up to a power of $q^{1/2}$ fixed by the generators (Henry–Rutherford, Theorem 1.1; `rulings.henry_rutherford_number`). Henry and Rutherford let each `t_j` be any unit, while the DGA code fixes `t_j = -1`, so for links the DGA's count can be smaller.
 - It works with or without 1-handles (`src/legendrian_links/rulings.py`). With 1-handles the rulings are Leverson's (Pacific J. Math. 288 (2017), arXiv:1510.06071, Definitions 2.11 and 2.14; docs/code_explanation.md, section 6.4).
 - For links it depends on the Maslov potential of each component; `maslov_shifts` shifts them (see `rulings.py`).
+
+#### Listing the rulings
+
+`rulings.normal_rulings` lists the rulings of a plat in $\mathbb{R}^3$ one by one. Crossings are numbered from 1 at the left, as their chords are. The three rulings of the trefoil have these switches and powers of z:
+
+```pycon
+>>> import legendrian_links as ll
+>>> from legendrian_links.rulings import normal_rulings
+>>> trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+>>> found = normal_rulings(trefoil, rho=0)
+>>> [(ruling.switches, ruling.power) for ruling in found.rulings]
+[((1, 2, 3), 2), ((1,), 0), ((3,), 0)]
+>>> found.number, found.degrees
+(3, (0, 0, 0))
+```
+
+`ruling.eyes` says which eye the strand in each place belongs to, before each crossing and at the right end. `ruling_pages.save_rulings` writes the rulings to one HTML file:
+
+```pycon
+>>> from legendrian_links.ruling_pages import save_rulings
+>>> path = save_rulings('trefoil.html', trefoil, rho=0)
+```
+
+The page shows one ruling at a time on the front. Each eye has its own colour, and the switches are circled. A table says for each crossing what happens there, and why there can or cannot be a switch. The file works without a network. If it is there already, `save_rulings` raises `FileExistsError`, unless you set `overwrite=True`.
+
+- **The limit.** Both functions list at most `max_rulings` rulings (default 100). If there are more, you get the first ones, and `found.number` is still the number of all rulings. The page says how many it shows out of how many. At the first crossing where two rulings differ, the one with a switch there comes first.
+- **Large fronts.** `max_pairings` (default 100,000) limits the pairings of the strands that a sweep of the front keeps. Beyond it you get a `SweepLimitError`, and no list.
+- **What is checked.** Before the page is written, every ruling is checked again against the definition, with code that the list does not use. It is also checked that no ruling is there twice and that none is left out, or none before the last one listed if there are more than `max_rulings`. If something is wrong, `save_rulings` raises `RuntimeError` and writes nothing.
+- **No ruling.** The list is then empty. The page shows the front and says what this means: there is no rho-graded augmentation to any field.
+- **Links.** The rulings depend on the Maslov potentials of the components, except for `rho=1`. Both functions take `maslov_shifts`, and the page names the shifts.
+- **What is refused.** Plats with 1-handles, and a `rho` that does not divide 2 rot of every component, raise `ValueError`.
 
 ### L-infinity operations
 
@@ -1567,13 +1599,17 @@ Raising it far can crash Python.
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
-| `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles (see [Ruling polynomials](#ruling-polynomials)). |
+| `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles, and the list of the rulings in $\mathbb{R}^3$ (see [Ruling polynomials](#ruling-polynomials)). |
+| `src/legendrian_links/ruling_pages.py` | An HTML page that shows the normal rulings of a plat in $\mathbb{R}^3$ on its front (see [Listing the rulings](#listing-the-rulings)). |
+| `src/legendrian_links/pages.py` | What the HTML pages of `move_steps.py` and `ruling_pages.py` have in common: filling in a template and writing the file. |
 | `src/legendrian_links/differential_sweep.py` | The LCH differential of a plat in $\mathbb{R}^3$ by a sweep of its front (see [LCH without the disks](#lch-without-the-disks)). |
 | `src/legendrian_links/aug_choice.py` | What the normal rulings of a front say about its augmentations before any search, for `aug_method='solver'` and `'auto'` (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/aug_sweep.py` | Counts and lists of the augmentations of a plat in $\mathbb{R}^3$ by a sweep of its front (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/surgery/` | Contact homology after Legendrian surgery, and symplectic homology. |
 | `src/legendrian_links/data/links.json` | The table of links shown in the web app. |
 | `src/legendrian_links/data/move_steps.html` | The template of the pages that `move_steps.py` writes. |
+| `src/legendrian_links/data/rulings.html` | The template of the pages that `ruling_pages.py` writes. |
+| `src/legendrian_links/data/plat_drawing.js` | The parts of the script that both templates use to draw. |
 | `src/legendrian_links/web/` | The Flask app and its templates. |
 | `src/legendrian_links/cli.py` | The [command-line tools](#command-line). |
 | `browser/` | The browser version of the web app: its page, and the script that builds it (see [The browser version](#the-browser-version)). |

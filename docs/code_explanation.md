@@ -1375,7 +1375,8 @@ reported as an error.
 
 `move_steps.py` shows the moves behind an answer of sections 2.7, 2.9 and 2.10. `describe_steps` takes the two diagrams
 and the answer, and returns sections of steps. Each step has a move, sentences about it, and a picture before and after
-it. `save_steps` writes them as one HTML file. This adds no mathematics and changes no answer. DS, NT and BM2 are the
+it. `save_steps` writes them as one HTML file, with the code in `pages.py` and `data/plat_drawing.js` that the pages of
+rulings (section 6.4) use too. This adds no mathematics and changes no answer. DS, NT and BM2 are the
 papers of sections 2.7 and 2.9.
 
 These answers have moves:
@@ -2483,6 +2484,58 @@ UnitsCount(number=10, exact=True)
 $`\mathbb{F}_2`$, for a knot with $`\rho`$ even, and for a knot over $`\mathbb{F}_3`$. It also is when the number is 0.
 Otherwise the number is an upper bound at $`t_j = -1`$, and at every other choice of units. Section 6.8 uses it to choose
 how to find the augmentations.
+
+#### Listing the rulings
+
+`normal_rulings` lists the $`\rho`$-graded normal rulings of a plat in $`\mathbb{R}^3`$ one by one. The definition is
+Leverson's ([arXiv:1403.4982](https://arxiv.org/abs/1403.4982), Definition 2.8 and Figure 7; for links
+[arXiv:1510.06071v1](https://arxiv.org/abs/1510.06071v1), Definition 2.11). Each ruling has its switches, the eye of the
+strand in each place before each crossing and at the right end, and its power of $`z`$. Crossings are numbered from 1 at
+the left, and eye $`j`$ starts at the $`j`$-th left cusp from the top. The figure eight knot has two ungraded rulings:
+
+```pycon
+>>> figure_eight = ll.PlatDiagram(n_strands=4, front_crossings=[1, 2, 2, 0, 0, 1, 1])
+>>> found = rulings.normal_rulings(figure_eight, rho=1)
+>>> [(ruling.switches, ruling.power) for ruling in found.rulings]
+[((3, 4, 7), 2), ((7,), 0)]
+>>> found.degrees
+(0, 1, -1, 1, -1, 0, 0)
+>>> found.rulings[0].eyes[2], found.rulings[0].eyes[-1]
+((1, 2, 2, 1), (2, 2, 1, 1))
+
+```
+
+Just before crossing 3, eye 1 is in the first and the last place, and eye 2 is nested in it. So a switch is allowed there
+for $`\rho = 1`$. For $`\rho = 0`$ it is not, as crossing 3 has degree $`-1`$, and only the second ruling is left.
+
+**No dead ends.** A search from left to right alone would follow many pairings that cannot close at the right cusps. So
+a first sweep goes from right to left. It finds for each crossing the pairings from which the right end can be reached.
+Without a switch the pairing before a crossing is the one after it with the two strands exchanged, and with a switch it is
+the same one. The search from the left then takes only steps to such pairings, so each of its paths ends in a ruling.
+
+**Order and limits.** At the first crossing where two rulings differ, the one with a switch there comes first. The search
+stops after `max_rulings` rulings, so the others cost no time. Their number comes from the sweep for the ruling
+polynomial, and it is `found.number`. `max_pairings` limits the pairings that this sweep keeps, and also those that the
+sweep from the right keeps. Beyond it there is a `SweepLimitError`.
+
+**The page.** `save_rulings` in `ruling_pages.py` writes the rulings as an HTML page. Between two crossings an eye is
+shaded between its two strands. At a switch its edge goes to the crossing and back, and at another crossing along its
+strand. Before the file is written, `check_rulings` checks the list with code that the list does not use:
+
+- Every ruling starts at the left cusps and closes at the right ones. Its eyes are exchanged at the crossings without a
+  switch and stay at the others. The two eyes at a switch are disjoint or nested, and its degree is 0 mod $`\rho`$. The
+  power of $`z`$ is right.
+- The rulings are in their order, so none is there twice. `found.number` is the sum of the coefficients of the ruling
+  polynomial.
+- If all rulings are listed, their terms add up to the ruling polynomial.
+- If the limit cut the list off, it has `max_rulings` rulings, and none before the last one is left out. For this, the
+  rulings that come before the last one are counted. Such a ruling agrees with the last one up to some crossing, and has a
+  switch there where the last one has none. So for each crossing where the last one could have a switch but has none, a
+  sweep from there to the right end counts the ways to go on after a switch. Each of these sweeps has the limit
+  `max_pairings` to itself. It keeps only pairings that the sweep of the whole front keeps too, so it stays within a limit
+  that was enough for the list.
+
+If something is wrong, there is a `RuntimeError` and no file.
 
 #### Rulings with 1-handles
 
@@ -5357,6 +5410,7 @@ All paths are under `src/legendrian_links/`.
 | `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, `same_braid`, `braid_conjugacy`, `find_braid_moves`, `check_braid_moves`, `compare_closed_3_braids` and `compare_transverse_knots` (section 2.9). |
 | `transverse_links.py` | The same for links: `transverse_link_pushoff`, the augmentation numbers with one $`\lambda`$ and one $`\mu`$ for each component, and `compare_transverse_links`, which goes through the orders of the components (section 2.10). |
 | `move_steps.py` | The moves behind an answer of the comparisons of Legendrian and transverse knots, one step at a time: `describe_steps`, and `save_steps`, which writes them as an HTML page with the template `data/move_steps.html` (section 2.11). |
+| `pages.py` | What the pages of `move_steps.py` and `ruling_pages.py` have in common: `filled_template` puts the title, the data and the parts of `data/plat_drawing.js`, the script that draws strands and crossings, into a template, and `write_page` writes the file. |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
 | `disks.py` | `DiskCorner`, `DiskSegment`, `DiskSegmentGraph` (the graph and the path search) and `Disk`. |
@@ -5384,7 +5438,8 @@ All paths are under `src/legendrian_links/`.
 | `l_infinity_plat.py` | The pointed link data of a plat in $`\mathbb{R}^3`$, with the signed words of its disks (section 5.5). |
 | `polynomials.py` | The search for zeros of polynomial systems over $`\mathbb{Z}/p`$ in a sparse polynomial ring (section 6.3), and helpers for sympy polynomials. |
 | `surgery/` | Contact homology and symplectic homology after surgery (section 11): `quiver_dga.py`, `weights.py`, `cyclic_words.py`, `cyclic_complex.py`, `hochschild.py`, `rotation_complex.py` (the smaller complex of section 11.6), `cancel.py` (cancelling pairs and acyclicity certificates), `necklace.py`, `sparse_rank.py`, `connes.py`, `laurent.py` (the Laurent handle model, section 11.7), `groups.py` (conjugacy in $`\pi_1(X)`$, section 11.8), `one_relator.py` (the one-relator prediction, section 11.8), and `assemble.py`, which has `compute_surgery_ch`, `compute_symplectic_homology`, `growth_profile` and `fit_growth`. |
-| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's normalized augmentation number and the number of augmentations over all units for plats in $`\mathbb{R}^3`$ (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
+| `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's normalized augmentation number and the number of augmentations over all units for plats in $`\mathbb{R}^3`$ and the list of their rulings, `normal_rulings` (section 6.4), and `nrss_check` and `nrss_check_link` (section 6.7). |
+| `ruling_pages.py` | `save_rulings`, which writes the normal rulings of a plat in $`\mathbb{R}^3`$ as an HTML page with the template `data/rulings.html`, and `check_rulings`, which checks them before (section 6.4). |
 | `differential_sweep.py` | The sweep of a front that gives the words of the LCH differential of a plat in $`\mathbb{R}^3`$ without its disks (`differential_words`), on plain integers (section 5.7). |
 | `aug_choice.py` | What the rulings of a front say about the augmentations of its LCH DGA before any search: that there are none, or whether `aug_method='auto'` takes the sweep or the solver (section 6.8). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA (section 6.8). |
@@ -5500,6 +5555,8 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | The number of augmentations from rulings, and the choice made with it (sections 6.4 and 6.8) | the trefoil by hand; the sweep without its use of rulings, at all units, on 60 plats; the solver alone; shifts that change the count; limits, with and without 1-handles; the state of the DGA after a skipped search | `test_aug_choice.py` |
 | Counts of linearized homology over $`\mathbb{Z}/2`$ | one augmentation at a time, from the solver's list and from a table | `test_bitsliced.py`, `test_aug_method.py` |
 | Ruling polynomials (section 6.4) | hand counts; a brute force search over every choice of switches; the polynomials in Chongchitmate and Ng's atlas; Etnyre, Ng and Vértesi's count for twist knots; invariance under front Reidemeister I moves and under reflecting the front left to right; the number of augmentations the DGA code finds, as Henry and Rutherford predict. With 1-handles: a direct search from Leverson's definition, her Example 2.5, invariance under Gompf moves 4-6, and whether augmentations exist | `test_rulings.py` |
+| The list of the rulings (section 6.4) | the trefoil, the figure eight knot and the Hopf link by hand, with the eyes at every crossing; all sets of crossings that the definition allows, on random plats, in the same order; the plat turned around; the limits | `test_rulings.py` |
+| The page of the rulings (section 6.4) | rulings with a forbidden switch, a wrong eye or an open end, and lists with a ruling left out, there twice or in a wrong place, which are refused; the limit just large enough for the list; the data read back from the page, and its script in Node (skipped without Node), which compares the edges of the shaded eyes with the drawn strands | `test_ruling_pages.py` |
 | Homotopy of augmentations and homotopy cardinality (sections 6.5 and 6.7) | a brute force search over all maps $`K`$; NRSS's examples; for links, NRSS's formulas on small links and on the two-component atlas links; the sizes and numbers of classes against the classes listed one by one | `test_homotopy.py`, `test_nrss_links.py` |
 | The augmentation category (section 6.6) | a literal construction of the 2- to 5-copies of NRSSZ's Proposition 4.14 (`tests/aug_category_reference.py`); the $`A_\infty`$ relations; NRSSZ's sections 4.4.2 and 4.4.3; $`m(9_{45})`$; the Hopf link and the two-component unlink by hand; isomorphisms by listing elements; the unit and associativity of the products in every degree | `test_aug_category.py` |
 | Telling knots apart by the augmentation category (section 6.6) | tables of dimensions and products of Legendrian mirrors; Chekanov's $`m(5_2)`$ pair; a knot against itself, with the other orientation and after cyclic permutations of a grid | `test_aug_invariants.py` |
@@ -5691,6 +5748,9 @@ section, but readers jumping between sections should watch for these.
   two words can end without a path, and then the page shows one large step. The moves need not be the fewest ones. The
   shortening of a braid is described in words and not shown as steps. For links, how a plat becomes a grid and a grid a
   braid is described in words too (section 2.11).
+- **The list of the rulings.** `normal_rulings` and `save_rulings` take plats in $`\mathbb{R}^3`$, and raise `ValueError`
+  with 1-handles. They list at most `max_rulings` rulings, by default 100, and always give the number of all. They do not
+  give the returns of a ruling or its number of augmentations. A page has one $`\rho`$ (section 6.4).
 - **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
   none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
   number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are
