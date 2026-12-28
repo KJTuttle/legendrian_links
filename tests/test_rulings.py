@@ -1,9 +1,11 @@
 """Checks of rulings.py, the rho-graded ruling polynomials, against facts that do not come from it: hand counts, a
 brute-force search over every choice of switches, Ng's Legendrian knot atlas, the Etnyre-Ng-Vertesi count for twist
 knots, invariance under Legendrian isotopy, and the number of augmentations the DGA code finds (Henry-Rutherford)."""
+import doctest
 import itertools
 import logging
 import random
+import time
 import unittest
 from collections import Counter
 from fractions import Fraction
@@ -14,6 +16,7 @@ import pytest
 import legendrian_links as ll
 from legendrian_links import algebra, atlas, rulings
 from legendrian_links.data import LINKS
+from legendrian_links.utils import SweepLimitError
 
 logging.disable(logging.INFO)
 
@@ -633,3 +636,196 @@ class TestRutherfordS1xS2(unittest.TestCase):
                 self.assertEqual(pd.n_components, len(lam) + len(mu))
                 expected = {e + pd.n_components: c for e, c in rutherford_polynomial(lam, mu).items()}
                 self.assertEqual(pd.ruling_polynomial(2), expected, f"lambda = {lam}, mu = {mu}")
+
+
+# (n_strands, front_crossings), rho, the switches of all rulings in order. Worked out by hand or by the search of
+# listed_by_search, except that the three rulings of the trefoil are those of docs/figures/trefoil_rulings.svg
+FIGURE_EIGHT = (4, [1, 2, 2, 0, 0, 1, 1])
+EIGHT_STRANDS = (8, [1, 2, 3, 4, 2, 3, 5, 6, 0, 4, 1, 3, 0, 6, 4, 1, 0, 6, 5, 3, 2, 4, 3, 2, 1])
+M8_21 = (LINKS['m8_21']['n_strands'], LINKS['m8_21']['front_crossings'])
+M10_132_V = (LINKS['m10_132_v']['n_strands'], LINKS['m10_132_v']['front_crossings'])
+LISTS = [
+    ((4, [1, 1, 1]), 0, [(1, 2, 3), (1,), (3,)]), ((4, [1, 1, 1]), 1, [(1, 2, 3), (1,), (3,)]),
+    (FIGURE_EIGHT, 0, [(7,)]), (FIGURE_EIGHT, 1, [(3, 4, 7), (7,)]),
+    (M8_21, 0, [(1, 2, 3, 7), (1, 3, 4, 8), (1, 3), (1, 8), (3, 7)]),
+    (M8_21, 1, [(1, 2, 3, 7), (1, 3, 4, 8), (1, 3, 5, 6), (1, 3), (1, 8), (3, 7)]),
+    (EIGHT_STRANDS, 0, [(10, 12, 13, 14, 15), (10, 14, 15), (12, 13, 14)]),
+    ((4, [1, 1]), 0, [()]), ((4, [1, 1]), 1, [(1, 2), ()]), ((2, []), 0, [()]), ((2, []), 1, [()]),
+    (M10_132_V, 0, []), (M10_132_V, 1, []), ((4, [0, 1]), 1, []),
+]
+
+
+def eyes_of(ruling):
+    return [''.join('.ABCDEFGH'[eye] for eye in eyes) for eyes in ruling.eyes]
+
+
+def position(eyes, i):
+    """How the eyes of the places i and i + 1 lie, by the definition: P has the places p1 < p2, and Q q1 < q2."""
+    (p1, p2), (q1, q2) = ([k for k, eye in enumerate(eyes) if eye == eyes[j]] for j in (i, i + 1))
+    if (p1, p2) == (q1, q2):
+        return 'partners'
+    if p2 < q1 or q2 < p1:
+        return 'disjoint'
+    return 'nested' if (p1 < q1 and q2 < p2) or (q1 < p1 and p2 < q2) else 'interlaced'
+
+
+def listed_by_search(n, front_crossings, degrees, rho):
+    """All sets of crossings, those with a switch at an earlier crossing first, that are the switches of a ruling: as
+    (switches, the eyes before each crossing and at the right end)."""
+    found = []
+    for choice in itertools.product([True, False], repeat=len(front_crossings)):
+        eyes = [[k // 2 + 1 for k in range(n)]]
+        for i, degree, switch in zip(front_crossings, degrees, choice, strict=True):
+            here = eyes[-1]
+            how = position(here, i)
+            if how == 'partners' or (switch and (how == 'interlaced' or (degree if rho == 0 else degree % rho))):
+                break
+            eyes.append(list(here) if switch else [*here[:i], here[i + 1], here[i], *here[i + 2:]])
+        else:
+            if all(eyes[-1][k] == eyes[-1][k + 1] for k in range(0, n, 2)):
+                found.append((tuple(k for k, switch in enumerate(choice, 1) if switch), tuple(map(tuple, eyes))))
+    return found
+
+
+def small_plats(seed, count, max_crossings=11):
+    """Random plats with 2 to 8 strands, knots and links. A crossing is often at the place of the one before it, as
+    plats without such twists rarely have rulings."""
+    rng = random.Random(seed)
+    for _ in range(count):
+        n = rng.choice([2, 4, 4, 6, 6, 8])
+        front_crossings = []
+        for _ in range(rng.randrange(max_crossings + 1)):
+            is_twist = front_crossings and rng.random() < 0.65
+            front_crossings.append(front_crossings[-1] if is_twist else rng.randrange(n - 1))
+        yield n, front_crossings
+
+
+class TestNormalRulings(unittest.TestCase):
+    """The list of the rulings."""
+
+    def test_lists(self):
+        for (n, front_crossings), rho, expected in LISTS:
+            with self.subTest(front_crossings=front_crossings, rho=rho):
+                pd = plat(n, front_crossings, lazy_disks=True)
+                found = rulings.normal_rulings(pd, rho)
+                self.assertEqual([ruling.switches for ruling in found.rulings], expected)
+                self.assertEqual((found.number, found.is_complete), (len(expected), True))
+                self.assertEqual(found.degrees, tuple(rulings.crossing_degrees(pd)))
+                self.assertEqual(Counter(ruling.power for ruling in found.rulings), pd.ruling_polynomial(rho))
+
+    def test_docstrings(self):
+        result = doctest.testmod(rulings)
+        self.assertGreater(result.attempted, 0)
+        self.assertEqual(result.failed, 0)
+
+    def test_powers(self):
+        """The trefoil has z^2 + 2 (Chongchitmate and Ng's atlas, m(3_1)), and the unknot 1."""
+        for (n, front_crossings), powers in (((4, [1, 1, 1]), [2, 0, 0]), ((2, []), [0])):
+            found = rulings.normal_rulings(plat(n, front_crossings, lazy_disks=True))
+            self.assertEqual([ruling.power for ruling in found.rulings], powers)
+
+    def test_eyes_of_a_figure_eight_knot(self):
+        found = rulings.normal_rulings(plat(*FIGURE_EIGHT, lazy_disks=True), rho=1)
+        self.assertEqual(found.degrees, (0, 1, -1, 1, -1, 0, 0))
+        first, second = found.rulings
+        self.assertEqual(eyes_of(first), ['AABB', 'ABAB', 'ABBA', 'ABBA', 'ABBA', 'BABA', 'BBAA', 'BBAA'])
+        self.assertEqual([position(eyes, i) for eyes, i in zip(first.eyes[:-1], FIGURE_EIGHT[1], strict=True)],
+                         ['disjoint', 'interlaced', 'nested', 'nested', 'nested', 'interlaced', 'disjoint'])
+        self.assertEqual(first.power, 2)
+        self.assertEqual(eyes_of(second), ['AABB', 'ABAB', 'ABBA', 'ABAB', 'BAAB', 'ABAB', 'AABB', 'AABB'])
+
+    def test_eight_strands(self):
+        found = rulings.normal_rulings(plat(*EIGHT_STRANDS, lazy_disks=True), rho=1)
+        self.assertEqual(found.number, 14)
+        self.assertEqual(found.rulings[0].switches, (9, 10, 11, 12, 13, 14, 15, 16, 17))
+        self.assertEqual(found.rulings[-1].switches, (12, 13, 14))
+
+    def test_potentials_of_a_link(self):
+        """The Hopf link: the shift of a component changes the degrees, and with them the graded rulings."""
+        hopf = plat(4, [1, 1], lazy_disks=True)
+        self.assertEqual(rulings.normal_rulings(hopf).degrees, (-1, 1))
+        found = rulings.normal_rulings(hopf, maslov_shifts=[1, 0])
+        self.assertEqual((found.degrees, [ruling.switches for ruling in found.rulings]), ((0, 0), [(1, 2), ()]))
+        with self.assertRaises(ValueError):
+            rulings.normal_rulings(hopf, maslov_shifts=[1])
+
+    def test_refused(self):
+        stabilized = plat(4, [0, 1], lazy_disks=True)
+        with self.assertRaisesRegex(ValueError, r'rho = 0: rho has to divide 2 rot .* \[-1\]'):
+            rulings.normal_rulings(stabilized)
+        for given, message in (({'rho': -1}, 'rho must be >= 0'), ({'rho': 1, 'max_rulings': 0}, 'max_rulings')):
+            with self.assertRaisesRegex(ValueError, message):
+                rulings.normal_rulings(stabilized, **given)
+        with self.assertRaisesRegex(ValueError, 'without 1-handles'):
+            rulings.normal_rulings(handle_plat(2, [], [2]), rho=1)
+
+    def test_max_rulings(self):
+        twelve = plat(4, [1] * 12, lazy_disks=True)
+        everything = rulings.normal_rulings(twelve, rho=1, max_rulings=1000)
+        self.assertEqual((everything.number, everything.is_complete), (233, True))
+        self.assertEqual(everything.rulings[0].switches, tuple(range(1, 13)))
+        for limit in (1, 100, 232, 233, 234):
+            found = rulings.normal_rulings(twelve, rho=1, max_rulings=limit)
+            self.assertEqual(found.rulings, everything.rulings[:limit])
+            self.assertEqual((found.number, found.is_complete), (233, limit >= 233))
+
+    def test_very_many_rulings(self):
+        """The rulings that are not listed cost no time."""
+        long = plat(4, [1] * 60, lazy_disks=True)
+        start = time.perf_counter()
+        found = rulings.normal_rulings(long, rho=1)
+        self.assertLess(time.perf_counter() - start, 1)
+        self.assertEqual((found.number, len(found.rulings)), (2504730781961, 100))
+        self.assertEqual(found.rulings[0].switches, tuple(range(1, 61)))
+
+    def test_max_pairings(self):
+        """Both sweeps have the limit: with one pairing less than the larger one needs, the error names the argument."""
+        for n, front_crossings in ((4, [1] * 12), EIGHT_STRANDS, FIGURE_EIGHT):
+            pd = plat(n, front_crossings, lazy_disks=True)
+            front = rulings.ruling_front(pd, 1)
+            start, = rulings.end_pairings(n)
+            count, close = rulings._PairingLimit(None), rulings._PairingLimit(None)
+            count.add(1)
+            rulings._sweep(front, start, count, 1)
+            rulings._closing_pairings(front, start, close)
+            needed = max(count.kept, close.kept)
+            self.assertEqual(rulings.normal_rulings(pd, 1, max_pairings=needed), rulings.normal_rulings(pd, 1))
+            with self.assertRaisesRegex(SweepLimitError, 'max_pairings') as raised:
+                rulings.normal_rulings(pd, 1, max_pairings=needed - 1)
+            self.assertEqual(raised.exception.limit, 'max_pairings')
+
+    def test_against_all_sets_of_crossings(self):
+        n_rulings = n_links = 0
+        for n, front_crossings in small_plats(seed=1, count=200):
+            pd = plat(n, front_crossings, lazy_disks=True)
+            for rho in rhos(pd, top=2):
+                found = rulings.normal_rulings(pd, rho, max_rulings=10 ** 6)
+                expected = listed_by_search(n, front_crossings, rulings.crossing_degrees(pd), rho)
+                self.assertEqual([(ruling.switches, ruling.eyes) for ruling in found.rulings], expected)
+                self.assertEqual(found.number, len(expected))
+                n_rulings += len(expected)
+                n_links += pd.n_components > 1 and len(expected) > 1
+        self.assertGreater(n_rulings, 200)
+        self.assertGreater(n_links, 10)
+
+    def test_turned_around(self):
+        """The plat read from right to left and upside down has the same rulings, with the crossings renumbered."""
+        n_rulings = 0
+        for n, front_crossings in small_plats(seed=2, count=150):
+            pd = plat(n, front_crossings, lazy_disks=True)
+            turned = plat(n, [n - 2 - i for i in reversed(front_crossings)], lazy_disks=True)
+            m = len(front_crossings)
+            for rho in rhos(pd, top=1):
+                front = rulings.ruling_front(pd, rho)._replace(front_crossings=tuple(turned.front_crossings))
+                front = front._replace(degrees=front.degrees[::-1])
+                start, = rulings.end_pairings(n)
+                other = {ruling.switches: ruling.power
+                         for ruling in rulings._listed(front, start, rulings._PairingLimit(None))}
+                if rho == 1:
+                    found = rulings.normal_rulings(turned, 1, max_rulings=10 ** 6)
+                    self.assertEqual({ruling.switches: ruling.power for ruling in found.rulings}, other)
+                mine = rulings.normal_rulings(pd, rho, max_rulings=10 ** 6).rulings
+                self.assertEqual({tuple(m + 1 - t for t in reversed(ruling.switches)): ruling.power for ruling in mine},
+                                 other)
+                n_rulings += len(mine)
+        self.assertGreater(n_rulings, 200)
