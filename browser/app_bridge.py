@@ -10,6 +10,8 @@ from legendrian_links.web.app import APP
 
 STYLE_TAG = '<link rel="stylesheet" href="/static/app.css">'
 SCRIPT_TAG = '<script src="/static/app.js"></script>'
+# The header of a page that needs no style sheet, script or bridge (COMPLETE_PAGE in web/app.py)
+COMPLETE_MARK = 'X-Complete-Page'
 BRIDGE_PATH = Path(__file__).with_name('bridge.js')
 CLIENT = APP.test_client()
 
@@ -32,10 +34,11 @@ def self_contained(page: str) -> str:
 
 
 def handle(url: str) -> list[str | int]:
-    """[HTTP status, content type, file name (for exports, else ''), text] of the app's answer to a GET of url."""
-    response = CLIENT.get(url)
+    """[HTTP status, content type, file name (for exports, else ''), text] of the app's answer to a GET of url, or of
+    the page it leads to. A page that is complete in itself, such as /steps, stays as it is."""
+    response = CLIENT.get(url, follow_redirects=True)
     text = response.get_data(as_text=True)
-    if response.mimetype == 'text/html':
+    if response.mimetype == 'text/html' and not response.headers.get(COMPLETE_MARK):
         text = self_contained(text)
     filename = response.headers.get('Content-Disposition', '').partition('filename="')[2].rstrip('"')
     return [response.status_code, response.mimetype, filename, text]
