@@ -159,6 +159,7 @@ function checkTable(made, ruling) {
     const isGraded = data.rho === 0 ? data.degrees[j] === 0 : data.degrees[j] % data.rho === 0;
     const isSwitch = ruling.switches.includes(j + 1);
     assert.equal(what.textContent.startsWith('Switch: '), isSwitch);
+    assert.equal(what.textContent.startsWith('The eyes pass.'), !isSwitch);
     assert.equal(what.textContent.includes('No switch is possible'), !isSwitch && !(isGraded && wanted !== 'interlaced'));
     assert.equal(what.textContent.includes('the eyes are interlaced'), !isSwitch && wanted === 'interlaced');
     assert.equal(what.textContent.includes('the degree is not'), !isSwitch && !isGraded);
@@ -177,6 +178,9 @@ function checkTerm(made, {switches, power, term}) {
 
 function checkRuling(made, ruling, index) {
   assert.equal(made.querySelector('h2').textContent, `Ruling ${index + 1}`);
+  const {switches} = ruling;
+  assert.equal(made.querySelector('p').textContent, ['This ruling has no switches.', `One switch, at crossing ${switches[0]}.`][
+    switches.length] ?? `Switches at crossings ${switches.slice(0, -1).join(', ')} and ${switches.at(-1)}.`);
   const svg = made.querySelector('svg');
   const front = checkStrands(svg);
   checkEyes(svg, ruling, front);

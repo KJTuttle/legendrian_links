@@ -155,7 +155,7 @@ svg text { fill: var(--ink); font-size: 13px; font-weight: 700; }
   #columns { display: block; }
   main, header { padding-left: 0; padding-right: 0; }
   h2, .scroll, .legend, tr { break-inside: avoid; }
-  h2 { break-after: avoid; }
+  h2, h2 + p { break-after: avoid; }
   .scroll { overflow: visible; }
   svg { max-width: 100%; height: auto; }
   * { print-color-adjust: exact; }
@@ -352,7 +352,7 @@ function listed(numbers) {
 
 function switchText({switches}) {
   if (!switches.length) return 'This ruling has no switches.';
-  return `Switches at the ${switches.length === 1 ? 'crossing' : 'crossings'} ${listed(switches)}.`;
+  return switches.length === 1 ? `One switch, at crossing ${switches[0]}.` : `Switches at crossings ${listed(switches)}.`;
 }
 
 // How the power of z comes about
@@ -371,8 +371,8 @@ function reasons(ruling, j) {
 function whatHappens(ruling, j) {
   if (ruling.switches.includes(j + 1)) return 'Switch: both eyes turn back.';
   const why = reasons(ruling, j);
-  return `The eyes pass through each other. ${why.length ? `No switch is possible, as ${why.join(' and ')}.`
-    : 'A switch would be allowed at this crossing, but this ruling has none here.'}`;
+  return why.length ? `The eyes pass. No switch is possible: ${why.join(' and ')}.`
+    : 'The eyes pass. A switch would be allowed, but this ruling has none here.';
 }
 
 function rulingTable(ruling) {
