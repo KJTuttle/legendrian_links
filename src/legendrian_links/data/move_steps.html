@@ -129,7 +129,14 @@ svg .band { fill: var(--mark); }
 svg .block { fill: var(--mark); stroke: var(--mark-edge); stroke-width: 1.6; }
 svg .block-label { fill: var(--ink); font-size: 14px; font-weight: 700; }
 svg .sign { stroke: var(--ink); stroke-width: 2; fill: var(--paper); pointer-events: none; }
-.strand { cursor: pointer; outline: none; --colour: var(--strand); }
+.pick { cursor: pointer; outline: none; }
+.crossing circle { fill: transparent; stroke: transparent; stroke-width: 1.6; }
+.crossing text { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.crossing:hover circle { stroke: var(--soft); }
+.crossing:focus-visible circle { stroke: var(--followed); stroke-dasharray: 3 2; }
+.crossing.followed circle { fill: var(--mark); stroke: var(--mark-edge); }
+.crossing.followed:focus-visible circle { stroke-width: 3; }
+.strand { --colour: var(--strand); }
 .strand path { fill: none; stroke-linejoin: round; }
 .strand .line, .strand .arrow { stroke: var(--colour); stroke-width: 2.6; }
 .strand .arrow { stroke-width: 1.8; }
@@ -207,14 +214,15 @@ svg .sign { stroke: var(--ink); stroke-width: 2; fill: var(--paper); pointer-eve
 
 const byId = (id) => document.getElementById(id);
 const DATA = JSON.parse(byId('data').textContent);
-const IS_GRID = DATA.sections[0].pictures[0].picture.kind === 'grid';
+const PICTURES = DATA.sections.flatMap(({pictures, steps, main}) => [
+  ...pictures.map(({picture}) => picture), ...[...steps, ...main].flatMap(({before, after}) => [before, after])]);
 const N_COLOURS = 8;
 const PLAY_MILLISECONDS = 2500;
 const SMALL = {goal: 0.5, plan: 0.62};    // how large the grids are there, next to those of a step
 
 let items = [];          // what the list shows: see makeItems
 let at = 0;              // the number of the item that is shown
-let followed = null;     // the key of the edge or the strand that the reader follows
+let followed = null;     // the key of the edge, the strand or the crossing that the reader follows
 let timer = null;        // of Play
 
 
@@ -238,6 +246,15 @@ const signed = (number) => String(number).replace('-', '−');
 const counted = (number, noun) => `${number} ${noun}${number === 1 ? '' : 's'}`;
 const rounded = (point) => point.map((number) => Math.round(number * 100) / 100).join(' ');
 
+const isGrid = (picture) => picture.kind === 'grid';
+const isBraid = (picture) => picture.kind === 'braid';
+const isPlat = (picture) => picture.kind === 'plat';
+// Some grids are always drawn in one view, and the reader chooses that of the others
+const isDrawnAs = (view) => (picture) => isGrid(picture) && (picture.view || byId('view').value) === view;
+// An edge has the same key in all grids. The key of a strand has the picture, and that of a crossing has the section
+const isEdgeKey = (key) => key !== null && /^(column|row) /.test(key);
+const isCrossingKey = (key) => key !== null && key.startsWith('crossing ');
+
 
 // ---- items: the steps, and the sections without steps ----
 
@@ -259,13 +276,13 @@ function makeItems(detail) {
 const countSteps = () => items.filter((item) => item.number).length;
 
 
-// ---- drawing strands and edges ----
+// ---- drawing strands, edges and the numbers of crossings ----
 
 // One element for a strand of a braid or an edge of a grid. line is its path, with gaps where it passes under, and whole
 // is the path without gaps
 function strand({key, label, line, whole, marked = false, colour = null, more = []}) {
   const group = drawing('g', {
-    class: marked ? 'strand marked' : 'strand', 'data-key': key, tabindex: -1, role: 'button', 'aria-label': label,
+    class: marked ? 'pick strand marked' : 'pick strand', 'data-key': key, tabindex: -1, role: 'button', 'aria-label': label,
   });
   if (colour !== null) group.setAttribute('style', `--colour: var(--c${colour % N_COLOURS})`);
   const tooltip = drawing('title');
@@ -281,7 +298,20 @@ function text(content, x, y, attributes = {}) {
   return made;
 }
 
-// The strands come last, so that they lie on the marks. The first one can be reached with the Tab key
+// The numbers 1, 2, ... of the crossings at these points. right and down lead from a crossing to its number
+function crossingNumbers(points, section, [right, down]) {
+  return points.map(([x, y], i) => {
+    const label = `Crossing ${i + 1}`;
+    const tooltip = drawing('title');
+    tooltip.textContent = label;
+    const [cx, cy] = [x + right, y + down];
+    return drawing('g', {
+      class: 'pick crossing', 'data-key': `crossing ${section} ${i + 1}`, tabindex: -1, role: 'button', 'aria-label': label,
+    }, tooltip, drawing('circle', {cx, cy, r: 9}), text(i + 1, cx, cy + 4));
+  });
+}
+
+// The strands come after the marks, so that they lie on them. The first one can be reached with the Tab key
 function frame(width, height, label, behind, strands, above = []) {
   strands[0]?.setAttribute('tabindex', 0);
   const size = {width, height, viewBox: `0 0 ${width} ${height}`};
@@ -296,19 +326,33 @@ const GAP = 0.2;     // half the gap of a horizontal edge at a crossing, in cell
 
 function gridEdges(grid) {
   const n = grid.X.length;
-  const edge = (kind, name, start, end, cuts, label) => (
-    {kind, key: `${kind} ${name}`, start, end, cuts, label, marked: grid.marked[kind].includes(name)});
+  const edge = (kind, name, start, end, cuts, label, pieces = null) => (
+    {kind, key: `${kind} ${name}`, start, end, cuts, label, pieces, marked: grid.marked[kind].includes(name)});
   const vertical = grid.columns.map((name, c) => edge(
     'column', name, [c, n - grid.X[c]], [c, n - grid.O[c]], [],
     `Vertical edge in column ${c + 1}, from the X in row ${grid.X[c]} to the O in row ${grid.O[c]}`));
   const horizontal = grid.rows.map((name, r) => {
     const x = grid.X.indexOf(r + 1);
     const o = grid.O.indexOf(r + 1);
-    const cuts = grid.crossings.filter(([, row]) => row === r + 1).map(([column]) => Math.abs(column - 1 - o));
-    return edge('row', name, [o, n - r - 1], [x, n - r - 1], cuts,
+    const columns = grid.crossings.filter(([, row]) => row === r + 1).map(([column]) => column - 1);
+    if (grid.splitRows && grid.splitRows.includes(r + 1)) {
+      return edge('row', name, [o, n - r - 1], [x, n - r - 1], [],
+                  `Row ${r + 1} in two pieces: from the O in column ${o + 1} to the right edge, and from the left edge to the X `
+                  + `in column ${x + 1}`, splitPieces(n, n - r - 1, o, x, columns));
+    }
+    return edge('row', name, [o, n - r - 1], [x, n - r - 1], columns.map((column) => Math.abs(column - o)),
                 `Horizontal edge in row ${r + 1}, from the O in column ${o + 1} to the X in column ${x + 1}`);
   });
   return [...horizontal, ...vertical];
+}
+
+// The two pieces of a row whose X is to the left of its O: from the O to the right edge, and from the left edge to the X
+function splitPieces(n, row, o, x, columns) {
+  const piece = (start, end) => ({
+    start: [start, row], end: [end, row],
+    cuts: columns.filter((column) => start < column && column < end).map((column) => column - start),
+  });
+  return [piece(o, n - 0.5), piece(-0.5, x)];
 }
 
 // The point at a distance from one end of an edge on the way to the other end
@@ -364,10 +408,13 @@ function edgePath(edge, cuts, corners, place) {
   return last ? `${path}Q${rounded(last.control)} ${rounded(last.middle)}` : path;
 }
 
-// An arrow on an edge. Crossings are at whole distances, so half a cell further is free
+// An arrow on an edge or a piece. Crossings are at whole distances, so half a cell further is free. For a piece that
+// starts at the left edge it is the other way around
 function edgeArrow(edge, place) {
   const {start, end} = edge;
-  const middle = Math.floor(edgeLength(edge) / 2 - 0.25) + 0.5;
+  const length = edgeLength(edge);
+  const middle = start[0] < 0 ? Math.max(Math.round(length / 2 - 0.25), 0.25)
+    : Math.min(Math.floor(length / 2 - 0.25) + 0.5, length - 0.2);
   const [x, y] = place(along(start, end, middle));
   const [toX, toY] = place(along(start, end, middle + 0.1));
   const angle = Math.round(Math.atan2(toY - y, toX - x) * 180 / Math.PI);
@@ -375,14 +422,21 @@ function edgeArrow(edge, place) {
 }
 
 function edgeStrands(edges, place, corners) {
-  return edges.map((edge) => strand({
-    key: edge.key, label: edge.label, marked: edge.marked,
-    line: edgePath(edge, edge.cuts, corners, place), whole: edgePath(edge, [], corners, place),
-    more: byId('arrows').checked ? [edgeArrow(edge, place)] : [],
-  }));
+  return edges.map((edge) => {
+    const pieces = edge.pieces || [edge];
+    return strand({
+      key: edge.key, label: edge.label, marked: edge.marked,
+      line: pieces.map((piece) => edgePath(piece, piece.cuts, corners, place)).join(''),
+      whole: pieces.map((piece) => edgePath(piece, [], corners, place)).join(''),
+      more: byId('arrows').checked ? pieces.map((piece) => edgeArrow(piece, place)) : [],
+    });
+  });
 }
 
-function drawFront(grid, scale) {
+// Where the crossings with numbers are on the page
+const numbered = (grid, place) => (grid.numbers || []).map(([column, row]) => place([column - 1, grid.X.length - row]));
+
+function drawFront(grid, scale, section) {
   const n = grid.X.length;
   const [x, y] = [19 * scale, 11 * scale];
   // The front: x = column + row and z = column - row. On the page z goes up
@@ -391,7 +445,8 @@ function drawFront(grid, scale) {
   const highest = Math.min(...heights);
   const place = ([column, row]) => [(column + row + 1) * x, (row - column - highest + 1) * y];
   const strands = edgeStrands(edges, place, cornerPoints(edges));
-  return frame(2 * n * x, (Math.max(...heights) - highest + 2) * y, `Legendrian front of the grid of size ${n}`, [], strands);
+  return frame(2 * n * x, (Math.max(...heights) - highest + 2) * y, `Legendrian front of the grid of size ${n}`, [], strands,
+               crossingNumbers(numbered(grid, place), section, [0, -11 * scale]));
 }
 
 function gridSigns(grid, place, scale) {
@@ -421,7 +476,7 @@ function gridBands(grid, cell, left, top) {
   return [...columns, ...rows].map((box) => drawing('rect', {class: 'band', ...box}));
 }
 
-function drawGrid(grid, scale) {
+function drawGrid(grid, scale, section) {
   const n = grid.X.length;
   const cell = 26 * scale;
   const numbers = byId('numbers').checked;
@@ -432,11 +487,12 @@ function drawGrid(grid, scale) {
   const behind = [...gridBands(grid, cell, left, top), drawing('path', {class: 'cells', d: lines})];
   if (numbers) behind.push(...gridNumbers(n, cell, left, top));
   return frame(left + n * cell + 4, top + n * cell + below, `Grid of size ${n}`, behind,
-               edgeStrands(gridEdges(grid), place, null), gridSigns(grid, place, scale));
+               edgeStrands(gridEdges(grid), place, null),
+               [...gridSigns(grid, place, scale), ...crossingNumbers(numbered(grid, place), section, [0.42 * cell, -0.3 * cell])]);
 }
 
 
-// ---- braids: drawn from left to right, with place 1 at the top ----
+// ---- braids and plats: drawn from left to right, with place 1 at the top ----
 
 const CUT = 0.16;    // the gap of the lower strand at a crossing goes from 0.5 - CUT to 0.5 + CUT on its curve
 
@@ -457,10 +513,11 @@ function crossingCurve(x, width, from, to, isOver) {
   return `${curve(first)}M${rounded(last[0])}${curve(last)}`;
 }
 
-// The path of each strand, by its place at the left edge. Every strand goes under nowhere if withGaps is false
-function strandPaths(braid, {left, width, lead, y}, withGaps) {
+// The path of each strand, by its place at the left edge. begin and end are what comes before and after the crossings, for
+// each place. Every strand goes under nowhere if withGaps is false
+function strandPaths(braid, {left, width, y, begin, end}, withGaps) {
   const order = Array.from({length: braid.strands}, (_, place) => place);
-  const paths = order.map((place) => `M${left - lead} ${y(place)}H${left}`);
+  const paths = order.map(begin);
   braid.crossings.forEach(([upper, lower, over], j) => {
     const x = left + j * width;
     const place = Math.abs(braid.word[j]) - 1;
@@ -472,7 +529,7 @@ function strandPaths(braid, {left, width, lead, y}, withGaps) {
       order[to] = number;
     }
   });
-  order.forEach((number) => { paths[number] += `h${lead}`; });
+  order.forEach((number, place) => { paths[number] += end(place); });
   return {paths, order};
 }
 
@@ -502,7 +559,7 @@ function drawBraid(braid, scale, keyStart) {
   const y = (place) => top + place * step;
   const right = left + braid.word.length * width;
   const height = y(braid.strands - 1) + 14;
-  const shape = {left, width, lead, y};
+  const shape = {left, width, y, begin: (place) => `M${left - lead} ${y(place)}H${left}`, end: () => `h${lead}`};
   const {paths, order} = strandPaths(braid, shape, true);
   const whole = strandPaths(braid, shape, false).paths;
   const colours = byId('colours').checked ? (isLink(braid) ? braid.components : paths.map((_, number) => number)) : null;
@@ -518,11 +575,40 @@ function drawBraid(braid, scale, keyStart) {
   return frame(right + left, height, label, [...braidBlocks(braid, left, width, height), ...names], strands);
 }
 
+// The strand that goes down to the right passes over, as for σ in a braid. The places 1 and 2, 3 and 4, ... are joined by a
+// cusp at both ends, where the two strands have the same tangent
+function drawPlat(plat, scale, keyStart, section) {
+  const [width, step, cusp, top] = [30 * scale, 26 * scale, 22 * scale, 14];
+  const left = cusp + 8;
+  const y = (place) => top + place * step;
+  const right = left + plat.places.length * width;
+  const tip = (place) => y(place - place % 2 + 0.5);
+  const shape = {
+    left, width, y,
+    begin: (place) => `M${rounded([left - cusp, tip(place)])}C${[
+      [left - cusp / 2, tip(place)], [left - cusp / 2, y(place)], [left, y(place)]].map(rounded).join(' ')}`,
+    end: (place) => `C${[
+      [right + cusp / 2, y(place)], [right + cusp / 2, tip(place)], [right + cusp, tip(place)]].map(rounded).join(' ')}`,
+  };
+  const braid = {...plat, word: plat.places.map((place) => place + 1)};
+  const whole = strandPaths(braid, shape, false).paths;
+  const strands = strandPaths(braid, shape, true).paths.map((line, number) => strand({
+    key: `${keyStart} ${number}`, line, whole: whole[number],
+    label: `The strand that starts at the left in place ${number + 1} from the top`,
+  }));
+  const points = plat.places.map((place, j) => [left + (j + 0.5) * width, y(place + 0.5)]);
+  const label = `Plat with ${counted(plat.strands, 'strand')} and ${counted(points.length, 'crossing')}`;
+  return frame(right + left, y(plat.strands - 1) + top, label, [], strands,
+               crossingNumbers(points, section, [0, -11 * scale]));
+}
+
 
 // ---- pictures with their captions ----
 
 function gridCaption(grid) {
   const size = `Size ${grid.X.length} · ${counted(grid.crossings.length, 'crossing')}`;
+  // tb and rot are those of the front, and split rows belong to the braid
+  if (grid.splitRows) return [element('span', {}, `${size} · ${counted(grid.splitRows.length, 'split row')}`)];
   const pair = ([tb, rot], name) => `tb${name} = ${signed(tb)} · rot${name} = ${signed(rot)}`;
   if (!grid.minus) return [element('span', {}, `${size} · ${pair(grid.plus, '')}`)];
   return [size, pair(grid.plus, '(L+)'), pair(grid.minus, '(L−)')].map((line) => element('span', {}, line));
@@ -538,19 +624,29 @@ function braidCaption(braid) {
   return lines;
 }
 
-function drawn(picture, keyStart, part = 1) {
+function caption(picture) {
+  if (isBraid(picture)) return braidCaption(picture);
+  if (isPlat(picture)) {
+    return [element('span', {}, `${counted(picture.strands, 'strand')} · ${counted(picture.places.length, 'crossing')}`)];
+  }
+  const gone = element('span', {class: 'gone', hidden: ''}, 'The edge that you follow is not in this grid.');
+  return [...gridCaption(picture), gone];
+}
+
+// section is the number of the section, for the keys of the crossings
+function drawn(picture, keyStart, section, part = 1) {
   const scale = part * byId('size').value / 100;
-  if (!IS_GRID) return drawBraid(picture, scale, keyStart);
-  return byId('view').value === 'front' ? drawFront(picture, scale) : drawGrid(picture, scale);
+  if (isBraid(picture)) return drawBraid(picture, scale, keyStart);
+  if (isPlat(picture)) return drawPlat(picture, scale, keyStart, section);
+  return isDrawnAs('front')(picture) ? drawFront(picture, scale, section) : drawGrid(picture, scale, section);
 }
 
 function figures(item, index, part = 1) {
-  const pictures = item.pictures.map(({picture}, side) => drawn(picture, `${index} ${side}`, part));
+  const pictures = item.pictures.map(({picture}, side) => drawn(picture, `${index} ${side}`, item.section, part));
   const width = Math.max(...pictures.map((picture) => Number(picture.getAttribute('width'))));
   return item.pictures.map(({label, picture}, side) => element(
     'figure', {style: `flex: 0 1 ${Math.max(Math.ceil(width) + 40, 270)}px`},
-    element('figcaption', {}, element('strong', {}, label), ...(IS_GRID ? gridCaption(picture) : braidCaption(picture)),
-            element('span', {class: 'gone', hidden: ''}, 'The edge that you follow is not in this grid.')),
+    element('figcaption', {}, element('strong', {}, label), ...caption(picture)),
     element('div', {class: 'scroll'}, pictures[side])));
 }
 
@@ -559,7 +655,7 @@ function goalFigure(item) {
   const {goal} = DATA.sections[item.section];
   const isRepeated = byId('layout').value === 'all' && !item.first;
   if (!goal || !byId('goal').checked || isRepeated) return null;
-  const [figure] = figures({pictures: [goal]}, 'goal', SMALL.goal);
+  const [figure] = figures({section: item.section, pictures: [goal]}, 'goal', SMALL.goal);
   figure.setAttribute('class', 'goal');
   figure.setAttribute('style', 'flex: 0 1 215px');
   return figure;
@@ -601,6 +697,7 @@ function showStage() {
   const all = byId('layout').value === 'all';
   byId('stage').setAttribute('class', all ? 'all' : 'one');
   byId('stage').replaceChildren(...(all ? items.map(article) : [article(items[at], at)]));
+  showHint(all ? items : [items[at]]);
   showFollowed();
 }
 
@@ -636,37 +733,60 @@ function showPosition() {
   }
 }
 
-function hintText() {
-  const keys = 'With the Tab key you reach a picture, the up and down keys choose';
-  if (!IS_GRID) {
-    const first = DATA.sections[0].pictures[0].picture;
-    const names = isLink(first)
-      ? `${strandName(first, 1)} is the strand of component ${first.names[1]} that starts in place 2 from the top. `
-        + 'The numbers start again in each picture, but a component keeps its letter and its colour.'
-      : 'The numbers at both ends name the strands by their places at the left edge. '
-        + 'Numbers and colours start again in each picture, so a strand can change its colour after a slide or a turn.';
-    return `The braid runs from left to right. To close it, each place at the right edge is joined to the same place at the `
-      + `left edge. ${names} Click on a strand to follow it through this picture. ${keys} a strand, and Enter follows it.`;
-  }
-  const front = byId('view').value === 'front'
-    ? 'In the front, the strand with the smaller slope passes over the other one.'
-    : 'Vertical edges run from X to O and pass over the horizontal ones, which run from O to X.';
-  return `${front} Click on an edge to follow it through all steps. ${keys} an edge, and Enter follows it.`;
+// Sentences about braids: how to close them, and what the numbers at the ends mean
+function braidHint(braid) {
+  const names = isLink(braid)
+    ? `${strandName(braid, 1)} is the strand of component ${braid.names[1]} that starts in place 2 from the top. `
+      + 'The numbers start again in each picture, but a component keeps its letter and its colour.'
+    : 'The numbers at both ends name the strands by their places at the left edge. '
+      + 'Numbers and colours start again in each picture, so a strand can change its colour after a slide or a turn.';
+  return `The braid runs from left to right. To close it, each place at the right edge is joined to the same place at the `
+    + `left edge. ${names}`;
 }
 
+// What to know about the pictures that are shown, and what can be done with them
+function hintText(pictures) {
+  const braid = pictures.find(isBraid);
+  const hasGrid = pictures.some(isGrid);
+  const hasStrands = Boolean(braid) || pictures.some(isPlat);
+  const hasNumbers = pictures.some((picture) => picture.numbers?.length || picture.places?.length);
+  const sentences = [
+    [pictures.some(isPlat), 'In the plat, the strand that goes down to the right passes over the other one.'],
+    [pictures.some(isDrawnAs('front')), 'In the front, the strand with the smaller slope passes over the other one.'],
+    [pictures.some(isDrawnAs('grid')),
+     'Vertical edges run from X to O and pass over the horizontal ones, which run from O to X.'],
+    [hasGrid, 'Click on an edge to follow it through all steps.'],
+    [pictures.some((picture) => picture.splitRows?.length), 'The two pieces of a split row belong to one edge.'],
+    [braid, braid && braidHint(braid)],
+    [hasStrands, 'Click on a strand to follow it through this picture.'],
+    [hasNumbers, 'Click on the number of a crossing to mark it in all pictures of this section.'],
+  ].filter(([isShown]) => isShown).map(([, sentence]) => sentence);
+  const things = [[hasGrid, 'an edge'], [hasStrands, 'a strand'], [hasNumbers, 'a number']]
+    .filter(([isShown]) => isShown).map(([, thing]) => thing);
+  const last = things.pop();
+  const choose = things.length ? `${things.join(', ')} or ${last}` : last;
+  return `${sentences.join(' ')} With the Tab key you reach a picture, the up and down keys choose ${choose}, and Enter `
+    + 'follows it.';
+}
+
+function showHint(shown) {
+  const arrows = countSteps() > 0 ? ' The left and right arrow keys go back and forward.' : '';
+  byId('hint').textContent = `${hintText(shown.flatMap(({pictures}) => pictures.map(({picture}) => picture)))}${arrows}`;
+}
+
+// A setting is shown if the page has a picture that it changes
 function showSettings() {
   const hasSteps = countSteps() > 0;
+  const braid = PICTURES.find(isBraid);
   byId('controls').hidden = !hasSteps;
   byId('layout-setting').hidden = !hasSteps;
-  byId('view-setting').hidden = !IS_GRID;
-  byId('numbers-setting').hidden = !IS_GRID || byId('view').value === 'front';
-  byId('arrows-setting').hidden = !IS_GRID;
+  byId('view-setting').hidden = !PICTURES.some((picture) => isGrid(picture) && !picture.view);
+  byId('numbers-setting').hidden = !PICTURES.some(isDrawnAs('grid'));
+  byId('arrows-setting').hidden = !PICTURES.some(isGrid);
   byId('goal-setting').hidden = !DATA.sections.some((section) => section.goal);
-  byId('colours-setting').hidden = IS_GRID;
+  byId('colours-setting').hidden = !braid;
   byId('detail-setting').hidden = !DATA.sections.some((section) => section.main.length);
-  byId('colours-label').textContent = !IS_GRID && isLink(DATA.sections[0].pictures[0].picture)
-    ? 'A colour for each component' : 'A colour for each strand';
-  byId('hint').textContent = `${hintText()}${hasSteps ? ' The left and right arrow keys go back and forward.' : ''}`;
+  byId('colours-label').textContent = braid && isLink(braid) ? 'A colour for each component' : 'A colour for each strand';
 }
 
 function showAll() {
@@ -718,22 +838,22 @@ function changeDetail() {
   const {section} = items[at];
   items = makeItems(byId('detail').value);
   at = items.findIndex((item) => item.section === section);
-  if (!IS_GRID) followed = null;    // strands are named by the picture they are in
+  if (!isEdgeKey(followed) && !isCrossingKey(followed)) followed = null;    // strands are named by the picture they are in
   showList();
 }
 
 
-// ---- following an edge through all steps, or a strand through its picture ----
+// ---- following an edge through all steps, a strand through its picture, or a crossing through its section ----
 
 function showFollowed() {
-  for (const group of byId('stage').querySelectorAll('.strand')) {
+  for (const group of byId('stage').querySelectorAll('.pick')) {
     const isFollowed = group.dataset.key === followed;
     group.classList.toggle('followed', isFollowed);
     group.setAttribute('aria-pressed', isFollowed);
   }
-  if (!IS_GRID) return;
   for (const figure of byId('stage').querySelectorAll('figure')) {
-    figure.querySelector('.gone').hidden = followed === null || figure.querySelector('.followed') !== null;
+    const gone = figure.querySelector('.gone');    // only grids have it
+    if (gone) gone.hidden = !isEdgeKey(followed) || figure.querySelector('.followed') !== null;
   }
 }
 
@@ -743,14 +863,14 @@ function follow(group) {
 }
 
 function focusNeighbour(group, step) {
-  const strands = [...group.parentNode.querySelectorAll('.strand')];
-  const next = strands[(strands.indexOf(group) + step + strands.length) % strands.length];
+  const all = [...group.parentNode.querySelectorAll('.pick')];
+  const next = all[(all.indexOf(group) + step + all.length) % all.length];
   group.setAttribute('tabindex', -1);
   next.setAttribute('tabindex', 0);
   next.focus();
 }
 
-function strandKey(event, group) {
+function pickKey(event, group) {
   const actions = {
     ArrowDown: () => focusNeighbour(group, 1), ArrowUp: () => focusNeighbour(group, -1),
     Enter: () => follow(group), ' ': () => follow(group),
@@ -781,12 +901,12 @@ byId('list').addEventListener('click', (event) => {
   if (button) goByHand(Number(button.dataset.index));
 });
 byId('stage').addEventListener('click', (event) => {
-  const group = event.target.closest('.strand');
+  const group = event.target.closest('.pick');
   if (group) follow(group);
 });
 byId('stage').addEventListener('keydown', (event) => {
-  const group = event.target.closest('.strand');
-  if (group) strandKey(event, group);
+  const group = event.target.closest('.pick');
+  if (group) pickKey(event, group);
 });
 byId('settings').addEventListener('input', (event) => {
   if (event.target === byId('detail')) changeDetail();
