@@ -173,7 +173,7 @@ function checkNumbers(svg, points) {
   numbers.forEach((group, i) => {
     const {cx, cy} = group.querySelector('circle').attributes;
     const away = points.map(([x, y]) => Math.hypot(x - cx, y - cy));
-    assert(away[i] < 14 && away.every((other, k) => k === i || other > away[i] + 3), `the number ${i + 1} is not at its crossing`);
+    assert(away[i] < 18 && away.every((other, k) => k === i || other > away[i] + 3), `the number ${i + 1} is not at its crossing`);
   });
 }
 

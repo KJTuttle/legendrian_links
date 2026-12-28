@@ -600,7 +600,7 @@ function drawPlat(plat, scale, keyStart, section) {
   const points = plat.places.map((place, j) => [left + (j + 0.5) * width, y(place + 0.5)]);
   const label = `Plat with ${counted(plat.strands, 'strand')} and ${counted(points.length, 'crossing')}`;
   return frame(right + left, y(plat.strands - 1) + top, label, [], strands,
-               crossingNumbers(points, section, [0, -11 * scale]));
+               crossingNumbers(points, section, [0, -17 * scale]));
 }
 
 
@@ -644,9 +644,12 @@ function drawn(picture, keyStart, section, part = 1) {
 
 function figures(item, index, part = 1) {
   const pictures = item.pictures.map(({picture}, side) => drawn(picture, `${index} ${side}`, item.section, part));
-  const width = Math.max(...pictures.map((picture) => Number(picture.getAttribute('width'))));
+  const widths = pictures.map((picture) => Number(picture.getAttribute('width')));
+  // Before and after are equally wide, but not pictures of different kinds
+  const isMixed = new Set(item.pictures.map(({picture}) => picture.kind)).size > 1;
+  const width = (side) => (isMixed ? widths[side] : Math.max(...widths));
   return item.pictures.map(({label, picture}, side) => element(
-    'figure', {style: `flex: 0 1 ${Math.max(Math.ceil(width) + 40, 270)}px`},
+    'figure', {style: `flex: 0 1 ${Math.max(Math.ceil(width(side)) + 40, 270)}px`},
     element('figcaption', {}, element('strong', {}, label), ...caption(picture)),
     element('div', {class: 'scroll'}, pictures[side])));
 }
