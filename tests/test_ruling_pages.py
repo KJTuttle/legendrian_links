@@ -277,15 +277,20 @@ class TestPage(unittest.TestCase):
         self.assertEqual([file.name for file in self.path.parent.iterdir()], ['rulings.html'])
 
     def test_missing_place(self):
-        """A template without one of its places is noticed, for this page and for that of save_steps."""
+        """A template without one of its places, or with one too many, is noticed, for this page and that of save_steps."""
         wrong = self.path.with_name('template.html')
         braids = Braid(2, (1, 1, 1)), Braid(2, (1, 1, 1))
         answer = compare_transverse_links(*braids)
         for module, write in ((ruling_pages, lambda: save_rulings(self.path, TREFOIL)),
                               (move_steps, lambda: save_steps(self.path, *braids, answer))):
-            wrong.write_text(module.TEMPLATE.read_text(encoding='utf-8').replace('@@CROSSINGS@@', ''), encoding='utf-8')
-            with mock.patch.object(module, 'TEMPLATE', wrong), self.assertRaisesRegex(RuntimeError, 'has the places'):
-                write()
+            source = module.TEMPLATE.read_text(encoding='utf-8')
+            sources = [source.replace(f'@@{name}@@', '') for name in ('CROSSINGS', 'FRONT') if f'@@{name}@@' in source]
+            self.assertEqual(len(sources), 2 if module is ruling_pages else 1)
+            for changed in (*sources, source + '@@FRONT@@', source + '@@OTHER@@'):
+                wrong.write_text(changed, encoding='utf-8')
+                with (mock.patch.object(module, 'TEMPLATE', wrong),
+                      self.assertRaisesRegex(RuntimeError, 'has the places')):
+                    write()
         self.assertFalse(self.path.exists())
 
     @unittest.skipUnless(NODE, "needs Node")

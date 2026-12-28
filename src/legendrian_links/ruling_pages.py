@@ -17,7 +17,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
-from .pages import DATA_FOLDER, SUPERSCRIPTS, check_title, filled_template, write_page
+from .pages import DATA_FOLDER, FRONT_PARTS, SUPERSCRIPTS, check_title, filled_template, write_page
 from .plat_diagram import PlatDiagram
 from .rulings import (
     MAX_PAIRINGS,
@@ -259,4 +259,5 @@ def save_rulings(path: str | os.PathLike[str], pd: PlatDiagram, rho: int = 0, *,
     front = ruling_front_in_r3(pd, rho, maslov_shifts)
     check_rulings(front, found, max_rulings, max_pairings)
     title = "Normal rulings of a plat" if title is None else title
-    return write_page(path, filled_template(TEMPLATE, title, _page_data(title, front, found, maslov_shifts)), overwrite)
+    data = _page_data(title, front, found, maslov_shifts)
+    return write_page(path, filled_template(TEMPLATE, title, data, FRONT_PARTS), overwrite)
