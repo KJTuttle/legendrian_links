@@ -652,6 +652,19 @@ def plat_to_grid(n_strands: int, front_crossings: Sequence[int], flips: Sequence
     >>> plat_to_grid(4, [1, 1, 1]).to_xo()
     ([4, 3, 2, 1, 5], [1, 5, 4, 3, 2])
     """
+    return plat_grid_with_crossings(n_strands, front_crossings, flips)[0]
+
+
+def plat_grid_with_crossings(n_strands: int, front_crossings: Sequence[int], flips: Sequence[bool] | None = None
+                             ) -> tuple[GridDiagram, tuple[tuple[int, int], ...]]:
+    """The grid of plat_to_grid, and where each crossing of the plat is in it: the (column, row) of crossing 1, 2, ...,
+    counted from the left in the plat. Columns are counted from the left and rows from the bottom, both from 1, as in
+    GridDiagram.to_xo. The points do not depend on flips. They are part of what plat_to_grid checks.
+
+    >>> grid, crossings = plat_grid_with_crossings(4, [1, 1, 1])
+    >>> grid.to_xo(), crossings
+    (([4, 3, 2, 1, 5], [1, 5, 4, 3, 2]), ((2, 4), (3, 3), (4, 2)))
+    """
     if n_strands < 2 or n_strands % 2:
         raise ValueError(f"A plat has an even number of strands, at least 2, not {n_strands}")
     if any(not 0 <= i <= n_strands - 2 for i in front_crossings):
@@ -681,7 +694,8 @@ def plat_to_grid(n_strands: int, front_crossings: Sequence[int], flips: Sequence
                for points in (crossings, left_cusps, right_cusps)]
     if list(map(_from_least, _grid_meetings(grid, *numbers))) != list(map(_from_least, expected)):
         raise RuntimeError("The components of the grid do not meet its crossings and cusps as those of the plat do")
-    return grid
+    size = len(sweep.columns)
+    return grid, tuple((column + 1, size - row) for column, row in map(point, crossings))
 
 
 # ---- Jones polynomial of a plat, for checking topological types ----
