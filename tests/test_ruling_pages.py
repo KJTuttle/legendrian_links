@@ -109,6 +109,11 @@ class TestCheck(unittest.TestCase):
         nothing = normal_rulings(M10_132_V, 1)
         self.assertRefused(M10_132_V, 1, replace(nothing, number=1), 'the number of all')
 
+    def test_other_polynomial(self):
+        """The terms are compared with the ruling polynomial, and not only the number of rulings."""
+        with mock.patch.object(ruling_pages, 'ruling_polynomial_from_front', return_value={0: 1, 2: 2}):
+            self.assertRefused(TREFOIL, 0, normal_rulings(TREFOIL), 'the terms do not add up')
+
     def test_wrong_lists_with_a_limit(self):
         """A ruling left out in the middle, with the next one put at the end: the length, the order and the number of
         all rulings are right, and only the count of the rulings before the last one notices it."""
