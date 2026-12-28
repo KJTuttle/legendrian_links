@@ -50,10 +50,7 @@ The numbers, the letters of each column and the smaller grid are checked before 
 """
 from __future__ import annotations
 
-import html
-import json
 import os
-import re
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -90,6 +87,7 @@ from .grid_moves import (
     stabilize,
 )
 from .knot_diagrams import knot_grid
+from .pages import DATA_FOLDER, SUPERSCRIPTS, check_title, filled_template, write_page
 from .plat_diagram import PlatDiagram
 from .transverse import (
     Braid,
@@ -650,7 +648,6 @@ def _grid_section(name: str, text: tuple[str, ...], start: GridPicture, links: S
 NG_THURSTON = 'Ng and Thurston, arXiv:0812.3665v2'
 BIRMAN_MENASCO = 'Birman and Menasco, arXiv:0802.1072v2'
 SUBSCRIPTS = str.maketrans('0123456789', '₀₁₂₃₄₅₆₇₈₉')
-SUPERSCRIPTS = str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹')
 
 
 def word_name(word: Word) -> str:
@@ -1627,7 +1624,7 @@ def describe_steps(first: Diagram, second: Diagram,
 
 # ---- the page ----
 
-TEMPLATE = Path(__file__).with_name('data') / 'move_steps.html'
+TEMPLATE = DATA_FOLDER / 'move_steps.html'
 
 
 def _grid_data(grid: GridPicture, link_type: LinkType | None) -> dict[str, Any]:
@@ -1699,15 +1696,9 @@ def _headline(comparison: Comparison | TransverseComparison | TransverseLinkComp
 
 
 def _page(title: str, answer: str, sections: Sequence[Section]) -> str:
-    """The template with the title and the data. In the data the characters <, > and & are written as escapes of JSON,
-    so that nothing in it can end the script or start a tag. The places are filled in one pass, so a title that looks
-    like a place stays as it is."""
-    data = json.dumps({'title': title, 'answer': answer, 'sections': [_section_data(section) for section in sections]},
-                      ensure_ascii=False, separators=(',', ':'))
-    filling = {'TITLE': html.escape(title), 'DATA': re.sub('[<>&]', lambda match: f'\\u{ord(match[0]):04x}', data)}
-    page, n_places = re.subn('@@(TITLE|DATA)@@', lambda match: filling[match[1]], TEMPLATE.read_text(encoding='utf-8'))
-    _require(n_places == len(filling), f"the template {TEMPLATE} has {n_places} places to fill in")
-    return page
+    """The page with the title, the answer and the sections."""
+    return filled_template(TEMPLATE, title, {'title': title, 'answer': answer,
+                                             'sections': [_section_data(section) for section in sections]})
 
 
 def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
@@ -1739,12 +1730,7 @@ def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
     ...     path.name, path.read_text(encoding='utf-8')[:15]
     ('steps.html', '<!DOCTYPE html>')
     """
-    if title is not None and not isinstance(title, str):
-        raise TypeError(f"title has to be a string, not {type(title).__name__}")
+    check_title(title)
     sections = describe_steps(first, second, comparison)
     own_title, answer = _headline(comparison)
-    page = _page(own_title if title is None else title, answer, sections).encode('utf-8')
-    path = Path(path)
-    with path.open('wb' if overwrite else 'xb') as file:
-        file.write(page)
-    return path
+    return write_page(path, _page(own_title if title is None else title, answer, sections), overwrite)
