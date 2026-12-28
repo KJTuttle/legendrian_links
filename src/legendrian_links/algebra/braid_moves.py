@@ -444,9 +444,9 @@ def _entered_classes(side: _Side) -> Iterator[_Class]:
 
 
 def find_stabilization(n: int, word: Word, max_steps: int) -> tuple[list[Step], Word] | None:
-    """Steps from a braid on n strands to a braid B sigma_m^(-1) on m + 1 strands and the word B on m strands. None if the
-    search finds none (module docstring). The steps are those of find_steps, and max_steps counts the same as for one
-    side there. The chain is not checked here."""
+    """Steps from a braid on n strands to a braid B sigma_m^(-1) on m + 1 strands, and the word B on m strands. None if
+    the search finds none (module docstring). The steps are those of find_steps, and max_steps counts the same as for
+    one side there. The chain is not checked here."""
     shown = shown_stabilization(n, word)
     if shown is not None:
         return shown
