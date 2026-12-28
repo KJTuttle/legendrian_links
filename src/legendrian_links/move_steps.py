@@ -3,7 +3,8 @@ step, with a picture before and after each move.
 
 describe_steps turns the certificate of an answer into sections of steps. It adds no mathematics: it checks the
 certificate, writes its moves out one at a time, and checks every step before it returns them. save_steps writes them as
-one HTML file, which works without a network. Its template is data/move_steps.html.
+one HTML file, which works without a network, and steps_page returns the same page as a string. The template is
+data/move_steps.html.
 
 Grids. The conventions are those of grid_equivalence.py: X[i] and O[i] are the rows of the X and the O in a column,
 columns numbered from the left and rows from the bottom, both from 1. L+ and L- are explained there too. The grids in
@@ -1701,6 +1702,23 @@ def _page(title: str, answer: str, sections: Sequence[Section]) -> str:
                                              'sections': [_section_data(section) for section in sections]})
 
 
+def steps_page(first: Diagram, second: Diagram,
+               comparison: Comparison | TransverseComparison | TransverseLinkComparison, *, title: str | None = None
+               ) -> str:
+    """The page that save_steps writes, as a string of HTML. The parameters are those of save_steps, and it raises what
+    describe_steps raises.
+
+    >>> from legendrian_links.transverse import compare_transverse_knots
+    >>> first, second = Braid(3, (1, 1, 2, 2, 1, 2)), Braid(3, (2, 1, 1, 2, 2, 1))
+    >>> steps_page(first, second, compare_transverse_knots(first, second))[:15]
+    '<!DOCTYPE html>'
+    """
+    check_title(title)
+    sections = describe_steps(first, second, comparison)
+    own_title, answer = _headline(comparison)
+    return _page(own_title if title is None else title, answer, sections)
+
+
 def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
                comparison: Comparison | TransverseComparison | TransverseLinkComparison, *, title: str | None = None,
                overwrite: bool = False) -> Path:
@@ -1730,7 +1748,4 @@ def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
     ...     path.name, path.read_text(encoding='utf-8')[:15]
     ('steps.html', '<!DOCTYPE html>')
     """
-    check_title(title)
-    sections = describe_steps(first, second, comparison)
-    own_title, answer = _headline(comparison)
-    return write_page(path, _page(own_title if title is None else title, answer, sections), overwrite)
+    return write_page(path, steps_page(first, second, comparison, title=title), overwrite)
