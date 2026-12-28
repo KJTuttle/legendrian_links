@@ -36,6 +36,17 @@ a conjugation is shown as single moves, if a short search finds some:
 
 A stabilization and a destabilization are one step each. Before a destabilization, moves of the same kind bring the
 crossing that is removed to the end of the word. The braid and the component of each strand are then the same as before.
+
+Before the first move. For knots, sections after the first one show what the program did with a diagram that is not a
+braid. They have no moves of their own, except for making a grid smaller:
+
+- A plat becomes a grid whose front is that of the plat (plat_grid_with_crossings; Ozsvath, Szabo and Thurston, proof of
+  Proposition 4.4). The crossings have the same numbers in the plat, in the front of the grid and in the grid.
+- For transverse knots, the grid of a plat is made smaller by reduce_grid, with links of type I.
+- For transverse knots, a grid becomes a braid (NT, Section 2.4), and each block of the braid has the letters of one
+  column (grid_braid_columns).
+
+The numbers, the letters of each column and the smaller grid are checked before they are shown.
 """
 from __future__ import annotations
 
@@ -1556,6 +1567,7 @@ def describe_steps(first: Diagram, second: Diagram,
                    comparison: Comparison | TransverseComparison | TransverseLinkComparison) -> tuple[Section, ...]:
     """The moves behind an answer, as sections of steps. The first section has no steps. It has the pictures of the two
     diagrams and what the reader has to know about them. For steps on grids, goal is the grid that a section leads to.
+    For knots that are not given as braids, the sections about what comes before the first move are next.
 
     :param first: the first of the two diagrams that were compared, and second the second one
     :param comparison: what compare_legendrian_knots, compare_transverse_knots or compare_transverse_links returned for
@@ -1571,13 +1583,22 @@ def describe_steps(first: Diagram, second: Diagram,
     - 'different' for transverse knots by a negative flype: the conjugation to one side of the flype, the flype, and the
       conjugation from its other side. A conjugation that changes nothing is left out.
 
-    A plat is first turned into a grid, and for transverse knots and links a grid or a plat into a braid. The steps for
-    braids start at the shortened braids (Braid.shortened). If the two grids or braids are the same already, there is
-    only the first section.
+    A plat is first turned into a grid, and for transverse knots and links a grid or a plat into a braid. For knots this
+    is shown, for the first diagram and then for the second one:
+
+    - a plat as a grid: the plat, the front of its grid and the grid, with the same numbers at the crossings.
+    - for transverse knots, the steps from the grid of a plat to a smaller one, if it is made smaller.
+    - for transverse knots, the braid of the grid: the grid with split rows, and the braid with a block for each column
+      that gives letters.
+
+    For links the first section tells it in words. The steps for braids start at the shortened braids (Braid.shortened),
+    and the shortening is told in words too. If the two grids or braids are the same already, there are no sections for
+    the moves between them.
 
     The certificate is checked first, by check_certificate or check_braid_moves. For Theorem 4.2 the exchange class of A
     is listed again, and for a flype compare_closed_3_braids is asked again. Then each step is checked, and that it
-    starts where the one before it ends.
+    starts where the one before it ends. A wrong step, or a wrong number, letter or grid in what comes before the first
+    move, raises RuntimeError.
 
     Raises TypeError for objects of another type, and ValueError if the answer has no moves, such as 'undecided' and
     'different' by a number, or if the comparison does not belong to the two diagrams.
@@ -1694,7 +1715,8 @@ def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
                overwrite: bool = False) -> Path:
     """Write the moves behind an answer as one HTML file, which a browser shows step by step. Returns the path.
 
-    The page has the steps of describe_steps, with a picture before and after each one. The certificate of the answer
+    The page has the steps of describe_steps, with a picture before and after each one. For knots it also shows how a
+    plat becomes a grid and, for transverse knots, how a grid becomes a braid. The certificate of the answer
     and every step are checked before the file is written. For 'same' the moves are the proof, together with the
     theorems that the page names. A 'different' also rests on the theorem that the page names, and with Theorem 4.2 on
     the caller's statement trivial_symmetry=True, which nothing here checks. The file needs no network.
