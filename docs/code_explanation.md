@@ -1407,6 +1407,43 @@ Thurston, Lemma 4.3 and Proposition 4.4).
 Each section of steps on grids has a `goal`, the drawn grid at its end. The page shows it beside every step. Its columns
 and rows have the names that they have after the last step, so an edge that is followed is marked there too.
 
+**Before the first move.** If a knot was given as a plat, or a transverse knot as a grid, further sections come right
+after the first one. They show what the program did with the diagram, for the first one and then for the second one:
+
+- *The plat as a grid.* `plat_grid_with_crossings` gives the grid of `to_grid` and the column and row of each crossing of
+  the plat. The page shows the plat (`PlatPicture`), the front of the grid and the grid (`ShownGrid`), with the numbers
+  1, 2, ... at the crossings, counted from the left in the plat. Every front can be turned into a grid in this way
+  (Ozsváth, Szabó and Thurston, proof of Proposition 4.4).
+- *A smaller grid,* for transverse knots. These are the links of `reduce_grid` as steps. They are exchange moves and
+  undone stabilizations of type I, which keep the Legendrian knot (DS, Theorem 4.1). If the grid is not made smaller,
+  this section is left out.
+- *The braid of the grid,* for transverse knots. A row whose X is to the left of its O is drawn as two pieces that run to
+  the right, one from the O to the right edge and one from the left edge to the X. All rows pass under the columns. This
+  is the braid of NT, Section 2.4. `grid_braid_columns` gives the letters of each column, and the braid has a block for
+  each column with letters. If the braid is shortened before the comparison, the section says so.
+
+For Legendrian knots the grids have the names of the first page, so an edge can be followed from there. For transverse
+knots the edges of the two diagrams have different names, and within one diagram they keep them through these sections.
+
+```pycon
+>>> from legendrian_links.move_steps import describe_steps
+>>> from legendrian_links.plat_diagram import PlatDiagram
+>>> plats = [PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], orientation_flips=[flip], lazy_disks=True) for flip in (False, True)]
+>>> for section in describe_steps(*plats, compare_transverse_knots(*plats)):
+...     print(section.name, len(section.steps))
+The two braids 0
+The first plat as a grid 0
+A smaller grid of the first plat 3
+The braid of the first plat 0
+The second plat as a grid 0
+A smaller grid of the second plat 5
+The braid of the second plat 0
+Conjugation 1
+
+```
+
+Links have none of these sections.
+
 **Braids.** The pictures are words, whose closures are meant. They start at the shortened braids. A conjugation by
 $`c`$ gives $`c^{-1} X c`$, and with a long $`c`$ this explains little. So `_single_moves` looks for a path of small
 moves from one word to the other:
@@ -1431,7 +1468,6 @@ has to end at the right word with the right components. In the next example, tur
 second word. But only with the slide do the components go where the answer sends them:
 
 ```pycon
->>> from legendrian_links.move_steps import describe_steps
 >>> first, second = Braid(3, (2, 2)), Braid(3, (1, 1))
 >>> result = compare_transverse_links(first, second)
 >>> result.verdict, result.order
@@ -1460,6 +1496,14 @@ makes of the one before, with the numbers that the sentences name, and that the 
 grids, steps of type I have to keep tb and rot of $`L_+`$, and steps of type II those of $`L_-`$. Braids are compared by
 `same_braid`, and each step has to keep the self-linking and linking numbers of the components. A step that fails is
 reported as an error. `save_steps` opens the file only after all this.
+
+The sections before the first move are checked as well, and `RuntimeError` is raised if one is wrong:
+
+- The numbered points are exactly the crossings of the grid. The knot goes through them in the same cyclic order and
+  direction as in the plat, over or under in both.
+- The letters of each column are found a second time, from the rows that the column crosses. One after the other they are
+  the word of the braid that was compared, before it was shortened, and each block has the letters of its column.
+- The steps to the smaller grid end at the grid whose braid this is.
 
 **What this proves.** For `'same'` the moves are the proof, together with the theorems that the page names. A
 `'different'` also rests on a theorem: on DS, Theorem 4.2, or on BM2, Theorem 3. For Theorem 4.2 it rests on the
@@ -5448,7 +5492,7 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Braid moves (section 2.9) | the steps of the swap by normal forms and by the free group; chains with one wrong step; a chain by hand between 3 and 2 strands; braids and grids of the same row of Ng's table, and the two braids of a row, which never get a chain; closed 3-braids with a flype against Birman and Menasco's Theorem 3; random braids and what random steps make of them; augmentation numbers, which never differ along a chain; limits and refusals | `test_braid_moves.py` |
 | Closed 3-braids (section 2.9) | the symbols, Table II, Lemma 1 and Table III of Birman and Menasco; symbols against the search for a conjugation; all flype forms with small entries; the classes of all words with at most 8 letters; chains of braid moves, Alexander polynomials and augmentation numbers of the pairs that a flype joins; braids on 1 and 2 strands; a knot that is not invertible; contradictions, which are errors; limits and refusals | `test_three_braids.py`, `test_transverse.py` |
 | Transverse links (section 2.10) | the matrices printed in EENS, pp. 20 and 21, and $`\phi_B(A) = \Phi^L_B A\, \Phi^R_B`$; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; the equations of augmentation varieties of links printed by Aganagic, Ekholm, Ng and Vafa; the numbers of section 2.9 for knots; conjugations, rotations, stabilizations and grid moves, with the components followed; every choice of the leading strands; exchanges of the components of torus links; the comparison against all numbers in all orders; the order of the components that a conjugating braid or a chain of braid moves gives, against all numbers; $`sl = tb - rot`$ and the linking numbers on links of the atlas; limits and refusals | `test_transverse_links.py` |
-| The moves behind an answer (section 2.11) | each step carried out again from the numbers of its move; the sentences for moves with known numbers; the edges, tb and rot of the grids and the words and components of the braids after every move; the grids of Dynnikov and Shastin's section 7 and of Ng's table; links on which a shorter way sends the components elsewhere; steps and certificates with one wrong number; the data read back from the page, and its script in Node (skipped without Node) | `test_move_steps.py` |
+| The moves behind an answer (section 2.11) | each step carried out again from the numbers of its move; the sentences for moves with known numbers; the edges, tb and rot of the grids and the words and components of the braids after every move; the grids of Dynnikov and Shastin's section 7 and of Ng's table; links on which a shorter way sends the components elsewhere; steps and certificates with one wrong number; the places of the crossings of a plat in its grid, and the letters of each column of a grid, by hand and found a second way on random grids; the names of the edges before the first move; numbers, letters and smaller grids that are wrong; the data read back from the page, and its script in Node (skipped without Node) | `test_move_steps.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
@@ -5645,8 +5689,8 @@ section, but readers jumping between sections should watch for these.
 - **The moves behind an answer.** `describe_steps` and `save_steps` show only answers that rest on moves, and raise
   `ValueError` for `'undecided'` and for a `'different'` by numbers or by knot types. The search for small moves between
   two words can end without a path, and then the page shows one large step. The moves need not be the fewest ones. The
-  conversion of a plat to a grid, the braid of a grid and the shortening of a braid are described in words, not shown as
-  steps (section 2.11).
+  shortening of a braid is described in words and not shown as steps. For links, how a plat becomes a grid and a grid a
+  braid is described in words too (section 2.11).
 - **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
   none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
   number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are

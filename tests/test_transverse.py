@@ -39,6 +39,7 @@ from legendrian_links.transverse import (
     check_braid_moves,
     compare_closed_3_braids,
     compare_transverse_knots,
+    grid_braid_columns,
     same_braid,
     transverse_pushoff,
 )
@@ -435,6 +436,67 @@ def plat_of(name, flip=False):
     link = LINKS[name]
     return PlatDiagram(link['n_strands'], link['front_crossings'], orientation_flips=[True] if flip else None,
                         lazy_disks=True)
+
+
+def present_letters(X, O):
+    """The letters of each column of a grid, found without a list of heights. All rows run to the right, and one whose
+    X is to the left of its O does so in two pieces, from the O to the right edge and from the left edge to the X. A
+    column passes over the rows between its ends that have a piece there. The place of such a row among all rows that
+    have a piece there, not counting the two rows in which the column ends, gives the letter."""
+    letters = []
+    for c, (x_row, o_row) in enumerate(zip(X, O, strict=True), 1):
+        present = []
+        for r in range(len(X), 0, -1):
+            x, o = X.index(r) + 1, O.index(r) + 1
+            if r not in (x_row, o_row) and (o < c < x or (x < o and (c < x or c > o))):
+                present.append(r)
+        above = {r: sum(other > r for other in present) for r in present}
+        if o_row < x_row:
+            letters.append(tuple(above[r] + 1 for r in present if o_row < r < x_row))
+        else:
+            letters.append(tuple(-(above[r] + 1) for r in reversed(present) if x_row < r < o_row))
+    return tuple(letters)
+
+
+def random_knot_grids(seed, number, sizes=(2, 9)):
+    """X and O of random grids of knots."""
+    rng = random.Random(seed)
+    while number:
+        n = rng.randint(*sizes)
+        X, O = (tuple(rng.sample(range(1, n + 1), n)) for _ in range(2))
+        if any(x == o for x, o in zip(X, O, strict=True)) or len(diagram(XO(X, O)).components) != 1:
+            continue
+        number -= 1
+        yield XO(X, O)
+
+
+class TestColumns(unittest.TestCase):
+    """The letters that each column of a grid gives to its braid."""
+
+    def test_by_hand(self):
+        for X, O, n_strands, letters in (
+                # NT, Figure 1. The word is that of Figure 5
+                ((1, 5, 4, 3, 2, 7, 6), (4, 2, 7, 1, 6, 5, 3), 3, ((-2,), (1, 2), (), (2,), (), (1,), (1,))),
+                ((4, 3, 2, 1, 5), (1, 5, 4, 3, 2), 3, ((1, 2), (), (), (), (1, 2))),
+                ((1, 4, 3, 5, 6, 2), (3, 2, 6, 1, 4, 5), 3, ((), (2,), (-1,), (2,), (), (-1,))),
+                ((5, 4, 2, 3, 6, 1), (3, 6, 5, 1, 2, 4), 3, ((1,), (), (-2,), (), (1,), (-2,))),
+                ((7, 6, 8, 9, 5, 2, 3, 4, 1), (5, 2, 3, 4, 1, 8, 9, 7, 6), 4,
+                 ((3,), (3,), (2,), (1,), (1, 2, 3), (-2, -1), (-2, -1), (), ())),
+                ((1, 2), (2, 1), 1, ((), ()))):
+            with self.subTest(X=X):
+                self.assertEqual(grid_braid_columns(XO(X, O)), (n_strands, letters))
+                self.assertEqual(present_letters(X, O), letters)
+
+    def test_random_grids(self):
+        """The two ways give the same letters, and the self-linking number is tb - rot of the grid."""
+        for grid in random_knot_grids(24, 300):
+            n_strands, letters = grid_braid_columns(grid)
+            self.assertEqual(letters, present_letters(*grid), grid)
+            self.assertEqual(n_strands, sum(grid.X.index(r) < grid.O.index(r) for r in grid.X))
+            word = [letter for column in letters for letter in column]
+            self.assertEqual(transverse_pushoff(diagram(grid)), Braid(n_strands, tuple(word)))
+            writhe = sum(1 if letter > 0 else -1 for letter in word)
+            self.assertEqual(writhe - n_strands, diagram(grid).tb()[0] - diagram(grid).rot()[0], grid)
 
 
 class TestPushoff(unittest.TestCase):

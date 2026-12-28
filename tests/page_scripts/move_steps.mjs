@@ -26,6 +26,7 @@ Object.assign(Element.prototype, {
   scrollIntoView() {},
   focus() {},
 });
+Object.defineProperty(Element.prototype, 'parentNode', {get() { return this.parent; }});
 
 const {elements, scripts} = JSON.parse(readFileSync(0, 'utf8'));
 let tick = null;    // what Play repeats
@@ -43,7 +44,14 @@ for (const select of document.querySelectorAll('select')) select.value = select.
 page.run(scripts[1]);
 
 const data = JSON.parse(scripts[0]);
-const isGrid = data.sections[0].pictures[0].picture.kind === 'grid';
+// The pictures of the items, without the goals
+const allPictures = data.sections.flatMap(({pictures, steps, main}) => [
+  ...pictures.map(({picture}) => picture), ...[...steps, ...main].flatMap(({before, after}) => [before, after])]);
+const isGrid = ({kind}) => kind === 'grid';
+const isBraid = ({kind}) => kind === 'braid';
+const isPlat = ({kind}) => kind === 'plat';
+// The view that a grid is drawn in, if this one is chosen for the grids that have no view of their own
+const viewOf = (picture, chosen) => picture.view ?? chosen;
 
 function set(id, value) {
   byId(id)[typeof value === 'boolean' ? 'checked' : 'value'] = value;
@@ -98,7 +106,7 @@ function drawnStrands(svg) {
 }
 
 // The upper strand of sigma_i goes down in front of the other one
-function checkBraid(svg, {strands: n, word}) {
+function checkBraid(svg, {strands: n, word, marks}) {
   const strands = drawnStrands(svg);
   assert.equal(strands.length, n);
   const order = strands.map((_, number) => number);
@@ -114,6 +122,87 @@ function checkBraid(svg, {strands: n, word}) {
     const [, end] = strands[number].whole.at(-1);
     assert(Math.hypot(end[0] - (34 + 30 * word.length + 10), end[1] - (30 + 26 * place)) < 0.1);
   });
+  // Each block is around its crossings and no others, and its label stands above the middle
+  const blocks = svg.querySelectorAll('.block').map(({attributes}) => [Number(attributes.x), Number(attributes.width)]);
+  assert.equal(blocks.length, marks.length);
+  marks.forEach(({places}, i) => {
+    const [x, width] = blocks[i];
+    word.forEach((_, j) => {
+      const middle = 34 + 30 * (j + 0.5);
+      assert.equal(x < middle && middle < x + width, places.includes(j + 1), `block ${i} and crossing ${j + 1}`);
+    });
+  });
+  const labels = svg.querySelectorAll('.block-label').map((made) => [made.textContent, Number(made.attributes.x)]);
+  assert.deepEqual(labels, marks.filter(({label}) => label).map(({label, places}) => (
+    [label, 34 + 30 * (places[0] - 1 + places.length / 2)])));
+}
+
+// The strand that goes down to the right passes over, and two strands meet in a cusp at each end
+function checkPlat(svg, {strands: n, places}) {
+  const strands = drawnStrands(svg);
+  assert.equal(strands.length, n);
+  const order = strands.map((_, number) => number);
+  const points = places.map((i, j) => [30 + 30 * (j + 0.5), 14 + 26 * (i + 0.5)]);
+  places.forEach((i, j) => {
+    const [down, up] = [order[i], order[i + 1]];
+    checkCrossing(strands, down, up, points[j]);
+    // To the left of the crossing the one that goes down is above the other one
+    assert(near(strands[down].whole, [points[j][0] - 15, points[j][1] - 13], 1));
+    assert(near(strands[up].whole, [points[j][0] - 15, points[j][1] + 13], 1));
+    [order[i], order[i + 1]] = [up, down];
+  });
+  const right = 30 + 30 * places.length;
+  const check = (pieces, tip, place, inner) => {
+    assert(Math.hypot(tip[0] - inner[0], tip[1] - inner[1]) < 0.1, `no cusp at place ${place}`);
+    // A cusp has a horizontal tangent
+    const next = pieces.find((piece) => piece.some(([x, y]) => x === tip[0] && y === tip[1]));
+    assert(Math.abs(next[0][1] - next[1][1]) < Math.abs(next[0][0] - next[1][0]) / 2);
+  };
+  strands.forEach(({whole}, place) => check(whole, whole[0][0], place, [8, 14 + 26 * (place - place % 2 + 0.5)]));
+  order.forEach((number, place) => {
+    const {whole} = strands[number];
+    check(whole, whole.at(-1)[1], place, [right + 22, 14 + 26 * (place - place % 2 + 0.5)]);
+  });
+  checkNumbers(svg, points);
+}
+
+// Each number stands beside its crossing and further from all others
+function checkNumbers(svg, points) {
+  const numbers = svg.querySelectorAll('.crossing');
+  assert.deepEqual(numbers.map((group) => String(group.querySelector('text').textContent)), points.map((_, i) => String(i + 1)));
+  numbers.forEach((group, i) => {
+    const {cx, cy} = group.querySelector('circle').attributes;
+    const away = points.map(([x, y]) => Math.hypot(x - cx, y - cy));
+    assert(away[i] < 18 && away.every((other, k) => k === i || other > away[i] + 3), `the number ${i + 1} is not at its crossing`);
+  });
+}
+
+// All pieces run to the right, and end at an edge of the grid or at a sign. A column passes over all that it meets
+function checkSplitGrid(svg, {X, O, columns, rows, splitRows}, place) {
+  const n = X.length;
+  const strands = Object.fromEntries(drawnStrands(svg).map((strand) => [strand.key, strand]));
+  assert.equal(Object.keys(strands).length, 2 * n);
+  const [left, right] = [place(0.5, 1)[0], place(n + 0.5, 1)[0]];
+  let nCrossings = 0;
+  for (let r = 1; r <= n; r++) {
+    const [x, o] = [X.indexOf(r) + 1, O.indexOf(r) + 1];
+    const {whole} = strands[`row ${rows[r - 1]}`];
+    assert.equal(splitRows.includes(r), x < o);
+    const height = place(1, r)[1];
+    const [xAt, oAt] = [place(x, r)[0], place(o, r)[0]];
+    const wantedPieces = x < o ? [[[oAt, height], [right, height]], [[left, height], [xAt, height]]]
+      : [[[oAt, height], [xAt, height]]];
+    assert.equal(whole.length, wantedPieces.length);
+    whole.flat(2).forEach((number, k) => assert(Math.abs(number - wantedPieces.flat(2)[k]) < 0.1, `row ${r} is in a wrong place`));
+    for (let c = 1; c <= n; c++) {
+      if (r <= Math.min(X[c - 1], O[c - 1]) || r >= Math.max(X[c - 1], O[c - 1])) continue;
+      const point = place(c, r);
+      const isThere = whole.some(([[from], [to]]) => from < point[0] && point[0] < to);
+      if (isThere) checkCrossing(strands, `column ${columns[c - 1]}`, `row ${rows[r - 1]}`, point);
+      nCrossings += isThere ? 1 : 0;
+    }
+  }
+  return nCrossings;
 }
 
 // Vertical edges pass over horizontal ones, in the grid and in the front
@@ -201,12 +290,21 @@ function checkGoal({index, step}) {
   if (drawn.length) checkSmallGrid(drawn[0], goal.picture, SMALL.goal);
 }
 
-function checkPictures(pictures, front) {
+// chosen is the view of the grids that have no view of their own
+function checkPictures(pictures, chosen) {
   const drawn = drawingsIn('.pictures');
   assert.equal(drawn.length, pictures.length);
   pictures.forEach((picture, i) => {
-    if (!isGrid) checkBraid(drawn[i], picture);
-    else checkGrid(drawn[i], picture, front ? frontPlace(picture) : gridPlace(picture.X.length), front);
+    if (isBraid(picture)) return checkBraid(drawn[i], picture);
+    if (isPlat(picture)) return checkPlat(drawn[i], picture);
+    const front = viewOf(picture, chosen) === 'front';
+    const place = front ? frontPlace(picture) : gridPlace(picture.X.length);
+    if (picture.splitRows) {
+      // The braid beside it has as many crossings
+      return assert.equal(checkSplitGrid(drawn[i], picture, place), pictures[i + 1].word.length);
+    }
+    checkGrid(drawn[i], picture, place, front);
+    return checkNumbers(drawn[i], (picture.numbers ?? []).map(([c, r]) => place(c, r)));
   });
 }
 
@@ -240,8 +338,9 @@ function checkSteps(main) {
     number += item.step ? 1 : 0;
     checkItem(item, number, total);
     checkGoal(item);
+    checkHint(item.pictures, 'grid');
     if (data.sections[item.index].routes.length) checkPlan(item);
-    else checkPictures(item.pictures, false);
+    else checkPictures(item.pictures, 'grid');
     if (i === items.length - 1) assert.equal(byId('next').attributes['aria-disabled'], 'true');
     byId('next').fire('click');
   });
@@ -270,18 +369,62 @@ function checkFollowing() {
   assert.deepEqual(followed(), []);
 }
 
+// In a section with numbers, a chosen crossing is marked in all pictures, and stays so on another page and back
+function checkCrossings() {
+  const index = wanted(false).findIndex(({pictures}) => pictures.some((picture) => picture.numbers?.length));
+  if (index < 0) return;
+  const go = (i) => byId('list').fire('click', {target: byId('list').querySelectorAll('button')[i]});
+  const followed = () => byId('stage').querySelectorAll('.followed').map((group) => group.textContent
+    || String(group.querySelector('text')?.textContent));
+  go(index);
+  const svgs = drawingsIn('.pictures');
+  byId('stage').fire('click', {target: svgs[0].querySelectorAll('.crossing')[1]});
+  assert.deepEqual(followed(), ['2', '2', '2']);
+  go(0);
+  go(index);
+  assert.deepEqual(followed(), ['2', '2', '2']);
+  // By keyboard: from the last strand down to the first number, and Enter
+  const picks = drawingsIn('.pictures')[0].querySelectorAll('.pick');
+  const at = picks.findIndex((group) => group.classes.has('crossing'));
+  assert(at > 0 && picks.slice(at).every((group) => group.classes.has('crossing')));
+  byId('stage').fire('keydown', {target: picks[at - 1], key: 'ArrowDown'});
+  assert.equal(picks[at].attributes.tabindex, '0');
+  byId('stage').fire('keydown', {target: picks[at], key: 'Enter'});
+  assert.deepEqual(followed(), ['1', '1', '1']);
+  byId('stage').fire('keydown', {target: picks[at], key: 'Enter'});
+  assert.deepEqual(followed(), []);
+  // An edge of the grid is followed in the front and in the grid, and nothing is missing in the plat
+  byId('stage').fire('click', {target: drawingsIn('.pictures')[2].querySelector('.strand')});
+  assert.equal(byId('stage').querySelectorAll('.followed').length, 2);
+  assert.equal(byId('stage').querySelectorAll('.gone').filter((line) => !line.hidden).length, 0);
+  byId('stage').fire('click', {target: drawingsIn('.pictures')[2].querySelector('.strand')});
+}
+
 // The colours of the strands of a knot start again in each picture, and those of components do not
-function checkHint() {
+function checkHint(pictures, chosen) {
   const hint = byId('hint').textContent;
-  const isLink = !isGrid && new Set(data.sections[0].pictures[0].picture.components).size > 1;
-  assert.equal(hint.includes('so a strand can change its colour after a slide or a turn'), !isGrid && !isLink);
-  assert.equal(hint.includes('a component keeps its letter and its colour'), isLink);
+  const braids = pictures.filter(isBraid);
+  const isLink = braids.length > 0 && new Set(braids[0].components).size > 1;
+  const hasView = (view) => pictures.some((picture) => isGrid(picture) && viewOf(picture, chosen) === view);
+  for (const [sentence, isShown] of [
+    ['so a strand can change its colour after a slide or a turn', braids.length > 0 && !isLink],
+    ['a component keeps its letter and its colour', isLink],
+    ['In the plat, the strand that goes down to the right passes over', pictures.some(isPlat)],
+    ['In the front, the strand with the smaller slope passes over', hasView('front')],
+    ['Vertical edges run from X to O', hasView('grid')],
+    ['Click on an edge to follow it through all steps', pictures.some(isGrid)],
+    ['Click on a strand to follow it through this picture', pictures.some((picture) => !isGrid(picture))],
+    ['Click on the number of a crossing', pictures.some((picture) => picture.numbers?.length)],
+    ['The two pieces of a split row', pictures.some((picture) => picture.splitRows?.length)],
+  ]) assert.equal(hint.includes(sentence), isShown, `${sentence}: ${hint}`);
 }
 
 function checkSettings(hasSteps) {
   const shown = (id) => !byId(id).hidden;
-  assert.deepEqual(['view', 'numbers', 'arrows', 'colours'].map((name) => shown(`${name}-setting`)), [isGrid, isGrid, isGrid, !isGrid]);
-  assert.equal(shown('goal-setting'), isGrid && hasSteps);
+  const hasGrid = allPictures.some(isGrid);
+  assert.deepEqual(['view', 'numbers', 'arrows', 'colours'].map((name) => shown(`${name}-setting`)), [
+    allPictures.some((picture) => isGrid(picture) && !picture.view), hasGrid, hasGrid, allPictures.some(isBraid)]);
+  assert.equal(shown('goal-setting'), data.sections.some(({steps}) => steps.length && isGrid(steps[0].before)));
   assert.equal(shown('detail-setting'), data.sections.some((section) => section.main.length > 0));
   assert.equal(shown('layout-setting'), hasSteps);
   assert.equal(shown('controls'), hasSteps);
@@ -291,9 +434,9 @@ assert.equal(byId('title').textContent, data.title);
 assert.equal(byId('answer').textContent, data.answer);
 const hasSteps = data.sections.some((section) => section.steps.length);
 checkSettings(hasSteps);
-checkHint();
 checkSteps(false);
 checkFollowing();
+checkCrossings();
 if (hasSteps) checkPlay();
 set('goal', false);
 assert.equal(drawingsIn('.goal').length, 0);
@@ -305,12 +448,14 @@ if (!byId('detail-setting').hidden) {
 }
 set('layout', 'all');
 assert.equal(byId('stage').querySelectorAll('article').length, wanted(false).length);
-if (isGrid) {
+checkHint(wanted(false).flatMap((item) => item.pictures), 'grid');
+if (allPictures.some(isGrid)) {
   set('view', 'front');
-  assert(byId('numbers-setting').hidden);
+  assert.equal(byId('numbers-setting').hidden, !allPictures.some(({view}) => view === 'grid'));
   set('arrows', true);
   const items = wanted(false).filter((item) => !data.sections[item.index].routes.length);
-  checkPictures(items.flatMap((item) => item.pictures), true);
+  checkPictures(items.flatMap((item) => item.pictures), 'front');
+  checkHint(wanted(false).flatMap((item) => item.pictures), 'front');
   // With all steps on the page, the goal comes once in each section
   assert.equal(drawingsIn('.goal').length, data.sections.filter((section) => section.goal).length);
 }

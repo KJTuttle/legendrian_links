@@ -10,7 +10,7 @@ from unittest import mock
 import pytest
 
 from legendrian_links import PlatDiagram, grid_diagrams, plat_diagram
-from legendrian_links.grid_diagrams import GridDiagram, PlatSweep, plat_to_grid
+from legendrian_links.grid_diagrams import GridDiagram, PlatSweep, plat_grid_with_crossings, plat_to_grid
 
 LINKS = json.loads((resources.files('legendrian_links') / 'data' / 'links.json').read_text(encoding='utf8'))
 
@@ -101,6 +101,35 @@ class TestConversion(unittest.TestCase):
             grid = plat(n, crossings, orientation_flips=flips).to_grid()
             self.assertEqual(grid.to_xo(), (X, O), (n, crossings, flips))
             self.assertEqual(list(zip(grid.tb(), grid.rot(), strict=True)), classical, (n, crossings, flips))
+
+    def test_places_of_the_crossings(self):
+        """The (column, row) of each crossing of a plat, columns from the left and rows from the bottom."""
+        for crossings, X, O, places in (
+                ([1, 1, 1], [4, 3, 2, 1, 5], [1, 5, 4, 3, 2], ((2, 4), (3, 3), (4, 2))),
+                ([1, 2, 2, 0, 0, 1, 1], [6, 3, 5, 7, 2, 1, 4], [5, 7, 1, 4, 6, 3, 2],
+                 ((2, 6), (2, 5), (3, 3), (4, 6), (5, 4), (5, 3), (6, 2)))):
+            for flip, grid in ((False, (X, O)), (True, (O, X))):
+                made, found = plat_grid_with_crossings(4, crossings, [flip])
+                self.assertEqual((made.to_xo(), found), (grid, places))
+
+    def test_places_in_the_front(self):
+        """The points are the crossings of the grid. If a strand goes from one crossing of the plat to a later one, the
+        later one is further to the right in the front too."""
+        rng = random.Random(44)
+        for _ in range(100):
+            n, crossings = random_plat(rng)
+            grid, places = plat_grid_with_crossings(n, crossings)
+            X, O = grid.to_xo()
+            self.assertEqual(sorted(places), sorted(
+                (c, r) for c in range(1, len(X) + 1) for r in range(1, len(X) + 1)
+                if min(X[c - 1], O[c - 1]) < r < max(X[c - 1], O[c - 1])
+                and min(X.index(r), O.index(r)) + 1 < c < max(X.index(r), O.index(r)) + 1))
+            last = [None] * n    # the crossing that each strand comes from
+            for i, (column, row) in zip(crossings, places, strict=True):
+                for before in last[i:i + 2]:
+                    if before is not None:
+                        self.assertGreater(column - row, before[0] - before[1])
+                last[i:i + 2] = [(column, row)] * 2
 
     def check_graph(self, n, crossings):
         grid = plat_to_grid(n, crossings)
