@@ -8,9 +8,10 @@ and memory limit; the page waits a few seconds for it, and after that shows "sti
 result is ready. Finished results are saved (store.ResultStore).
 
 Other pages: /form (the form alone), /stop (ends a computation), /api/progress (whether one still runs), /api/search
-(the link search of the form), /compare (two links side by side),
-/similar (saved results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and
-/export.json, /export.csv, /export.tex.
+(the link search of the form), /compare (two links side by side), /moves (looks for moves that show that two knots are
+the same, see moves.py), /steps and /export.steps (these moves step by step, as a page and as a file), /similar (saved
+results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and /export.json,
+/export.csv, /export.tex.
 
 Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
 server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
