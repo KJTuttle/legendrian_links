@@ -172,11 +172,13 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 | `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. JSON and CSV also hold the warnings of the page: which ranks are not stable, a $d^2$ that is not 0, and why something was not computed. The LaTeX opens with a comment that credits this project. |
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). It reads the 200 most recently used ones with the same tb and absolute value of rot, and says so when there are more. |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
+| `/moves` | Looks for moves that show that two knots are the same Legendrian knot (see [Comparing links](#comparing-links)). Takes `a` and `b`, as `/compare` does. |
+| `/steps`, `/export.steps` | The moves that `/moves` found, step by step, as a page or as a file. Without such moves they lead to `/moves`. |
 | `/editor` | Draw a plat by tapping the front projection, then open it in the form to choose what to compute. Starts from `n_strands` and `crossings`, or `link`. The form keeps what the result you came from computes; otherwise LCH is ticked. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
-| `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and Stop lead to it. |
-| `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). |
+| `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and the Stop button of a result lead to it. |
+| `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). With `oriented=true` it also follows `orientation_flips`. |
 
-The export pages and `/similar` take the results page's URL arguments.
+`/export.json`, `/export.csv`, `/export.tex` and `/similar` take the results page's URL arguments.
 
 #### Comparing links
 
@@ -190,6 +192,16 @@ The export pages and `/similar` take the results page's URL arguments.
 - An entry's name says which options it was computed with, so results with different options are not compared.
 - Surgery and symplectic homology ranks are for reference only, since they are truncated. Where a table could not be computed, the page says why.
 - Diagrams with different numbers of 1-handles are links in different 3-manifolds, so they count as different.
+
+**Looking for moves.** If no invariant tells two knots apart, the page links to `/moves`. It looks for moves between the grids of the two knots, as `compare_legendrian_knots` does (see [Comparing Legendrian knots by their grids](#comparing-legendrian-knots-by-their-grids)). This is for knots without 1-handles. There are three answers:
+
+- **The same.** The program found moves and checked each one. The page links to the steps.
+- **Different.** tb or |rot| differ. This is the only reason that the page uses.
+- **Undecided.** The search found no moves. This says nothing about the knots: they can be the same or different. This also happens for two diagrams of one knot, above all for larger diagrams. The page gives Python code for a larger search.
+
+`/compare` leaves out orientations, but the moves keep them. So the second knot is tried as it is drawn and with its orientation reversed, whenever tb and rot then agree with those of the first knot. The page says which of the two worked.
+
+The search has three rounds with different limits, and the [server limits](#server-limits) hold for it too. If it is stopped or reaches the time or memory limit, the page says so, and this shows nothing about the knots.
 
 ### Examples
 
@@ -351,7 +363,7 @@ Each computation runs in a separate process, so the [Groebner timeout](#threadin
 | Size at which the least recently used results are removed | 500 MB | `LEGENDRIAN_WEB_STORE_MB` |
 
 - Results are tied to a fingerprint of the code. After any code change they are no longer shown, and they are removed first when the store is full.
-- Only finished results are saved. A computation stopped by a limit restarts when its page is reopened.
+- Only finished results are saved. A computation stopped by a limit restarts when its page is reopened. A search for moves does so only after two minutes.
 
 <img src="docs/figures/request_lifecycle.svg" width="80%" alt="A flow chart of a request to the web app. Invalid arguments give status 400 with the form and the reason. Otherwise, a result saved for this URL and this version of the code is shown at once with status 200. If none is saved, the request joins the running job for its URL or starts one, which waits its turn (at most LEGENDRIAN_WEB_JOBS run at once) and computes in a child process limited by LEGENDRIAN_WEB_TIMEOUT and LEGENDRIAN_WEB_MEMORY_MB. If the job is not done within LEGENDRIAN_WEB_WAIT seconds, the page shows still computing with status 202 and waits, or stops the job. When the job is done it loads again, which goes back to the saved-result check. A finished job gives status 200, and its result is saved; a job stopped by time or memory gives 503, and bad input or a failure gives 400 or 500; these are not saved">
 
@@ -889,7 +901,7 @@ For `'different'` by Theorem 4.2, the moves lead to two further grids, A and B. 
 >>> path = save_steps('different.html', plat_1, plat_2, comparison, title='A knot of type 9_42 and its Legendrian mirror')
 ```
 
-`move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects.
+`move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects. The web app shows the same page for two knots when its search finds moves (see [Comparing links](#comparing-links)).
 
 #### Is the symmetry group trivial?
 
