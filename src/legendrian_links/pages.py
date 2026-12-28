@@ -1,4 +1,5 @@
-"""What the modules that write a page have in common: move_steps.py (save_steps) and ruling_pages.py (save_rulings).
+"""What the modules that write a page have in common: move_steps.py (save_steps), ruling_pages.py (save_rulings) and
+linearized_pages.py (save_linearized_homology).
 
 A page is one HTML file that needs no other file and no network. Its template in data/ has places like @@NAME@@:
 
@@ -13,7 +14,7 @@ import html
 import json
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,25 @@ def check_title(title: str | None) -> None:
     """Raises TypeError for a title that is neither a string nor None."""
     if title is not None and not isinstance(title, str):
         raise TypeError(f"title has to be a string, not {type(title).__name__}")
+
+
+def power_text(variable: str, power: int) -> str:
+    """A variable to a power, for example z² or 1."""
+    if power == 0:
+        return '1'
+    return variable if power == 1 else variable + str(power).translate(SUPERSCRIPTS)
+
+
+def polynomial_text(polynomial: Mapping[int, int], variable: str) -> str:
+    """A polynomial {power: coefficient} with positive coefficients, the highest power first.
+
+    >>> polynomial_text({-1: 1, 0: 4, 1: 2}, 'q'), polynomial_text({}, 'q')
+    ('2q + 4 + q⁻¹', '0')
+    """
+    terms = [str(coefficient) if power == 0 else
+             ('' if coefficient == 1 else str(coefficient)) + power_text(variable, power)
+             for power, coefficient in sorted(polynomial.items(), reverse=True)]
+    return ' + '.join(terms) or '0'
 
 
 def script_parts() -> dict[str, str]:
