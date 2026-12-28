@@ -199,10 +199,10 @@ class TestExamples(unittest.TestCase):
         seventeen = plat(4, [1] * 17)
         with (mock.patch.object(linearized_pages, '_all_augmentations', side_effect=AssertionError),
               mock.patch.object(linearized_pages, '_dga', side_effect=AssertionError)):
-            with self.assertRaisesRegex(ValueError, r'There are 87,381 augmentations over F_2, more than '
+            with self.assertRaisesRegex(ValueError, r'There are 87,381 Z-graded augmentations over F_2, more than '
                                         r'max_augmentations = 10,000\. One can give an augmentation or a larger max'):
                 found_for(seventeen, 2)
-            with self.assertRaisesRegex(ValueError, 'There are 5 augmentations'):
+            with self.assertRaisesRegex(ValueError, 'There are 5 Z-graded augmentations'):
                 found_for(TREFOIL, 2, max_augmentations=4)
         self.assertEqual(found_for(TREFOIL, 2, max_augmentations=5).number, 5)
         with (mock.patch.object(aug_sweep, 'plat_count', side_effect=AssertionError),
@@ -707,24 +707,33 @@ class TestPage(unittest.TestCase):
         for part in ('arXiv:1811.10966v5, Section 4.1 and Remark 4.9', 'arXiv:math/0606318v1, Lemma 4.2',
                      'The plat has 4 strands and front_crossings = [1, 1, 1]. Chords 1 to 3 are the crossings from the '
                      'left, and chords 4 and 5 are the right cusps from the top.',
-                     'There are 5 augmentations over the field F₂ with every t_j = −1.',
+                     'There are 5 Z-graded augmentations over the field F₂ with every t_j = −1. Z-graded means that ε '
+                     'is 0 on every chord of nonzero degree.',
                      'One augmentation gives one polynomial. For a knot, the set of the polynomials over all '
-                     'augmentations is an invariant (Etnyre and Ng, Theorem 4.2).',
-                     'always has ε(t) = −1 (C. Leverson, arXiv:1403.4982, Theorem 1.1)'):
+                     'Z-graded augmentations is an invariant (Etnyre and Ng, Theorem 4.2).',
+                     'A Z-graded augmentation of a knot to a field always has ε(t) = −1 (C. Leverson, '
+                     'arXiv:1403.4982, Theorem 1.1)'):
             self.assertIn(part, trefoil)
         self.assertNotIn('Maslov', trefoil)
         self.assertNotIn('others may give', trefoil)
         given = sentences(TREFOIL, 2, augmentation={1: 1})
         self.assertIn('only the augmentation that was given, and others may give other polynomials.', given)
-        self.assertIn('One augmentation over the field F₂ with every t_j = −1 was given. How many there are was not '
-                      'counted.', given)
-        nothing = self.page(M10_132_V).data
-        self.assertEqual(nothing['summary'][1], 'There is no augmentation over the field F₂ with every t_j = −1, so '
-                                                'there is no linearized homology to show.')
-        self.assertEqual((nothing['groups'], nothing['meaning']), ([], None))
+        self.assertIn('One Z-graded augmentation over the field F₂ with every t_j = −1 was given. How many there are '
+                      'was not counted. Z-graded means that ε is 0 on every chord of nonzero degree.', given)
         self.assertIn('Chord 1 is the right cusp.', sentences(plat(2, [])))
         self.assertEqual(linearized_pages._chords_text(plat(2, [0])),
                          'Chord 1 is the crossing, and chord 2 is the right cusp.')
+
+    def test_sentences_without_an_augmentation(self):
+        """The second plat has ungraded augmentations, so the page must not say that there is no augmentation at all."""
+        only_ungraded = plat(4, [1, 1, 2, 0, 2, 1, 1, 0, 2, 2, 1])
+        self.assertGreater(aug_sweep.plat_count(only_ungraded, 2, grading_mod=1), 0)
+        for pd in (M10_132_V, only_ungraded):
+            data = self.page(pd).data
+            self.assertEqual(data['summary'][1:], [
+                'There is no Z-graded augmentation over the field F₂ with every t_j = −1, so there is no linearized '
+                'homology to show. Z-graded means that ε is 0 on every chord of nonzero degree.'])
+            self.assertEqual((data['groups'], data['meaning']), ([], None))
 
     def test_sentences_for_links(self):
         for p, shifts, named_shifts in ((2, None, [0, 0]), (2, [1, 0], [1, 0]), (3, [2, 0], [2, 0])):
@@ -783,11 +792,13 @@ class TestPage(unittest.TestCase):
         with_handle = plat(2, [], num_one_handle=1, num_strands_per_handle=[2])
         for error, message, pd, given in (
                 (FileExistsError, '', TREFOIL, {'overwrite': False}), (TypeError, 'title', TREFOIL, {'title': 3}),
-                (ValueError, r'Component 0 has the rotation number -1, so t_0 has the degree 2\.', plat(4, [0, 1]), {}),
+                (ValueError, r'Component 0 has the rotation number -1, so t_0 has the degree 2\. A Z-graded '
+                             'augmentation needs', plat(4, [0, 1]), {}),
                 (ValueError, 'rotation number', plat(4, [0, 1]), {'augmentation': {}}),
                 (ValueError, 'without 1-handles', with_handle, {}),
                 *((ValueError, f'a prime, not {p}', TREFOIL, {'coeff_mod': p}) for p in (0, 1, 4, -3, 2.0, True)),
-                (ValueError, r'the differential of \{4\} is sent to 1', TREFOIL, {'augmentation': {}}),
+                (ValueError, r'not a Z-graded augmentation over F_2 .*: the differential of \{4\} is sent to 1',
+                 TREFOIL, {'augmentation': {}}),
                 (ValueError, r'the value on \{4\} is 1, not 0, and \{4\} has degree 1', TREFOIL,
                  {'augmentation': {4: 1}}),
                 (ValueError, 'names the chord 9, and this plat has the chords 1 to 5', TREFOIL,
@@ -797,7 +808,7 @@ class TestPage(unittest.TestCase):
                 (ValueError, "the entry 'a': 1", TREFOIL, {'augmentation': {'a': 1}}),
                 (ValueError, 'per_polynomial has to be', TREFOIL, {'per_polynomial': 0}),
                 (ValueError, 'max_augmentations has to be', TREFOIL, {'max_augmentations': None}),
-                (ValueError, 'There are 5 augmentations', TREFOIL, {'max_augmentations': 4})):
+                (ValueError, 'There are 5 Z-graded augmentations', TREFOIL, {'max_augmentations': 4})):
             with self.subTest(message=message), self.assertRaisesRegex(error, message):
                 save_linearized_homology(self.path, pd, **{'overwrite': True, **given})
         self.assertEqual(self.path.read_text(encoding='utf-8'), 'mine')

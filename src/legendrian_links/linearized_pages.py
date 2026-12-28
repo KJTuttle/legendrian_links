@@ -8,9 +8,9 @@ EN below is J. Etnyre and L. Ng, arXiv:1811.10966v5.
 Conventions. For a plat with n strands and m crossings the chords have the numbers 1, ..., m for the crossings from the
 left and m + 1, ..., m + n/2 for the right cusps from the top, as in dga.gradings. Every t_j is -1. For a knot this
 misses no augmentation, as every graded augmentation of a knot to a field sends t to -1 (C. Leverson, arXiv:1403.4982,
-Theorem 1.1). Degrees are integers. An augmentation e is 0 on every chord of nonzero degree, and e(d x) = 0 for every
-chord x (EN, Section 4.1). It is given by its values {number of a chord: value}, and a chord that is not named has the
-value 0. Coefficients are integers c with -p/2 < c <= p/2.
+Theorem 1.1). Degrees are integers. An augmentation e is Z-graded here: it is 0 on every chord of nonzero degree, and
+e(d x) = 0 for every chord x (EN, Section 4.1). It is given by its values {number of a chord: value}, and a chord that
+is not named has the value 0. Coefficients are integers c with -p/2 < c <= p/2.
 
 The linearized differential is the linear part of f d f^-1 for f(x) = x + e(x) (EN, Section 4.1). So each term c w_1
 ... w_k of d x adds c e(w_1) ... e(w_{i-1}) e(w_{i+1}) ... e(w_k) to the coefficient of w_i, for each i (EN, Remark 4.9
@@ -103,8 +103,8 @@ def _check_input(pd: PlatDiagram, coeff_mod: int, per_polynomial: int, max_augme
     for j, knot in enumerate(pd.knots):
         if knot['rot'] != 0:
             raise ValueError(f"Component {j} has the rotation number {knot['rot']}, so t_{j} has the degree "
-                             f"{-2 * knot['rot']}. An augmentation needs the degree 0 for each t_j, so there is none, "
-                             "and no linearized homology")
+                             f"{-2 * knot['rot']}. A Z-graded augmentation needs the degree 0 for each t_j, "
+                             "so there is none, and no linearized homology to show")
     for name, limit in (('per_polynomial', per_polynomial), ('max_augmentations', max_augmentations)):
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
             raise ValueError(f"{name} has to be an integer that is at least 1, not {limit!r}")
@@ -143,7 +143,7 @@ def _given_values(dga: DGA, augmentation: Mapping[int, int]) -> Values:
         values[number - 1] = reduced
     failure = dga.augmentation_failure(values)
     if failure is not None:
-        raise ValueError(f"The given values are not an augmentation over F_{p} with every t_j = -1: {failure}")
+        raise ValueError(f"The given values are not a Z-graded augmentation over F_{p} with every t_j = -1: {failure}")
     return tuple(values)
 
 
@@ -158,8 +158,8 @@ def _number_of_augmentations(plat: PlatDiagram, p: int, maslov_shifts: Sequence[
         raise ValueError("The front is too large to count its augmentations. One can give an augmentation, which needs "
                          "no count") from None
     if number > max_augmentations:
-        raise ValueError(f"There are {number:,} augmentations over F_{p}, more than max_augmentations = "
-                         f"{max_augmentations:,}. One can give an augmentation or a larger max_augmentations")
+        raise ValueError(f"There are {number:,} Z-graded augmentations over F_{p}, more than max_augmentations "
+                         f"= {max_augmentations:,}. One can give an augmentation or a larger max_augmentations")
     return number
 
 
@@ -632,9 +632,9 @@ def _meaning_text(plat: PlatDiagram, is_given: bool) -> str:
     if is_given:
         text += " This page shows only the augmentation that was given, and others may give other polynomials."
     if plat.n_components == 1:
-        text += (" For a knot, the set of the polynomials over all augmentations is an invariant (Etnyre and Ng, "
-                 "Theorem 4.2). An augmentation of a knot to a field always has ε(t) = −1 (C. Leverson, "
-                 "arXiv:1403.4982, Theorem 1.1), so none is missed here by the choice of t.")
+        text += (" For a knot, the set of the polynomials over all Z-graded augmentations is an invariant "
+                 "(Etnyre and Ng, Theorem 4.2). A Z-graded augmentation of a knot to a field always has ε(t) = −1 "
+                 "(C. Leverson, arXiv:1403.4982, Theorem 1.1), so none is missed here by the choice of t.")
     return text
 
 
@@ -644,11 +644,12 @@ def _summary(plat: PlatDiagram, p: int, maslov_shifts: Sequence[int] | None, num
              f"{_chords_text(plat)}"]
     here = f"over the field {_field(p)} with every t_j = −1"
     if is_given:
-        lines.append(f"One augmentation {here} was given. How many there are was not counted.")
+        text = f"One Z-graded augmentation {here} was given. How many there are was not counted."
     elif number:
-        lines.append(f"There {'is' if number == 1 else 'are'} {_counted(number, 'augmentation')} {here}.")
+        text = f"There {'is' if number == 1 else 'are'} {_counted(number, 'Z-graded augmentation')} {here}."
     else:
-        lines.append(f"There is no augmentation {here}, so there is no linearized homology to show.")
+        text = f"There is no Z-graded augmentation {here}, so there is no linearized homology to show."
+    lines.append(f"{text} Z-graded means that ε is 0 on every chord of nonzero degree.")
     if plat.n_components > 1:
         lines.append(_links_text(plat, p, maslov_shifts))
     return lines
@@ -701,9 +702,10 @@ def save_linearized_homology(path: str | os.PathLike[str], pd: PlatDiagram, coef
     A browser shows the linearized complex of an augmentation and then cancels one pair of chords after the other until
     only the homology is left. The file needs no network and no other file, and pd stays as it is.
 
-    The page has every polynomial of the linearized homology, with the number of its augmentations and the first ones
-    of them. If the plat has no augmentation, it shows the front and says so. check_page checks everything on the page
-    again before the file is written.
+    The augmentations are Z-graded: they are 0 on every chord of nonzero degree. The page has every polynomial of the
+    linearized homology, with the number of its augmentations and the first ones of them. If the plat has no Z-graded
+    augmentation, it shows the front and says so. check_page checks everything on the page again before the file is
+    written.
 
     :param coeff_mod: the prime p
     :param augmentation: show only this augmentation, {number of a chord: value}. The chords are numbered from 1, first
@@ -714,8 +716,8 @@ def save_linearized_homology(path: str | os.PathLike[str], pd: PlatDiagram, coef
     :param title: the title of the page
     :param overwrite: whether a file that is there already may be replaced
     :raises ValueError: for a plat with 1-handles or with a rotation number that is not 0, a coeff_mod that is not a
-        prime, values that are no augmentation, more than max_augmentations augmentations, a front that is too large to
-        count them, and maslov_shifts that this field does not allow
+        prime, values that are no Z-graded augmentation, more than max_augmentations augmentations, a front that is
+        too large to count them, and maslov_shifts that this field does not allow
     :raises TypeError: if title is not a string
     :raises RuntimeError: if the check fails
     :raises FileExistsError: if the file is there and overwrite is False

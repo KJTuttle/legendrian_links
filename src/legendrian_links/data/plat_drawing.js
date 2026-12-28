@@ -1,6 +1,6 @@
 // What the scripts of the pages have in common: making elements, strands, the numbers of crossings, plats and braids, and
-// the front of a plat. pages.py puts each part into the templates that need it: move_steps.html and rulings.html. They
-// define byId, and the settings and styles that belong to the classes used here.
+// the front of a plat. pages.py puts each part into the templates that need it: move_steps.html, rulings.html and
+// linearized.html. They define byId, and the settings and styles that belong to the classes used here.
 
 // @@ELEMENTS@@
 function element(tag, attributes = {}, ...children) {
