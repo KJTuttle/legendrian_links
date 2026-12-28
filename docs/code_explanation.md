@@ -5895,7 +5895,7 @@ section, but readers jumping between sections should watch for these.
   $`\mathbb{Z}`$ (Theorem 1.1), the duality of the torsion (Corollary 2.2) and Example 4.1 (section 7.5).
 - D. Bar-Natan, *Fast Khovanov homology computations*, [arXiv:math/0606318](https://arxiv.org/abs/math/0606318); numbers
   as in v1. Cancelling a pair of generators by Gaussian elimination (Lemma 4.2, section 7.2).
-- B. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9 (2005).
+- P. Melvin and S. Shrestha, *The nonuniqueness of Chekanov polynomials of Legendrian knots*, Geom. Topol. 9 (2005).
   The two linearized polynomials of $`m(8_{21})`$ in the tests (section 12.5).
 - S. Sivek's `lch.sage`, the Sage program that the augmentation search was adapted from.
 - S. Sivek, *A bordered Chekanov-Eliashberg algebra*, [arXiv:1004.4929](https://arxiv.org/abs/1004.4929); numbers as in
