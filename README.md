@@ -24,6 +24,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | Planar diagram algebra (PDA) | `auto_dgas=rsft` | `PlatDiagram(lazy_rsft=False)` | [Planar diagram algebra](#planar-diagram-algebra-rsft) |
 | Augmentations of plats in $\mathbb{R}^3$ by a sweep of the front | — | `pd.set_lch(aug_method='sweep')` or `'auto'`, `aug_sweep.plat_count` | [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep) |
 | Augmentations, (bi)linearized homology, spectral sequences | with `auto_dgas`; `spec_poly`, `lin_only` | `set_augmentations()`, `set_all_bilin()` | [Python interface](#python-interface) |
+| The linearized homology of a plat in $\mathbb{R}^3$ over $\mathbb{F}_p$, as an HTML page that cancels one pair of chords after the other | — | `linearized_pages.save_linearized_homology(...)` | [Seeing the linearized homology](#seeing-the-linearized-homology) |
 | Ruling polynomials | `rulings`, `ruling_rho` | `pd.ruling_polynomial(rho=...)` | [Ruling polynomials](#ruling-polynomials) |
 | The normal rulings one by one, and an HTML page that shows them on the front, in $\mathbb{R}^3$ | — | `rulings.normal_rulings(pd, rho=...)`, `ruling_pages.save_rulings(...)` | [Listing the rulings](#listing-the-rulings) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
@@ -575,6 +576,32 @@ Section 6.8 of [docs/code_explanation.md](docs/code_explanation.md) explains the
 - **From a table:** the list of [the sweep](#listing-augmentations-by-a-sweep) is read directly, 64 rows per machine word.
 - **Only $\mathbb{Z}/2$** for now, since it stores one bit per augmentation. $\mathbb{Z}/p$ is on the [to do list](#to-do-list).
 - This method has given exact m = 1 lists for 2,252 of the 2,352 Petkova–Schwartz grids that were first sampled ([docs/results.md](docs/results.md)). The other 100 are still random samples, which are lower bounds.
+
+#### Seeing the linearized homology
+
+`linearized_pages.save_linearized_homology` writes the linearized homology of a plat in $\mathbb{R}^3$ over $\mathbb{F}_p$ to one HTML file. Here is the trefoil over $\mathbb{F}_2$:
+
+```pycon
+>>> import legendrian_links as ll
+>>> from legendrian_links.linearized_pages import save_linearized_homology
+>>> trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
+>>> path = save_linearized_homology('trefoil_homology.html', trefoil, coeff_mod=2)
+```
+
+The page lists the $\mathbb{Z}$-graded augmentations, which are 0 on every chord of nonzero degree, by their Poincaré polynomials. Here there are five, with q + 2. For each one it shows the chords in columns by degree, with an arrow for each coefficient of the linearized differential that is not 0. A table names the terms of the differential that give it. Then one pair of chords after the other cancels, and the page says why and which arrows change. In the end only the homology is left, with a cycle for each chord that is left. Which chords are left depends on the order of cancelling, but not how many there are in each degree.
+
+Chords are numbered from 1: first the crossings from the left, then the right cusps from the top. Every `t_j` is -1. The file works without a network. If it is there already, `save_linearized_homology` raises `FileExistsError`, unless you set `overwrite=True`.
+
+You can also give one augmentation, as `{number of a chord: value}`. A chord that you leave out has the value 0:
+
+```pycon
+>>> path = save_linearized_homology('one.html', trefoil, coeff_mod=3, augmentation={3: 1})
+```
+
+- **Two limits.** The page shows the first `per_polynomial=10` augmentations for each polynomial, and says how many there are. Every polynomial is there. A plat with more than `max_augmentations=10_000` augmentations raises `ValueError` with their number. For such a plat, give one augmentation or a larger limit.
+- **What is refused.** 1-handles, a rotation number that is not 0, a `coeff_mod` that is not a prime, and values that are not an augmentation raise `ValueError`. So does a front that is too large to count its augmentations or to compute its differential. If a plat has no $\mathbb{Z}$-graded augmentation, the page shows the front and says so.
+- **Links.** The result depends on the Maslov potentials of the components. `maslov_shifts` shifts them, and the page names the shifts. Over $\mathbb{F}_p$ with p > 2, the `maslov_shifts` have to differ by even numbers, and other units `t_j` can have other augmentations, which the page does not show.
+- **What is checked.** Before the page is written, the complex, each step, the cycles and the polynomials are checked again with code that the cancelling does not use. The number of augmentations is counted by a second method. If something is wrong, `save_linearized_homology` raises `RuntimeError` and writes nothing.
 
 ### Ruling polynomials
 
@@ -1596,12 +1623,13 @@ Raising it far can crash Python.
 | `src/legendrian_links/transverse_links.py` | The same for transverse links, with one $\lambda$ and one $\mu$ for each component (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations are in `algebra/transverse_link_homology.py`. |
 | `src/legendrian_links/move_steps.py` | The moves behind the answer of a comparison of Legendrian or transverse knots, step by step, as Python objects or as an HTML page (see [Seeing the steps](#seeing-the-steps)). |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
-| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
+| `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), cancelling pairs of generators (`cancelling.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |
 | `src/legendrian_links/polynomials.py` | Zero sets of polynomial systems over finite fields. |
 | `src/legendrian_links/rulings.py` | Rho-graded normal rulings and ruling polynomials, with or without 1-handles, and the list of the rulings in $\mathbb{R}^3$ (see [Ruling polynomials](#ruling-polynomials)). |
 | `src/legendrian_links/ruling_pages.py` | An HTML page that shows the normal rulings of a plat in $\mathbb{R}^3$ on its front (see [Listing the rulings](#listing-the-rulings)). |
-| `src/legendrian_links/pages.py` | What the HTML pages of `move_steps.py` and `ruling_pages.py` have in common: filling in a template and writing the file. |
+| `src/legendrian_links/linearized_pages.py` | An HTML page that shows the linearized homology of a plat in $\mathbb{R}^3$ (see [Seeing the linearized homology](#seeing-the-linearized-homology)). |
+| `src/legendrian_links/pages.py` | What the HTML pages of `move_steps.py`, `ruling_pages.py` and `linearized_pages.py` have in common: filling in a template, writing polynomials and writing the file. |
 | `src/legendrian_links/differential_sweep.py` | The LCH differential of a plat in $\mathbb{R}^3$ by a sweep of its front (see [LCH without the disks](#lch-without-the-disks)). |
 | `src/legendrian_links/aug_choice.py` | What the normal rulings of a front say about its augmentations before any search, for `aug_method='solver'` and `'auto'` (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
 | `src/legendrian_links/aug_sweep.py` | Counts and lists of the augmentations of a plat in $\mathbb{R}^3$ by a sweep of its front (see [Listing augmentations by a sweep](#listing-augmentations-by-a-sweep)). |
@@ -1609,7 +1637,8 @@ Raising it far can crash Python.
 | `src/legendrian_links/data/links.json` | The table of links shown in the web app. |
 | `src/legendrian_links/data/move_steps.html` | The template of the pages that `move_steps.py` writes. |
 | `src/legendrian_links/data/rulings.html` | The template of the pages that `ruling_pages.py` writes. |
-| `src/legendrian_links/data/plat_drawing.js` | The parts of the script that both templates use to draw. |
+| `src/legendrian_links/data/linearized.html` | The template of the pages that `linearized_pages.py` writes. |
+| `src/legendrian_links/data/plat_drawing.js` | The parts of the script that the templates share to draw. |
 | `src/legendrian_links/web/` | The Flask app and its templates. |
 | `src/legendrian_links/cli.py` | The [command-line tools](#command-line). |
 | `browser/` | The browser version of the web app: its page, and the script that builds it (see [The browser version](#the-browser-version)). |
