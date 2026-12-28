@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<!-- The page that save_rulings in ruling_pages.py writes. It fills in the title, the data and the parts of
+     plat_drawing.js, marked by @@...@@ below. The page needs nothing else: no file and no address. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>@@TITLE@@</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: #212a31;
+  --soft: #51606a;
+  --paper: #ffffff;
+  --shade: #eef1ef;
+  --line: #d3d9d4;
+  --edge: #6b8388;
+  --accent: #124e66;
+  --strand: #2f4a57;
+  --mark: #ffe9c9;
+  --mark-edge: #a85400;
+  --followed: #124e66;
+  --warning: #8a1111;
+  --warning-paper: #fdeceb;
+  --c0: #1f6f8f;
+  --c1: #b3541e;
+  --c2: #4a7a36;
+  --c3: #7a4b94;
+  --c4: #86680a;
+  --c5: #b03a5b;
+  --c6: #3a5fb0;
+  --c7: #5b5b5b;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --ink: #d8ded9;
+    --soft: #a9b6ba;
+    --paper: #161c21;
+    --shade: #232d35;
+    --line: #3a4650;
+    --edge: #7f999e;
+    --accent: #8cc3d8;
+    --strand: #a9c4cf;
+    --mark: #4a3114;
+    --mark-edge: #f0a24a;
+    --followed: #8cc3d8;
+    --warning: #f6b8b8;
+    --warning-paper: #3d1a1a;
+    --c0: #6fb7d6;
+    --c1: #f0935a;
+    --c2: #93c47d;
+    --c3: #c79be0;
+    --c4: #d9b84a;
+    --c5: #f07fa0;
+    --c6: #8fa8ff;
+    --c7: #b8b8b8;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+header { padding: 1.1rem 1.5rem .9rem; border-bottom: 1px solid var(--line); }
+h1 { margin: 0 0 .3rem; font-size: 1.45rem; line-height: 1.25; overflow-wrap: anywhere; }
+header p { margin: 0 0 .3rem; max-width: 85ch; overflow-wrap: anywhere; }
+#definition { color: var(--soft); }
+#number { font-weight: 600; }
+#number.warning {
+  padding: .5rem .8rem; border-left: 5px solid var(--warning); background: var(--warning-paper); color: var(--warning);
+}
+
+#columns { display: grid; grid-template-columns: 18rem minmax(0, 1fr); align-items: start; }
+#columns.alone { grid-template-columns: minmax(0, 1fr); }
+#list { position: sticky; top: 0; max-height: 100vh; overflow: auto; padding: .6rem; border-right: 1px solid var(--line); }
+#list button {
+  display: flex; gap: .6rem; width: 100%; padding: .3rem .5rem; border: 0; border-radius: 6px;
+  background: none; color: inherit; font: inherit; font-size: .92rem; text-align: left; cursor: pointer;
+}
+#list button:hover { background: var(--shade); }
+#list button[aria-current] { background: var(--accent); color: var(--paper); font-weight: 600; }
+#list .number { min-width: 1.7em; text-align: right; font-variant-numeric: tabular-nums; }
+#list .switches { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+main { min-width: 0; padding: 1rem 1.5rem 3rem; }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .9rem; }
+.bar button {
+  padding: .35rem .9rem; border: 1px solid var(--edge); border-radius: 6px;
+  background: var(--paper); color: inherit; font: inherit; cursor: pointer;
+}
+.bar button.go { border-color: var(--accent); background: var(--accent); color: var(--paper); font-weight: 600; }
+.bar button[aria-disabled=true] { opacity: .45; cursor: default; }
+label { display: inline-flex; gap: .4rem; align-items: center; font-size: .92rem; }
+select { padding: .2rem .3rem; font: inherit; }
+input { accent-color: var(--accent); }
+#count { color: var(--soft); font-variant-numeric: tabular-nums; }
+
+article h2 { margin: 0 0 .3rem; font-size: 1.25rem; }
+article p { max-width: 75ch; margin: 0 0 .5rem; overflow-wrap: anywhere; }
+#stage.all article { padding: 1.2rem 0; border-top: 1px solid var(--line); scroll-margin-top: .5rem; }
+.scroll { overflow: auto; padding: .4rem 3px; }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0 .8rem; }
+.legend button {
+  display: inline-flex; gap: .45rem; align-items: center; padding: .15rem .6rem; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--paper); color: inherit; font: inherit; font-size: .92rem; cursor: pointer;
+}
+.legend .patch { width: 1rem; height: 1rem; border-radius: 3px; background: var(--colour); }
+.legend button.followed { border-color: var(--ink); background: var(--shade); font-weight: 600; }
+table { border-collapse: collapse; margin-top: .8rem; font-size: .92rem; }
+th, td { padding: .2rem .7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--soft); font-weight: 600; }
+td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--shade); }
+tbody tr.switch { font-weight: 600; }
+tbody tr.followed { background: var(--mark); }
+td button {
+  min-width: 2.2em; padding: 0 .4rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper);
+  color: inherit; font: inherit; cursor: pointer;
+}
+.hint { max-width: 75ch; margin-top: 1.1rem; color: var(--soft); font-size: .9rem; }
+
+svg { display: block; }
+svg text { fill: var(--ink); font-size: 13px; font-weight: 700; }
+.pick { cursor: pointer; outline: none; }
+.eye .region {
+  fill: var(--colour); fill-opacity: .36; stroke: var(--colour); stroke-opacity: 0; stroke-width: 7; stroke-linejoin: round;
+}
+.plain .eye .region { fill-opacity: 0; }
+.eye:hover .region { fill-opacity: .5; }
+.eye:focus-visible .region { stroke-opacity: .8; stroke-dasharray: 3 5; }
+.eye.followed .region { fill-opacity: .62; stroke-opacity: .9; }
+.corner { fill: none; stroke: var(--colour); stroke-linejoin: miter; pointer-events: none; }
+.line { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; pointer-events: none; }
+.ring { fill: none; stroke: var(--ink); stroke-width: 1.3; pointer-events: none; }
+.column { fill: none; }
+.column.chosen { fill: var(--mark); }
+.under-number { fill: none; stroke-width: 1.6; }
+.under-number.chosen { fill: var(--mark); stroke: var(--mark-edge); }
+.crossing circle { fill: transparent; stroke: transparent; stroke-width: 1.6; }
+.crossing text { font-size: 12px; }
+.crossing:hover circle { stroke: var(--soft); }
+.crossing:focus-visible circle { stroke: var(--followed); stroke-dasharray: 3 2; }
+
+@media (max-width: 900px) {
+  #columns { grid-template-columns: minmax(0, 1fr); }
+  #list { position: relative; max-height: 11rem; border-right: 0; border-bottom: 1px solid var(--line); }
+  main, header { padding-left: 1rem; padding-right: 1rem; }
+  th, td { padding: .2rem .35rem; }
+}
+@media print {
+  #list, .bar, .hint { display: none !important; }
+  #columns { display: block; }
+  main, header { padding-left: 0; padding-right: 0; }
+  h2, .scroll, .legend, tr { break-inside: avoid; }
+  h2 { break-after: avoid; }
+  .scroll { overflow: visible; }
+  svg { max-width: 100%; height: auto; }
+  * { print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <p id="definition"></p>
+  <div id="summary"></div>
+  <p id="number"></p>
+  <noscript><p>This page draws its pictures with JavaScript, which is switched off here.</p></noscript>
+</header>
+<div id="columns">
+  <nav id="list" aria-label="Rulings"></nav>
+  <main>
+    <div class="bar" id="controls">
+      <button type="button" id="back">Back</button>
+      <button type="button" id="next" class="go">Next ruling</button>
+      <span id="count" role="status"></span>
+    </div>
+    <div class="bar" id="settings">
+      <label id="shading-setting"><input type="checkbox" id="shading" checked> Shading</label>
+      <label id="numbers-setting"><input type="checkbox" id="numbers" checked> Numbers of the crossings</label>
+      <label>Size <input type="range" id="size" min="50" max="200" step="10" value="100"></label>
+      <label id="layout-setting">Layout
+        <select id="layout">
+          <option value="one">one ruling at a time</option><option value="all">all below each other</option>
+        </select>
+      </label>
+    </div>
+    <div id="stage"></div>
+    <p class="hint" id="hint"></p>
+  </main>
+</div>
+<svg id="drawing" hidden></svg>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+'use strict';
+
+const byId = (id) => document.getElementById(id);
+const DATA = JSON.parse(byId('data').textContent);
+const N_COLOURS = 8;
+let at = 0;              // the number of the ruling that is shown, from 0
+let followed = null;     // the key of the eye or the crossing that the reader follows
+
+
+// ---- making elements ----
+
+@@ELEMENTS@@
+
+const eyeName = (eye) => (eye <= 26 ? String.fromCharCode(64 + eye) : `E${eye}`);
+const eyeStyle = (eye) => `--colour: var(--c${(eye - 1) % N_COLOURS})`;
+const eyeKey = (eye) => `eye ${eye}`;
+const crossingKey = (j) => `crossing 0 ${j + 1}`;    // as in crossingNumbers
+
+
+// ---- the front: a plat with place 1 at the top. j counts crossings and places here, both from 0 ----
+
+@@STRANDS@@
+
+@@CROSSINGS@@
+
+// The numbers of the strands that meet at each crossing: the upper one just before it, the lower one, and the one that
+// passes over. That is the upper one, which goes down to the right
+function platCrossings() {
+  const order = Array.from({length: DATA.strands}, (_, place) => place + 1);
+  return DATA.places.map((place) => {
+    const [upper, lower] = [order[place], order[place + 1]];
+    [order[place], order[place + 1]] = [lower, upper];
+    return [upper, lower, upper];
+  });
+}
+
+// Where the front is on the page
+function platShape(scale) {
+  const [width, step, cusp, top] = [44 * scale, 38 * scale, 32 * scale, 16];
+  const left = cusp + 24;
+  const y = (place) => top + place * step;
+  return {width, step, cusp, left, y, tip: (place) => y(place - place % 2 + 0.5), right: left + DATA.places.length * width,
+          bottom: y(DATA.strands - 1) + top};
+}
+
+// The curves of a front, each as the control points of a cubic curve, from left to right. The curve of a strand at a
+// crossing is that of crossingCurve
+const leftCusp = ({left, cusp, y, tip}, place) => [
+  [left - cusp, tip(place)], [left - cusp / 2, tip(place)], [left - cusp / 2, y(place)], [left, y(place)]];
+const rightCusp = ({right, cusp, y, tip}, place) => [
+  [right, y(place)], [right + cusp / 2, y(place)], [right + cusp / 2, tip(place)], [right + cusp, tip(place)]];
+
+function strandAt({left, width, y}, j, from, to) {
+  const x = left + j * width;
+  return [[x, y(from)], [x + width / 2, y(from)], [x + width / 2, y(to)], [x + width, y(to)]];
+}
+
+const curveTo = (points) => `C${points.slice(1).map(rounded).join(' ')}`;
+
+// The two corners of a switch: the upper one goes down from the place at the crossing and back up to it, the lower one the
+// other way around. Each is a curve from from to to on the first strand, and the same on the way back on the second one
+function switchCorners(shape, j, from = 0, to = 1) {
+  const place = DATA.places[j];
+  const [down, up] = [strandAt(shape, j, place, place + 1), strandAt(shape, j, place + 1, place)];
+  return [[curvePiece(down, from, 0.5), curvePiece(up, 0.5, to)], [curvePiece(up, from, 0.5), curvePiece(down, 0.5, to)]];
+}
+
+// The upper or the lower edge of an eye from left to right. At a crossing it goes along its strand to its next place, or
+// it turns back at a switch
+function eyeEdge(ruling, eye, shape, isUpper) {
+  const places = ruling.eyes.map((eyes) => (isUpper ? eyes.indexOf(eye) : eyes.lastIndexOf(eye)));
+  const curves = [leftCusp(shape, places[0])];
+  DATA.places.forEach((place, j) => {
+    const side = places[j] - place;    // 0 and 1 for the two places of the crossing
+    if ((side === 0 || side === 1) && ruling.switches.includes(j + 1)) curves.push(...switchCorners(shape, j)[side]);
+    else curves.push(strandAt(shape, j, places[j], places[j + 1]));
+  });
+  return [...curves, rightCusp(shape, places.at(-1))];
+}
+
+// The region between the two edges of an eye
+function eyeRegion(ruling, eye, shape) {
+  const upper = eyeEdge(ruling, eye, shape, true);
+  const lower = eyeEdge(ruling, eye, shape, false).reverse().map((points) => [...points].reverse());
+  return `M${rounded(upper[0][0])}${[...upper, ...lower].map(curveTo).join('')}Z`;
+}
+
+function drawEye(ruling, eye, shape) {
+  const label = `Eye ${eyeName(eye)}`;
+  const tooltip = drawing('title');
+  tooltip.textContent = label;
+  return drawing('g', {
+    class: 'pick eye', 'data-key': eyeKey(eye), tabindex: -1, role: 'button', 'aria-label': label, style: eyeStyle(eye),
+  }, tooltip, drawing('path', {class: 'region', d: eyeRegion(ruling, eye, shape)}));
+}
+
+// A switch: a ring around the crossing, and a line along each corner in the colour of its eye. The line lies beside the
+// strands, on its own side. The slope of the strands at the crossing is 2 step / width. So the two lines, which are
+// moved up and down by this much, touch the strands, and their tips meet at the crossing
+function drawSwitch(ruling, j, shape, scale) {
+  const thick = 4.5 * scale;
+  const slope = 2 * shape.step / shape.width;
+  const move = thick / 2 * Math.hypot(1, slope);
+  const place = DATA.places[j];
+  const corners = switchCorners(shape, j, 0.28, 0.72).map(([first, second], side) => {
+    const moved = [first, second].map((curve) => curve.map(([x, y]) => [x, y + (side ? move : -move)]));
+    return drawing('path', {
+      class: 'corner', d: `M${rounded(moved[0][0])}${moved.map(curveTo).join('')}`, 'stroke-width': thick,
+      style: eyeStyle(ruling.eyes[j][place + side]),
+    });
+  });
+  const [cx, cy] = [shape.left + (j + 0.5) * shape.width, shape.y(place + 0.5)];
+  return [...corners, drawing('circle', {class: 'ring', cx, cy, r: 15 * scale})];
+}
+
+function drawStrands(shape) {
+  const {left, width, y, cusp, tip} = shape;
+  const braid = {strands: DATA.strands, word: DATA.places.map((place) => place + 1), crossings: platCrossings()};
+  const begin = (place) => `M${rounded([left - cusp, tip(place)])}${curveTo(leftCusp(shape, place))}`;
+  const {paths} = strandPaths(braid, {left, width, y, begin, end: (place) => curveTo(rightCusp(shape, place))}, true);
+  return paths.map((d) => drawing('path', {class: 'line', d}));
+}
+
+function eyeLetters(ruling, {left, right, cusp, tip}) {
+  return Array.from({length: DATA.strands / 2}, (_, k) => [
+    text(eyeName(ruling.eyes[0][2 * k]), left - cusp - 6, tip(2 * k) + 4, {'text-anchor': 'end'}),
+    text(eyeName(ruling.eyes.at(-1)[2 * k]), right + cusp + 6, tip(2 * k) + 4, {'text-anchor': 'start'}),
+  ]).flat();
+}
+
+// The front with the eyes of a ruling, or alone if there is none. The strands are on top of the eyes
+function drawRuling(ruling) {
+  const scale = byId('size').value / 100;
+  const shape = platShape(scale);
+  const points = DATA.places.map((place, j) => [shape.left + (j + 0.5) * shape.width, shape.y(place + 0.5)]);
+  const {behind, above} = byId('numbers').checked
+    ? crossingNumbers(points, 0, [0, -shape.step / 2 - 3]) : {behind: [], above: []};
+  const columns = points.map(([x], j) => drawing('rect', {
+    class: 'column', 'data-key': crossingKey(j), x: x - shape.width / 2, y: 0, width: shape.width, height: shape.bottom}));
+  const eyes = ruling ? Array.from({length: DATA.strands / 2}, (_, k) => drawEye(ruling, k + 1, shape)) : [];
+  const marks = ruling ? ruling.switches.flatMap((number) => drawSwitch(ruling, number - 1, shape, scale)) : [];
+  const letters = ruling ? eyeLetters(ruling, shape) : [];
+  const label = `Front with ${counted(DATA.strands, 'strand')} and ${counted(points.length, 'crossing')}`;
+  return frame(shape.right + shape.left, shape.bottom, label, [...columns, ...letters], eyes,
+               [...behind, ...marks, ...drawStrands(shape), ...above]);
+}
+
+
+// ---- the text and the table of a ruling ----
+
+function listed(numbers) {
+  if (numbers.length < 2) return numbers.join('');
+  return `${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`;
+}
+
+function switchText({switches}) {
+  if (!switches.length) return 'This ruling has no switches.';
+  return `Switches at the ${switches.length === 1 ? 'crossing' : 'crossings'} ${listed(switches)}.`;
+}
+
+// How the power of z comes about
+function termText({switches, power, term}) {
+  const parts = [counted(switches.length, 'switch').replace('switchs', 'switches'),
+                 counted(DATA.strands / 2, 'right cusp'), counted(DATA.components, 'component')];
+  return `${parts[0]} − ${parts[1]} + ${parts[2]} = ${signed(power)}, so the term in the ruling polynomial is ${term}.`;
+}
+
+// Why a crossing without a switch cannot have one. Empty if it could
+function reasons(ruling, j) {
+  const degree = DATA.rho === 0 ? 'the degree is not 0' : `the degree is not divisible by ${DATA.rho}`;
+  return [...(ruling.positions[j] === 'interlaced' ? ['the eyes are interlaced'] : []), ...(DATA.graded[j] ? [] : [degree])];
+}
+
+function whatHappens(ruling, j) {
+  if (ruling.switches.includes(j + 1)) return 'Switch: both eyes turn back.';
+  const why = reasons(ruling, j);
+  return `The eyes pass through each other. ${why.length ? `No switch is possible, as ${why.join(' and ')}.`
+    : 'A switch would be allowed at this crossing, but this ruling has none here.'}`;
+}
+
+function rulingTable(ruling) {
+  const names = ['Crossing', 'Degree', 'Eyes', 'Position', 'What happens'];
+  const rows = DATA.places.map((place, j) => {
+    const button = element('button', {type: 'button', 'aria-label': `Mark crossing ${j + 1}`}, String(j + 1));
+    const eyes = [0, 1].map((side) => eyeName(ruling.eyes[j][place + side])).join(', ');
+    const cells = [button, signed(DATA.degrees[j]), eyes, ruling.positions[j], whatHappens(ruling, j)];
+    return element('tr', {class: ruling.switches.includes(j + 1) ? 'pick switch' : 'pick', 'data-key': crossingKey(j)},
+                   ...cells.map((cell) => element('td', {}, cell)));
+  });
+  const head = element('tr', {}, ...names.map((name) => element('th', {scope: 'col'}, name)));
+  return element('table', {}, element('thead', {}, head), element('tbody', {}, ...rows));
+}
+
+function legend() {
+  return element('div', {class: 'legend'}, ...Array.from({length: DATA.strands / 2}, (_, k) => element(
+    'button', {type: 'button', class: 'pick', 'data-key': eyeKey(k + 1), style: eyeStyle(k + 1)},
+    element('span', {class: 'patch', 'aria-hidden': 'true'}), `Eye ${eyeName(k + 1)}`)));
+}
+
+const total = () => (DATA.isComplete ? `of ${DATA.rulings.length}`
+  : `of the ${DATA.rulings.length} shown here, out of ${DATA.number}`);
+
+function article(ruling, index) {
+  const picture = element('div', {class: 'scroll'}, drawRuling(ruling));
+  if (!ruling) return element('article', {}, picture);
+  return element('article', {}, element('h2', {}, `Ruling ${index + 1}`), element('p', {}, switchText(ruling)),
+                 picture, legend(), element('p', {class: 'term'}, termText(ruling)),
+                 ...(DATA.places.length ? [rulingTable(ruling)] : []));
+}
+
+
+// ---- showing the page ----
+
+const isAll = () => byId('layout').value === 'all';
+
+function showStage() {
+  const shown = DATA.rulings.length ? DATA.rulings.map((ruling, index) => [ruling, index]) : [[null, 0]];
+  byId('stage').setAttribute('class', `${isAll() ? 'all' : 'one'}${byId('shading').checked ? '' : ' plain'}`);
+  byId('stage').replaceChildren(...(isAll() ? shown : [shown[at]]).map(([ruling, index]) => article(ruling, index)));
+  showFollowed();
+}
+
+function showList() {
+  byId('list').replaceChildren(...DATA.rulings.map(({switches, term}, index) => element(
+    'button', {type: 'button', 'data-index': index}, element('span', {class: 'number'}, String(index + 1)),
+    element('span', {class: 'switches'}, switches.length ? `${switches.length === 1 ? 'switch' : 'switches'} ${switches.join(', ')}` : 'no switches'),
+    element('span', {class: 'badge'}, term))));
+}
+
+function showPosition() {
+  const last = DATA.rulings.length - 1;
+  [...byId('list').children].forEach((button, index) => {
+    if (index !== at) {
+      button.removeAttribute('aria-current');
+      return;
+    }
+    button.setAttribute('aria-current', 'true');
+    byId('list').scrollTop = button.offsetTop - byId('list').clientHeight / 2;
+  });
+  byId('count').textContent = `Ruling ${at + 1} ${total()}`;
+  byId('back').setAttribute('aria-disabled', at === 0);
+  byId('next').setAttribute('aria-disabled', at === last);
+}
+
+function showHeader() {
+  byId('title').textContent = DATA.title;
+  byId('definition').textContent = DATA.definition;
+  byId('summary').replaceChildren(...DATA.summary.map((line) => element('p', {}, line)));
+  byId('number').textContent = DATA.noRuling ? `${DATA.numberText} ${DATA.noRuling}` : DATA.numberText;
+  if (!DATA.isComplete) byId('number').setAttribute('class', 'warning');
+  const hasRulings = DATA.rulings.length > 0;
+  for (const id of ['list', 'controls', 'shading-setting', 'layout-setting']) byId(id).hidden = !hasRulings;
+  if (!hasRulings) byId('columns').setAttribute('class', 'alone');
+  byId('numbers-setting').hidden = !DATA.places.length;
+  byId('hint').textContent = `At a crossing the strand that goes down to the right passes over. ${hasRulings
+    ? 'Rings mark the switches. Click on an eye or on its name to highlight it, and on a crossing in the picture or in the '
+      + 'table to mark it. With the keyboard: ← and → change the ruling, ↑ and ↓ move through a picture, and Enter highlights.'
+    : ''}`;
+}
+
+function go(index) {
+  const next = Math.max(0, Math.min(DATA.rulings.length - 1, index));
+  if (!DATA.rulings.length || next === at) return;
+  at = next;
+  if (isAll()) byId('stage').children[at].scrollIntoView();
+  else showStage();
+  showPosition();
+}
+
+
+// ---- following an eye or a crossing, in the pictures, the legend and the table ----
+
+function showFollowed() {
+  for (const part of byId('stage').querySelectorAll('.pick')) {
+    const isFollowed = part.dataset.key === followed;
+    part.classList.toggle('followed', isFollowed);
+    // In the table the button in the row is what one presses
+    (part.querySelector('td button') || part).setAttribute('aria-pressed', isFollowed);
+  }
+  for (const part of byId('stage').querySelectorAll('.under-number, .column')) {
+    part.classList.toggle('chosen', part.dataset.key === followed);
+  }
+}
+
+function follow(part) {
+  followed = part.dataset.key === followed ? null : part.dataset.key;
+  showFollowed();
+}
+
+function focusNeighbour(group, step) {
+  const all = [...group.closest('svg').querySelectorAll('.pick')];
+  const next = all[(all.indexOf(group) + step + all.length) % all.length];
+  group.setAttribute('tabindex', -1);
+  next.setAttribute('tabindex', 0);
+  next.focus();
+}
+
+// Keys on a part of a picture. The buttons in the legend and in the table do this by themselves
+function pickKey(event) {
+  const group = event.target.closest('svg .pick');
+  if (!group) return;
+  const actions = {
+    ArrowDown: () => focusNeighbour(group, 1), ArrowUp: () => focusNeighbour(group, -1),
+    Enter: () => follow(group), ' ': () => follow(group),
+  };
+  if (!(event.key in actions)) return;
+  event.preventDefault();
+  actions[event.key]();
+}
+
+function pageKey(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.matches?.('select, input[type="range"]')) return;
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+  event.preventDefault();
+  go(event.key === 'ArrowRight' ? at + 1 : at - 1);
+}
+
+
+// ---- start ----
+
+byId('back').addEventListener('click', () => go(at - 1));
+byId('next').addEventListener('click', () => go(at + 1));
+byId('list').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (button) go(Number(button.dataset.index));
+});
+byId('stage').addEventListener('click', (event) => {
+  const part = event.target.closest('.pick');
+  if (part) follow(part);
+});
+byId('stage').addEventListener('keydown', pickKey);
+byId('settings').addEventListener('input', showStage);
+document.addEventListener('keydown', pageKey);
+showHeader();
+showList();
+showStage();
+if (DATA.rulings.length) showPosition();
+</script>
+</body>
+</html>
