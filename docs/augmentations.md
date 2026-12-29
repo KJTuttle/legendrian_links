@@ -80,6 +80,21 @@ These tools are in `algebra/homotopy.py` ([how it works, section 6.5](code_expla
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
 - `homotopy.homotopy_class_counts(dga)` gives the number of homotopy classes with each linearized polynomial, without listing them, for the $\mathbb{Z}$-graded LCH DGA of a knot in $\mathbb{R}^3$.
 
+These numbers of classes do not depend on the diagram, so they can tell two knots apart. The web app shows them on the [results page](web_app.md#what-the-results-page-shows) of a knot and compares them on [`/compare`](web_app.md#comparing-links). The knots `K9_46` and `K10_140_1` have the same linearized polynomial, but different numbers of classes:
+
+```pycon
+>>> from legendrian_links.algebra import homotopy
+>>> from legendrian_links.data import LINKS
+>>> for name in ('K9_46', 'K10_140_1'):
+...     pd = ll.PlatDiagram(LINKS[name]['n_strands'], LINKS[name]['front_crossings'], lazy_lch=True)
+...     pd.set_lch(coeff_mod=2)
+...     print(pd.lch_dga.lin_poly_list, homotopy.homotopy_class_counts(pd.lch_dga), pd.ruling_polynomial(rho=0))
+[q] {q: 2} {0: 2}
+[q] {q: 1} {0: 1}
+```
+
+The [ruling polynomials](rulings.md) for rho = 0, 2 and 1, differ here too. Equal numbers of classes do not show that two knots are the same.
+
 ### The augmentation category
 
 The augmentation category $`\mathcal{A}ug_+`$ of Ng, Rutherford, Shende, Sivek and Zaslow has the augmentations as its objects. Between two of them there is a complex $\mathrm{Hom}_+$ with differential $m_1$, and there are products $m_2$ and higher operations $m_k$. The category sees more than the homology of each augmentation on its own: also how the augmentations are related to each other. `algebra/aug_category.py` computes it for knots and links in $\mathbb{R}^3$ with one base point on each component ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939), Propositions 4.14 and 4.26; [how it works, section 6.6](code_explanation/augmentation_category.md#66-the-augmentation-category)):
