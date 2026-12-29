@@ -29,8 +29,8 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 | The normal rulings one by one, and an HTML page that shows them on the front, in $\mathbb{R}^3$ | — | `rulings.normal_rulings(pd, rho=...)`, `ruling_pages.save_rulings(...)` | [Listing the rulings](#listing-the-rulings) |
 | Homotopy classes of augmentations, the augmentation category | — | `DGA.set_homotopy_classes()`, `algebra/aug_category.py` | [Homotopy of augmentations](#homotopy-of-augmentations) |
 | (Bi)linearized homology over $\mathbb{Z}$ with its torsion, for knots | — | `DGA.integral_homology(...)`, `algebra/integral.py` | [Torsion over the integers](#torsion-over-the-integers) |
-| Transverse knots and links: augmentation numbers of their transverse homology, conjugate braids, chains of braid moves, closed 3-braids, and a comparison | — | `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)`, `transverse.braid_conjugacy(...)`, `transverse.find_braid_moves(...)`, `transverse.compare_closed_3_braids(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
-| The moves behind the answer of a comparison of Legendrian or transverse knots, as an HTML page that shows them step by step | — | `move_steps.save_steps(...)`, `move_steps.describe_steps(...)` | [Seeing the steps](#seeing-the-steps) |
+| Transverse knots and links: augmentation numbers of their transverse homology, conjugate braids, chains of braid moves, closed 3-braids, a comparison, and whether a transverse knot is a stabilization | — | `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)`, `transverse.braid_conjugacy(...)`, `transverse.find_braid_moves(...)`, `transverse.compare_closed_3_braids(...)`, `transverse.decide_stabilization(...)` | [Transverse knots](#transverse-knots-and-augmentation-numbers) |
+| The moves behind the answer of a comparison of Legendrian or transverse knots, or behind a transverse stabilization, as an HTML page that shows them step by step | — | `move_steps.save_steps(...)`, `move_steps.describe_steps(...)`, `move_steps.save_stabilization(...)` | [Seeing the steps](#seeing-the-steps) |
 | Bounds on contact homology after Legendrian surgery | `surgery_ch` | `compute_surgery_ch(...)`, `legendrian-surgery` | [Surgery contact homology](#surgery-contact-homology) |
 | Symplectic homology after Legendrian surgery | `sh` | `compute_symplectic_homology(...)`, `legendrian-surgery --sh` | [Symplectic homology](#symplectic-homology) |
 
@@ -903,6 +903,17 @@ For `'different'` by Theorem 4.2, the moves lead to two further grids, A and B. 
 
 `move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects. The web app shows the same page for two knots when its search finds moves (see [Comparing links](#comparing-links)).
 
+`move_steps.save_stabilization` writes such a page for a `'yes'` of `decide_stabilization` (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)):
+
+```python
+>>> from legendrian_links.move_steps import save_stabilization
+>>> from legendrian_links.transverse import Braid, decide_stabilization
+>>> braid = Braid(4, [2, 1, -2, 3, 2, -1, -3])
+>>> path = save_stabilization('stabilization.html', braid, decide_stabilization(braid))
+```
+
+The last step removes the last strand with its one crossing $\sigma_n^{-1}$. It is not a transverse isotopy, and the page says so: it undoes the stabilization, and the self-linking number goes up by 2. `'no'` and `'undecided'` have no moves, and `save_stabilization` raises `ValueError` for them.
+
 #### Is the symmetry group trivial?
 
 There are three ways to find out whether you can pass `trivial_symmetry=True`.
@@ -1013,7 +1024,7 @@ Each test checks a condition that holds whenever there is such a cobordism. If t
 
 ### Transverse knots and augmentation numbers
 
-`transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart. It can also show that two transverse knots are the same, by a conjugation of their braids or by a chain of braid moves. For closed 3-braids it also uses their classification. A browser can show the moves behind such an answer step by step, also for links (see [Seeing the steps](#seeing-the-steps)).
+`transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart. It can also show that two transverse knots are the same, by a conjugation of their braids or by a chain of braid moves. For closed 3-braids it also uses their classification. It can also try to decide whether a transverse knot is a transverse stabilization. A browser can show the moves behind these answers step by step, and for comparisons also those of links (see [Seeing the steps](#seeing-the-steps)).
 
 `Braid(n_strands, word)` is a braid whose closure is the transverse knot: the letter `k` is the generator $\sigma_k$ and `-k` its inverse, read from left to right. For a prime $p$ and nonzero $\lambda$ and $\mu$ in $\mathbb{F}_p$, the augmentation number is the number of ring maps from the degree 0 transverse homology (hat version) to $\mathbb{F}_p$ with these values. If two transverse knots have different numbers, they are not transversely isotopic.
 
@@ -1100,6 +1111,29 @@ FlypeForm(u=3, v=-2, w=2, e=-1)
 - **The limit for conjugations.** `max_conjugacy_steps` (100,000) limits each search for a conjugation. When it is reached, the comparison goes on with the numbers. It also limits each search for closed 3-braids. In our measurements the pushoffs of 8 knots and 72 links from the atlases in this repository and of the 20 grids in Ng's table, on up to 6 strands, needed at most 434 steps and about 0.01 seconds. Random braids with 14 to 22 letters reached the limit only on 8 or more strands, after up to about 7 seconds.
 - **The limit for braid moves.** `max_move_steps` (100,000) limits the search for a chain, for each of the two braids. A search that finds none takes the longest. In our measurements it took up to about 2 seconds for each braid for the pushoffs of 8 knots and 92 links from the atlases in this repository and of the 20 grids in Ng's table, on up to 6 strands. For 30 random braids with 14 to 22 letters, on up to 10 strands, it took up to about 2.5 seconds for each braid. The whole program used up to about 110 MB of memory.
 - **Options.** `primes=(2, 3)` are the primes to use, from the smallest on. If there is a conjugation, or a chain that the search finds, the answer is `'same'` for all `primes`.
+
+**Is it a stabilization?** `decide_stabilization` tries to decide whether a transverse knot is the transverse stabilization of another one. It takes a `Braid`, a `GridDiagram` or a `PlatDiagram`:
+
+```python
+>>> from legendrian_links.transverse import decide_stabilization
+>>> knot, trefoil = Braid(4, [1, 1, -2, -3, 1]), Braid(2, [1, 1, 1])
+>>> result = decide_stabilization(knot)
+>>> result.verdict, result.smaller
+('yes', Braid(n_strands=3, word=(1, 1, 1, -2)))
+>>> [(move.kind, move.braid.word) for move in result.moves]
+[('conjugation', (1, 1, 1, -2, -3))]
+>>> result = decide_stabilization(trefoil)
+>>> result.verdict, (result.p, result.lam, result.mu), result.number
+('no', (5, 1, 2), 1)
+>>> decide_stabilization(trefoil, primes=(3,)).verdict
+'undecided'
+```
+
+- **`'yes'`** comes with a braid $B$ on $n$ strands, `result.smaller`, and a chain of braid moves from the shortened braid to $B\sigma_n^{-1}$. The knot is the transverse stabilization of the closure of $B$ (Ng and Thurston, Propositions 3 and 4). The answer does not say that this is the only such knot.
+- **`'no'`** comes with an augmentation number that is not 0 at a $\mu \neq -1$. For a stabilized transverse knot all these numbers are 0 (Ng, footnote 4 on p. 29). The reason: such a knot is the closure of a braid $B\sigma_n^{-1}$, and there one of the relations is $-1 - \mu = 0$. So a ring map to $\mathbb{F}_p$ must send $\mu$ to $-1$.
+- **`'undecided'`** proves nothing: not that the knot is a stabilization, and not that it is not one. The search for a chain is not complete, and all numbers at $\mu \neq -1$ for the given primes can be 0 for a knot that is not a stabilization. The trefoil above, `Braid(2, (1, 1, 1))`, is an example over $\mathbb{F}_3$.
+- **Legendrian knots.** For a grid or a plat the answer is about the pushoff. A positive Legendrian stabilization becomes the transverse stabilization, and a negative one does not change the pushoff. So `'no'` shows that the oriented Legendrian knot is not a positive stabilization, but it can still be a negative one. `'yes'` does not say that the Legendrian knot itself is a stabilization. The orientation counts.
+- **Options.** `primes=(3, 5)` are the primes to use. 2 is refused, since the only $\mu$ in $\mathbb{F}_2$ is $1 = -1$. `max_steps` and `max_move_steps` are limits as above, and `result.left_out` lists the numbers that `max_steps` left out. With the default primes up to 14 numbers are computed. For two braids on 4 strands from Ng's table that stay `'undecided'`, this took 10 to 13 seconds each in our measurements.
 
 **Links.** The functions above are for knots, except `same_braid`, `braid_conjugacy`, `find_braid_moves` and `check_braid_moves`, which also take braids whose closures are links. `transverse_links.py` has the same for transverse links, with one $\lambda$ and one $\mu$ for each component (T. Ekholm, J. Etnyre, L. Ng and M. Sullivan, [arXiv:1010.0450v2](https://arxiv.org/abs/1010.0450v2)). The values of $\lambda$ and $\mu$ are in the convention used for knots above, applied to each component, and not in the convention of that paper. The step for closed 3-braids is only for knots, so for a knot `compare_transverse_knots` can decide more than `compare_transverse_links`. The components of the closure of a braid are numbered from 0 by their first strands, from the top at the left edge. `Braid.strand_components` has the component of each strand, `Braid.self_linking_numbers` the self-linking number of each component, and `Braid.linking_number(a, b)` the linking number of two of them.
 
@@ -1631,9 +1665,9 @@ Raising it far can crash Python.
 | `src/legendrian_links/angle_structures.py` | Angle structures on ideal triangulations, which prove that a knot is hyperbolic. |
 | `src/legendrian_links/symmetry_test.py` | A test that can prove that the symmetry group of a knot is trivial (see [Is the symmetry group trivial?](#is-the-symmetry-group-trivial)). |
 | `src/legendrian_links/cobordisms.py` | Published reasons why there is no exact Lagrangian cobordism between two Legendrian knots (see [Lagrangian cobordisms between Legendrian knots](#lagrangian-cobordisms-between-legendrian-knots)). |
-| `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, their augmentation numbers, conjugate braids, chains of braid moves, and closed 3-braids (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`, the search for a conjugation in `algebra/braid_conjugacy.py`, the search for a chain of moves in `algebra/braid_moves.py`, and the symbols and flypes of 3-braids in `algebra/three_braids.py`. |
+| `src/legendrian_links/transverse.py` | Transverse knots given by braids, grids or plats, their augmentation numbers, conjugate braids, chains of braid moves, closed 3-braids, and whether a knot is a transverse stabilization (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations and the count are in `algebra/transverse_homology.py`, the search for a conjugation in `algebra/braid_conjugacy.py`, the search for a chain of moves in `algebra/braid_moves.py`, and the symbols and flypes of 3-braids in `algebra/three_braids.py`. |
 | `src/legendrian_links/transverse_links.py` | The same for transverse links, with one $\lambda$ and one $\mu$ for each component (see [Transverse knots and augmentation numbers](#transverse-knots-and-augmentation-numbers)). The relations are in `algebra/transverse_link_homology.py`. |
-| `src/legendrian_links/move_steps.py` | The moves behind the answer of a comparison of Legendrian or transverse knots, step by step, as Python objects or as an HTML page (see [Seeing the steps](#seeing-the-steps)). |
+| `src/legendrian_links/move_steps.py` | The moves behind the answer of a comparison of Legendrian or transverse knots, or behind a transverse stabilization, step by step, as Python objects or as an HTML page (see [Seeing the steps](#seeing-the-steps)). |
 | `src/legendrian_links/atlas.py` | The two-component links of Chongchitmate and Ng's atlas. |
 | `src/legendrian_links/algebra/` | Linear algebra (`linear.py`), chain complexes and spectral sequences (`complexes.py`), the `DGA` class (`dga.py`), tables of augmentations (`aug_table.py`), bilinearized homology of all pairs of augmentations (`bilinearized.py`), counts of linearized homology over $\mathbb{Z}/2$ (`bitsliced.py`), cancelling pairs of generators (`cancelling.py`), homotopy of augmentations (`homotopy.py`), (bi)linearized homology over $\mathbb{Z}$ with its torsion (`integral.py`), the augmentation category (`aug_category.py`) and Ng's $L_\infty$ operations (`l_infinity.py`, with the data of a plat from `../l_infinity_plat.py`, and the Poisson bracket on $H_0$ in `l_infinity_h0.py`). |
 | `src/legendrian_links/aug_invariants.py` | Telling two knots apart by the augmentation category. |

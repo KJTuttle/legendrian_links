@@ -31,6 +31,12 @@ compare_transverse_knots compares two transverse knots by sl, by a conjugation o
 numbers, by a chain of braid moves and, for braids on at most 3 strands, by this classification. Its answer is 'same',
 'different' or 'undecided', and 'undecided' does not mean that the knots are the same.
 
+decide_stabilization tries to decide whether a transverse knot is a transverse stabilization. 'yes' comes with a chain
+of braid moves to a braid B sigma_n^(-1), with B on n strands. 'no' comes with an augmentation number that is not 0 at a
+mu other than -1. A stabilized transverse knot has none (Ng, footnote 4 on p. 29): on the closure of B sigma_n^(-1) one
+of the relations is -1 - mu = 0, so a ring map to F_p must send mu to -1. Section 2.9 of docs/code_explanation.md has
+the proof. 'undecided' proves nothing.
+
 The positive transverse pushoff of an oriented Legendrian knot in R^3 has sl = tb - rot (Etnyre, Lemma 2.22). Legendrian
 isotopies and negative stabilizations of the Legendrian knot keep it, and a positive stabilization is a transverse
 stabilization of it (NT, Proposition 3 and Table 1). So two oriented Legendrian knots are different if their pushoffs
@@ -39,8 +45,8 @@ are. If the pushoffs are the same, the Legendrian knots become Legendrian isotop
 the opposite rot and can have other numbers. transverse_pushoff reads a braid of the pushoff off a grid.
 
 A Braid can have a link as its closure, also in same_braid, braid_conjugacy, find_braid_moves and check_braid_moves. The
-other functions here for pushoffs, augmentation numbers, closed 3-braids and comparisons are about knots, and refuse a
-link. transverse_links.py has pushoffs, augmentation numbers and comparisons for links.
+other functions here for pushoffs, augmentation numbers, closed 3-braids, comparisons and stabilizations are for knots,
+and refuse a link. transverse_links.py has pushoffs, augmentation numbers and comparisons for links.
 
 Sources:
 
