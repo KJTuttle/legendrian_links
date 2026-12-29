@@ -1,15 +1,20 @@
 """Cancelling pairs of generators before counting (algebra/destabilize.py), against counts of the whole DGA and against
 aug_sweep.plat_count, which needs no DGA."""
+import os
 import random
+import tempfile
 import unittest
+from collections import Counter
 
+import pytest
 import sympy
 
 from legendrian_links import PlatDiagram, aug_sweep
 from legendrian_links.algebra import DGA, Differential
 from legendrian_links.algebra.complexes import DEGREE_VAR as Q
-from legendrian_links.algebra.destabilize import _cancel_pair, _words, destabilize
+from legendrian_links.algebra.destabilize import _cancel_pair, _candidates, _size_bound, _words, destabilize
 from test_aug_sweep import K15N41185, M15N52940, diagram, random_plat
+from test_bitsliced import G1312
 
 
 def symbols(names):
@@ -80,6 +85,23 @@ class TestSmallExamples(unittest.TestCase):
                 self.assertEqual(found.count_augmentations(), count)
                 counts = {poly: found.multiplier * n for poly, n in found.dga.linearized_poincare_counts().items()}
                 self.assertEqual(counts, linearized)
+
+    def test_choice_of_the_pair(self):
+        """The costs and the bounds in the example by hand. x occurs 5 times and s 3 times, b 4 times and a once."""
+        x, b, a, s = 0, 2, 3, 4
+        words = _words(example_by_hand())
+        self.assertEqual(list(_candidates(words)), [(4 * (1 - 2) - 3, s, x), (3 * (3 - 2) - 1, a, b)])
+        self.assertEqual(_size_bound(words, s, x), 2)               # b + 1 in d a, and nothing in d z and d w
+        self.assertEqual(_size_bound(words, a, b), 1 + 2*2 + 4)     # d s, d z and 2 + 1 + 1 in d w
+
+    def test_limit_of_the_size(self):
+        """b -> xx + yy makes 8 words of bbb, more than the 4 words that are there."""
+        x, y, b, a, z = symbols('x y b a z')
+        dga = make_dga({x: 0, y: 0, b: 0, a: 1, z: 1}, {a: b + x*x + y*y, z: b*b*b}, p=2)
+        for max_terms, pairs in [(0, ()), (7, ()), (8, ((a, b),))]:
+            with self.subTest(max_terms=max_terms):
+                found = destabilize(dga, max_terms=max_terms)
+                self.assertEqual((found.pairs, found.count_augmentations()), (pairs, 2))
 
     def test_two_generators_are_left(self):
         g, h = symbols('g h')
@@ -186,3 +208,77 @@ class TestPlats(unittest.TestCase):
                 pairs.append(len(found.pairs))
             compared += count > 0 and min(pairs) > 0
         self.assertEqual(compared, 40)
+
+
+class TestLinearizedHomology(unittest.TestCase):
+
+    def check_same_counts(self, case, m):
+        """linearized_poincare_counts with and without destabilize, for two DGAs that share nothing."""
+        pd = diagram(case)
+        whole, fresh = plat_dga(pd, 2, m), plat_dga(pd, 2, m)
+        whole.aug_shortcut = None
+        counts = fresh.linearized_poincare_counts(destabilize=True)
+        self.assertEqual(counts, whole.linearized_poincare_counts())
+        self.assertEqual(sum(counts.values()), fresh.destabilized().count_augmentations())
+        return len(fresh.destabilized().pairs), counts
+
+    def test_same_counts(self):
+        """In the second plat every b with d a = b + v is also a letter of v, so nothing is cancelled."""
+        for case, n_pairs in [((4, [1, 0, 2, 1, 1]), 3), ((6, [1, 1, 3, 3, 2, 2, 1, 3]), 0), (G1312, 2)]:
+            for m in (0, 1, 2):
+                with self.subTest(case=case, m=m):
+                    found, counts = self.check_same_counts(case, m)
+                    self.assertEqual(found, n_pairs)
+                    if case == G1312 and m == 1:
+                        self.assertEqual(counts, {5: 15872, 9: 5120})
+
+    @pytest.mark.slow
+    def test_same_counts_for_a_large_plat(self):
+        for m in (0, 1):
+            with self.subTest(m=m):
+                self.assertGreater(self.check_same_counts(M15N52940, m)[0], 0)
+
+    def check_over_f_3(self, case, m):
+        """The number of augmentations over F_3 with each linearized polynomial, one augmentation at a time."""
+        dga = plat_dga(diagram(case), 3, m)
+        dga.aug_shortcut = None
+        found = dga.destabilized()
+        counts = []
+        for d in (dga, found.dga):
+            d.set_augmentations()
+            counts.append(Counter(d.bilin_poincare_poly(e, e) for e in d.augmentations))
+        whole, smaller = counts
+        self.assertGreater(len(found.pairs), 0)
+        self.assertEqual(whole, {poly: found.multiplier * n for poly, n in smaller.items()})
+        return found.multiplier, whole
+
+    def test_over_f_3(self):
+        self.check_over_f_3((4, [1, 0, 2, 1, 1]), 2)
+
+    def test_over_f_3_with_two_polynomials(self):
+        multiplier, counts = self.check_over_f_3(G1312, 0)
+        self.assertEqual((multiplier, len(counts), sum(counts.values())), (3, 2, 4347))
+
+    def test_nothing_is_stored(self):
+        """The whole DGA does not look for its augmentations, and a pickled and loaded DGA gives the same counts."""
+        dga = plat_dga(diagram((4, [1, 0, 2, 1, 1])), 2)
+        counts = dga.linearized_poincare_counts(destabilize=True)
+        self.assertIs(dga.destabilized(), dga.destabilized())
+        self.assertIsNone(dga.n_augs)
+        self.assertIsNone(dga.augmentations_compressed)
+        self.assertIsNone(dga.augmentations)
+        with tempfile.TemporaryDirectory() as folder:
+            file_name = os.path.join(folder, 'dga.pk')
+            dga.pickle(file_name)
+            loaded = DGA.from_pickle(file_name)
+        self.assertIsNone(loaded.n_augs)
+        self.assertEqual(loaded.linearized_poincare_counts(destabilize=True), counts)
+        self.assertEqual(loaded.linearized_poincare_counts(), counts)
+
+    def test_all_augmentations_are_counted(self):
+        """aug_fill_na keeps only some augmentations in the list of the whole DGA, and the counts are of all."""
+        pd = diagram((4, [1, 1, 1]), aug_fill_na=0)
+        dga = plat_dga(pd, 2, 1)
+        self.assertEqual(dga.aug_fill_na, 0)
+        self.assertEqual(dga.destabilized().count_augmentations(), 20)
+        self.assertEqual(sum(dga.linearized_poincare_counts(destabilize=True).values()), 20)
