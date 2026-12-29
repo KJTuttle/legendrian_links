@@ -878,9 +878,9 @@ the knot, pass `trivial_symmetry=True`. If it is `'undecided'`, a published sour
 A *transverse knot* is an oriented knot in $`\mathbb{R}^3`$ along which $`dz - y\,dx > 0`$. `transverse.py` describes
 such knots by braids, computes Ng's augmentation numbers of their transverse homology, and uses them to tell two
 transverse knots apart. A conjugation of the braids, or a chain of braid moves, can show that two transverse knots are
-the same. For closed 3-braids it also uses their classification. Ng is *Combinatorial knot contact homology and
-transverse knots*, arXiv:1010.0451v2, and NT is Ng and Thurston, *Grid diagrams, braids, and contact geometry*,
-arXiv:0812.3665v2.
+the same. For closed 3-braids it also uses their classification. It can also try to decide whether a transverse knot is a
+transverse stabilization. Ng is *Combinatorial knot contact homology and transverse knots*, arXiv:1010.0451v2, and NT is
+Ng and Thurston, *Grid diagrams, braids, and contact geometry*, arXiv:0812.3665v2.
 
 **Braids.** A braid on $`n`$ strands is a word of nonzero integers, read from left to right: `k` is the generator
 $`\sigma_k`$ and `-k` its inverse. Strand 1 is on top, and in $`\sigma_1`$ the top strand passes over the second one
@@ -1259,6 +1259,102 @@ have at most 3 strands, it asks `compare_closed_3_braids`. This step comes last,
 - **`left_out`** lists the $`(p, \lambda_0, \mu_0)`$ at which a number of one of the two needs more than `max_steps`. They
   decide nothing. If the comparison ends with a difference, the places after it were not tried and are not listed.
 
+**Transverse stabilizations.** A transverse knot $`T`$ is a transverse stabilization if there is a transverse knot whose
+transverse stabilization is $`T`$. `decide_stabilization` tries to decide this for the closure of a braid, or for the
+pushoff of a grid or a plat. It starts at the shortened braid.
+
+*Yes.* Suppose that conjugations, positive stabilizations and destabilizations lead from the braid of $`T`$ to
+$`B\sigma_n^{-1}`$ on $`n + 1`$ strands, where $`B`$ is a word on the first $`n`$ strands. Then $`T`$ is the transverse
+stabilization of the closure of $`B`$. The moves keep $`T`$ (NT, Proposition 4), and a negative stabilization of a braid
+is the transverse stabilization of its closure (NT, Proposition 3; Ng, proof of Proposition 4.1). The closure of $`B`$
+has a self-linking number that is larger by 2.
+
+*What a word shows.* Let the letter `-(n - 1)` occur exactly once in a word on $`n \geq 2`$ strands, and `n - 1` not at
+all. Write the word as $`u\, \sigma_{n-1}^{-1}\, v`$. Conjugating it by $`u\, \sigma_{n-1}^{-1}`$ gives
+$`v\, u\, \sigma_{n-1}^{-1}`$, so $`B = v u`$ on $`n - 1`$ strands. If $`v`$ is empty, the word already has this form.
+The same is tried at $`\sigma_1`$, after conjugation by the half twist (`shown_stabilization`).
+
+*The search* (`find_stabilization`). The shortened word is looked at first. Then the search goes through conjugacy
+classes as the search for braid moves above does, with the same classes, words and moves, but from one braid only. Every
+listed word of a class is looked at when the class is entered, before the moves of any class are followed from there. The
+negative stabilization is only ever the end of a chain and never a step in it. `max_move_steps`, by default 100,000,
+limits the search, and `check_braid_moves` has accepted every chain that is returned.
+
+*No.* If $`T`$ is a transverse stabilization, $`p`$ is a prime and $`\mu_0 \neq -1`$ in $`\mathbb{F}_p`$, then every
+augmentation number of $`T`$ at $`(\lambda_0, \mu_0)`$ is 0 (Ng, footnote 4 on p. 29). So one number that is not 0, at a
+$`\mu_0 \neq -1`$, shows that $`T`$ is not a stabilization. Ng names the argument, and this is the proof:
+
+1. $`T`$ is the closure of a braid $`B\sigma_n^{-1}`$ on $`n + 1`$ strands, with $`B`$ a word on the first $`n`$ strands.
+   The augmentation numbers depend only on $`T`$ (Ng, Proposition 5.5), so they can be computed from this braid.
+2. Look at the entry $`(n, n)`$ of the second matrix above,
+   $`\check A - \hat A\, \Phi^R_{B\sigma_n^{-1}}\, \Lambda^{-1}`$. The automorphism of $`\sigma_n^{-1}`$ sends
+   $`a_{*n}`$ to $`a_{*,n+1}`$, where $`*`$ is one more strand, and $`B`$ does not touch strand $`n + 1`$. So column
+   $`n`$ of $`\Phi^R_{B\sigma_n^{-1}}`$ has 1 in row $`n + 1`$ and 0 elsewhere. The entry $`(n, n)`$ of $`\check A`$ is
+   $`-V - \mu`$, and the entry $`(n, n + 1)`$ of $`\hat A`$ is $`\mu U a_{n,n+1}`$. Together the entry is
+   $`-V - \mu - c\, \mu U a_{n,n+1}`$. Here $`c`$ is the entry $`(n, n)`$ of $`\Lambda^{-1}`$: $`c = 1`$ for
+   $`n \geq 2`$, and $`c = \lambda^{-1} \mu^w`$ for $`n = 1`$, with $`w`$ the writhe of $`B\sigma_n^{-1}`$.
+3. The hat version has $`U = 0`$ and $`V = 1`$. There this entry is $`-1 - \mu`$, so $`\mu = -1`$ in the degree 0 hat
+   homology of $`T`$. Ng's $`d_{00}`$ on p. 16 is for the infinity version. Without the power of $`U/V`$ in it, it
+   becomes the same constant $`-1 - \mu`$ at $`U = 0`$ and $`V = 1`$.
+4. A ring map to $`\mathbb{F}_p`$ that sends $`\mu`$ to $`\mu_0`$ sends $`-1 - \mu = 0`$ to $`-1 - \mu_0`$. So it needs
+   $`\mu_0 = -1`$. For every other $`\mu_0`$ there is no such map, and the number is 0.
+
+*The numbers.* If the search finds no chain, the function goes through the $`p`$ in `primes`, by default 3 and 5, from
+the smallest on, then through $`\lambda_0 = 1, \ldots, p - 1`$, and then through $`\mu_0 = 1, \ldots, p - 2`$. The value
+$`p - 1`$ is $`-1`$ and is never used. In $`\mathbb{F}_2`$ the only $`\mu_0`$ is $`1 = -1`$, so `primes` must not have 2.
+The first number that is not 0 ends the function. A number that needs more than `max_steps` decides nothing, and
+`left_out` lists its place, if it comes before the end.
+
+The first braid shows a stabilization after one conjugation. The second one shows it in none of its rotations, and its
+chain goes up to 5 strands. The trefoil is not a stabilization. $`\mathbb{F}_5`$ shows this and $`\mathbb{F}_3`$ does
+not:
+
+```pycon
+>>> from legendrian_links.transverse import decide_stabilization
+>>> result = decide_stabilization(Braid(4, (1, 1, -2, -3, 1)))
+>>> result.verdict, result.smaller, [(move.kind, move.braid.word, move.by.word) for move in result.moves]
+('yes', Braid(n_strands=3, word=(1, 1, 1, -2)), [('conjugation', (1, 1, 1, -2, -3), (1, 1, -2, -3))])
+>>> hidden = Braid(4, (2, 1, -2, 3, 2, -1, -3))
+>>> result = decide_stabilization(hidden)
+>>> result.verdict, [move.braid.n_strands for move in result.moves]
+('yes', [4, 5, 5, 4, 4])
+>>> n = result.smaller.n_strands
+>>> check_braid_moves(result.braid, Braid(n + 1, (*result.smaller.word, -n)), result.moves)
+True
+>>> result.braid.self_linking, result.smaller.self_linking
+(-3, -1)
+>>> result = decide_stabilization(trefoil)
+>>> result.verdict, (result.p, result.lam, result.mu), result.number
+('no', (5, 1, 2), 1)
+>>> decide_stabilization(trefoil, primes=(3,)).verdict
+'undecided'
+
+```
+
+- **`'yes'`** gives one transverse knot whose transverse stabilization is $`T`$, the closure of `smaller`. It does not
+  say that this is the only one.
+- **`'no'`** gives $`p`$, $`\lambda_0`$, $`\mu_0`$ and the number that is not 0.
+- **`'undecided'`** proves nothing: not that $`T`$ is a stabilization, and not that it is not one. The search is not
+  complete, and all numbers at $`\mu \neq -1`$ for the given primes can be 0 for a knot that is not a stabilization.
+  `Braid(2, (1, 1, 1))` over $`\mathbb{F}_3`$ is an example.
+- **Legendrian knots.** For a grid or a plat the answer is about the pushoff. A positive Legendrian stabilization becomes
+  the transverse stabilization, and a negative one does not change the pushoff (NT, Proposition 3 and p. 6). So `'no'`
+  shows that the oriented Legendrian knot is not a positive stabilization. It can still be a negative one. `'yes'` does
+  not say that the Legendrian knot itself is a stabilization. The orientation counts.
+
+The next two plats are one Legendrian unknot with its two orientations. It is a stabilization, a negative one for
+$`rot = -1`$ and a positive one for $`rot = 1`$:
+
+```pycon
+>>> from legendrian_links.plat_diagram import PlatDiagram
+>>> for flip in (False, True):
+...     plat = PlatDiagram(2, [0], orientation_flips=[flip], lazy_disks=True)
+...     print(plat.knots[0]['tb'], plat.knots[0]['rot'], decide_stabilization(plat).verdict)
+-2 -1 no
+-2 1 yes
+
+```
+
 ### 2.10 Transverse links
 
 `transverse_links.py` extends section 2.9 to links. EENS is Ekholm, Etnyre, Ng and Sullivan, *Filtrations on the knot
@@ -1414,7 +1510,8 @@ These answers have moves:
 - `'different'` for transverse knots by a negative flype: a conjugation to one side of the flype, the flype, and a
   conjugation from its other side. The flype has a warning that it is not a transverse isotopy.
 
-All others, such as `'undecided'` and a `'different'` by a number, raise `ValueError`.
+All others, such as `'undecided'` and a `'different'` by a number, raise `ValueError`. The answer of
+`decide_stabilization` is about one knot and has functions of its own, at the end of this section.
 
 **Grids.** The grids on the path of a link are stored up to translation, so two neighbours on it can look quite
 different. Here one grid is drawn and changed, and each picture differs from the one before only by the move:
@@ -1533,6 +1630,35 @@ The sections before the first move are checked as well, and `RuntimeError` is ra
 **What this proves.** For `'same'` the moves are the proof, together with the theorems that the page names. A
 `'different'` also rests on a theorem: on DS, Theorem 4.2, or on BM2, Theorem 3. For Theorem 4.2 it rests on the
 caller's word that the symmetry group is trivial too, which nothing here checks.
+
+**A transverse stabilization.** `describe_stabilization`, `stabilization_page` and `save_stabilization` take one knot and
+the answer of `decide_stabilization` for it. Only a `'yes'` has moves, and `'no'` and `'undecided'` raise `ValueError`.
+The sections are:
+
+- *The braid,* with the pictures of the shortened braid and of the smaller braid $`B`$, what the answer rests on, and
+  that $`B`$ need not be the only one. For a grid or a plat it also says that the answer is about the pushoff.
+- For a grid or a plat, the sections before the first move, as above.
+- The chain of braid moves from the shortened braid to $`B\sigma_n^{-1}`$, drawn as above. If there are no moves, it is
+  left out.
+- *The stabilization,* with one step, `StabilizationRemoved`. It takes the last strand with its one crossing
+  $`\sigma_n^{-1}`$ away. It has a warning that it is not a transverse isotopy: it undoes a transverse stabilization, and
+  $`sl`$ goes up by 2.
+
+The shortened braid of the knot has to be the one in the answer, and `check_braid_moves` replays the chain to
+$`B\sigma_n^{-1}`$. If this fails, the answer does not belong to the knot, which raises `ValueError`. The last step
+changes $`sl`$, so it has a check of its own: the last letter is $`\sigma_n^{-1}`$, the rest of the word is $`B`$, and
+$`sl`$ goes up by 2. All other steps are checked as above and have to keep $`sl`$.
+
+```pycon
+>>> from legendrian_links.move_steps import describe_stabilization
+>>> sections = describe_stabilization(hidden, decide_stabilization(hidden))
+>>> [section.name for section in sections[:2]], [section.name for section in sections[-2:]]
+(['The braid', 'Conjugation'], ['Conjugation', 'The stabilization'])
+>>> step, = sections[-1].steps
+>>> step.title, step.before.word, step.after.word
+('Remove the last strand with σ₃⁻¹', (2, 2, 1, -2, -3), (2, 2, 1, -2))
+
+```
 
 ## 3. Maslov potentials and gradings
 
@@ -5511,9 +5637,9 @@ All paths are under `src/legendrian_links/`.
 | `angle_structures.py` | `angle_structure`, which decides by exact linear programming whether an ideal triangulation has an angle structure (section 2.8). |
 | `symmetry_test.py` | `trivial_symmetry_test`, which can prove that the orientation-preserving symmetry group of a knot is trivial, and the conditions on the Alexander polynomial that it uses (section 2.8). |
 | `cobordisms.py` | `cobordism_test`, which looks for a published reason why there is no exact Lagrangian cobordism of Maslov number 0 from one Legendrian knot up to another, with its five tests (section 7.4). |
-| `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, `same_braid`, `braid_conjugacy`, `find_braid_moves`, `check_braid_moves`, `compare_closed_3_braids` and `compare_transverse_knots` (section 2.9). |
+| `transverse.py` | `Braid`, the braid of the transverse pushoff of a knot given by a grid or a plat (`transverse_pushoff`), Ng's augmentation numbers, `same_braid`, `braid_conjugacy`, `find_braid_moves`, `check_braid_moves`, `compare_closed_3_braids`, `compare_transverse_knots` and `decide_stabilization` (section 2.9). |
 | `transverse_links.py` | The same for links: `transverse_link_pushoff`, the augmentation numbers with one $`\lambda`$ and one $`\mu`$ for each component, and `compare_transverse_links`, which goes through the orders of the components (section 2.10). |
-| `move_steps.py` | The moves behind an answer of the comparisons of Legendrian and transverse knots, one step at a time: `describe_steps`, `save_steps`, which writes them as an HTML page, and `steps_page`, which returns the page as a string, with the template `data/move_steps.html` (section 2.11). |
+| `move_steps.py` | The moves behind an answer of the comparisons of Legendrian and transverse knots, one step at a time: `describe_steps`, `save_steps`, which writes them as an HTML page, and `steps_page`, which returns the page as a string, with the template `data/move_steps.html`. `describe_stabilization`, `save_stabilization` and `stabilization_page` do the same for a transverse stabilization (section 2.11). |
 | `pages.py` | What the pages of `move_steps.py`, `ruling_pages.py` and `linearized_pages.py` have in common: `filled_template` puts the title, the data and the parts of `data/plat_drawing.js` that the template needs, the script that draws strands, crossings and fronts, into a template, `polynomial_text` writes a polynomial, and `write_page` writes the file. |
 | `plat_diagram.py` | `PlatDiagram`: builds the resolved diagram, labels components, computes tb, rot, linking numbers, Maslov potentials, capping paths, the disk graph and the disks. It inherits the LCH and PDA methods from two mixins. |
 | `front.py` | Data classes for the diagram: `LineSegment`, `Chord`, `CappingPath`, and `PlatSegment` (one column, which lists its possible disk segments). |
@@ -5532,7 +5658,7 @@ All paths are under `src/legendrian_links/`.
 | `algebra/homotopy.py` | Homotopy of augmentations: the linear system and its solution $`K`$, homotopy classes and their numbers (section 6.5) and the homotopy cardinality (section 6.7). |
 | `algebra/integral.py` | (Bi)linearized homology over $`\mathbb{Z}`$ of a knot, with its torsion: invariant factors, `AbelianGroup`, `integral_homology`, and `integral_augmentations`, the search for integer augmentations with bounded values (section 7.5). |
 | `algebra/braid_conjugacy.py` | The normal form of a braid in the band generators, cycling and decycling, the ultra summit set, and the search for a braid that conjugates two braids (section 2.9). |
-| `algebra/braid_moves.py` | The destabilization and the swap as conjugations and positive stabilizations, and the search for a chain of them between two braids (section 2.9). |
+| `algebra/braid_moves.py` | The destabilization and the swap as conjugations and positive stabilizations, the search for a chain of them between two braids, and the search for a chain to a transverse stabilization (section 2.9). |
 | `algebra/three_braids.py` | The Xu symbol of a braid on 3 strands, the condition for a non-degenerate flype, and all flype forms of a braid from Table II of Birman and Menasco (section 2.9). |
 | `algebra/transverse_homology.py` | The relations of the degree 0 transverse homology of a braid over $`\mathbb{F}_p`$, and the count of their common zeros (section 2.9). |
 | `algebra/transverse_link_homology.py` | The components of the closure of a braid, the relations of the degree 0 transverse homology of a link, and the search for a good rotation of the word (section 2.10). |
@@ -5652,9 +5778,10 @@ The tests (`python -m pytest`) check the code against several kinds of known ans
 | Transverse knots (section 2.9) | Ng's Example 2.3 at all values of $`U`$ and $`V`$; the numbers, words and grids of Ng's table; the braid of Ng and Thurston's Figures 1 and 5; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; Ng's Lemma 2.8; every split of a word; conjugations, stabilizations, transverse mirrors and grid moves; `'same'` with its conjugating braid or its chain of moves; $`sl = tb - rot`$ on the grids of the other tests and on `data/links.json`; limits and refusals | `test_transverse.py` |
 | Equal and conjugate braids (section 2.9) | the canonical factors, the meet and the pair of 4-braids printed by Birman, Ko and Lee, and their relations; normal forms against the action of the braid group on the free group; the ultra summit set against its definition; conjugate braids against the super summit sets in the classical generators; the braids of Ng's table; conjugating braids checked in both ways; limits and refusals | `test_braid_conjugacy.py` |
 | Braid moves (section 2.9) | the steps of the swap by normal forms and by the free group; chains with one wrong step; a chain by hand between 3 and 2 strands; braids and grids of the same row of Ng's table, and the two braids of a row, which never get a chain; closed 3-braids with a flype against Birman and Menasco's Theorem 3; random braids and what random steps make of them; augmentation numbers, which never differ along a chain; limits and refusals | `test_braid_moves.py` |
+| Transverse stabilizations (section 2.9) | the unknots of Ng's Example 2.3; braids and grids of Ng's table, with its numbers; stabilizations whose words do not show it; every chain replayed by an action on matrices, without the normal forms; the relation $`-1 - \mu`$ on random stabilizations; a count over all values of the $`a_{ij}`$ for a `'no'`; conjugations, stabilizations and transverse mirrors, which never turn `'yes'` into `'no'`; both orientations of plats; limits and refusals | `test_transverse.py`, `test_braid_moves.py` |
 | Closed 3-braids (section 2.9) | the symbols, Table II, Lemma 1 and Table III of Birman and Menasco; symbols against the search for a conjugation; all flype forms with small entries; the classes of all words with at most 8 letters; chains of braid moves, Alexander polynomials and augmentation numbers of the pairs that a flype joins; braids on 1 and 2 strands; a knot that is not invertible; contradictions, which are errors; limits and refusals | `test_three_braids.py`, `test_transverse.py` |
 | Transverse links (section 2.10) | the matrices printed in EENS, pp. 20 and 21, and $`\phi_B(A) = \Phi^L_B A\, \Phi^R_B`$; a count over all values of the $`a_{ij}`$ with matrices of numbers, from the definitions; the equations of augmentation varieties of links printed by Aganagic, Ekholm, Ng and Vafa; the numbers of section 2.9 for knots; conjugations, rotations, stabilizations and grid moves, with the components followed; every choice of the leading strands; exchanges of the components of torus links; the comparison against all numbers in all orders; the order of the components that a conjugating braid or a chain of braid moves gives, against all numbers; $`sl = tb - rot`$ and the linking numbers on links of the atlas; limits and refusals | `test_transverse_links.py` |
-| The moves behind an answer (section 2.11) | each step carried out again from the numbers of its move; the sentences for moves with known numbers; the edges, tb and rot of the grids and the words and components of the braids after every move; the grids of Dynnikov and Shastin's section 7 and of Ng's table; links on which a shorter way sends the components elsewhere; steps and certificates with one wrong number; the places of the crossings of a plat in its grid, and the letters of each column of a grid, by hand and found a second way on random grids; the names of the edges before the first move; numbers, letters and smaller grids that are wrong; the data read back from the page, and its script in Node (skipped without Node) | `test_move_steps.py` |
+| The moves behind an answer (section 2.11) | each step carried out again from the numbers of its move; the sentences for moves with known numbers; the edges, tb and rot of the grids and the words and components of the braids after every move; the grids of Dynnikov and Shastin's section 7 and of Ng's table; links on which a shorter way sends the components elsewhere; steps and certificates with one wrong number; the places of the crossings of a plat in its grid, and the letters of each column of a grid, by hand and found a second way on random grids; the names of the edges before the first move; numbers, letters and smaller grids that are wrong; the data read back from the page, and its script in Node (skipped without Node); for a transverse stabilization its last step, answers of other knots and wrong certificates | `test_move_steps.py` |
 | Published examples and tables | the differentials in Etnyre and Ng's survey; Sivek's two diagrams of $`m(10_{132})`$; the linearized polynomials of the trefoil and of $`m(8_{21})`$ from Melvin and Shrestha's *The nonuniqueness of Chekanov polynomials* (where one knot has two different polynomials); the linearized polynomials in Chongchitmate and Ng's atlas; Ekholm and Ng's half twist differentials; Avdek's examples | `test_published_examples.py`, `test_lch_invariants.py`, `test_one_handles.py`, `test_rsft.py` |
 | Augmentation counts | a brute force search over all assignments | `test_lch_invariants.py`, `test_handle_augmentations.py` |
 | The differential from a sweep of the front (section 5.7) | the unknot, the Hopf link, the trefoil and two more plats by hand; the DGA from the disks, over $`\mathbb{Z}`$ and mod 2 and 3, and the order of the terms, on `data/links.json`, random links and $`n`$-copies; $`\partial^2 = 0`$ on the words of a 3-copy; the numbers of terms and the limit | `test_differential_sweep.py` |
@@ -5850,6 +5977,10 @@ section, but readers jumping between sections should watch for these.
   and on Table II of Birman and Menasco, which the code does not prove. Numbers of braids with many strands or long
   words can need more than `max_steps`, and are then left out and listed. `Braid.shortened()` need not find the shortest
   word (section 2.9). Plats with 1-handles are refused.
+- **Transverse stabilizations.** `decide_stabilization` answers `'yes'`, `'no'` or `'undecided'`, and `'undecided'`
+  proves nothing about the knot. The search for a chain is not complete, for the same reasons as above. A `'no'` needs an
+  augmentation number that is not 0 at a $`\mu \neq -1`$, and for the given primes all of them can be 0 for a knot that
+  is not a stabilization. Only the hat version is used, and only over $`\mathbb{F}_p`$. Links are refused.
 - **Transverse links.** `compare_transverse_links` has the same three answers, and `'undecided'` shows nothing about the
   links. `'same'` has the same limits as for knots with more than 3 strands. The classification of closed 3-braids is
   not used, also not for a link with one component, so for knots `compare_transverse_knots` can decide more. For
@@ -6064,8 +6195,9 @@ section, but readers jumping between sections should watch for these.
 - L. Ng, *Combinatorial knot contact homology and transverse knots*, Adv. Math. 227 (2011), 2189–2219,
   [arXiv:1010.0451](https://arxiv.org/abs/1010.0451); numbers as in v2. The braid group action, the relations
   (Definition 2.1), their invariance (Theorem 1.4), the smaller relations (footnote 4 on p. 29), the augmentation numbers
-  (Definition 5.4 and Proposition 5.5), transverse mirrors (Definition 4.5 and Proposition 4.6), and the table on pp. 31
-  and 32, checked in `test_transverse.py`.
+  (Definition 5.4 and Proposition 5.5), those of stabilized transverse knots (footnote 4 on p. 29 and the proof of
+  Proposition 4.1), transverse mirrors (Definition 4.5 and Proposition 4.6), and the table on pp. 31 and 32, checked in
+  `test_transverse.py`.
 - L. Ng and D. Thurston, *Grid diagrams, braids, and contact geometry*,
   [arXiv:0812.3665](https://arxiv.org/abs/0812.3665); numbers as in v2. The braid of a grid (Section 2.4), the
   transverse Markov theorem (Proposition 4), exchange moves (p. 5), what the grid moves do to the transverse pushoff

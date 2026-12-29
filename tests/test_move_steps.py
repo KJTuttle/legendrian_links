@@ -60,9 +60,13 @@ from legendrian_links.move_steps import (
     ShownGrid,
     Slide,
     Stabilization,
+    StabilizationRemoved,
     Turn,
+    describe_stabilization,
     describe_steps,
+    save_stabilization,
     save_steps,
+    stabilization_page,
     steps_page,
     word_name,
 )
@@ -73,6 +77,7 @@ from legendrian_links.transverse import (
     TransverseComparison,
     TransverseReason,
     compare_transverse_knots,
+    decide_stabilization,
     find_braid_moves,
     grid_braid_columns,
     same_braid,
@@ -86,7 +91,7 @@ from legendrian_links.transverse_links import (
 )
 from test_grid_equivalence import DS_GRIDS
 from test_page_scripts import NODE, PageReader
-from test_transverse import NG_GRIDS, NG_KNOTS, present_letters, random_knot_grids
+from test_transverse import HIDDEN_4, HIDDEN_5, NG_GRIDS, NG_KNOTS, present_letters, random_knot, random_knot_grids
 
 
 def diagram(grid):
@@ -1268,52 +1273,33 @@ save_steps(folder / f'{sys.argv[2]}_plats.html', *plats, compare_legendrian_knot
 """
 
 
-class TestPage(unittest.TestCase):
+class PageChecks(unittest.TestCase):
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / 'steps.html'
 
-    def answers(self):
-        """Diagrams with their comparisons, one for each kind of page."""
-        links = Braid(3, (2, 1, 1, 2)), Braid(3, (1, 1, 2, 2))
-        unknots = GridDiagram.from_xo([1, 2], [2, 1]), ll.PlatDiagram(2, [], lazy_disks=True)
-        grids = [diagram(DS_GRIDS[name]) for name in ('9_45 2R', '9_45 1R')]    # A and B are the two grids
-        trefoil = Braid(2, (1, 1, 1))
-        return ((KNOT_9_42, REVERSE_9_42, compare_legendrian_knots(KNOT_9_42, REVERSE_9_42)),
-                (*README_PLATS, compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)),
-                (BRAID_9_44, GRID_9_44, compare_transverse_knots(BRAID_9_44, GRID_9_44)),
-                (*FLYPE_PAIR, compare_transverse_knots(*FLYPE_PAIR)), (*links, compare_transverse_links(*links)),
-                (trefoil, trefoil, compare_transverse_knots(trefoil, trefoil)),
-                (*grids, compare_legendrian_knots(*grids, trivial_symmetry=True)),
-                (*FIGURE_EIGHT_PLATS, compare_transverse_knots(*FIGURE_EIGHT_PLATS)),
-                (*FIGURE_EIGHT_PLATS, compare_legendrian_knots(*FIGURE_EIGHT_PLATS)),
-                (*unknots, compare_transverse_knots(*unknots)))
-
-    def test_data(self):
+    def check_data(self, page, sections):
         """The data in the page gives the sections back, and the numbers under the pictures are right."""
-        for first, second, comparison in self.answers():
-            page = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True))
-            sections = describe_steps(first, second, comparison)
-            for data, section in zip(page.data['sections'], sections, strict=True):
-                self.assertEqual((data['name'], tuple(data['text'])), (section.name, section.text))
-                self.assertEqual([(picture['label'], picture_from(picture['picture'])) for picture in data['pictures']],
-                                 list(section.pictures))
-                shown = [picture['picture'] for picture in data['pictures']]
-                goal = data['goal'] and (data['goal']['label'], picture_from(data['goal']['picture']))
-                self.assertEqual((goal, tuple(map(tuple, data['routes']))), (section.goal, section.routes))
-                if data['goal']:
-                    shown.append(data['goal']['picture'])
-                for kind in ('steps', 'main'):
-                    for step_data, step in zip(data[kind], getattr(section, kind), strict=True):
-                        self.assertEqual((step_data['title'], tuple(step_data['text']), step_data['warning']),
-                                         (step.title, step.text, step.warning))
-                        self.assertEqual([picture_from(step_data[side]) for side in ('before', 'after')],
-                                         [step.before, step.after])
-                        shown += step_data['before'], step_data['after']
-                for picture in shown:
-                    self.check_numbers(picture, section.link_type)
+        for data, section in zip(page.data['sections'], sections, strict=True):
+            self.assertEqual((data['name'], tuple(data['text'])), (section.name, section.text))
+            self.assertEqual([(picture['label'], picture_from(picture['picture'])) for picture in data['pictures']],
+                             list(section.pictures))
+            shown = [picture['picture'] for picture in data['pictures']]
+            goal = data['goal'] and (data['goal']['label'], picture_from(data['goal']['picture']))
+            self.assertEqual((goal, tuple(map(tuple, data['routes']))), (section.goal, section.routes))
+            if data['goal']:
+                shown.append(data['goal']['picture'])
+            for kind in ('steps', 'main'):
+                for step_data, step in zip(data[kind], getattr(section, kind), strict=True):
+                    self.assertEqual((step_data['title'], tuple(step_data['text']), step_data['warning']),
+                                     (step.title, step.text, step.warning))
+                    self.assertEqual([picture_from(step_data[side]) for side in ('before', 'after')],
+                                     [step.before, step.after])
+                    shown += step_data['before'], step_data['after']
+            for picture in shown:
+                self.check_numbers(picture, section.link_type)
 
     def check_numbers(self, data, link_type):
         if data['kind'] == 'plat':
@@ -1339,6 +1325,38 @@ class TestPage(unittest.TestCase):
             self.assertEqual((data['sl'], data['name']), (braid.self_linking, word_name(braid.word)))
             self.assertEqual(sorted(data['componentSl'].values()), sorted(braid.self_linking_numbers))
             self.assertEqual(data['names'], ['ABC'[name] for name in data['components']])
+
+    def run_script(self, page):
+        """Run the script of a page by Node on a stand-in for a browser. page_scripts/move_steps.mjs reads the drawn
+        paths and checks which strand has the gap at each crossing."""
+        script = Path(__file__).parent / 'page_scripts' / 'move_steps.mjs'
+        return subprocess.run([NODE, str(script)], capture_output=True, text=True, encoding='utf-8', timeout=60,
+                              input=json.dumps({'elements': page.elements, 'scripts': page.scripts}))
+
+class TestPage(PageChecks):
+
+    def answers(self):
+        """Diagrams with their comparisons, one for each kind of page."""
+        links = Braid(3, (2, 1, 1, 2)), Braid(3, (1, 1, 2, 2))
+        unknots = GridDiagram.from_xo([1, 2], [2, 1]), ll.PlatDiagram(2, [], lazy_disks=True)
+        grids = [diagram(DS_GRIDS[name]) for name in ('9_45 2R', '9_45 1R')]    # A and B are the two grids
+        trefoil = Braid(2, (1, 1, 1))
+        return ((KNOT_9_42, REVERSE_9_42, compare_legendrian_knots(KNOT_9_42, REVERSE_9_42)),
+                (*README_PLATS, compare_legendrian_knots(*README_PLATS, trivial_symmetry=True, find_steps=1)),
+                (BRAID_9_44, GRID_9_44, compare_transverse_knots(BRAID_9_44, GRID_9_44)),
+                (*FLYPE_PAIR, compare_transverse_knots(*FLYPE_PAIR)), (*links, compare_transverse_links(*links)),
+                (trefoil, trefoil, compare_transverse_knots(trefoil, trefoil)),
+                (*grids, compare_legendrian_knots(*grids, trivial_symmetry=True)),
+                (*FIGURE_EIGHT_PLATS, compare_transverse_knots(*FIGURE_EIGHT_PLATS)),
+                (*FIGURE_EIGHT_PLATS, compare_legendrian_knots(*FIGURE_EIGHT_PLATS)),
+                (*unknots, compare_transverse_knots(*unknots)))
+
+    def test_data(self):
+        """The data in the page gives the sections back, and the numbers under the pictures are right."""
+        for first, second, comparison in self.answers():
+            page = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True))
+            sections = describe_steps(first, second, comparison)
+            self.check_data(page, sections)
 
     def test_nothing_from_outside(self):
         for first, second, comparison in self.answers():
@@ -1423,18 +1441,10 @@ class TestPage(unittest.TestCase):
 
     @unittest.skipUnless(NODE, "needs Node")
     def test_script(self):
-        """The script of the page, run by Node on a stand-in for a browser. page_scripts/move_steps.mjs reads the drawn
-        paths and checks which strand has the gap at each crossing."""
-        script = Path(__file__).parent / 'page_scripts' / 'move_steps.mjs'
-
-        def run(page):
-            return subprocess.run([NODE, str(script)], capture_output=True, text=True, encoding='utf-8', timeout=60,
-                                  input=json.dumps({'elements': page.elements, 'scripts': page.scripts}))
-
         pages = [ReadPage(save_steps(self.path, *answer, title='</script><b>', overwrite=True))
                  for answer in self.answers()]
         with ThreadPoolExecutor(3) as pool:
-            for done in pool.map(run, pages):
+            for done in pool.map(self.run_script, pages):
                 self.assertEqual(done.returncode, 0, done.stderr[-3000:])
 
 
@@ -1589,6 +1599,204 @@ class TestRefusals(unittest.TestCase):
                     self.assertFalse(move_steps._is_right(replace(step, move=replace(step.move, **{name: value}))),
                                      (step.move, name, value))
         self.assertGreater(tried, 80)
+
+
+STABILIZED_PLAT = ll.PlatDiagram(4, [0, 1, 2, 2, 0, 0, 1, 1], orientation_flips=[True], lazy_disks=True)
+
+
+class TestStabilization(PageChecks, BraidChecks):
+    """The pages of a 'yes' of decide_stabilization."""
+
+    def knots(self):
+        """A chain with a stabilization in it, no moves, a grid, a plat, a longer word that is shortened, and a word
+        that shows a stabilization at its first end."""
+        return (HIDDEN_4[0], Braid(2, (-1,)), diagram(NG_GRIDS['m(10_145)'][0]), STABILIZED_PLAT, Braid(3, (-1, 2)),
+                Braid(4, (2, 3, -1, 2, 3)))
+
+    def check_stabilization(self, knot, **options):
+        """Check all steps, and that both ways lead from the shortened braid to B. Returns the sections."""
+        result = decide_stabilization(knot, **options)
+        sections = describe_stabilization(knot, result)
+        overview, *others = [section for section in sections if 'grid' not in section.name
+                             and not section.name.startswith('The braid of')]
+        (_, start), (_, end) = overview.pictures
+        self.assertEqual((overview.steps, start.braid, end.braid), ((), result.braid, result.smaller))
+        for way in ([section.steps for section in others], [section.main or section.steps for section in others]):
+            *steps, last = [step for steps in way for step in steps]
+            for step in steps:
+                self.check_step(step)
+                self.assertNotIsInstance(step.move, StabilizationRemoved)
+                self.assertEqual(step.warning, '')
+            self.check_last(last)
+            pictures = [start, *(picture for step in (*steps, last) for picture in (step.before, step.after)), end]
+            for one, other in zip(pictures[::2], pictures[1::2], strict=True):
+                self.assertEqual(replace(one, marks=()), replace(other, marks=()))
+        for section in sections[:-1]:
+            self.assertFalse(any(step.warning for step in (*section.steps, *section.main)))
+        return sections
+
+    def check_last(self, step):
+        """The step takes the last strand and the only letter -n or n from the braid, and this letter is -n."""
+        n = step.after.n_strands
+        for picture in (step.before, step.after):
+            self.check_picture(picture)
+        self.assertEqual((step.move, step.before.n_strands), (StabilizationRemoved(n), n + 1))
+        self.assertEqual(step.before.word, (*step.after.word, -n))
+        self.assertEqual((step.before.marks, step.after.marks), ((Mark('', (len(step.before.word),)),), ()))
+        numbers = step.before.braid.self_linking, step.after.braid.self_linking
+        self.assertEqual(numbers[1] - numbers[0], 2)
+        self.assertRegex(step.warning, 'not a transverse isotopy.*undoes a transverse stabilization.*'
+                         'sl goes up by 2, from {} to {}.*knot type stays the same'.format(
+                             *(str(number).replace('-', '−') for number in numbers)))
+
+    def test_sections(self):
+        chain = ['Conjugation', 'Stabilization', 'Conjugation', 'Destabilization', 'Conjugation']
+        plat = ['The plat as a grid', 'A smaller grid of the plat', 'The braid of the plat']
+        for knot, names in zip(self.knots(), (chain, [], ['The braid of the grid', 'Conjugation'],
+                                              [*plat, 'Conjugation'], [], ['Conjugation']), strict=True):
+            with self.subTest(names=names):
+                sections = self.check_stabilization(knot)
+                self.assertEqual([section.name for section in sections], ['The braid', *names, 'The stabilization'])
+                self.assertEqual([label for label, _ in sections[0].pictures],
+                                 ['The shortened braid', 'The smaller braid'])
+                self.assertEqual(len(sections[-1].steps), 1)
+
+    def test_other_knots(self):
+        for knot in (*HIDDEN_4[1:], *HIDDEN_5, *(NG_KNOTS[name][0] for name in ('m(10_145)', 'm(10_161)', '12n_591'))):
+            with self.subTest(knot=knot):
+                self.check_stabilization(knot, max_move_steps=10_000)
+
+    def test_random_knots(self):
+        rng, n_moves = random.Random(4), 0
+        for _ in range(20):
+            smaller = random_knot(rng, rng.randrange(2, 5), 7)
+            n = smaller.n_strands
+            place = rng.randrange(len(smaller.word) + 1)
+            knot = Braid(n + 1, (*smaller.word[:place], -n, *smaller.word[place:]))
+            n_moves += len(self.check_stabilization(knot)) > 2
+        self.assertGreater(n_moves, 5)
+
+    def test_sentences(self):
+        """What the answer is, what it rests on and what it does not say. All of it is about one knot."""
+        for knot in self.knots():
+            sections = describe_stabilization(knot, decide_stabilization(knot))
+            page = ReadPage(save_stabilization(self.path, knot, decide_stabilization(knot), overwrite=True))
+            self.assertEqual(page.data['title'], 'A transverse stabilization')
+            self.assertTrue(page.data['answer'].startswith("The answer is 'yes': the transverse knot is a transverse "
+                                                           "stabilization."))
+            text = ' '.join(sections[0].text)
+            for part in ('Ng and Thurston, arXiv:0812.3665v2, Proposition 3; Ng, arXiv:1010.0451v2, proof of '
+                         'Proposition 4.1', 'does not say that it is the only one'):
+                self.assertIn(part, text)
+            self.assertEqual('arXiv:0812.3665v2, Proposition 4)' in text, len(sections[-2].steps) > 0
+                             or 'shortened this braid' in text)
+            self.assertEqual('The steps on braids before the last one lead from the shortened braid' in text,
+                             len(sections[-2].steps) > 0)
+            self.assertEqual('does not say that the Legendrian knot itself is a stabilization' in text,
+                             not isinstance(knot, Braid))
+            shown = [page.data['title'], page.data['answer']]
+            for section in sections:
+                shown += section.name, *section.text, *(label for label, _ in section.pictures)
+                for step in (*section.steps, *section.main):
+                    shown += step.title, *step.text, step.warning
+            for sentence in shown:
+                self.assertNotRegex(sentence, r'(?i)\b(first|second|two|both) (\w+ )?(braids?|knots?|grids?|plats?|'
+                                    r'diagrams?)\b|compar')
+        text = ' '.join(describe_stabilization(Braid(3, (-1, 2)), decide_stabilization(Braid(3, (-1, 2))))[0].text)
+        self.assertIn('The braid was given as σ₁⁻¹ σ₂ on 3 strands. The program shortened this braid before it '
+                      'searched. The shortened braid, shown here, is σ₁⁻¹ on 2 strands.', text)
+
+    def test_page(self):
+        for knot in self.knots():
+            result = decide_stabilization(knot)
+            path = save_stabilization(self.path, knot, result, overwrite=True)
+            page = ReadPage(path)
+            self.check_data(page, describe_stabilization(knot, result))
+            self.assertEqual(stabilization_page(knot, result).encode(), path.read_bytes())
+            self.assertNotRegex(page.source, r'\w:(//|\\\\)|@import|url\(')
+            titled = ReadPage(save_stabilization(path, knot, result, title='</title><b>', overwrite=True))
+            self.assertEqual(titled.data, {**page.data, 'title': '</title><b>'})
+        with self.assertRaises(TypeError):
+            stabilization_page(knot, result, title=3)
+
+    @unittest.skipUnless(NODE, "needs Node")
+    def test_script(self):
+        pages = [ReadPage(save_stabilization(self.path, knot, decide_stabilization(knot), overwrite=True))
+                 for knot in self.knots()]
+        with ThreadPoolExecutor(3) as pool:
+            for done in pool.map(self.run_script, pages):
+                self.assertEqual(done.returncode, 0, done.stderr[-3000:])
+
+    def assert_not_written(self, error, message, knot, result):
+        """The file that is there stays as it is."""
+        self.path.write_text('mine', encoding='utf-8')
+        with self.assertRaisesRegex(error, message):
+            save_stabilization(self.path, knot, result, overwrite=True)
+        self.assertEqual(self.path.read_text(encoding='utf-8'), 'mine')
+        self.assertEqual([file.name for file in self.path.parent.iterdir()], ['steps.html'])
+
+    def test_files(self):
+        knot = Braid(2, (-1,))
+        self.assertEqual(save_stabilization(str(self.path), knot, decide_stabilization(knot)), self.path)
+        with self.assertRaises(FileExistsError):
+            save_stabilization(self.path, knot, decide_stabilization(knot))
+
+    def test_refusals(self):
+        knot, trefoil = HIDDEN_4[0], Braid(2, (1, 1, 1))
+        result = decide_stabilization(knot)
+        for answer, message in ((decide_stabilization(trefoil), "no moves to show.*'no'.*is not 0"),
+                                (decide_stabilization(trefoil, primes=(3,)), "no moves to show.*'undecided'")):
+            self.assert_not_written(ValueError, message, trefoil, answer)
+        self.assert_not_written(TypeError, 'not str', knot, 'yes')
+        self.assert_not_written(TypeError, 'not str', 'knot', result)
+        self.assert_not_written(ValueError, '2 components', Braid(2, (1, 1)), result)
+
+    def test_wrong_certificates(self):
+        """Another knot, and an answer for the right knot with something wrong in it."""
+        knot = HIDDEN_4[0]
+        result = decide_stabilization(knot)
+        move = result.moves[0]
+        wrong_move = replace(move, by=Braid(4, (*move.by.word, 1)))
+        for other in (HIDDEN_4[1], knot.mirror(), Braid(4, knot.word[1:] + knot.word[:1]), Braid(2, (-1,)),
+                      STABILIZED_PLAT):
+            self.assert_not_written(ValueError, 'does not belong to the knot', other, result)
+        for wrong in ({'smaller': Braid(3, (*result.smaller.word, 1, 1))}, {'smaller': Braid(4, result.smaller.word)},
+                      {'smaller': None}, {'moves': None}, {'moves': ()}, {'moves': result.moves[:-1]},
+                      {'moves': (wrong_move, *result.moves[1:])}, {'braid': HIDDEN_4[1]}):
+            self.assert_not_written(ValueError, 'does not belong to the knot', knot, replace(result, **wrong))
+        # The longer braid of the same knot has the same shortened braid
+        self.assertEqual(describe_stabilization(Braid(5, (*knot.word, 4)), result)[1:],
+                         describe_stabilization(knot, result)[1:])
+
+    def test_wrong_last_step_is_noticed(self):
+        """Also if the module itself made it."""
+        for knot in self.knots():
+            step = describe_stabilization(knot, decide_stabilization(knot))[-1].steps[0]
+            self.assertTrue(move_steps._is_right(step))
+            before, after = step.before, step.after
+            n = after.n_strands
+            for wrong in ({'before': replace(before, word=(*after.word, n))}, {'before': replace(before, marks=())},
+                          {'before': replace(before, word=(*after.word, -n, -n))},
+                          {'before': replace(before, components=(*before.components[:-1], 7))},
+                          {'after': replace(after, word=(*after.word, *((1, 1) if n > 1 else (-1,))))},
+                          {'after': replace(after, marks=(Mark('', (1,)),))}, {'after': before},
+                          {'move': StabilizationRemoved(n + 1)}, {'move': BraidStabilization(n, undone=True)}):
+                self.assertFalse(move_steps._is_right(replace(step, **wrong)), wrong)
+            # A positive stabilization that is undone is not a step that removes a negative one
+            positive = replace(step, before=replace(before, word=(*after.word, n)))
+            self.assertFalse(move_steps._is_right(positive))
+            self.assertTrue(move_steps._is_right(replace(positive, move=BraidStabilization(n, undone=True))))
+        section = move_steps._stabilization_section
+
+        def with_a_positive_letter(here):
+            made, end = section(here)
+            step, = made.steps
+            word = (*step.before.word[:-1], -step.before.word[-1])
+            return replace(made, steps=(replace(step, before=replace(step.before, word=word)),)), end
+
+        knot = Braid(2, (-1,))
+        with mock.patch.object(move_steps, '_stabilization_section', with_a_positive_letter):
+            self.assert_not_written(RuntimeError, 'move_steps has a bug', knot, decide_stabilization(knot))
 
 
 class TestDocstrings(unittest.TestCase):

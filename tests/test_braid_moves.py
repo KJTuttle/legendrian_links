@@ -26,7 +26,16 @@ from legendrian_links.algebra.braid_conjugacy import (
     ultra_summit_element,
     ultra_summit_set,
 )
-from legendrian_links.algebra.braid_moves import Step, half_twist, moves, power_word, swap_steps, turned
+from legendrian_links.algebra.braid_moves import (
+    Step,
+    find_stabilization,
+    half_twist,
+    moves,
+    power_word,
+    shown_stabilization,
+    swap_steps,
+    turned,
+)
 from legendrian_links.transverse import (
     Braid,
     BraidMove,
@@ -517,6 +526,75 @@ class TestLimits(unittest.TestCase):
                                           ((braid, braid, 1.5), TypeError, 'max_steps must be an integer')):
             with self.subTest(message=message), self.assertRaisesRegex(error, message):
                 find_braid_moves(*arguments)
+
+
+class TestFindStabilization(unittest.TestCase):
+    """Steps to a braid B sigma_n^(-1) on n + 1 strands."""
+
+    def check(self, n, word, steps, smaller):
+        """The steps lead from the word to the smaller one with -m at its end, for its number m of strands."""
+        m = (steps[-1].n_strands if steps else n) - 1
+        self.assertTrue(check_braid_moves(Braid(n, word), Braid(m + 1, (*Braid(m, smaller).word, -m)), as_moves(steps)))
+
+    def test_shown(self):
+        for n, word, by, smaller in (
+                (2, (-1,), None, ()),
+                (3, (1, 1, 1, -2), None, (1, 1, 1)),    # the letter is the last one already
+                (3, (-1, -2), None, (-1,)),    # both ends show one, and the last end comes first
+                (4, (1, 1, -2, -3, 1), (1, 1, -2, -3), (1, 1, 1, -2)),
+                (3, (-1, 2, 2, 2), (1, 2, 1, -2), (1, 1, 1)),    # only the first end
+                (3, (2, 2, 2, -1), (1, 2, 1), (1, 1, 1)),    # there the half twist is enough
+                (4, (2, 3, -1, 2, 3), (1, 2, 1, 3, 2, 1, 2, 1, -3), (2, 1, 2, 1))):
+            with self.subTest(word=word):
+                steps, found = shown_stabilization(n, word)
+                self.assertEqual((found, [step.by for step in steps]), (smaller, [by] if by else []))
+                self.check(n, word, steps, found)
+
+    def test_not_shown(self):
+        for n, word in ((1, ()), (2, ()), (2, (1,)), (2, (-1, -1)), (3, (1, 1, 2)), (3, (1, -2, 1, -2)),
+                        (3, (-1, 2, 1, 2, -2)), (4, (2, 1, -2, 3, 2, -1, -3)), (4, (2, 2))):
+            with self.subTest(n=n, word=word):
+                self.assertIsNone(shown_stabilization(n, word))
+
+    def test_random_words(self):
+        """A letter -n put anywhere into a word on n strands, at both ends."""
+        rng = random.Random(8)
+        for _ in range(100):
+            n = rng.randrange(2, 5)
+            word = random_word(rng, n, 7)
+            place = rng.randrange(len(word) + 1)
+            longer = (*word[:place], -n, *word[place:])
+            for given in (longer, turned(n + 1, longer)):
+                steps, smaller = shown_stabilization(n + 1, given)
+                self.assertLessEqual(len(steps), 1)
+                self.check(n + 1, given, steps, smaller)
+            self.assertEqual(shown_stabilization(n + 1, longer)[1], longer[place + 1:] + longer[:place])
+
+    def test_search(self):
+        word = (2, 1, -2, 3, 2, -1, -3)
+        found = [find_stabilization(4, word, limit) for limit in (1, 5, 50, 500, 5000)]
+        self.assertEqual([answer is None for answer in found[:2] + found[-1:]], [True, True, False])
+        for answer in found:
+            if answer is not None:
+                self.check(4, word, *answer)
+        self.assertEqual({step.kind for step in found[-1][0]}, {'conjugation', 'stabilization', 'destabilization'})
+        # What a word shows needs no steps of the limit, and there may be nothing to find
+        self.assertEqual(find_stabilization(2, (-1,), 1), ([], ()))
+        for n, word in ((1, ()), (2, (1, 1, 1))):
+            self.assertIsNone(find_stabilization(n, word, 1000))
+
+    def test_steps_of_the_limit(self):
+        for limit in (1, 5, 40, 500):
+            sides = []
+
+            class Kept(braid_moves._Side):
+                def __init__(self, *given):
+                    super().__init__(*given)
+                    sides.append(self)
+
+            with mock.patch.object(braid_moves, '_Side', Kept):
+                self.assertIsNone(find_stabilization(4, NG_KNOTS['m(7_2)'][0].word, limit))
+            self.assertEqual([side.steps.used for side in sides], [limit])
 
 
 if __name__ == "__main__":
