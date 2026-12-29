@@ -191,14 +191,18 @@ def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb:
     if timeout:
         # Several threads (numpy's, for instance) can use CPU time faster than the clock runs
         set_cpu_limit(timeout * (os.cpu_count() or 1) + CPU_GRACE_SECONDS)
+    out_of_memory = False
     try:
         connection.send(func(arg))
     except MemoryError:
-        connection.send(_OUT_OF_MEMORY)
+        out_of_memory = True
     except SystemError:
         # An allocation refused inside C code can surface as a SystemError ("error return without exception set")
         if not memory_mb:
             raise
+        out_of_memory = True
+    # Not in the except blocks: there the exception still holds on to the memory of func, and send needs some too
+    if out_of_memory:
         connection.send(_OUT_OF_MEMORY)
     connection.close()
 

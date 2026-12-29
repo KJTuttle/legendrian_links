@@ -131,6 +131,24 @@ class TestJobs(unittest.TestCase):
         with self.assertRaises(jobs.ComputationOutOfMemory):
             jobs.run_with_timeout(compute_too_large_to_pickle, None, 60, memory_mb=400)
 
+    def test_out_of_memory_message_is_sent_after_the_exception(self):
+        """While an exception is handled, it still holds the memory of the computation, and send needs some too."""
+        def refuse(error):
+            raise error
+
+        for error, refused_by in ((MemoryError(), 'func'), (SystemError(), 'func'), (MemoryError(), 'send')):
+            with self.subTest(error=error, refused_by=refused_by), mock.patch.object(jobs, 'set_memory_limit'):
+                sent = []
+
+                def send(result, error=error, sent=sent):
+                    if result == 'too large':
+                        raise error
+                    sent.append((result, sys.exception()))
+
+                func = refuse if refused_by == 'func' else lambda _: 'too large'
+                jobs._run_child(func, error, mock.Mock(send=send), memory_mb=400)
+                self.assertEqual(sent, [(jobs._OUT_OF_MEMORY, None)])
+
     def test_data_segment_that_cannot_be_read(self):
         for status in ({'side_effect': FileNotFoundError}, {'return_value': b'Name:\tpython\nVmRSS:\t   80 kB\n'}):
             with self.subTest(status=status), mock.patch.object(Path, 'read_bytes', **status):
