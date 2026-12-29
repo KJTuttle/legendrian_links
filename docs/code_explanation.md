@@ -2505,10 +2505,11 @@ walkthrough (step 10) shows a compressed augmentation with a free variable.
 - `zero_set(..., existence_only=True)` decides only whether a solution exists, and stops at the first one.
 
 **Portability note.** The Groebner timeout uses a POSIX signal, which only works in the main thread. So in other
-threads and on Windows, the Groebner step is skipped. The web app runs each computation in the main thread of a
-separate process, so it keeps the timeout. The README's technical notes say more about this. The signal can also
-arrive just after the Groebner computation has finished, while the timer is being cleared; the search catches that
-case too and treats it as an ordinary timeout.
+threads and on Windows, the Groebner step is skipped. The compressed solutions can then look different (a value can be
+1 where it was an expression that equals 1), but they stand for the same augmentations. The web app runs each
+computation in the main thread of a separate process, so on POSIX systems it keeps the timeout. The README's technical
+notes say more about this. The signal can also arrive just after the Groebner computation has finished, while the timer
+is being cleared; the search catches that case too and treats it as an ordinary timeout.
 
 ### 6.4 Rulings: counting augmentations without solving
 
@@ -4422,10 +4423,13 @@ Augmentations work exactly as for LCH (section 6), with the degree 0 words as un
 ```pycon
 >>> rp.n_augs
 3
->>> for aug in rp.augmentations_compressed:
-...     print(sorted(aug.items(), key=str))
-[({1}, 1), ({2,4}, {4,2}), ({4,2}, 1), ({6}, None), ({7}, 0)]
-[({1}, 1), ({2,4}, {4,2}), ({4,2}, 1), ({6}, 1), ({7}, 1)]
+>>> [[g for g, value in aug.items() if value is None] for aug in rp.augmentations_compressed]
+[[{6}], []]
+>>> for aug in sorted((sorted(aug.items(), key=str) for aug in rp.augmentations), key=str):
+...     print(aug)
+[({1}, 1), ({2,4}, 1), ({4,2}, 1), ({6}, 0), ({7}, 0)]
+[({1}, 1), ({2,4}, 1), ({4,2}, 1), ({6}, 1), ({7}, 0)]
+[({1}, 1), ({2,4}, 1), ({4,2}, 1), ({6}, 1), ({7}, 1)]
 >>> rp.lin_poly_list
 [2*q + 2]
 
@@ -4435,8 +4439,8 @@ How to read these:
 
 - Every augmentation sends `{1}` to 1, because of $`\partial\{2,5\} = 1 + \{1\}\{2,4\}`$.
 - The first compressed augmentation has a free variable `{6}` (the value `None`), so it counts twice: with the second,
-  that makes 3.
-- In both compressed augmentations `{2,4}` must equal `{4,2}`.
+  that makes 3. The first two rows of the list come from it, with `{6}` = 0 and `{6}` = 1.
+- In every augmentation `{2,4}` equals `{4,2}`.
 
 ## 10. Filtrations and spectral sequences
 
