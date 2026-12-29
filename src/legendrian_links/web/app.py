@@ -9,9 +9,10 @@ result is ready. Finished results are saved (store.ResultStore).
 
 Other pages: /form (the form alone), /stop (ends a computation), /api/progress (whether one still runs), /api/search
 (the link search of the form), /compare (two links side by side), /moves (looks for moves that show that two knots are
-the same, see moves.py), /steps and /export.steps (these moves step by step, as a page and as a file), /similar (saved
-results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and /export.json,
-/export.csv, /export.tex.
+the same, see moves.py), /steps and /export.steps (these moves step by step, as a page and as a file), /rulings and
+/export.rulings (the normal rulings on the front, see plat_pages.py), /linearized and /export.linearized (the
+linearized homology step by step), /similar (saved results with the same invariants), /editor (draw a plat by tapping),
+/draw.svg (the drawing alone) and /export.json, /export.csv, /export.tex.
 
 Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
 server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache, partial
 from typing import Any
@@ -105,6 +106,20 @@ from legendrian_links.web.moves import (
     search_moves,
 )
 from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names, has_words
+from legendrian_links.web.plat_pages import (
+    PYTHON_LIMITS,
+    PageKind,
+    PageOutcome,
+    PageRequest,
+    make_page,
+    page_filename,
+    page_key,
+    page_kind,
+    page_name,
+    page_plat,
+    page_request,
+    page_title,
+)
 from legendrian_links.web.store import (
     ResultStore,
     SavedResult,
@@ -135,6 +150,7 @@ INDEX_TEMPLATE = JINJA_ENV.get_template('index.html')
 COMPARE_TEMPLATE = JINJA_ENV.get_template('compare.html')
 MOVES_TEMPLATE = JINJA_ENV.get_template('moves.html')
 SIMILAR_TEMPLATE = JINJA_ENV.get_template('similar.html')
+PLAT_PAGE_TEMPLATE = JINJA_ENV.get_template('plat_page.html')
 EDITOR_TEMPLATE = JINJA_ENV.get_template('editor.html')
 
 APP = Flask(__name__)
@@ -245,6 +261,12 @@ def query_with(args: Any, **changes: str) -> str:
     for name, value in changes.items():
         others[name] = value
     return query_of(others)
+
+
+def first_values(args: MultiDict[str, str]) -> MultiDict[str, str]:
+    """URL arguments with the value of each one that request_from reads: the first one, and for auto_dgas all."""
+    return MultiDict([(name, value) for name, values in args.lists()
+                      for value in (values if name == 'auto_dgas' else values[:1])])
 
 
 def naming_note(choices: Sequence[Found]) -> str:
@@ -388,12 +410,16 @@ def form_page() -> Response:
 def api_progress() -> Response:
     """JSON for the pages that wait for a computation: whether the result of the URL arguments is still computing, with
     the message to show, and whether the user stopped it. With a and b it is about the search for moves between two
-    knots (/moves). It never starts a computation or takes its result."""
+    knots (/moves), and with page=rulings or page=linearized about the page at /rulings or /linearized. It never starts
+    a computation or takes its result."""
     code, jobs = APP.config['CODE_FINGERPRINT'], APP.config['JOBS']
     try:
         if is_pair(request.args):
             pair = pair_from(request.args)
             job, state = jobs.get(pair_key(*pair, code)), partial(moves_state, pair=pair)
+        elif 'page' in request.args:
+            page = page_request_from(page_kind(request.args['page']), request.args)
+            job, state = jobs.get(page_key(page, code)), partial(making_state, page=page)
         else:
             req = request_from(request.args)
             job, state = jobs.get(request_key(req, code)), partial(computing_state, label=request_label(req))
@@ -407,10 +433,13 @@ def api_progress() -> Response:
 @APP.route('/stop', methods=['POST'])
 def stop() -> Response:
     """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form. With a and
-    b it stops the search for moves between two knots, and goes back to /moves."""
+    b it stops the search for moves between two knots, and goes back to /moves. With page=rulings or page=linearized it
+    stops the making of that page, and goes back to /rulings or /linearized."""
     if is_pair(request.args):
         return stop_moves()
     try:
+        if 'page' in request.args:
+            return stop_page(page_kind(request.args['page']))
         req = request_from(request.args)
     except BadRequest as e:
         return render_page(request.args, PageResult(400, error=e.message, fields=e.fields, choices=e.choices), [])
@@ -704,6 +733,39 @@ def pair_query(args: Mapping[str, str], **more: str) -> str:
     return urlencode({'a': args.get('a', '').strip(), 'b': args.get('b', '').strip(), **more})
 
 
+def followed_job[T](key: str, func: Callable[[T], Any], arg: T, on_done: Callable[[Job], None], start: bool,
+                    restart: bool) -> Job | None:
+    """The job of a page that has an address for itself, after waiting up to APP.config['COMPUTE_WAIT'] for it, or None
+    if it was stopped or does not start.
+
+    start says whether to start a job if there is none, and restart whether to do so after the user stopped it. A
+    finished job is kept for a while (jobs.FINISHED_JOB_SECONDS), so that one that ran into a limit does not start again
+    when another page that waited on it loads."""
+    jobs: JobRunner = APP.config['JOBS']
+    job = jobs.get(key)
+    was_stopped = job is not None and job.stop.is_set()
+    if (was_stopped and not restart) or (job is None and not start):
+        return None
+    job = jobs.submit(key, func, arg, APP.config['COMPUTE_TIMEOUT'], APP.config['COMPUTE_MEMORY_MB'], on_done=on_done)
+    job.wait(APP.config['COMPUTE_WAIT'])
+    return job
+
+
+def job_failure(error: BaseException, what: str) -> tuple[int, str]:
+    """The HTTP status and the message for the error of a job that the user did not stop. what names the job, such as
+    'The search'."""
+    timeout, memory_mb = APP.config['COMPUTE_TIMEOUT'], APP.config['COMPUTE_MEMORY_MB']
+    match error:
+        case ComputationTimeout():
+            return 503, (f"{what} was stopped after {timeout:g} second{'' if timeout == 1 else 's'}, the time limit of "
+                         f"the web app, which the {TIMEOUT_ENV} environment variable sets.")
+        case ComputationOutOfMemory() | MemoryError():
+            return 503, f"{what} needed more than the {memory_mb} MB of memory the web app allows, and was stopped."
+        case ComputationCrashed():
+            return 500, f"{what} failed: {error}. The details are in the server log."
+    return 500, f"{what} failed: {error!r}."
+
+
 def moves_state(job: Job, pair: tuple[LinkRequest, LinkRequest]) -> dict[str, Any]:
     """computing_state for the search between two knots."""
     return computing_state(job, f"the search for moves between {pair_label(*pair)}", verb='running')
@@ -716,46 +778,26 @@ def save_moves(store: ResultStore, job: Job) -> None:
 
 
 def get_moves(pair: tuple[LinkRequest, LinkRequest], start: bool = True, restart: bool = True) -> MovesState:
-    """The search between two knots: saved, finished, or running, after waiting up to APP.config['COMPUTE_WAIT'] for it.
-
-    start says whether to start a search if there is none, and restart whether to do so after the user stopped it. A
-    finished job is kept for a while (jobs.FINISHED_JOB_SECONDS), so that a search that ran into a limit does not start
-    again when another page that waited on it loads."""
+    """The search between two knots: saved, finished, or running. start and restart are those of followed_job."""
     store: ResultStore = APP.config['STORE']
-    jobs: JobRunner = APP.config['JOBS']
     key = pair_key(*pair, APP.config['CODE_FINGERPRINT'])
     saved = store.get_pair(key)
     if saved is not None:
         return MovesState(200, result=MovesResult.from_data(saved.data, saved.page))
-    job = jobs.get(key)
-    was_stopped = job is not None and job.stop.is_set()
-    if (was_stopped and not restart) or (job is None and not start):
+    job = followed_job(key, search_moves, pair, partial(save_moves, store), start, restart)
+    if job is None:
         return MovesState(503, stopped=True)
-    job = jobs.submit(key, search_moves, pair, APP.config['COMPUTE_TIMEOUT'], APP.config['COMPUTE_MEMORY_MB'],
-                      on_done=partial(save_moves, store))
-    if not job.wait(APP.config['COMPUTE_WAIT']):
-        return MovesState(202, job=job)
-    return finished_moves(job)
+    return finished_moves(job) if job.done_event.is_set() else MovesState(202, job=job)
 
 
 def finished_moves(job: Job) -> MovesState:
     """The MovesState of a finished job."""
-    timeout, memory_mb = APP.config['COMPUTE_TIMEOUT'], APP.config['COMPUTE_MEMORY_MB']
-    match job.error:
-        case None:
-            return MovesState(200, result=job.result)
-        case ComputationStopped():
-            return MovesState(503, stopped=True)
-        case ComputationTimeout():
-            return MovesState(503, error=(
-                f"The search was stopped after {timeout:g} second{'' if timeout == 1 else 's'}, the time limit of the "
-                f"web app, which the {TIMEOUT_ENV} environment variable sets."))
-        case ComputationOutOfMemory() | MemoryError():
-            return MovesState(503, error=(
-                f"The search needed more than the {memory_mb} MB of memory the web app allows, and was stopped."))
-        case ComputationCrashed():
-            return MovesState(500, error=f"The search failed: {job.error}. The details are in the server log.")
-    return MovesState(500, error=f"The search failed: {job.error!r}.")
+    if job.error is None:
+        return MovesState(200, result=job.result)
+    if isinstance(job.error, ComputationStopped):
+        return MovesState(503, stopped=True)
+    status, error = job_failure(job.error, 'The search')
+    return MovesState(status, error=error)
 
 
 def moves_side(text: str, which: str) -> tuple[dict[str, Any], LinkRequest | None]:
@@ -856,6 +898,157 @@ def steps() -> Response:
 def export_steps() -> Response:
     """The page of /steps as a file."""
     return steps_response(filename=True)
+
+
+# --- The pages about one plat: its normal rulings and its linearized homology ---
+
+@dataclass(frozen=True)
+class PageState:
+    """Where a page about a plat stands. status is its HTTP status: 200 with page; 202 while it is made (job); 400, 500
+    or 503 with error, and with the name of the limit if the link is too large. stopped: the user stopped it."""
+    status: int
+    page: str = ''
+    job: Job | None = None
+    error: str = ''
+    limit: str = ''
+    stopped: bool = False
+
+
+# The URL arguments of a page itself, besides those of the results page
+PAGE_ARGS = ('page', 'stopped', 'waiting')
+
+
+def result_args(args: MultiDict[str, str]) -> MultiDict[str, str]:
+    """The URL arguments of the results page among those of a page about a plat, each with the value that counts. No
+    argument means the link of a bare /."""
+    return first_values(MultiDict([(name, value) for name, value in args.items(multi=True) if name not in PAGE_ARGS]
+                                  or HOME_ARGS))
+
+
+def page_request_from(kind: PageKind, args: MultiDict[str, str]) -> PageRequest:
+    """The checked request for a page of this kind."""
+    given = result_args(args)
+    return page_request(kind, request_from(given), given)
+
+
+def page_address(kind: PageKind, args: MultiDict[str, str], **more: str) -> str:
+    """The address of a page of this kind with these URL arguments, and more."""
+    return '&'.join([f"/{kind}?{query_of(result_args(args))}", *([urlencode(more)] if more else [])])
+
+
+def making_state(job: Job, page: PageRequest) -> dict[str, Any]:
+    """computing_state for a page about a plat."""
+    return computing_state(job, f"the page with the {page_name(page)}", verb='making')
+
+
+def save_page(store: ResultStore, job: Job) -> None:
+    """Save a finished page in the store. Errors and refusals are not saved."""
+    if job.error is None and isinstance(job.result, PageOutcome) and job.result.page:
+        store.put_pair(job.key, {}, job.result.page, job.seconds_running())
+
+
+def get_page(page: PageRequest, start: bool = True, restart: bool = True) -> PageState:
+    """A page about a plat: saved, finished, or being made. start and restart are those of followed_job."""
+    store: ResultStore = APP.config['STORE']
+    key = page_key(page, APP.config['CODE_FINGERPRINT'])
+    saved = store.get_pair(key)
+    if saved is not None:
+        return PageState(200, page=saved.page)
+    job = followed_job(key, make_page, page, partial(save_page, store), start, restart)
+    if job is None:
+        return PageState(503, stopped=True)
+    return finished_page(job) if job.done_event.is_set() else PageState(202, job=job)
+
+
+def finished_page(job: Job) -> PageState:
+    """The PageState of a finished job."""
+    if isinstance(job.error, ComputationStopped):
+        return PageState(503, stopped=True)
+    if job.error is not None:
+        status, error = job_failure(job.error, 'The computation')
+        return PageState(status, error=error)
+    outcome: PageOutcome = job.result
+    return (PageState(200, page=outcome.page) if outcome.page else
+            PageState(400, error=outcome.refusal, limit=outcome.limit))
+
+
+# The titles of the pages that say what is wrong with URL arguments that name no page
+PAGE_HEADINGS: dict[PageKind, str] = {'rulings': 'Normal rulings', 'linearized': 'Linearized homology'}
+
+
+def refused_page(kind: PageKind, args: MultiDict[str, str], title: str, reason: BadRequest) -> Response:
+    """The page of the app that says why these URL arguments have no page of this kind."""
+    given = result_args(args)
+    choices = [{'name': item.name, 'note': item.note, 'url': f'/{kind}?{query_with(given, link=item.name)}'}
+               for item in reason.choices]
+    return make_response(PLAT_PAGE_TEMPLATE.render(
+        kind=kind, title=title, query=query_of(given), notes=unknown_arg_notes(given),
+        error=reason.message, choices=choices, naming_note=naming_note(reason.choices)), 400)
+
+
+def page_response(kind: PageKind, filename: bool) -> Response:
+    """The page of this kind about the plat of the URL arguments, as a file if filename is set, or a page of the app
+    that waits for it or says why there is none. The arguments are those of the results page. /stop leads here with
+    stopped=true, which starts nothing. waiting=true is for a page that reloads itself without JavaScript: it does not
+    start again what was stopped."""
+    args = request.args
+    title = PAGE_HEADINGS[kind]
+    try:
+        page = page_request_from(kind, args)
+        title = page_title(page)
+        page_plat(page)
+    except BadRequest as e:
+        return refused_page(kind, args, title, e)
+    state = get_page(page, start='stopped' not in args,
+                     restart=not filename and 'stopped' not in args and 'waiting' not in args)
+    if state.status == 200:
+        disposition = {'Content-Disposition': f'attachment; filename="{page_filename(page)}"'} if filename else {}
+        return make_response(state.page, 200, {**COMPLETE_PAGE, **disposition})
+    if filename and (state.job is not None or state.stopped):
+        # The page that waits is at the other address, where it can load itself again
+        return make_response(redirect(page_address(kind, args, **({'stopped': 'true'} if state.stopped else {}))))
+    given = result_args(args)
+    return make_response(PLAT_PAGE_TEMPLATE.render(
+        kind=kind, title=title, name=page_name(page), query=query_of(given), notes=unknown_arg_notes(given),
+        state=state, computing=making_state(state.job, page) if state.job is not None else None,
+        python_function=PYTHON_LIMITS.get(state.limit, '')), state.status)
+
+
+def stop_page(kind: PageKind) -> Response:
+    """Stop the making of a page about a plat, and go back to its address, which does not start it again."""
+    jobs: JobRunner = APP.config['JOBS']
+    try:
+        jobs.stop(page_key(page_request_from(kind, request.args), APP.config['CODE_FINGERPRINT']))
+    except BadRequest:
+        # The page says what is wrong
+        return make_response(redirect(page_address(kind, request.args), 303))
+    return make_response(redirect(page_address(kind, request.args, stopped='true'), 303))
+
+
+@APP.route('/rulings')
+def rulings() -> Response:
+    """The normal rulings of the plat of the URL arguments, one at a time on the front (ruling_pages.rulings_page). It
+    needs rulings=true and a ruling_rho with one value."""
+    return page_response('rulings', filename=False)
+
+
+@APP.route('/export.rulings')
+def export_rulings() -> Response:
+    """The page of /rulings as a file."""
+    return page_response('rulings', filename=True)
+
+
+@APP.route('/linearized')
+def linearized() -> Response:
+    """The linearized homology of the plat of the URL arguments over F_p, step by step, with p = coeff_mod
+    (linearized_pages.linearized_homology_page)."""
+    return page_response('linearized', filename=False)
+
+
+@APP.route('/export.linearized')
+def export_linearized() -> Response:
+    """The page of /linearized as a file."""
+    return page_response('linearized', filename=True)
 
 
 # How many saved results with the same tb and |rot| /similar reads, the most recently used first

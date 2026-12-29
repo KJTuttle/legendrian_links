@@ -1,0 +1,23 @@
+{# While a page about one plat (plat_pages.py) is made, after a Stop, and why there is none. The page itself is complete
+   and does not use this template #}
+{% extends "layout.html" %}
+{% from "choices_macro.html" import choices_list %}
+{% from "computing_macro.html" import computing_form, computing_refresh %}
+{% set nothing_shown = "This shows nothing about the link." %}
+{% block head %}{{ computing_refresh(computing, "/" ~ kind ~ "?" ~ query ~ "&waiting=true") }}{% endblock %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<h1 class="wrap">{{ title }}</h1>
+{% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
+{% if computing %}
+{{ computing_form(computing, "page=" ~ kind ~ "&" ~ query, name, "Stopped. " ~ nothing_shown) }}
+{% elif state and state.stopped %}
+<p class="note" role="status" data-stopped>Stopped. {{ nothing_shown }} <a href="/{{ kind }}?{{ query }}">Start again</a></p>
+{% else %}
+<div class="error" role="alert"><p>{{ (state.error if state else error).rstrip('.') }}{{ ':' if choices else '.' }}
+  {%- if state %} {{ nothing_shown }}{% if python_function %} In Python, <code>{{ python_function }}</code> takes a larger <code>{{ state.limit }}</code>.{% endif %}{% endif %}</p>
+  {{ choices_list(choices, naming_note) }}
+</div>
+{% endif %}
+<p><a href="/?{{ query }}">Show the results page</a></p>
+{% endblock %}
