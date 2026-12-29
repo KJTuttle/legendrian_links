@@ -1,7 +1,7 @@
 """The linearized homology of a plat in R^3 over F_p as one HTML page: the chords in columns by degree, with an arrow
 for each coefficient of the linearized differential that is not 0, and then pairs of chords that cancel one at a time
-until only the homology is left (algebra/cancelling.py). save_linearized_homology writes it, from the template
-data/linearized.html.
+until only the homology is left (algebra/cancelling.py). linearized_homology_page makes it from the template
+data/linearized.html, and save_linearized_homology writes it as a file.
 
 EN below is J. Etnyre and L. Ng, arXiv:1811.10966v5.
 
@@ -93,8 +93,9 @@ class Found(NamedTuple):
 
 # ---- what is given ----
 
-def _check_input(pd: PlatDiagram, coeff_mod: int, per_polynomial: int, max_augmentations: int) -> None:
-    """Raises ValueError for what this page is not made for."""
+def check_diagram(pd: PlatDiagram, coeff_mod: int) -> None:
+    """Raises ValueError for a plat or a coeff_mod that this page is not made for: a plat with 1-handles, a coeff_mod
+    that is not a prime, and a rotation number that is not 0."""
     if pd.has_one_handles():
         raise ValueError("The page of the linearized homology is for links in R^3, without 1-handles")
     if isinstance(coeff_mod, bool) or not isinstance(coeff_mod, int) or not sympy.isprime(coeff_mod):
@@ -105,6 +106,10 @@ def _check_input(pd: PlatDiagram, coeff_mod: int, per_polynomial: int, max_augme
             raise ValueError(f"Component {j} has the rotation number {knot['rot']}, so t_{j} has the degree "
                              f"{-2 * knot['rot']}. A Z-graded augmentation needs the degree 0 for each t_j, "
                              "so there is none, and no linearized homology to show")
+
+
+def _check_limits(per_polynomial: int, max_augmentations: int) -> None:
+    """Raises ValueError for a limit that is not an integer from 1 on."""
     for name, limit in (('per_polynomial', per_polynomial), ('max_augmentations', max_augmentations)):
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
             raise ValueError(f"{name} has to be an integer that is at least 1, not {limit!r}")
@@ -118,11 +123,12 @@ def _copy_in_r3(pd: PlatDiagram) -> PlatDiagram:
 
 def _dga(plat: PlatDiagram, p: int, maslov_shifts: Sequence[int] | None) -> DGA:
     """The LCH DGA over F_p at t_j = -1 with these Maslov shifts. Its augmentations come from the solver when they are
-    asked for. plat is a diagram of _copy_in_r3."""
+    asked for. plat is a diagram of _copy_in_r3. SweepLimitError if the differential has too many terms."""
     try:
         plat.set_lch(coeff_mod=p, lazy_augs=True, lazy_bilin=True)
-    except SweepLimitError:
-        raise ValueError("The front is too large for this page: its differential has too many terms") from None
+    except SweepLimitError as error:
+        raise SweepLimitError("The front is too large for this page: its differential has too many terms", error.limit,
+                              error.crossing) from None
     dga = plat.lch_dga_with_shifts(maslov_shifts, aug_method='solver', lazy_augs=True)
     dga.lin_only = True
     return dga
@@ -151,15 +157,17 @@ def _given_values(dga: DGA, augmentation: Mapping[int, int]) -> Values:
 
 def _number_of_augmentations(plat: PlatDiagram, p: int, maslov_shifts: Sequence[int] | None,
                              max_augmentations: int) -> int:
-    """How many augmentations there are, from the sweep of the front. ValueError if they are too many for the page."""
+    """How many augmentations there are, from the sweep of the front. SweepLimitError if they are too many for the page
+    or the front is too large to count them."""
     try:
         number = aug_sweep.plat_count(plat, p, maslov_shifts=maslov_shifts)
-    except SweepLimitError:
-        raise ValueError("The front is too large to count its augmentations. One can give an augmentation, which needs "
-                         "no count") from None
+    except SweepLimitError as error:
+        raise SweepLimitError("The front is too large to count its augmentations. One can give an augmentation, which "
+                              "needs no count", error.limit, error.crossing) from None
     if number > max_augmentations:
-        raise ValueError(f"There are {number:,} Z-graded augmentations over F_{p}, more than max_augmentations "
-                         f"= {max_augmentations:,}. One can give an augmentation or a larger max_augmentations")
+        raise SweepLimitError(f"There are {number:,} Z-graded augmentations over F_{p}, more than max_augmentations "
+                              f"= {max_augmentations:,}. One can give an augmentation or a larger max_augmentations",
+                              'max_augmentations')
     return number
 
 
@@ -498,7 +506,12 @@ def _factor(number: int) -> str:
     return f'({_signed(number)})' if number < 0 else str(number)
 
 
-def _field(p: int) -> str:
+def field_text(p: int) -> str:
+    """The name of the field with p elements.
+
+    >>> field_text(2)
+    'F₂'
+    """
     return 'F' + str(p).translate(SUBSCRIPTS)
 
 
@@ -558,7 +571,7 @@ def _step_text(arrows: Mapping[Arrow, int], step: Step, p: int) -> str:
     a, b = step.pair
     inverse = _signed(balanced(pow(step.unit, -1, p), p))
     text = (f"The chords {a} and {b} cancel, because the coefficient {_signed(step.unit)} of the arrow {a} → {b} is "
-            f"invertible in {_field(p)}, with the inverse {_factor(step.unit)}⁻¹ = {inverse}.")
+            f"invertible in {field_text(p)}, with the inverse {_factor(step.unit)}⁻¹ = {inverse}.")
     # With spaces at which a line does not break
     others = [f"{x}\u00a0→\u00a0{y}" for x, y in sorted(arrows) if {x, y} & {a, b} and (x, y) != (a, b)]
     if others:
@@ -642,7 +655,7 @@ def _summary(plat: PlatDiagram, p: int, maslov_shifts: Sequence[int] | None, num
     """The sentences about this plat, its augmentations and their number."""
     lines = [f"The plat has {plat.n_strands} strands and front_crossings = {list(plat.front_crossings)}. "
              f"{_chords_text(plat)}"]
-    here = f"over the field {_field(p)} with every t_j = −1"
+    here = f"over the field {field_text(p)} with every t_j = −1"
     if is_given:
         text = f"One Z-graded augmentation {here} was given. How many there are was not counted."
     elif number:
@@ -694,6 +707,28 @@ def _page_data(title: str, plat: PlatDiagram, found: Found, maslov_shifts: Seque
                        for group in groups]}
 
 
+def linearized_homology_page(pd: PlatDiagram, coeff_mod: int = 2, *, augmentation: Mapping[int, int] | None = None,
+                             maslov_shifts: Sequence[int] | None = None, per_polynomial: int = PER_POLYNOMIAL,
+                             max_augmentations: int = MAX_AUGMENTATIONS, title: str | None = None) -> str:
+    """The page of save_linearized_homology as text, with the same arguments. check_page checks everything on it before
+    it is made. Raises what save_linearized_homology raises, except for FileExistsError.
+
+    >>> import legendrian_links as ll
+    >>> trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True)
+    >>> linearized_homology_page(trefoil, coeff_mod=3, title='The trefoil')[:15]
+    '<!DOCTYPE html>'
+    """
+    check_title(title)
+    check_diagram(pd, coeff_mod)
+    _check_limits(per_polynomial, max_augmentations)
+    plat = _copy_in_r3(pd)
+    found = _find(plat, coeff_mod, augmentation, maslov_shifts, per_polynomial, max_augmentations)
+    check_page(found.dga, found.groups, found.number, per_polynomial)
+    title = "Linearized homology of a plat" if title is None else title
+    data = _page_data(title, plat, found, maslov_shifts, augmentation is not None)
+    return filled_template(TEMPLATE, title, data, FRONT_PARTS)
+
+
 def save_linearized_homology(path: str | os.PathLike[str], pd: PlatDiagram, coeff_mod: int = 2, *,
                              augmentation: Mapping[int, int] | None = None, maslov_shifts: Sequence[int] | None = None,
                              per_polynomial: int = PER_POLYNOMIAL, max_augmentations: int = MAX_AUGMENTATIONS,
@@ -716,8 +751,9 @@ def save_linearized_homology(path: str | os.PathLike[str], pd: PlatDiagram, coef
     :param title: the title of the page
     :param overwrite: whether a file that is there already may be replaced
     :raises ValueError: for a plat with 1-handles or with a rotation number that is not 0, a coeff_mod that is not a
-        prime, values that are no Z-graded augmentation, more than max_augmentations augmentations, a front that is
-        too large to count them, and maslov_shifts that this field does not allow
+        prime, values that are no Z-graded augmentation, and maslov_shifts that this field does not allow
+    :raises SweepLimitError: a ValueError, for more than max_augmentations augmentations, a front that is too large to
+        count them, and a differential with too many terms. Only the first of these limits is an argument here
     :raises TypeError: if title is not a string
     :raises RuntimeError: if the check fails
     :raises FileExistsError: if the file is there and overwrite is False
@@ -732,11 +768,6 @@ def save_linearized_homology(path: str | os.PathLike[str], pd: PlatDiagram, coef
     ...     path.name, path.read_text(encoding='utf-8')[:15]
     ('trefoil.html', '<!DOCTYPE html>')
     """
-    check_title(title)
-    _check_input(pd, coeff_mod, per_polynomial, max_augmentations)
-    plat = _copy_in_r3(pd)
-    found = _find(plat, coeff_mod, augmentation, maslov_shifts, per_polynomial, max_augmentations)
-    check_page(found.dga, found.groups, found.number, per_polynomial)
-    title = "Linearized homology of a plat" if title is None else title
-    data = _page_data(title, plat, found, maslov_shifts, augmentation is not None)
-    return write_page(path, filled_template(TEMPLATE, title, data, FRONT_PARTS), overwrite)
+    page = linearized_homology_page(pd, coeff_mod, augmentation=augmentation, maslov_shifts=maslov_shifts,
+                                    per_polynomial=per_polynomial, max_augmentations=max_augmentations, title=title)
+    return write_page(path, page, overwrite)

@@ -16,7 +16,7 @@ import legendrian_links as ll
 from legendrian_links import move_steps, ruling_pages, rulings
 from legendrian_links.data import LINKS
 from legendrian_links.move_steps import save_steps
-from legendrian_links.ruling_pages import check_rulings, save_rulings
+from legendrian_links.ruling_pages import check_rulings, rulings_page, save_rulings
 from legendrian_links.rulings import NormalRuling, NormalRulings, normal_rulings, ruling_front_in_r3
 from legendrian_links.transverse_links import Braid, compare_transverse_links
 from legendrian_links.utils import SweepLimitError
@@ -275,6 +275,21 @@ class TestPage(unittest.TestCase):
         self.assertEqual(save_rulings(str(self.path), TREFOIL, overwrite=True), self.path)
         self.assertNotIn(b'\r', self.path.read_bytes())
         self.assertEqual([file.name for file in self.path.parent.iterdir()], ['rulings.html'])
+
+    def test_page_is_the_file(self):
+        """rulings_page passes on every argument, and the page of docs/in_action is its page."""
+        hopf = plat(4, [1, 1])
+        for pd, given in ((TREFOIL, {'rho': 1, 'max_rulings': 2, 'title': 'A trefoil'}),
+                          (hopf, {'maslov_shifts': [1, 0]})):
+            save_rulings(self.path, pd, overwrite=True, **given)
+            self.assertEqual(self.path.read_bytes(), rulings_page(pd, **given).encode())
+        self.assertNotEqual(rulings_page(hopf), rulings_page(hopf, maslov_shifts=[1, 0]))
+        with self.assertRaisesRegex(SweepLimitError, 'max_pairings = 1 '):
+            rulings_page(TREFOIL, max_pairings=1)
+        save_rulings(self.path, plat(6, [1, 1, 3, 3, 2, 2, 1, 3]), title='The normal rulings of m(8_21)',
+                     overwrite=True)
+        example = Path(__file__).parent.parent / 'docs' / 'in_action' / 'rulings.html'
+        self.assertEqual(self.path.read_bytes(), example.read_bytes().replace(b'\r', b''))
 
     def test_missing_place(self):
         """A template that lacks a place or has one too many is noticed, for this page and for that of save_steps."""
