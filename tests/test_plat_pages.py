@@ -36,7 +36,9 @@ ROT_1 = 'n_strands=4&crossings=1,2,0,0,1,1'
 ONE_HANDLE = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2'
 GRID = 'grid_x=5,4,3,2,1&grid_o=2,1,5,4,3'
 FIFTEEN = f"n_strands=4&crossings={','.join('1' * 15)}"
-NOTHING_SHOWN = 'This shows nothing about the link.'
+# What a page says when a limit or Stop ended it
+NOT_NONE = {'rulings': 'This does not mean that there are no rulings.',
+            'linearized': 'This does not mean that there are no augmentations.'}
 KINDS = ('rulings', 'linearized')
 
 # Diagram, rho, polynomial, and the switches of the rulings, or of the first one and the number of all
@@ -290,7 +292,7 @@ class TestRefused(PageTest):
                 html = unescape(self.app_page(f'{start}{kind}?{query}', 400))
                 self.assertIn(reason, html)
                 self.assertIn(f'<h1 class="wrap">{title}', html)
-                self.assertEqual(NOTHING_SHOWN in html, limit is not None)
+                self.assertEqual(NOT_NONE[kind] in html, limit is not None)
                 self.assertEqual('In Python, <code>' in html, bool(limit))
                 if limit:
                     self.assertIn(f'In Python, <code>{limit}</code> takes a larger <code>max_', html)
@@ -403,7 +405,7 @@ class TestKeysAndNames(PageTest):
 class TestWaiting(PageTest):
 
     def test_limits_and_failures(self):
-        for url in (rulings_url('link=m3_1', 0), homology_url('link=m3_1', 2)):
+        for kind, url in (('rulings', rulings_url('link=m3_1', 0)), ('linearized', homology_url('link=m3_1', 2))):
             for error, status, text in (
                     (ComputationTimeout(5), 503, 'The computation was stopped after 5 seconds, the time limit'),
                     (ComputationOutOfMemory(1024), 503, 'The computation needed more than the 1024 MB of memory'),
@@ -416,10 +418,24 @@ class TestWaiting(PageTest):
                     for address in (url, url, url.replace('/', '/export.')):    # no second try
                         html = self.app_page(address, status)
                         self.assertIn(text, html)
-                        self.assertIn(NOTHING_SHOWN, html)
+                        self.assertIn(NOT_NONE[kind], html)
                         for other in ('data-progress', 'In Python', 'Start again'):
                             self.assertNotIn(other, html)
                     run.assert_called_once()
+
+    def test_opened_again_after_a_limit(self):
+        """A page that a limit ended is not saved. It is made again once its job is forgotten, and not before."""
+        refusal = PageOutcome(refusal='Too large', limit='max_pairings')
+        for ended, status in (({'side_effect': ComputationTimeout(5)}, 503), ({'return_value': refusal}, 400)):
+            for url in (rulings_url('link=m3_1', 0), homology_url('link=m3_1', 2)):
+                with (self.subTest(url=url, status=status), app_config(COMPUTE_TIMEOUT=5),
+                      mock.patch.object(jobs, 'run_with_timeout', **ended) as run):
+                    self.app_page(url, status)
+                    self.app_page(url, status)
+                    self.assertEqual(run.call_count, 1)
+                    with mock.patch.object(jobs, 'FINISHED_JOB_SECONDS', -1):
+                        self.app_page(url, status)
+                    self.assertEqual(run.call_count, 2)
 
     def test_child_process(self):
         with app_config(COMPUTE_TIMEOUT=300):
@@ -454,7 +470,7 @@ class TestWaiting(PageTest):
             def asked():
                 return json.loads(self.client.get(progress).data)
             self.assertIn('>Stop</button>', html)
-            self.assertIn(f'data-when-stopped="Stopped. {NOTHING_SHOWN}"', html)
+            self.assertIn(f'data-when-stopped="Stopped. {NOT_NONE[kind]}"', html)
             self.assertIn(f'Still making the page with the {name}: 0 s so far (the limit is 60 s).', html)
             self.assertIn(f'<h1 class="wrap">{name[0].upper()}{name[1:]}</h1>', html)
             # Other addresses of the same page join, and the file leads to the page that waits
@@ -474,7 +490,7 @@ class TestWaiting(PageTest):
             self.assertEqual(asked(), {'computing': False, 'stopped': True})
             for address in (response.location, again, self.client.get(export).location):
                 html = self.app_page(address, 503)
-                self.assertIn(f'data-stopped>Stopped. {NOTHING_SHOWN}', html)
+                self.assertIn(f'data-stopped>Stopped. {NOT_NONE[kind]}', html)
                 for text in ('data-progress', 'http-equiv="refresh"'):
                     self.assertNotIn(text, html)
             self.assertEqual(len(started), 1)

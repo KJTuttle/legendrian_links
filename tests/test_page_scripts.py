@@ -102,8 +102,8 @@ class TestPageScripts(unittest.TestCase):
             stop.wait(60)
             raise jobs.ComputationStopped
 
-        for kind, query in (('rulings', 'link=m3_1&rulings=true&ruling_rho=0'),
-                            ('linearized', 'link=m3_1&coeff_mod=3')):
+        for kind, query, things in (('rulings', 'link=m3_1&rulings=true&ruling_rho=0', 'rulings'),
+                                    ('linearized', 'link=m3_1&coeff_mod=3', 'augmentations')):
             with (self.subTest(kind=kind), app_config(COMPUTE_WAIT=0, COMPUTE_TIMEOUT=60),
                   mock.patch.object(jobs, 'run_with_timeout', wait_for_stop)):
                 response = APP.test_client().get(f'/{kind}?{query}')
@@ -112,7 +112,7 @@ class TestPageScripts(unittest.TestCase):
                 self.run_node('waiting', response.get_data(as_text=True),
                               progress=f'/api/progress?page={kind}&{query}',
                               script=(STATIC / 'app.js').read_text(encoding='utf-8'),
-                              stopped='Stopped. This shows nothing about the link.')
+                              stopped=f'Stopped. This does not mean that there are no {things}.')
 
 
 if __name__ == '__main__':
