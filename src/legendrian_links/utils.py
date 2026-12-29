@@ -65,7 +65,8 @@ def component_units(t_values: Sequence[int] | None, n_components: int, coeff_mod
 
 
 class SweepLimitError(ValueError):
-    """Raised when a computation stops because of its size. It says nothing about the link. The limits are those of
+    """Raised when a computation stops because of its size. The computation then has no answer about the link, but the
+    message can give a number that was already found. The limits are those of
 
     - the sweep that finds augmentations (aug_sweep.py) and the one that builds the LCH differential
       (differential_sweep.py), before they go over it;

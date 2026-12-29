@@ -36,7 +36,7 @@ ROT_1 = 'n_strands=4&crossings=1,2,0,0,1,1'
 ONE_HANDLE = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2'
 GRID = 'grid_x=5,4,3,2,1&grid_o=2,1,5,4,3'
 FIFTEEN = f"n_strands=4&crossings={','.join('1' * 15)}"
-# What a page says when a limit or Stop ended it
+# What a page says when a limit or Stop ended it, unless the reason gives the number of augmentations
 NOT_NONE = {'rulings': 'This does not mean that there are no rulings.',
             'linearized': 'This does not mean that there are no augmentations.'}
 KINDS = ('rulings', 'linearized')
@@ -285,14 +285,16 @@ class TestRefused(PageTest):
 
     def refused(self, address, reason, title='', limit=None):
         """The page and the file are both refused with this reason, and nothing starts. With limit, the name of a Python
-        function or '', the link is too large."""
+        function or '', the link is too large. Only save_linearized_homology, whose reason gives the number of
+        augmentations, goes without the sentence of NOT_NONE."""
         kind, _, query = address.lstrip('/').partition('?')
         for start in ('/', '/export.'):
             with self.subTest(address=start + address):
                 html = unescape(self.app_page(f'{start}{kind}?{query}', 400))
                 self.assertIn(reason, html)
                 self.assertIn(f'<h1 class="wrap">{title}', html)
-                self.assertEqual(NOT_NONE[kind] in html, limit is not None)
+                self.assertEqual('This does not mean' in html, limit in ('', 'save_rulings'))
+                self.assertEqual(NOT_NONE[kind] in html, limit in ('', 'save_rulings'))
                 self.assertEqual('In Python, <code>' in html, bool(limit))
                 if limit:
                     self.assertIn(f'In Python, <code>{limit}</code> takes a larger <code>max_', html)

@@ -15,7 +15,8 @@
 <p class="note" role="status" data-stopped>Stopped. {{ not_none }} <a href="/{{ kind }}?{{ query }}">Start again</a></p>
 {% else %}
 <div class="error" role="alert"><p>{{ (state.error if state else error).rstrip('.') }}{{ ':' if choices else '.' }}
-  {%- if state %} {{ not_none }}{% if python_function %} In Python, <code>{{ python_function }}</code> takes a larger <code>{{ state.limit }}</code>.{% endif %}{% endif %}</p>
+  {#- The reason for max_augmentations gives the number of augmentations #}
+  {%- if state %}{% if state.limit != "max_augmentations" %} {{ not_none }}{% endif %}{% if python_function %} In Python, <code>{{ python_function }}</code> takes a larger <code>{{ state.limit }}</code>.{% endif %}{% endif %}</p>
   {{ choices_list(choices, naming_note) }}
 </div>
 {% endif %}
