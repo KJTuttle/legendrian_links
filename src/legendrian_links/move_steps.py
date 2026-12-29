@@ -48,6 +48,11 @@ braid. They have no moves of their own, except for making a grid smaller:
   column (grid_braid_columns).
 
 The numbers, the letters of each column and the smaller grid are checked before they are shown.
+
+A transverse stabilization. describe_stabilization, stabilization_page and save_stabilization do the same for a 'yes' of
+decide_stabilization, which is about one knot. The chain is drawn as above. One more step at its end takes the last
+strand with its one crossing sigma_n^(-1) away. It is the only step that raises sl, by 2, and it has a check of its own
+(_is_stabilization_removed) and a warning, since it is not a transverse isotopy.
 """
 from __future__ import annotations
 
@@ -93,10 +98,12 @@ from .plat_diagram import PlatDiagram
 from .transverse import (
     Braid,
     BraidMove,
+    StabilizationDecision,
     TransverseComparison,
     TransverseReason,
     _check_knot,
     _conjugated_by,
+    _negative_stabilization,
     check_braid_moves,
     compare_closed_3_braids,
     grid_braid_columns,
@@ -377,6 +384,13 @@ class BraidStabilization:
 
 
 @dataclass(frozen=True)
+class StabilizationRemoved:
+    """A transverse stabilization is undone: from B sigma_n^(-1) on n + 1 strands to a braid B on n = n_strands strands.
+    This changes the transverse knot, so it is never a step between two braids of the same one."""
+    n_strands: int
+
+
+@dataclass(frozen=True)
 class FlypeMove:
     """The flype from sigma_1^u sigma_2^v sigma_1^w sigma_2^e to sigma_1^w sigma_2^v sigma_1^u sigma_2^e, for the form
     (u, v, w, e)."""
@@ -384,7 +398,7 @@ class FlypeMove:
 
 
 GridMove = Shift | Exchange | Stabilization
-WordMove = Relation | Slide | Turn | Conjugation | Rewriting | BraidStabilization | FlypeMove
+WordMove = Relation | Slide | Turn | Conjugation | Rewriting | BraidStabilization | StabilizationRemoved | FlypeMove
 
 
 # ---- steps ----
@@ -648,6 +662,7 @@ def _grid_section(name: str, text: tuple[str, ...], start: GridPicture, links: S
 
 NG_THURSTON = 'Ng and Thurston, arXiv:0812.3665v2'
 BIRMAN_MENASCO = 'Birman and Menasco, arXiv:0802.1072v2'
+NG = 'Ng, arXiv:1010.0451v2'
 SUBSCRIPTS = str.maketrans('0123456789', '₀₁₂₃₄₅₆₇₈₉')
 
 
@@ -734,6 +749,11 @@ def _word_text(move: WordMove, noun: str) -> tuple[str, tuple[str, ...]]:
             return f"Add a strand with {letter}", (
                 f"Strand {n + 1} is added at the bottom, with one positive crossing {letter} at the end of the word.",
                 f"A positive stabilization keeps the transverse {noun} ({NG_THURSTON}, Proposition 4).")
+        case StabilizationRemoved(n):
+            letter = word_name((-n,))
+            return f"Remove the last strand with {letter}", (
+                f"Strand {n + 1} is used only in the last crossing {letter}, which is negative. Both are removed, and "
+                f"what is left is the smaller braid on {_counted(n, 'strand')}.",)
         case FlypeMove((u, v, w, e)):
             sign = 'positive' if e == 1 else 'negative'
             return f"A {sign} flype", (
@@ -979,6 +999,19 @@ def _flype_sections(start: BraidPicture, form: FlypeForm, first_by: Word, second
     return [*sections, Section('Flype', (), tuple(walk.steps)), *last], here
 
 
+def _stabilization_section(here: BraidPicture) -> tuple[Section, BraidPicture]:
+    """The section that takes the last strand with its one crossing sigma_n^(-1) from a braid B sigma_n^(-1), and the
+    picture of B."""
+    n = here.n_strands - 1
+    after = BraidPicture(n, here.word[:-1], here.components[:-1])
+    walk = _BraidWalk(here, 'knot')
+    walk.add(StabilizationRemoved(n), after, _places(len(here.word), 1), warning=(
+        f"This step is not a transverse isotopy. It undoes a transverse stabilization ({NG_THURSTON}, Proposition 3). "
+        f"So sl goes up by 2, from {_signed(here.braid.self_linking)} to {_signed(after.braid.self_linking)}. The knot "
+        f"type stays the same."))
+    return Section('The stabilization', (), tuple(walk.steps)), after
+
+
 # ---- checking the steps ----
 
 def _require(condition: bool, what: str) -> None:
@@ -1045,9 +1078,21 @@ def _is_grid_step(move: GridMove | WordMove, before: GridPicture, after: GridPic
     return False
 
 
+def _is_stabilization_removed(move: StabilizationRemoved, before: BraidPicture, after: BraidPicture) -> bool:
+    """Whether a step takes the last strand and the last letter sigma_n^(-1) from a braid B sigma_n^(-1), with B on n
+    strands, and sl goes up by 2."""
+    n = after.n_strands
+    return (move.n_strands == n == before.n_strands - 1 and before.word == (*after.word, -n)
+            and before.components == (*after.components, after.components[-1])
+            and before.marks == _places(len(before.word), 1) and not after.marks
+            and after.braid.self_linking == before.braid.self_linking + 2)
+
+
 def _is_braid_step(move: GridMove | WordMove, before: BraidPicture, after: BraidPicture) -> bool:
     """Whether a step on braids is right, with all numbers of its move, and the components go where it sends them.
-    Braids are compared by same_braid."""
+    Braids are compared by same_braid. All moves but StabilizationRemoved keep the self-linking numbers."""
+    if isinstance(move, StabilizationRemoved):
+        return _is_stabilization_removed(move, before, after)
     if (before.self_linking_numbers, before.linking_numbers) != (after.self_linking_numbers, after.linking_numbers):
         return False
     n, word = before.n_strands, before.word
@@ -1192,21 +1237,22 @@ def _check_columns(shown: ShownGrid, picture: BraidPicture, columns: Sequence[Wo
         f"the blocks {picture.marks} are not the letters {tuple(columns)} of the columns")
 
 
-def _plat_section(which: str, plat: PlatDiagram, grid: GridPicture) -> Section:
-    """The front of a plat, the front of its grid and the grid, with the same numbers at their crossings."""
+def _plat_section(name: str, plat: PlatDiagram, grid: GridPicture) -> Section:
+    """The front of a plat, the front of its grid and the grid, with the same numbers at their crossings. name is
+    'plat', or 'first plat' or 'second plat' if there are two diagrams."""
     flips = _flips(plat)
     made, numbers = plat_grid_with_crossings(plat.n_strands, plat.front_crossings, flips)
-    _require(made.to_xo() == (list(grid.X), list(grid.O)), f"{grid.grid} is not the grid of the {which} plat")
+    _require(made.to_xo() == (list(grid.X), list(grid.O)), f"{grid.grid} is not the grid of the {name}")
     picture = PlatPicture(plat.n_strands, tuple(plat.front_crossings))
     front, shown = ShownGrid(grid, 'front', numbers), ShownGrid(grid, 'grid', numbers)
     _check_numbers(picture, shown, flips)
-    return Section(f'The {which} plat as a grid', (
-        f"These are the {which} plat, the front of its grid, and the grid. "
+    return Section(f'The {name} as a grid', (
+        f"These are the {name}, the front of its grid, and the grid. "
         + ("A crossing has the same number in all three, counted from the left in the plat." if numbers else
            "They have no crossings."),
         f"The front of the grid is that of the plat, up to an isotopy of the plane that keeps it a front. So the knot "
         f"is the same ({OSZT}, proof of Proposition 4.4)."),
-        pictures=((f'The {which} plat', picture), ('The front of its grid', front), ('Its grid', shown)))
+        pictures=((f'The {name}', picture), ('The front of its grid', front), ('Its grid', shown)))
 
 
 def _check_smaller(grid: GridPicture, given: Braid) -> None:
@@ -1216,7 +1262,7 @@ def _check_smaller(grid: GridPicture, given: Braid) -> None:
              f"the steps end at {grid.grid}, whose braid is not {given}")
 
 
-def _smaller_section(which: str, start: GridPicture, given: Braid, next_name: int
+def _smaller_section(name: str, start: GridPicture, given: Braid, next_name: int
                      ) -> tuple[tuple[Section, ...], GridPicture, int]:
     """The steps from the grid of a plat to the smaller one from which transverse_pushoff reads the braid, the smaller
     grid with the names that it has after them, and the next name that is free. There is no section if the grid of the
@@ -1225,8 +1271,8 @@ def _smaller_section(which: str, start: GridPicture, given: Braid, next_name: in
     if not reduction.links:
         _check_smaller(start, given)
         return (), start, next_name
-    section, end, next_name = _grid_section(f'A smaller grid of the {which} plat', (
-        f"The program reads the braid from a smaller grid. These steps make the grid of the {which} plat smaller.",
+    section, end, next_name = _grid_section(f'A smaller grid of the {name}', (
+        f"The program reads the braid from a smaller grid. These steps make the grid of the {name} smaller.",
         f"Exchange moves and stabilizations of type I, done or undone, keep the Legendrian knot ({DYNNIKOV_SHASTIN}, "
         f"Theorem 4.1)."), start, reduction.links, reduction.grid, 'the smaller grid', 'I', next_name)
     _check_grid_section(section, start, end)
@@ -1234,8 +1280,9 @@ def _smaller_section(which: str, start: GridPicture, given: Braid, next_name: in
     return (section,), end, next_name
 
 
-def _braid_section(which: str, kind: str, grid: GridPicture, given: Braid, shortened: Braid) -> Section:
-    """The grid with split rows, and its braid with a block for each column that gives letters."""
+def _braid_section(name: str, grid: GridPicture, given: Braid, shortened: Braid, start: str) -> Section:
+    """The grid with split rows, and its braid with a block for each column that gives letters. start says what starts
+    at the shortened braid."""
     n_strands, columns = grid_braid_columns(grid.grid)
     marks, place = [], 1
     for column, word in enumerate(columns, 1):
@@ -1258,37 +1305,47 @@ def _braid_section(which: str, kind: str, grid: GridPicture, given: Braid, short
         f"This gives a braid, and its closure is the transverse pushoff of the knot ({NG_THURSTON}, Section 2.4). "
         f"{blocks}")
     if given != shortened:
-        text += (f"The comparison starts at a shorter braid, which has {_counted(shortened.n_strands, 'strand')} and "
+        text += (f"{start} at a shorter braid, which has {_counted(shortened.n_strands, 'strand')} and "
                  f"{_counted(len(shortened.word), 'crossing')}.",)
-    return Section(f'The braid of the {which} {kind}', text,
+    return Section(f'The braid of the {name}', text,
                    pictures=(('The grid with split rows', shown), ('Its braid', picture)))
 
 
 def _legendrian_origins(diagrams: tuple[Diagram, Diagram], grids: tuple[GridPicture, GridPicture]
                         ) -> tuple[Section, ...]:
     """The sections before the first move for Legendrian knots: each plat with its grid, as the first page shows it."""
-    return tuple(_plat_section(which, diagram, grid)
+    return tuple(_plat_section(f'{which} plat', diagram, grid)
                  for which, diagram, grid in zip(('first', 'second'), diagrams, grids, strict=True)
                  if isinstance(diagram, PlatDiagram))
 
 
+def _transverse_origin(which: str, diagram: Diagram, given: Braid, shortened: Braid, start: str, next_name: int
+                       ) -> tuple[list[Section], int]:
+    """The sections before the first move for one transverse knot: how a plat becomes a grid and this a smaller one, and
+    how a grid becomes a braid. There are none for a braid. Also the next name that is free. which is 'first ' or
+    'second ' if there are two diagrams, and otherwise empty. start says what starts at the shortened braid."""
+    if isinstance(diagram, Braid):
+        return [], next_name
+    name = which + _kind(diagram)
+    sections: list[Section] = []
+    grid = _drawn(knot_grid(diagram), next_name)
+    next_name += grid.size
+    if isinstance(diagram, PlatDiagram):
+        sections.append(_plat_section(name, diagram, grid))
+        smaller, grid, next_name = _smaller_section(name, grid, given, next_name)
+        sections += smaller
+    return [*sections, _braid_section(name, grid, given, shortened, start)], next_name
+
+
 def _transverse_origins(diagrams: tuple[Diagram, Diagram], given: tuple[Braid, Braid], shortened: tuple[Braid, Braid]
                         ) -> tuple[Section, ...]:
-    """The sections before the first move for transverse knots: how each plat becomes a grid and this a smaller one, and
-    how each grid becomes a braid. A diagram that is a braid has none. The edges of the second diagram have other names
+    """The sections before the first move for two transverse knots. The edges of the second diagram have other names
     than those of the first one."""
     sections: list[Section] = []
     next_name = 0
-    for which, diagram, braid, short in zip(('first', 'second'), diagrams, given, shortened, strict=True):
-        if isinstance(diagram, Braid):
-            continue
-        grid = _drawn(knot_grid(diagram), next_name)
-        next_name += grid.size
-        if isinstance(diagram, PlatDiagram):
-            sections.append(_plat_section(which, diagram, grid))
-            smaller, grid, next_name = _smaller_section(which, grid, braid, next_name)
-            sections += smaller
-        sections.append(_braid_section(which, _kind(diagram), grid, braid, short))
+    for which, diagram, braid, short in zip(('first ', 'second '), diagrams, given, shortened, strict=True):
+        new, next_name = _transverse_origin(which, diagram, braid, short, 'The comparison starts', next_name)
+        sections += new
     return tuple(sections)
 
 
@@ -1435,24 +1492,27 @@ def _on_strands(braid: Braid) -> str:
     return f"{word_name(braid.word)} on {_counted(braid.n_strands, 'strand')}"
 
 
-def _shortening_text(what: str, result: str, noun: str) -> str:
-    return (f" The program shortened {what} before it compared. {result}. Shortening keeps the transverse {noun}: it "
+def _shortening_text(what: str, result: str, noun: str, verb: str = 'compared') -> str:
+    return (f" The program shortened {what} before it {verb}. {result}. Shortening keeps the transverse {noun}: it "
             f"uses only relations of the braid group, conjugations and undone positive stabilizations ({NG_THURSTON}, "
             f"Proposition 4).")
 
 
-def _braid_origin(diagram: Diagram, given: Braid, shortened: Braid, which: str, noun: str) -> tuple[str, ...]:
-    """What the program did with a diagram before the steps start, with the word of its braid and the shortened one."""
+def _braid_origin(diagram: Diagram, given: Braid, shortened: Braid, which: str, noun: str, verb: str = 'compared'
+                  ) -> tuple[str, ...]:
+    """What the program did with a diagram before the steps start, with the word of its braid and the shortened one.
+    which is 'first ' or 'second ' if there are two diagrams, and otherwise empty."""
     if isinstance(diagram, Braid) and given == shortened:
         return ()
-    text = f"The {which} braid was given as {_on_strands(given)}."
+    text = f"The {which}braid was given as {_on_strands(given)}."
     if not isinstance(diagram, Braid):
         smaller = " The program turned it into a grid of the same Legendrian " + noun + " and made this smaller."
-        text = (f"The {which} diagram was given as a {_kind(diagram)}.{smaller if _kind(diagram) == 'plat' else ''} It "
+        text = (f"The {which}diagram was given as a {_kind(diagram)}.{smaller if _kind(diagram) == 'plat' else ''} It "
                 f"stands for its transverse pushoff, which is the closure of the braid {_on_strands(given)} "
                 f"({NG_THURSTON}, Section 2.4).")
     if given != shortened:
-        text += _shortening_text('this braid', f"The shortened braid, shown here, is {_on_strands(shortened)}", noun)
+        text += _shortening_text('this braid', f"The shortened braid, shown here, is {_on_strands(shortened)}", noun,
+                                 verb)
     return (text,)
 
 
@@ -1462,8 +1522,8 @@ def _braid_origins(diagrams: tuple[Diagram, Diagram], given: tuple[Braid, Braid]
     kind = _kind(diagrams[0])
     changed = [k for k in (0, 1) if given[k] != shortened[k]]
     if kind != _kind(diagrams[1]) or (kind == 'braid' and len(changed) < 2):
-        return (*_braid_origin(diagrams[0], given[0], shortened[0], 'first', noun),
-                *_braid_origin(diagrams[1], given[1], shortened[1], 'second', noun))
+        return (*_braid_origin(diagrams[0], given[0], shortened[0], 'first ', noun),
+                *_braid_origin(diagrams[1], given[1], shortened[1], 'second ', noun))
     text = f"The two braids were given as {_on_strands(given[0])} and as {_on_strands(given[1])}."
     if kind != 'braid':
         smaller = " The program turned each into a grid of the same Legendrian " + noun + " and made this smaller."
@@ -1557,6 +1617,79 @@ def _transverse_sections(first: Diagram, second: Diagram, comparison: Transverse
     before = () if is_link else _transverse_origins((first, second), (given[0], given[1]), braids)
     return (Section('The two braids', text, pictures=(('The first braid', start), ('The second braid', end))),
             *before, *sections)
+
+
+def _yes_text(knot: Diagram, given: Braid, result: StabilizationDecision, smaller: Braid) -> tuple[str, ...]:
+    """What the page of a transverse stabilization says before its pictures."""
+    n = smaller.n_strands
+    letter = word_name((-n,))
+    chain, keep = "The shortened braid is", ''
+    if result.moves:
+        chain = "The next steps lead from the shortened braid to"
+        keep = (f" They are conjugations and positive stabilizations, done or undone, which keep the transverse knot "
+                f"({NG_THURSTON}, Proposition 4).")
+    text = (*_braid_origin(knot, given, result.braid, '', 'knot', 'searched'),
+            f"{chain} a braid B {letter} on {n + 1} strands, where B is the smaller braid, on "
+            f"{_counted(n, 'strand')}.{keep} B {letter} is a negative stabilization of B. So its closure is the "
+            f"transverse stabilization of the closure of B ({NG_THURSTON}, Proposition 3; {NG}, proof of Proposition "
+            f"4.1).",
+            "The closure of B is one transverse knot with this stabilization. The answer does not say that it is the "
+            "only one.")
+    if isinstance(knot, Braid):
+        return text
+    return (*text, f"The answer is about the transverse pushoff. A positive Legendrian stabilization becomes the "
+            f"transverse stabilization, and a negative one does not change the pushoff ({NG_THURSTON}, Proposition 3 "
+            f"and p. 6). So the answer does not say that the Legendrian knot itself is a stabilization. The "
+            f"orientation counts: with the other one the answer can change.")
+
+
+def describe_stabilization(knot: Diagram, result: StabilizationDecision) -> tuple[Section, ...]:
+    """The moves behind a 'yes' of decide_stabilization, as sections of steps.
+
+    :param knot: the braid, grid or plat that was given to decide_stabilization, and result what it returned
+
+    - 'The braid' has no steps, but the pictures of the shortened braid and of the smaller braid B, and what the answer
+      rests on.
+    - For a grid or a plat the sections about what comes before the first move are next, as in describe_steps.
+    - There is one section for each move of the chain from the shortened braid to B sigma_n^(-1). A chain without moves
+      has none.
+    - 'The stabilization' has one step, which removes the last strand with its crossing sigma_n^(-1). It is not a
+      transverse isotopy, and its warning says so. No other step has a warning.
+
+    The shortened braid of the knot must be the one in the result, and check_braid_moves checks the chain again. Then
+    each step is checked, as in describe_steps.
+
+    Raises TypeError for objects of another type, and ValueError for 'no' and 'undecided', which have no moves, for a
+    link, with 1-handles, and if the result does not belong to the knot.
+
+    >>> from legendrian_links.transverse import decide_stabilization
+    >>> knot = Braid(4, (1, 1, -2, -3, 1))
+    >>> sections = describe_stabilization(knot, decide_stabilization(knot))
+    >>> [(section.name, len(section.steps)) for section in sections]
+    [('The braid', 0), ('Conjugation', 1), ('The stabilization', 1)]
+    >>> sections[-1].steps[0].title
+    'Remove the last strand with σ₃⁻¹'
+    """
+    if not isinstance(result, StabilizationDecision):
+        raise TypeError(f"Expected the answer of decide_stabilization, not {type(result).__name__}")
+    if result.verdict != 'yes':
+        raise _no_moves(result.verdict, result.reason.value)
+    given = knot if isinstance(knot, Braid) else transverse_pushoff(knot)
+    _check_knot(given)
+    braid, smaller, moves = given.shortened(), result.smaller, result.moves
+    if (smaller is None or moves is None or result.braid != braid
+            or not check_braid_moves(braid, _negative_stabilization(smaller), moves)):
+        raise ValueError("The result does not belong to the knot: its certificate is not right for it")
+    start = BraidPicture(braid.n_strands, braid.word, braid.strand_components)
+    sections, here = _chain_sections(start, moves, _negative_stabilization(smaller), 'knot')
+    last, end = _stabilization_section(here)
+    sections.append(last)
+    for way in ([section.steps for section in sections], [section.main or section.steps for section in sections]):
+        _check_steps([step for steps in way for step in steps], start, end)
+    _require(end.braid == smaller, "the steps do not end at the smaller braid")
+    before, _ = _transverse_origin('', knot, given, braid, 'The steps start', 0)
+    return (Section('The braid', _yes_text(knot, given, result, smaller),
+                    pictures=(('The shortened braid', start), ('The smaller braid', end))), *before, *sections)
 
 
 # ---- all steps of an answer ----
@@ -1749,3 +1882,46 @@ def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
     ('steps.html', '<!DOCTYPE html>')
     """
     return write_page(path, steps_page(first, second, comparison, title=title), overwrite)
+
+
+def stabilization_page(knot: Diagram, result: StabilizationDecision, *, title: str | None = None) -> str:
+    """The page that save_stabilization writes, as a string of HTML. The parameters are those of save_stabilization, and
+    it raises what describe_stabilization raises.
+
+    >>> from legendrian_links.transverse import decide_stabilization
+    >>> knot = Braid(4, (1, 1, -2, -3, 1))
+    >>> stabilization_page(knot, decide_stabilization(knot))[:15]
+    '<!DOCTYPE html>'
+    """
+    check_title(title)
+    sections = describe_stabilization(knot, result)
+    answer = ("The answer is 'yes': the transverse knot is a transverse stabilization. The program checked every step "
+              "before it wrote this page.")
+    return _page('A transverse stabilization' if title is None else title, answer, sections)
+
+
+def save_stabilization(path: str | os.PathLike[str], knot: Diagram, result: StabilizationDecision, *,
+                       title: str | None = None, overwrite: bool = False) -> Path:
+    """Write the moves behind a 'yes' of decide_stabilization as one HTML file, which a browser shows step by step.
+    Returns the path.
+
+    The page has the steps of describe_stabilization, with a picture before and after each one. The certificate of the
+    answer and every step are checked before the file is written. The file needs no network.
+
+    :param knot: the braid, grid or plat that was given to decide_stabilization, and result what it returned
+    :param title: the title of the page. Without it the page gets one that fits the answer
+    :param overwrite: whether a file that is there already may be replaced
+
+    Raises what describe_stabilization raises: TypeError for objects of another type, and ValueError for 'no' and
+    'undecided', which have no moves, and if the result does not belong to the knot. Raises FileExistsError if the file
+    is there and overwrite is False. In all these cases nothing is written.
+
+    >>> import tempfile
+    >>> from legendrian_links.transverse import decide_stabilization
+    >>> knot = Braid(4, (1, 1, -2, -3, 1))
+    >>> with tempfile.TemporaryDirectory() as folder:
+    ...     path = save_stabilization(Path(folder) / 'steps.html', knot, decide_stabilization(knot))
+    ...     path.name, path.read_text(encoding='utf-8')[:15]
+    ('steps.html', '<!DOCTYPE html>')
+    """
+    return write_page(path, stabilization_page(knot, result, title=title), overwrite)

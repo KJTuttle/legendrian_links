@@ -1,5 +1,5 @@
-// The page that save_steps in move_steps.py writes: its buttons, its settings, and the gaps at the crossings, which are
-// read from the drawn paths and compared with the words and the grids.
+// The pages that save_steps and save_stabilization in move_steps.py write: their buttons, their settings, and the gaps
+// at the crossings, which are read from the drawn paths and compared with the words and the grids.
 import assert from 'node:assert/strict';
 import {byId, checkCrossing, data, near, piecesOf, set, tick} from './saved_page.mjs';
 
