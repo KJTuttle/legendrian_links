@@ -5,8 +5,9 @@ with no server. From the root of the project:
     $ python3 -m http.server --directory _site
 
 It needs the Python version Pyodide has (3.14), since it compiles the packages so that they load faster, and nothing
-installed. The site holds index.html and worker.js, Pyodide itself, licenses.txt, and one bundle with this package and
-the packages it needs. Every download has a fixed version and is checked against a fixed SHA hash.
+installed. The site holds index.html and worker.js, Pyodide itself, licenses.txt, one bundle with this package and the
+packages it needs, and the live pages of docs/in_action.md. Every download has a fixed version and is checked against a
+fixed SHA hash.
 
 .github/workflows/browser.yml runs this and publishes the site with GitHub Pages."""
 from __future__ import annotations
@@ -141,11 +142,13 @@ def build(site: Path) -> None:
     packages = fetch_pyodide(site / 'pyodide')
     for name in ('index.html', 'worker.js', 'start.py'):
         shutil.copy(HERE / name, site)
+    # The live pages of docs/in_action.md
+    shutil.copytree(ROOT / 'docs' / 'in_action', site / 'in_action', ignore=shutil.ignore_patterns('*.png'))
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary)
         fetch_packages(packages, folder)
         (site / 'licenses.txt').write_text(collect_licenses(folder))
-        # The screenshots are for the README
+        # The screenshots are for the documentation
         shutil.copytree(ROOT / 'src' / 'legendrian_links', folder / 'legendrian_links',
                         ignore=shutil.ignore_patterns('__pycache__', '*.png'))
         for name in ('app_bridge.py', 'bridge.js'):
