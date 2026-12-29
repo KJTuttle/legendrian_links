@@ -40,10 +40,6 @@ def plat_dga(pd, p, m=0, t_values=None, shifts=None):
     return pd.lch_dga_with_shifts(shifts, t_values, m, lazy_augs=True)
 
 
-def as_dict(expression):
-    return dict(sympy.expand(expression).as_coefficients_dict())
-
-
 class TestSmallExamples(unittest.TestCase):
 
     def test_one_step(self):
