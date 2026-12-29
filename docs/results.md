@@ -44,9 +44,8 @@ m the atlas lists and every divisor of 2|r|), the LCH DGA (t = −1) graded mod 
 
 - **Augmentation counts** against the ruling polynomials, by Ng–Sabloff and Henry–Rutherford,
   #Aug_m(F_q) = q^c R^m(q^{1/2} − q^{−1/2}): 418 exact checks and 66 checks at q = 2 and 3, all pass.
-- **Linearized homology** over Z/2 (the set of Poincaré polynomials) equals the atlas's on every row. For 30 rows
-  at m = 1 (2 million to 970 million augmentations) only part of the augmentations were used; the polynomials found
-  are exactly the atlas list on all 30.
+- **Linearized homology** over Z/2 (the set of Poincaré polynomials) equals the atlas's on every row, from all
+  augmentations (up to 970 million for one row).
 - 434 of 436 rows match, none disagree. Unfinished: 15n41185-1 over Z/3 at m = 0 and m = 2 (the augmentation search
   ran out of 4.5 GB of memory after 1 hour 45 minutes). Its Z/2 counts and linearized homology match.
 
@@ -60,14 +59,15 @@ Their grid rows count from the bottom, so a grid is read as `X[::-1], O[::-1]`; 
 (`tests/test_petkova_atlas.py` checks this, and checks tb, r and the Jones polynomial of every diagram).
 
 For each diagram and each grading m (0, 1, 2 and every divisor of 2|r|): the number of m-graded augmentations over
-Z/2 and the set of linearized homology polynomials. Every (diagram, m) finished. When there were more than 50,000
-augmentations, the polynomials of this run come from a 30-second random sample, so the list is a lower bound; this
-happened for 2,352 of the m = 1 runs, 23 of the m = 2 runs and 14 of the m = 0 runs. The largest m = 1 run is G2436
-(13n1692), with 2,542,620,639,232 augmentations. Exact m = 1 lists now exist for 2,252 of the 2,352 grids sampled at
-m = 1; G2436 is not one of them.
+Z/2 and the set of linearized homology polynomials. Every (diagram, m) finished, and every list is complete: it comes
+from all augmentations. The most are those of G2436 (13n1692) at m = 1, 2,542,620,639,232. Such numbers are within reach
+because pairs of generators are cancelled first
+([Cancelling generators first](linearized_homology.md#cancelling-generators-first)).
 
-- **Check:** pairs that Petkova–Schwartz list as each other's Legendrian mirror, reverse or mirror-reverse must have
+- **Symmetries:** pairs that Petkova–Schwartz list as each other's Legendrian mirror, reverse or mirror-reverse must have
   the same normalized counts and linearized homology. All 6,014 pairs agree.
+- **Ruling polynomials:** every count is q^c R^m(q^{1/2} − q^{−1/2}) at q = 2 for the diagram's own m-graded ruling
+  polynomial, as Ng–Sabloff and Henry–Rutherford predict. For m = 0 and odd m the power of q is checked too.
 - Tests: `tests/test_petkova_lch.py` checks 11 diagrams, one or two per crossing group, against the full run
   (2 are marked slow).
 
@@ -125,15 +125,14 @@ separate none of the pairs in a group. The 7,700 pairs of grids in the same grou
 |---|---|
 | 609 | proven to be different Legendrians |
 | 1,788 | related by the symmetries Petkova–Schwartz list |
-| 4,846 | complete and equal counts and linearized homology |
-| 370 | some linearized homology list is still sampled: for 366 an m = 1 list, for the other 4 only an m = 0 or m = 2 list |
+| 5,216 | equal counts and linearized homology at every grading, from complete lists |
 | 87 | neither grid has augmentations |
 
 - **Counts and linearized homology** prove 605 of the 609 pairs different.
 - **Bilinearized homology** proves the other 4, among the m14n21069 grids with tb 1 and r 0: G1717 and G1718 differ
   from G1719 and G1720 in the set of Z-graded bilinearized polynomials over F_2, a Legendrian invariant by Bourgeois
   and Chantraine ([arXiv:1210.7367](https://arxiv.org/abs/1210.7367), Theorem 1.1).
-- **No more pairs** were separated by the exact m = 1 lists or by counts over Z/3 at m = 0 and m ≥ 3.
+- **No more pairs** were separated by the complete m = 1 lists or by counts over Z/3 at m = 0 and m ≥ 3.
 
 Equal invariants do not show that two grids are the same Legendrian.
 
