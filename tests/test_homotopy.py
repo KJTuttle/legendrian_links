@@ -7,6 +7,7 @@ import itertools
 import random
 import unittest
 from collections import Counter
+from unittest import mock
 
 import pytest
 import sympy
@@ -480,6 +481,51 @@ class TestClassCounts(unittest.TestCase):
         pd.lch_dga.set_augmentations(decompress=False)
         self.assertEqual(homotopy.homotopy_class_counts(pd.lch_dga), expected)
         self.assertIsNone(pd.lch_dga.augmentations)
+
+    def counts_without_recounting(self, dga):
+        """homotopy_class_counts, where computing a linearized polynomial again raises an error."""
+        with mock.patch.object(algebra.DGA, 'linearized_poincare_counts', side_effect=AssertionError), \
+                mock.patch.object(algebra.DGA, 'bilin_poincare_poly', side_effect=AssertionError):
+            return homotopy.homotopy_class_counts(dga)
+
+    def test_polynomials_that_are_there(self):
+        """The same counts from the polynomials in bilin_polys, which are then not computed again."""
+        for name, plat, p, _, expected in CLASS_COUNTS:
+            with self.subTest(name=name, p=p):
+                dga = lch_dga(*plat, p)
+                dga.lin_only = True
+                dga.set_all_bilin()
+                self.assertEqual(self.counts_without_recounting(dga),
+                                 {sympy.sympify(poly): n for poly, n in expected.items()})
+
+    def test_polynomials_of_a_shortened_list(self):
+        """A list of augmentations that somebody shortens still has polynomials for every augmentation, and is not
+        counted: over F_3 this is refused, and over F_2 the compressed augmentations give the full counts."""
+        for p in (2, 3):
+            dga = lch_dga(*M8_21, p)
+            dga.set_all_bilin()
+            expected = homotopy.homotopy_class_counts(dga)
+            dga.augmentations = dga.augmentations[:-1]
+            self.assertTrue(dga.has_all_polynomials())
+            if p == 2:
+                self.assertEqual(homotopy.homotopy_class_counts(dga), expected)
+            else:
+                with self.assertRaisesRegex(ValueError, 'needs all the augmentations'):
+                    homotopy.homotopy_class_counts(dga)
+
+    def test_polynomials_that_are_not_counted(self):
+        """Polynomials of some pairs only, and those of an old pickle, which does not say what they are, are computed
+        again."""
+        for p in (2, 3):
+            expected = homotopy.homotopy_class_counts(lch_dga(*M8_21, p))
+            dga = lch_dga(*M8_21, p)
+            dga.set_all_bilin()
+            del dga.bilin_polys[0, 0]
+            self.assertEqual(homotopy.homotopy_class_counts(dga), expected)
+            dga.set_all_bilin()
+            dga.bilin_polys = dict.fromkeys(dga.bilin_polys, sympy.Integer(0))
+            dga.pickle_format = 1
+            self.assertEqual(homotopy.homotopy_class_counts(dga), expected)
 
     def test_nonzero_rotation_number(self):
         """A knot with rot -2 has no Z-graded augmentations."""

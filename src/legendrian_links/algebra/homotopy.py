@@ -308,6 +308,35 @@ def _check_class_count_data(dga: DGA) -> None:
                          "sequence: use a DGA without spec_poly")
 
 
+def _has_linearized_polynomials(dga: DGA) -> bool:
+    """Whether dga.bilin_polys holds the linearized Poincare polynomial of every augmentation of dga, at (i, i). Not
+    when they are those of a spectral sequence, and not after a pickle too old to say whether they are, or whether they
+    belong to its list (DGA.from_pickle)."""
+    if dga.spec_poly or (dga.pickle_format is not None and dga.pickle_format < 2) or not dga.has_all_augmentations():
+        return False
+    assert dga.augmentations is not None
+    polys = dga.bilin_polys or {}
+    return all((i, i) in polys for i in range(len(dga.augmentations)))
+
+
+def linearized_counts(dga: DGA) -> dict[Expr, int]:
+    """{linearized Poincare polynomial: number of augmentations with it}, over all augmentations of dga.
+
+    The polynomials in dga.bilin_polys are counted when they are there for every augmentation. Otherwise, over F_2 with
+    compressed augmentations, DGA.linearized_poincare_counts counts the augmentations without expanding them, and the
+    count is the full one also with aug_fill_na. In all other cases dga.augmentations must list all of them, and
+    ValueError is raised if it does not."""
+    if _has_linearized_polynomials(dga):
+        assert dga.augmentations is not None
+        return dict(Counter(dga.bilin_polys[i, i] for i in range(len(dga.augmentations))))
+    if dga.coeff_mod == 2 and dga.augmentations_compressed is not None:
+        return dga.linearized_poincare_counts()
+    if dga.augmentations is not None and dga.has_all_augmentations():
+        return dict(Counter(dga.bilin_poincare_poly(aug, aug) for aug in dga.augmentations))
+    raise ValueError("homotopy_class_counts needs all the augmentations: call set_augmentations first, without "
+                     "aug_fill_na or fill_na (over F_2 the compressed ones are enough)")
+
+
 def homotopy_class_counts(dga: DGA) -> dict[Expr, int]:
     """{linearized Poincare polynomial: number of homotopy classes of augmentations with it}, for the Z-graded LCH DGA
     of a knot in R^3 with one base point, without grouping the augmentations into classes. A DGA does not know where it
@@ -320,22 +349,14 @@ def homotopy_class_counts(dga: DGA) -> dict[Expr, int]:
     (rank_to_degree_minus_one). So the number of classes with a polynomial is the number of augmentations with it
     divided by q^rho.
 
-    Over F_2 with compressed augmentations, DGA.linearized_poincare_counts counts the augmentations without expanding
-    them, and the count is the full one also with aug_fill_na. Otherwise dga.augmentations must list all of them.
+    linearized_counts counts the augmentations, and says when they need not be expanded.
 
     Raises ValueError for a commutative DGA, coefficients Z, grading_mod other than 0, a number of base points other
     than one, homology_max_degree, spec_poly and an incomplete list of augmentations, and ArithmeticError if a number of
     augmentations is not a multiple of the size of its classes."""
     _check_class_count_data(dga)
-    if dga.coeff_mod == 2 and dga.augmentations_compressed is not None:
-        n_augs = dga.linearized_poincare_counts()
-    elif dga.augmentations is not None and dga.has_all_augmentations():
-        n_augs = Counter(dga.bilin_poincare_poly(aug, aug) for aug in dga.augmentations)
-    else:
-        raise ValueError("homotopy_class_counts needs all the augmentations: call set_augmentations first, without "
-                         "aug_fill_na or fill_na (over F_2 the compressed ones are enough)")
     counts: dict[Expr, int] = {}
-    for poly, n in n_augs.items():
+    for poly, n in linearized_counts(dga).items():
         size = dga.coeff_mod ** rank_to_degree_minus_one(dga.gradings.values(), homology_dimensions(poly))
         counts[poly], remainder = divmod(n, size)
         if remainder:
