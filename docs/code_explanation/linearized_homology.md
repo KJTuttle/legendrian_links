@@ -147,6 +147,79 @@ The tests check that it gives the same polynomials as `bilin_poincare_poly`.
 The [trefoil walkthrough](../trefoil_walkthrough.md) (step 11) goes through the matrices for the trefoil, and shows a pair of
 augmentations whose bilinearized homology differs from both linearized ones.
 
+#### Cancelling generators of the DGA first
+
+`DGA.destabilized()` cancels pairs of generators of the DGA before its augmentations are counted. This is Chekanov's
+destabilization, in `algebra/destabilize.py`. The counts for the whole DGA are those for the smaller one times a power
+of $`p`$. [Cancelling generators first](../linearized_homology.md#cancelling-generators-first) shows how to use it.
+
+This is not the cancelling of the next part. There one augmentation is fixed, and pairs of generators of its linearized
+complex cancel. Here generators of the DGA cancel, before any augmentation is known.
+
+**One step.** Let $`p`$ be `coeff_mod` and $`m`$ be `grading_mod`. "Degree 0" means 0 mod $`m`$, and 0 itself if
+$`m = 0`$. Take generators $`a`$ and $`b`$ with
+
+```math
+\partial a = u b + v, \qquad u \not\equiv 0 \pmod p,
+```
+
+where $`v`$ is the rest of $`\partial a`$. Suppose that the generators can be put in an order in which every
+$`\partial g`$ has only letters before $`g`$, and $`v`$ has only letters before $`b`$. Then $`a`$ goes to 0 and $`b`$ to
+$`-u^{-1} v`$: in every other $`\partial g`$, each word with an $`a`$ is dropped, and every $`b`$ is replaced in its
+place. There are no other signs, because $`b`$ and $`v`$ have the same degree. The code repeats this for as long as it
+can.
+
+**Why it is allowed.** Replace $`a`$ by $`u^{-1} a`$. This is an isomorphism of DGAs, and now
+$`\partial a = b + u^{-1} v`$. This is the case of Move III: the DGA is then tame isomorphic to the smaller one with two
+more generators $`e_1`$ and $`e_2`$, where $`\vert e_1 \vert = \vert a \vert`$, $`\partial e_1 = e_2`$ and
+$`\partial e_2 = 0`$. Over $`\mathbb{Z}/2`$ this is in Chekanov
+([arXiv:math/9709233](https://arxiv.org/abs/math/9709233), pp. 23–24), and with signs in Etnyre, Ng and Sabloff
+([arXiv:math/0101145](https://arxiv.org/abs/math/0101145), Section 6.3, pp. 14–15).
+
+**Why the order is needed.** The proof in these papers builds the isomorphism one generator at a time, from the lowest
+to the highest. There the order is the one by height. Here it is enough that no generator leads to itself when one goes
+from each $`g`$ to the letters of $`\partial g`$, and that no letter of $`v`$ is $`b`$ or leads to $`b`$. In the smaller
+DGA again no generator leads to itself, so the step can be repeated.
+
+**The number of augmentations.** An augmentation of the smaller DGA with $`e_1`$ and $`e_2`$ added is 0 on
+$`e_2 = \partial e_1`$. Its value on $`e_1`$ depends on the degree of $`a`$:
+
+- If this degree is 0 mod $`m`$, the value is free. So the pair multiplies the number of augmentations by $`p`$. In the
+  whole DGA, the value of $`a`$ is free and that of $`b`$ is forced.
+- Otherwise the value is 0, as on every generator whose degree is not 0. So the pair does not change the number.
+
+With $`k`$ pairs of the first kind, the whole DGA has $`p^k`$ times as many augmentations as the smaller one. This
+$`p^k`$ is `multiplier`. For $`\mathbb{Z}/2`$ this is in Ng and Sabloff
+([arXiv:math/0503168](https://arxiv.org/abs/math/0503168), p. 3).
+
+**The linearized homology.** The isomorphism takes the augmentations and their linearized complexes to each other. The
+pair $`e_1 \to e_2`$ adds a summand without homology (Chekanov, Lemmas 4.1 and 4.4, pp. 10–11, over $`\mathbb{Z}/2`$).
+So the homology does not change, and the number of augmentations with a given Poincaré polynomial is also $`p^k`$ times
+that for the smaller DGA.
+
+**Pairs that stay.** Replacing $`b`$ can make the differentials longer. A pair that would make them too long stays
+(`max_terms` of `destabilize.destabilize`). Cancelling fewer pairs never changes the answer.
+
+**An example by hand.** Take $`p = 5`$, with $`x, y, b`$ of degree 0, $`a, s, z`$ of degree 1 and $`w`$ of degree 2. Let
+
+```math
+\begin{aligned}
+\partial a &= 2b + xy + 1, & \partial s &= x, \\
+\partial z &= bxb, & \partial w &= 2bs + xys + s - ax,
+\end{aligned}
+```
+
+and let the other differentials be 0.
+
+1. Cancel $`(a, b)`$. Here $`u = 2`$ and $`-u^{-1} = 2`$ mod 5, so $`b`$ goes to $`2(xy + 1) = 2 + 2xy`$. Then
+   $`\partial z = 4x + 4xxy + 4xyx + 4xyxxy`$. In $`\partial w`$ the word $`ax`$ is dropped and $`2bs`$ becomes
+   $`4s + 4xys`$, so $`\partial w = 5s + 5xys = 0`$.
+2. Cancel $`(s, x)`$. Now $`x`$ goes to 0, so $`\partial z = 0`$.
+
+This leaves $`y, z, w`$ with $`\partial = 0`$. With `grading_mod` 1 every degree is 0 mod 1. So $`y, z, w`$ can have any
+values, which gives $`5^3 = 125`$ augmentations, and each of the two pairs multiplies by 5. The whole DGA has
+$`25 \cdot 125 = 3125`$ augmentations. The code cancels $`(s, x)`$ first and then $`(a, b)`$, with the same result.
+
 #### Cancelling pairs, and the page that shows it
 
 `linearized_homology_page` in `linearized_pages.py` makes an HTML page of the linearized homology of a plat in

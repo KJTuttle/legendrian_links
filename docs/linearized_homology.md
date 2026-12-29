@@ -45,6 +45,36 @@ You can also give one augmentation, as `{number of a chord: value}`. A chord tha
 - **Only $\mathbb{Z}/2$** for now, since it stores one bit per augmentation. $\mathbb{Z}/p$ is on the [to do list](to_do.md).
 - For its use on a large atlas, see [Results](results.md#petkovaschwartz-atlas).
 
+### Cancelling generators first
+
+`linearized_poincare_counts(destabilize=True)` gives the same dict, and is often much faster for a large DGA. It first makes the DGA smaller with `DGA.destabilized()`, which cancels pairs of generators (Chekanov's destabilization):
+
+```pycon
+>>> import legendrian_links as ll
+>>> pd = ll.PlatDiagram(n_strands=6, front_crossings=[1, 2, 3, 4, 2, 4, 3, 3, 2, 4, 0, 2, 4, 3, 2, 2, 2, 1])
+>>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
+>>> dga = pd.lch_dga_with_shifts(grading_mod=1, lazy_augs=True)
+>>> small = dga.destabilized()
+>>> len(dga.gradings), len(small.dga.gradings), small.multiplier, small.count_augmentations()
+(21, 17, 4, 20992)
+>>> dga.linearized_poincare_counts(destabilize=True)
+{5: 15872, 9: 5120}
+```
+
+Here two pairs cancel, so 17 of the 21 generators are left. The whole DGA has 4 times as many augmentations as the smaller one.
+
+- **What `destabilized()` returns:** `dga` is the smaller DGA, and `pairs` has the pairs in the order in which they were cancelled. `count_augmentations()` is the number of augmentations of the whole DGA: `multiplier` times that of the smaller one. The result is computed once.
+- **Coefficients:** the counts of linearized homology are over $\mathbb{Z}/2$ only, with or without the option. `count_augmentations()` works over $\mathbb{F}_p$ for every prime p.
+- **Only counts:** the augmentations of the smaller DGA are not a list of those of the whole DGA. The list, bilinearized homology and homotopy classes still need the whole DGA.
+- **What is refused:** `ValueError` for
+  - a `coeff_mod` that is 0 or not a prime;
+  - a commutative DGA, such as the [PDA](planar_diagram_algebra.md) by default;
+  - 1-handles;
+  - a DGA over $\mathbb{Z}/2$ in which the square of the differential is not 0;
+  - a grading that the differential does not respect once the `t_j` have their values, as for `grading_mod=0` when the rotation number is not 0.
+
+[How it works](code_explanation/linearized_homology.md#cancelling-generators-of-the-dga-first) says why the counts are right.
+
 ## Torsion over the integers
 
 For a Legendrian knot in $\mathbb{R}^3$ with rotation number 0, `algebra/integral.py` computes the linearized and bilinearized homology over $\mathbb{Z}$, where it can have torsion ([how it works, section 7.5](code_explanation/linearized_homology.md#75-homology-over-the-integers-and-its-torsion)). An example is the knot $m(8_{21})$ of [Lipshitz and Ng](https://arxiv.org/abs/2308.13482) (arXiv:2308.13482v2, Section 2.2.1). For $n \neq 0$, their augmentation $\varepsilon_n$ has the homology $\mathbb{Z}$ in degree 1, $\mathbb{Z}^2 \oplus \mathbb{Z}/n$ in degree 0 and $\mathbb{Z}/n$ in degree $-1$. Here is $n = 3$:

@@ -83,7 +83,7 @@ In the web interface, add `surgery_ch=True`, as in `http://127.0.0.1:5000/?n_str
 - **Rule.** When a generator `a` has `d a = ±b + v`, with `v` containing neither `a` nor `b` and `d b` not containing `a`, the pair is removed: `a` is set to 0 and `b` replaced by `∓v` everywhere (Chekanov's destabilization). The result is quasi-isomorphic, so the homology of $LH^{\mathrm{cyc}}$ is unchanged. A pair stays when the DGA without it would have no action weights.
 - **Order.** Heaviest pairs first, then by name, so the output is deterministic.
 - **Weights.** Substituting can make words heavier, so weights are carried over from the original DGA and raised where needed. `weights_kept` says whether they changed.
-- **Warning.** Do not use the cancelled DGA for augmentations or bilinearized homology.
+- **Warning.** Do not use the cancelled DGA for augmentations or bilinearized homology. To count augmentations of a diagram without 1-handles, use `DGA.destabilized()` of the LCH DGA, which keeps the multiplier that the count needs ([Cancelling generators first](linearized_homology.md#cancelling-generators-first)).
 
 Related tools:
 
