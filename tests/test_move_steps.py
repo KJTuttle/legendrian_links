@@ -102,12 +102,12 @@ KNOT_9_42 = diagram(DS_GRIDS['9_42 R'])
 REVERSE_9_42 = diagram(DS_GRIDS['9_42 R'][::-1])
 FIGURE_EIGHT_PLATS = [ll.PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], orientation_flips=[flip], lazy_disks=True)
                       for flip in (False, True)]
-# The two plats of the README, a knot of type 9_42 and its Legendrian mirror (DS, Proposition 7.1)
+# The two plats of docs/comparing_knots.md, a knot of type 9_42 and its Legendrian mirror (DS, Proposition 7.1)
 README_PLATS = [ll.PlatDiagram(8, crossings, lazy_disks=True) for crossings in (
     [1, 2, 3, 4, 2, 3, 5, 6, 0, 4, 1, 3, 0, 6, 4, 1, 0, 6, 5, 3, 2, 4, 3, 2, 1],
     [1, 2, 3, 4, 5, 6, 4, 5, 6, 2, 5, 3, 6, 0, 5, 2, 6, 5, 4, 6, 5, 4, 3, 2, 1])]
 
-# The braid and the grid of type 9_44 of the README (Ng, arXiv:1010.0451v2, p. 31)
+# The braid and the grid of type 9_44 of docs/transverse.md (Ng, arXiv:1010.0451v2, p. 31)
 BRAID_9_44 = Braid(4, (-3, 1, 2, -3, -2, 3, 1, -2, -3))
 GRID_9_44 = GridDiagram.from_xo([5, 8, 9, 2, 6, 1, 7, 4, 3], [9, 1, 4, 7, 8, 5, 3, 2, 6])
 # The first pair of Table III of Birman and Menasco, arXiv:0802.1072v2
@@ -615,7 +615,7 @@ class BraidChecks(unittest.TestCase):
 class TestBraidSteps(BraidChecks):
 
     def test_9_44(self):
-        """The braid and the grid of the README, which are not conjugate (Ng, p. 31)."""
+        """The braid and the grid of docs/transverse.md, which are not conjugate (Ng, p. 31)."""
         comparison = compare_transverse_knots(BRAID_9_44, GRID_9_44)
         sections = without_origins(describe_steps(BRAID_9_44, GRID_9_44, comparison))
         self.check_sections(BRAID_9_44, transverse_pushoff(GRID_9_44), sections)

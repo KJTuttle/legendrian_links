@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 SURGERY_DESCRIPTION = """Bounds on the contact homology of the contact (-1)-surgery on a Legendrian link.
 
 Prints the table from compute_surgery_ch and writes the full result as JSON. With --sh it computes symplectic
-homology instead (compute_symplectic_homology), which also works with 1-handles (--strands-per-handle). See the
-"Surgery contact homology" section of the README for what is computed and its limits."""
+homology instead (compute_symplectic_homology), which also works with 1-handles (--strands-per-handle). See
+docs/surgery.md for what is computed and its limits."""
 
 ATLAS_SCAN_DESCRIPTION = """Linearized polynomials of atlas links over a range of relative gradings of their two
 components.

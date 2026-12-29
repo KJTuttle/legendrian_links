@@ -662,8 +662,8 @@ search over the integers is in [section 7.5 of the code explanation](code_explan
 wrong at `t = 1`.
 
 **Links.** By default the code only looks at `t_j = -1` for every component, but an augmentation of a link may
-send each `t_j` to another unit. `set_lch(t_values='all')` finds the others. See the README's
-[Values of t used for augmentations](../README.md#values-of-t-used-for-augmentations).
+send each `t_j` to another unit. `set_lch(t_values='all')` finds the others. See
+[Values of t used for augmentations](conventions.md#values-of-t-used-for-augmentations).
 
 **Reducing mod p.** `Differential` also reduces every coefficient mod `p` (`Differential._reduce_mod`). Compare
 $`\mathbb{Z}`$, $`\mathbb{Z}/2`$ and $`\mathbb{Z}/3`$ (here `pd.lch_generators[3]` is `{4}`):

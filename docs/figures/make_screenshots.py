@@ -1,4 +1,4 @@
-"""Renders the web app's pages shown in the README as PNG pictures, without a browser.
+"""Renders the web app's pages shown in docs/ as PNG pictures, without a browser.
 
 Run from the root of the repository with
 

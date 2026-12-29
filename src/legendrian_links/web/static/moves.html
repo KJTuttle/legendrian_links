@@ -29,7 +29,7 @@
 <p><b>The search did not decide.</b> It found no moves that join the two knots. This does not show that they are
   different: they can be the same or different.</p>
 <p>{% if result.reason == "SYMMETRY_NOT_STATED" %}A theorem may tell the two knots apart if the symmetry group of the knot is known to be
-  trivial, which this page cannot know. See {{ guide("is-the-symmetry-group-trivial", "Is the symmetry group trivial?") }}
+  trivial, which this page cannot know. See {{ guide("comparing_knots.md#is-the-symmetry-group-trivial", "Is the symmetry group trivial?") }}
   {%- elif result.reason == "LIMIT_REACHED" %}A search stopped at its limit, and a larger search in Python may find moves.
   {%- elif result.reason == "NO_LINK" %}The searches ended without reaching a limit. More steps in Python may still find moves.
   {%- endif %}</p>

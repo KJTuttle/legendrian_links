@@ -312,7 +312,7 @@ class TestMovesPages(unittest.TestCase):
                 html = self.moves('m5_2_1', 'm3_1')
                 self.assertIn(UNDECIDED, html)
                 self.assertEqual([text for text in REASONS.values() if text in html], [sentence])
-                self.assertEqual('legendrian_links#is-the-symmetry-group-trivial"' in html,
+                self.assertEqual('comparing_knots.md#is-the-symmetry-group-trivial"' in html,
                                  reason == 'SYMMETRY_NOT_STATED')
                 self.assertIn('which can take long', html)
                 for text in ('not Legendrian isotopic', 'are the same', SAME, DIFFERENT, '/steps?'):

@@ -265,7 +265,7 @@ def request_from(args: Any) -> LinkRequest:
 
 # --- The main page ---
 
-# The examples above the form, all from the README, as names and URL arguments
+# The examples above the form, all from docs/web_app.md, as names and URL arguments
 EXAMPLES = {
     'trefoil over Z, with signs': 'n_strands=4&crossings=1,1,1&lch_signs=true',
     'trefoil from a grid': 'grid_x=5,4,3,2,1&grid_o=2,1,5,4,3&auto_dgas=lch',

@@ -115,7 +115,7 @@ class LCHMixin:
     def _set_lch_grading_mod(self) -> None:
         """The LCH DGA is always Z graded, on purpose: the t_j carry the rotation numbers (|t_j| = -2 rot), so the
         grading is well defined over Z even when rot != 0. The grading_mod == 2 branch in _set_lch_dga is kept for a
-        future mod 2 option (see the 1-handle item in the README to-do list)."""
+        future mod 2 option (see the 1-handle item in docs/to_do.md)."""
         self.lch_grading_mod = 0
 
     @utils.log_start_stop

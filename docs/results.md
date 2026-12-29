@@ -139,7 +139,7 @@ Equal invariants do not show that two grids are the same Legendrian.
 
 ## Symplectic homology
 
-`compute_symplectic_homology` (README, "Symplectic homology") computes SH of the 4-manifold built by attaching
+`compute_symplectic_homology` ([Symplectic homology](symplectic_homology.md)) computes SH of the 4-manifold built by attaching
 2-handles along the link, and with 1-handles. Where X = T*Q, SH_j is H_j(LQ; Q), the homology of the free loop
 space.
 

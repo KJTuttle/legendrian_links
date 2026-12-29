@@ -148,7 +148,7 @@ def closed_disk_path(frame, disk):
 
 
 def fig_one_handle_gompf():
-    """one_handle_gompf.svg (section 8 and the README): the trefoil plat with its top two strands through a 1-handle.
+    """one_handle_gompf.svg (section 8, one_handles.md): the trefoil plat with its top two strands through a 1-handle.
     Left, its front in Gompf standard form; right, its resolved diagram, with the half twist chord {4} and the disk
     with positive corner {4} that ends in the handle. That disk gives the term C0_0_1_0 of the differential of {4}."""
     pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], num_one_handle=1, num_strands_per_handle=[2])
@@ -235,7 +235,7 @@ def orientation_sign(corner, over, under):
 
 
 def fig_orientation_signs():
-    """orientation_signs.svg (section 5.2, the README and the walkthrough): the orientation sign of each quadrant of a
+    """orientation_signs.svg (section 5.2, conventions.md, the walkthrough): the orientation sign of each quadrant of a
     crossing, drawn as in corners.svg (the over-strand descends from left to right). Each quadrant is labelled with
     the corner name of a disk that covers it. The quadrants with sign -1 are hatched. The signs come from
     orientation_sign, which copies DiskCorner.set_lch_orientation."""

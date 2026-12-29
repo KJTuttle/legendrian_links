@@ -1,0 +1,141 @@
+# The web app
+
+[Documentation](README.md)
+
+The web application has minimal dependencies and is built for visual inspection of diagrams. [Quick start](../README.md#quick-start) says how to run it or open it without installing. The [walked-through examples](examples.md) use it from the form to the answer.
+
+## Using the form
+
+A bare URL (`http://127.0.0.1:5000/`) opens the form, filled in for the trefoil `m3_1` and its LCH, with that result below.
+
+1. **Choose a link,** in one of three ways.
+   - **Name:** type a [name](#names-of-links), such as `m3_1` or `Whitehead link`, or part of a description, and pick a link from the menu. The box searches the examples (`data/links.json`), the two-component links of the Legendrian link atlas, and saved results.
+   - **Plat** or **Grid diagram:** give its numbers (see [The link](url_arguments.md#the-link)), or draw a plat in the editor.
+2. **Tick what to compute:** LCH, RSFT (the [PDA](planar_diagram_algebra.md)) or ruling polynomials. Everything else is in the three groups below, which open by themselves when an option in them is in use.
+3. **Press Compute.** If a value cannot be used, the form marks it and says why.
+
+The form fills in the [URL arguments](url_arguments.md), so you can share or bookmark a result by its URL. To read the drawing, see [Describing a link: plat diagrams](describing_links.md#describing-a-link-plat-diagrams).
+
+## Names of links
+
+Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots, and the Thistlethwaite table for links. There, 3_1 is the left-handed trefoil, and an `m` means the mirror. Other tables can differ: [KnotInfo](https://knotinfo.math.indiana.edu/)'s 3_1 is right-handed.
+
+- **Spelling:** capitals, spaces and parentheses do not matter, so `m3_1`, `m(3_1)` and `M3_1` are the same. Subscripts and LaTeX work too, as in `m3₁`, `$m(3_1)$` and `m(3_{1})`.
+- **Common names:** unknot, trefoil (the right-handed one, unless you type left-handed, left or negative), T(2,3) for the right-handed trefoil, figure eight, stevedore, Hopf link, Whitehead link and Solomon's link.
+- **Searching:** the menu lists links with a name, or a word in their name or description, that starts with what you type. So `double trefoil` finds `poly_double_trefoil`, but `3_1` does not find `L6a3_1`. Numbers match whole, so `tb 1` does not find tb = -1. A name that is not there can still be given as a plat or a grid diagram.
+- **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
+- **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
+- **Orientations:** LinkInfo writes one in braces, as in `L9n1{0}`. The names here do not say which orientation a link has, so this only suggests the `L9n1` links and their mirrors.
+- **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
+
+## What the results page shows
+
+- **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that changed when the weight cap was last raised is marked "not stable". One without that mark can still be wrong (see [Conventions and checks](surgery.md#conventions-and-checks)).
+- **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), the address of the result to copy, and the Python code for the same result, which runs with no time limit.
+- **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
+- **Links to the sections** (3), which stay in view. The differentials and the polynomials link to the parts of the documentation that explain them.
+- **Reversed components** (`orientation_flips`) are named under the title and in the lists of saved results.
+- **The drawing** (4): fits the page, or is wrapped into rows when it would be too small to read. The menu changes this, and "Full size" scrolls sideways. "Keep in view" keeps the drawing beside the chords and differentials, when it and the links take at most half the screen. Your browser keeps both choices (in its local storage).
+- **Clickable chords and disks** (5): tap a chord to circle it, or a term over $\mathbb{Z}$ in the LCH differentials to shade its disk.
+- **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
+- **Generators** are sorted by number: the chords and words of chords first, then the 1-handle generators `Cp_i_j_l` by handle `l`, level `p` and strands `i`, `j`. The exports use the same order.
+- **Formulas** are written without `*`, as in 2q + 2 and {1}{2}, with the factors of every word in order. The JSON and CSV exports and Python write `2*q + 2` and `{1}*{2}`.
+- **Saved results:** every finished computation is saved, so the same URL shows it again at once.
+  - The search box also finds saved results by name or invariant.
+  - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
+- **Slow computations:** one that takes more than a few seconds shows a "still computing" page, which opens the result when it is ready. You can use the form meanwhile. Stop ends the computation, also for anyone else who waits for the same result. Compare and the page of saved links with the same invariants wait in the same way, and keep what you are typing.
+- **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
+- **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
+
+<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators">
+
+*The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list above.*
+
+## Other pages
+
+| Page | What it does |
+|---|---|
+| `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. JSON and CSV also hold the warnings of the page: which ranks are not stable, a $d^2$ that is not 0, and why something was not computed. The LaTeX opens with a comment that credits this project. |
+| `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). It reads the 200 most recently used ones with the same tb and absolute value of rot, and says so when there are more. |
+| `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
+| `/moves` | Looks for moves that show that two knots are the same Legendrian knot (see [Comparing links](#comparing-links)). Takes `a` and `b`, as `/compare` does. |
+| `/steps`, `/export.steps` | The moves that `/moves` found, step by step, as a page or as a file. Without such moves they lead to `/moves`. |
+| `/editor` | Draw a plat by tapping the front projection, then open it in the form to choose what to compute. Starts from `n_strands` and `crossings`, or `link`. The form keeps what the result you came from computes; otherwise LCH is ticked. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
+| `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and the Stop button of a result lead to it. |
+| `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). With `oriented=true` it also follows `orientation_flips`. |
+
+`/export.json`, `/export.csv`, `/export.tex` and `/similar` take the results page's URL arguments.
+
+### Comparing links
+
+- Give each side as a link name, a page's URL or its URL arguments, such as `4_1&auto_dgas=lch`.
+- A side that gives only a link computes what the other side computes, without the options that belong to one link (`aug_fill_na`, `rsft_partition`, `sh_loop_class` and `sh_conjugacy_class`). If neither side asks for anything, both compute LCH and rulings mod 2 with `ruling_rho` 0 and 1 (`auto_dgas=lch&rulings=true`).
+- When the two agree on everything, the page links to the same comparison with ruling polynomials, RSFT or LCH mod 3.
+- In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
+- Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot whether it has augmentations, the polynomials and the rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
+- For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`), for a given `rsft_partition` and for `rsft_algebra=tensor`, where $d^2$ can fail.
+- With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: 2pqr + 2pq and 2pq count as equal. The page still shows both polynomials in full.
+- An entry's name says which options it was computed with, so results with different options are not compared.
+- Surgery and symplectic homology ranks are for reference only, since they are truncated. Where a table could not be computed, the page says why.
+- Diagrams with different numbers of 1-handles are links in different 3-manifolds, so they count as different.
+
+**Looking for moves.** If no invariant tells two knots apart, the page links to `/moves`. It looks for moves between the grids of the two knots, as `compare_legendrian_knots` does (see [Comparing Legendrian knots by their grids](comparing_knots.md)). This is for knots without 1-handles. There are three answers:
+
+- **The same.** The program found moves and checked each one. The page links to the steps.
+- **Different.** tb or |rot| differ. This is the only reason that the page uses.
+- **Undecided.** The search found no moves. This says nothing about the knots: they can be the same or different. This also happens for two diagrams of one knot, above all for larger diagrams. The page gives Python code for a larger search.
+
+`/compare` leaves out orientations, but the moves keep them. So the second knot is tried as it is drawn and with its orientation reversed, whenever tb and rot then agree with those of the first knot. The page says which of the two worked.
+
+The search has three rounds with different limits, and the [server limits](web_limits.md#server-limits) hold for it too. If it is stopped or reaches the time or memory limit, the page says so, and this shows nothing about the knots.
+
+## Examples
+
+| Name | Diagram | What it is |
+|---|---|---|
+| `unknot` | `n_strands=2` | The standard Legendrian unknot, tb = -1. |
+| `m3_1` | `n_strands=4&crossings=1,1,1` | The right-handed trefoil, tb = 1. |
+| — (the atlas's first m(3_1); give the grid) | `grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, which gives 4 strands with crossings `1,2,0,2,0,2,1` | The same Legendrian knot type as `m3_1`, as a larger plat. |
+| `polyfillable` | `n_strands=6&crossings=3,1,2,2,1,3,3` | A two-component [polyfillable link](https://arxiv.org/abs/1307.7998) (screenshot below). |
+| `poly_double_trefoil` | `n_strands=8&crossings=5,1,1,3,2,4,3,3,2,4,3,1,5,5` | A polyfillable link of a pair of trefoils. |
+| `m10_132_nv` | 6 strands, 22 crossings (below) | A Legendrian m(10_132) with non-vanishing contact homology, from [arXiv:1012.5038](https://arxiv.org/pdf/1012.5038.pdf). The link of a URL that has arguments but no diagram, such as `/?auto_dgas=lch`. |
+| `m10_132_v` | 8 strands, 19 crossings (below) | A Legendrian m(10_132) with vanishing contact homology, from the same paper. |
+
+<details>
+<summary>Diagrams of <code>m10_132_nv</code> and <code>m10_132_v</code> (also in <code>data/links.json</code>)</summary>
+
+- `m10_132_nv`: `n_strands=6&crossings=3,4,2,4,2,1,3,0,2,1,3,1,4,0,2,1,3,3,2,4,3,1`
+- `m10_132_v`: `n_strands=8&crossings=5,6,3,2,6,4,2,5,3,1,4,0,2,1,4,1,3,5,1`
+
+</details>
+
+### Example: the trefoil over the integers
+
+`http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` computes the LCH DGA of the trefoil over the integers (see [Signs](conventions.md#signs) and [t variables](conventions.md#t-variables)).
+
+![Web results page for the trefoil with lch_signs=True: the main invariants, the Lagrangian resolution with the base point t0, the chords table, the classical invariants and the LCH generators with their gradings, integer differentials, which carry powers of t0, and disks](../src/legendrian_links/web/static/screenshot_trefoil_signs.png)
+
+Each term of the differentials is one disk. Here they all are, so each term in the table above can be matched to a picture:
+
+<img src="figures/trefoil_all_disks.svg" width="80%" alt="The trefoil's ten disks, one shaded panel each, with + at positive corners and − at negative corners. Disks 0 to 2 give the terms of d{4}: {3}, {1} and {1}{2}{3}. Disks 3 to 5 give the terms of d{5}: {3}, {1} and {3}{2}{1}. Disks 8 and 9 give the terms of d{4} and d{5} without chords. Disks 6 and 7 have two positive corners each and are marked as not in LCH">
+
+The + and − marks are corner types. A disk has a positive corner where it fills the left or right quadrant of a crossing, and a negative corner where it fills the upper or lower quadrant:
+
+<img src="figures/corners.svg" width="80%" alt="The four kinds of corner at a crossing, each with the disk's quadrant shaded. 'l' and 'r' are positive corners, with the disk in the right quadrant (it starts there) or the left quadrant (it ends there). 'u' and 'd' are negative corners, with the disk in the lower quadrant (on its top boundary) or the upper quadrant (on its bottom boundary). The over-strand is the descending one">
+
+### Example: a polyfillable link with the planar diagram algebra
+
+`http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft` gives the polyfillable link:
+
+![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, the linearized polynomial 2q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative), the 3 by 3 table of polynomials by pair of augmentations and the values of the augmentations](../src/legendrian_links/web/static/screenshot.png)
+
+Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, to replace the Poincaré polynomials by spectral sequence polynomials (see [Poincaré polynomials and spectral sequences](linearized_homology.md#poincaré-polynomials-and-spectral-sequences)):
+
+![The RSFT augmentations on the same page with spec_poly=True: the spectral sequence polynomial 2pqr + 2pq + 2pr + 2p of each augmentation](../src/legendrian_links/web/static/spec_poly_screenshot.png)
+
+### Drawing without computing
+
+To draw a plat of any size without computing disks or DGAs, add `lazy_disks=True` ("Only draw it" in the form): `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&lazy_disks=True`.
+
+- Leaving out `auto_dgas` without `lazy_disks=True` still computes the disks.
+- With `lazy_disks=True`, `auto_dgas`, `lch_signs`, `surgery_ch` and `sh` are not computed, and a note says so. `rulings` still is, since it needs no disks.

@@ -1,4 +1,4 @@
-"""Figures for README.md.
+"""Figures for README.md and the pages in docs/ that came from it.
 
 Run through make_figures.py, which calls main().
 """
@@ -187,7 +187,7 @@ def _front_panel(g, ox, oy, u):
 
 
 def fig_grid_conventions():
-    """grid_conventions.svg (README, Grid diagrams): the Hopf link grid grid=0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3 drawn
+    """grid_conventions.svg (describing_links.md): the Hopf link grid grid=0,0;2,0;2,2;0,2|1,1;3,1;3,3;1,3 drawn
     four ways: with the X/O numbering of the atlas, with the corner numbering of grid=, as the Petkova-Schwartz atlas
     would list it (columns reversed), and rotated into a front. The lists and the plat are computed by GridDiagram
     and PlatDiagram.from_grid."""
@@ -277,7 +277,7 @@ def _ccw_boundary_arrows(disk, frame, color=INK):
 
 
 def fig_t_power_disk():
-    """t_power_disk.svg (README, t variables): how a disk of the trefoil picks up a power of t0. Left, disk 0 with
+    """t_power_disk.svg (conventions.md): how a disk of the trefoil picks up a power of t0. Left, disk 0 with
     positive corner {4} and negative corner {3}: its counterclockwise boundary runs along the top segment of column 0
     from right to left, through the base point t0 (x = 1), against the orientation of that segment, so the disk gives
     t0^-1, the term {3}/t_0 of d{4}. Right, disk 3 ({5} to {3}) for contrast: it meets column 0 only on the lower
@@ -379,7 +379,7 @@ def _marker(x, y, color, filled, r=5):
 
 
 def fig_surgery_convergence():
-    """surgery_convergence.svg (README, Surgery contact homology): h_k of the trefoil against the weight cap W, on a
+    """surgery_convergence.svg (surgery.md): h_k of the trefoil against the weight cap W, on a
     log scale, with stable values filled and the others hollow. Zeros sit in a strip under the log axis."""
     data = TREFOIL_SURGERY
     if _recompute():
@@ -488,7 +488,7 @@ HOPF_SH = {
 
 
 def fig_sh_heatmap():
-    """sh_heatmap.svg (README, Symplectic homology): the rank h_j of SH of the Hopf link (the A_2 Milnor fiber) by
+    """sh_heatmap.svg (symplectic_homology.md): the rank h_j of SH of the Hopf link (the A_2 Milnor fiber) by
     degree j and weight cap, window 2, stable cells outlined. Etgu and Lekili predict rank 2 in every degree j >= 0."""
     data = HOPF_SH
     if _recompute():
@@ -556,7 +556,7 @@ def fig_sh_heatmap():
 # ---------------------------------------------------------------------------------------------------------------
 
 def fig_heart_sphere():
-    """heart_sphere.svg (README, Poincare polynomials and spectral sequences): an SVG redraw of
+    """heart_sphere.svg (linearized_homology.md): an SVG redraw of
     src/legendrian_links/web/static/heart_sphere.png, the heart-shaped sphere with its four critical points, the Morse
     trajectories between them and the filtration levels p = 1 to 4 labeled. The curves are traced from the PNG
     (1200 by 939 pixels) and scaled down."""
@@ -651,7 +651,7 @@ def _marked_results_html(html):
 
 
 def fig_results_annotated():
-    """results_annotated.png (README, What the results page shows): the trefoil's results page with numbered callouts.
+    """results_annotated.png (web_app.md): the trefoil's results page with numbered callouts.
     Rendered like make_screenshots.py (Flask test client, WeasyPrint, PyMuPDF), then annotated with PIL. Skipped when
     weasyprint or pymupdf is missing."""
     import io
@@ -741,7 +741,7 @@ def _flow_arrow(points, label='', label_at=None, anchor='start', color=INK):
 
 
 def fig_request_lifecycle():
-    """request_lifecycle.svg (README, Saved results): what the web app does with a request, from app.py (home,
+    """request_lifecycle.svg (web_limits.md): what the web app does with a request, from app.py (home,
     get_result, finished_result) and jobs.py (JobRunner, run_with_timeout). The still-computing page loads again when
     the job is done, which is a new request for the same URL: it finds the saved result, or takes the error."""
     cx = 300

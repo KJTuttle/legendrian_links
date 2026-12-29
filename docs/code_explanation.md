@@ -10,7 +10,8 @@ This document explains what `legendrian_links` computes and how it computes it. 
 
 It is a companion to two other documents.
 
-- The [README](../README.md) says how to install and run the program, and lists its options.
+- The [README](../README.md) says how to install and run the program, and the [documentation](README.md) lists its
+  options.
 - The [trefoil walkthrough](trefoil_walkthrough.md) follows one example through the LCH computation, function by
   function. This document often points to it instead of repeating it.
 
@@ -236,7 +237,7 @@ Why plats? There are two reasons.
    plat (built as in the next section), every disk that counts in the differential is swept out from left to right
    by vertical segments, so it can be cut into vertical slices, one per column of the diagram. Section 4 explains
    how the code uses this to find every disk by a search through a graph. Avdek's
-   [*Simplified SFT moduli spaces for Legendrian links*](https://arxiv.org/abs/2104.00505), which the README links,
+   [*Simplified SFT moduli spaces for Legendrian links*](https://arxiv.org/abs/2104.00505), which [Describing a link](describing_links.md) links,
    proves (Theorem 1.2) that after the resolution of a plat every rigid holomorphic disk, the kind LCH and the PDA
    count, has one or two positive corners, projects to an embedded polygon, and is one of finitely many.
 
@@ -783,7 +784,7 @@ around each of the $`n`$ edges of the triangulation add up to 2 (Futer and Guér
 writes each angle as $`s + y`$ with $`y \ge 0`$ and finds the largest $`s`$ by the simplex method in fractions, with
 Bland's rule. There is an angle structure exactly when this is positive. The solution is checked in the equations before
 it is returned. `None` proves nothing, as another triangulation may have an angle structure. The function cannot check
-that the rows come from the complement of a given knot. This package makes no triangulations; the README shows how to
+that the rows come from the complement of a given knot. This package makes no triangulations; [Is the symmetry group trivial?](comparing_knots.md#is-the-symmetry-group-trivial) shows how to
 get one from another program. The figure eight knot and a trefoil, with two tetrahedra each:
 
 ```pycon
@@ -871,7 +872,7 @@ not check. This cannot be left out: the satellite below, three strands along a t
 
 **Using the answer.** `compare_legendrian_knots` does not run the test. If the answer is `'trivial'` for one diagram of
 the knot, pass `trivial_symmetry=True`. If it is `'undecided'`, a published source or another program may still tell. The
-[README](../README.md#comparing-legendrian-knots-by-their-grids) lists the ways and says which of them are proofs.
+[page on comparing knots](comparing_knots.md#is-the-symmetry-group-trivial) lists the ways and says which of them are proofs.
 
 ### 2.9 Transverse knots, braids and augmentation numbers
 
@@ -2507,8 +2508,8 @@ walkthrough (step 10) shows a compressed augmentation with a free variable.
 **Portability note.** The Groebner timeout uses a POSIX signal, which only works in the main thread. So in other
 threads and on Windows, the Groebner step is skipped. The compressed solutions can then look different (a value can be
 1 where it was an expression that equals 1), but they stand for the same augmentations. The web app runs each
-computation in the main thread of a separate process, so on POSIX systems it keeps the timeout. The README's technical
-notes say more about this. The signal can also arrive just after the Groebner computation has finished, while the timer
+computation in the main thread of a separate process, so on POSIX systems it keeps the timeout.
+[Troubleshooting](troubleshooting.md#threading-and-groebner-bases) says more about this. The signal can also arrive just after the Groebner computation has finished, while the timer
 is being cleared; the search catches that case too and treats it as an ordinary timeout.
 
 ### 6.4 Rulings: counting augmentations without solving
@@ -4004,7 +4005,7 @@ closing up with cusps.
 - `n_strands` counts both kinds, so it can be odd: `PlatDiagram(n_strands=1, front_crossings=[], num_one_handle=1,
   num_strands_per_handle=[1])` is one strand through one handle (section 11.6).
 
-The README lists the conventions in detail.
+[1-handles](one_handles.md) lists the conventions in detail.
 
 What changes in the mathematics:
 
@@ -4016,8 +4017,8 @@ What changes in the mathematics:
     `C0_0_1_0` is $`c^0_{01}`$ of handle 0. (Ekholm and Ng, and Etgü and Lekili in section 11.7, number them from 1,
     so their $`c^0_{12}`$ is the code's `C0_0_1_h`.)
   - *Differentials.* The $`c^0`$ generators appear in the differentials of chords, and all of the internal
-    generators have their own differentials, given by explicit formulas in Ekholm and Ng's section 2.3 (copied in
-    the README).
+    generators have their own differentials, given by explicit formulas in Ekholm and Ng's section 2.3 (copied
+    in [1-handles](one_handles.md#internal-generators-cp_i_j_l-and-truncation)).
   - *Degrees.* $`\vert c^p_{ij;l} \vert = 2p - 1 + \mu(i) - \mu(j)`$, so each degree has finitely many of them.
 - **Truncation.** Since there are infinitely many internal generators in all, the code keeps the levels
   $`p \leq P`$, where $`P`$ is the smallest level that includes every generator of degree at most `handle_max_degree`
@@ -4382,7 +4383,7 @@ code computes only linearized homology.
 ### 9.6 Example: the polyfillable link
 
 The 2-component link `PlatDiagram(n_strands=6, front_crossings=[3, 1, 2, 2, 1, 3, 3])` is the *polyfillable* link of
-the README's screenshot, which Avdek also computes (section 6.5 of his paper). Its diagram has 28 disks, and 11 of
+the [screenshot of the web app](web_app.md#example-a-polyfillable-link-with-the-planar-diagram-algebra), which Avdek also computes (section 6.5 of his paper). Its diagram has 28 disks, and 11 of
 them have two positive corners:
 
 ![The polyfillable link: its front, front_crossings = [3, 1, 2, 2, 1, 3, 3], with numbered strands, and its resolved diagram, with chords {1} to {10}, the two components in blue and orange in both panels, and the base points t0 and t1](figures/polyfillable.svg)
@@ -4489,8 +4490,8 @@ last pages are 0, which the polynomial does not show (`algebra.pages_key`). (Her
 exponent $`d`$ of $`q`$ is the total degree, not the complementary degree $`q`$ of the Leray–Serre $`E^{p,q}`$.)
 
 **A small example.** The `SpectralSequence` class works for any filtered, $`\mathbb{Z}`$-graded complex whose
-differential has integer coefficients. The README's
-example is the Morse complex of a heart-shaped sphere, filtered by height, with
+differential has integer coefficients. The
+[example](linearized_homology.md#example-the-morse-homology-of-a-heart-shaped-sphere) in the documentation is the Morse complex of a heart-shaped sphere, filtered by height, with
 
 - two maxima $`w`$ and $`x`$ of degree 2,
 - a saddle $`y`$ of degree 1, and
@@ -4661,7 +4662,7 @@ $`k \geq 3`$ and 0 otherwise. Where the bounds come from:
 
 The connecting map counts holomorphic disks with one interior positive puncture at an orbit of $`S^3`$ and boundary on
 $`\mathbb{R} \times \Lambda`$, and is not computed. The lower and upper bounds agree whenever it is
-forced to vanish. The README has the full statement and the options.
+forced to vanish. [Surgery contact homology](surgery.md) has the full statement and the options.
 
 **Degree convention.** The degrees are those of Bourgeois, Ekholm and Eliashberg, who grade a Reeb orbit by its
 Conley–Zehnder index $`CZ(\gamma)`$ rather than the more common $`CZ(\gamma) + n - 3`$ (their section 2.1 and footnote
@@ -4910,7 +4911,7 @@ Then `cancel` leaves that pair in place and tries the next one. Removing fewer p
 first and list the cancelled pairs in their result. Ranks at a finite cap can differ from the unsimplified ones until
 both have settled, because the two truncations are different.
 
-The code uses the cancelled DGA only for homology. The README advises against using it for augmentations or
+The code uses the cancelled DGA only for homology. [Cancelling generators](surgery.md#cancelling-generators) advises against using it for augmentations or
 bilinearized homology.
 
 ### 11.5 Proofs of vanishing and growth rates
@@ -5694,8 +5695,8 @@ All paths are under `src/legendrian_links/`.
 
 `cli.py` holds the command-line tools installed with the package: `legendrian-surgery` (bounds on surgery contact
 homology, and symplectic homology with `--sh`) and `legendrian-atlas-scan` (which computed the atlas profiles).
-Outside the package, `browser/` holds the version of the web app that runs in the visitor's browser (see its section in the
-README), `scripts/pickled_run.py` runs long augmentation computations in resumable steps, and `tests/`
+Outside the package, `browser/` holds the version of the web app that runs in the visitor's browser (see
+[The browser version](web_limits.md#the-browser-version)), `scripts/pickled_run.py` runs long augmentation computations in resumable steps, and `tests/`
 has the test suite, described in section 12.5. The figures of this document are drawn by
 `docs/figures/make_figures.py`, which reads the diagrams and disks from `PlatDiagram`, so they match the code.
 
@@ -6016,7 +6017,7 @@ section, but readers jumping between sections should watch for these.
   (section 7.5).
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
-  300 variables its substitution code can hit Python's recursion limit (the README explains the workaround).
+  300 variables its substitution code can hit Python's recursion limit ([Troubleshooting](troubleshooting.md#recursion-limits) explains the workaround).
 - **Augmentation category.** `aug_category` is for knots and links with one base point on each component and no
   1-handles, after Propositions 4.14 and 4.26 of NRSSZ. `m_k` evaluates the higher operations on given vectors, and
   nothing else in the library uses them. `nrss_check` is for knots and `nrss_check_link` for links, both with rotation
