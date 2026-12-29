@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from sympy.core.symbol import Symbol
 
     from .aug_table import AugShortcut, AugSource
+    from .destabilize import Destabilized
 
 LOG = utils.get_logger(__name__)
 # The version of what DGA.pickle stores, saved as 'format' in each pickle. Raise it when the stored data, or what it
@@ -133,6 +134,8 @@ class DGA(DGBase):
         # filled in by bilinearized_layout()
         self._filtered_layout: SparseFilteredLayout | None = None
         # filled in by _bilin_spectral_poly_from_factors()
+        self._destabilized: Destabilized | None = None
+        # filled in by destabilized()
         if spec_poly and grading_mod != 0:
             raise ValueError(f"Spectral sequence computations only available when grading_mod=0 != {grading_mod}")
         self.spec_poly=spec_poly
@@ -628,13 +631,29 @@ class DGA(DGBase):
                                                            max_degree=self.homology_max_degree)
         return self._bilinearized_layout
 
-    def linearized_poincare_counts(self, lane_bits: int | None = None) -> dict[Expr, int]:
+    def destabilized(self) -> Destabilized:
+        """This DGA with pairs of generators cancelled, and the power of coeff_mod by which its counts are smaller (see
+        algebra/destabilize.py). Computed once. destabilized().count_augmentations() counts all augmentations, whatever
+        aug_fill_na is, and stores nothing in this DGA. ValueError for a DGA that destabilize.destabilize refuses."""
+        if self._destabilized is None:
+            from .destabilize import destabilize
+            self._destabilized = destabilize(self)
+        return self._destabilized
+
+    def linearized_poincare_counts(self, lane_bits: int | None = None, destabilize: bool = False) -> dict[Expr, int]:
         """{linearized homology Poincare polynomial: number of augmentations with it} over all augmentations, over
         Z/2, without expanding the compressed augmentations (see algebra/bitsliced.py). The polynomials are the ones
         bilin_poincare_poly(aug, aug) gives, and the counts add up to n_augs.
 
         :param lane_bits: at most 2^lane_bits augmentations are handled at once (default bitsliced.LANE_BITS_DEFAULT)
+        :param destabilize: count on the smaller DGA of destabilized() and multiply. The answer is the same. It does not
+            search for the augmentations of this DGA, and changes nothing that is stored about them. ValueError for a
+            DGA that destabilize.destabilize refuses
         """
+        if destabilize:
+            smaller = self.destabilized()
+            counts = smaller.dga.linearized_poincare_counts(lane_bits=lane_bits)
+            return {poly: smaller.multiplier * n for poly, n in counts.items()}
         from . import bitsliced
         if lane_bits is None:
             lane_bits = bitsliced.LANE_BITS_DEFAULT
