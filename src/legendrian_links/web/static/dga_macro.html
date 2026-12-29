@@ -27,6 +27,27 @@
   <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p | formula }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% endif %}
 </ul>
+{% if ctx["homotopy_classes"] %}
+<div class="scroll">
+<table class="class-counts numbers">
+  <tr>
+    <th>Linearized polynomial</th>
+    <th>Augmentations</th>
+    <th>{{ guide("augmentations.md#homotopy-of-augmentations", "Homotopy classes") }}</th>
+  </tr>
+  {% for row in ctx["homotopy_classes"] %}
+  <tr>
+    <td class="formula">{{ row["polynomial"] | formula }}</td>
+    <td>{{ row["n_augs"] }}</td>
+    <td>{{ row["n_classes"] }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+<p class="aside">The numbers of homotopy classes do not depend on the diagram of the knot. The numbers of augmentations do.</p>
+{% elif ctx["in_r3_knot"] and ctx["n_augs_in_all"] is not none %}
+<p class="aside">The numbers of homotopy classes are not shown, because aug_fill_na leaves out some of the augmentations.</p>
+{% endif %}
 {% if ctx["max_degree"] is not none %}
 <p class="note">With 1-handles the DGA is cut off, so homology above degree {{ ctx["max_degree"] }} is not computed and
   these polynomials can be missing terms. In Python, PlatDiagram takes a larger handle_max_degree.</p>
