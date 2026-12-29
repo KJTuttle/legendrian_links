@@ -254,8 +254,8 @@ Each entry names what is checked, what it is checked against, and the test files
   the rest, so add `--dist worksteal` for them: an idle worker then takes over tests that wait behind a long one. On
   GitHub the fast tests take 2 to 3 minutes and the slow ones about 8 minutes.
 - On GitHub, every push and pull request runs `ruff check .`, `mypy`, `mypy --platform win32` and the default
-  tests. The slow tests run on pull requests, every Monday and on demand. A new push cancels the older runs of the same branch or pull request, but
-  never a run on `master`, a scheduled run or a manual one.
+  tests. The slow tests run on pull requests, every Monday and on demand. A new push cancels the older runs of the
+  same branch or pull request, but never a run on `master`, a scheduled run or a manual one.
 - Most functions have type hints, and `mypy` (configured in `pyproject.toml`) checks them, so a change that breaks a
   type fails the check like a failing test.
 
