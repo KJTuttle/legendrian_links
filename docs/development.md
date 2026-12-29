@@ -41,7 +41,7 @@ $ ruff check .
 This checks for unused imports and variables, undefined names, unsorted imports, likely bugs, lines over 120 characters, outdated syntax and code with a simpler form (the pyflakes, isort, bugbear, line length, pyupgrade, comprehension, simplify, return, ruff and performance rules; see pyproject.toml).
 
 - `ruff check --fix .` sorts imports, updates old syntax and makes most small simplifications; long lines have to be wrapped by hand.
-- Every function carries type hints. The GitHub checks run `mypy` on every push (locally: `pip install -e ".[dev]"`, then `mypy`), so new code must pass it.
+- Every function carries type hints. The GitHub checks run `mypy` and `mypy --platform win32` on every push (locally: `pip install -e ".[dev]"`, then the same two commands), so new code must pass both. The second one checks the code as on Windows.
 
 ## Continuous integration
 

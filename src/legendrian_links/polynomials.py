@@ -7,6 +7,7 @@ import os
 import random
 import signal
 import string
+import sys
 import threading
 from collections import Counter
 from collections.abc import Iterable, Iterator
@@ -107,7 +108,8 @@ def timeout_ctx(time: float) -> Iterator[None]:
 
     It uses SIGALRM, so it needs a POSIX system and the main thread. See https://docs.python.org/3/library/signal.html
     """
-    if not OS_IS_POSIX:
+    # mypy understands sys.platform, but not OS_IS_POSIX
+    if sys.platform == 'win32' or not OS_IS_POSIX:
         raise RuntimeError("timeout_ctx needs SIGALRM, which only POSIX systems have.")
     if not in_main_thread():
         raise RuntimeError("Trying to use timeout_ctx outside of main thread.")
