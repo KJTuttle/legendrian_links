@@ -62,6 +62,13 @@ def summary_facts(html: str) -> dict[str, str]:
     return {name: value.strip() for name, value in re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', facts)}
 
 
+def use_cpu_past_the_limit(seconds):
+    """Set a CPU limit, then compute until it ends this process."""
+    if jobs.set_cpu_limit(seconds):
+        while True:
+            pass
+
+
 def fail_like_a_refused_allocation(_):
     """What CPython can raise when an allocation fails inside C code under a memory limit."""
     raise SystemError('error return without exception set')
@@ -597,7 +604,7 @@ class TestPages(unittest.TestCase):
 
     def test_out_of_memory_page(self):
         # A small computation fits in the memory the process already has. This one needs about 35 MB more
-        with app_config(COMPUTE_MEMORY_MB=1):
+        with app_config(COMPUTE_MEMORY_MB=1, COMPUTE_WAIT=60):
             status, html = self.get('/?link=m10_132_nv&n_copy=2&lch_signs=true')
         self.assertEqual(status, 503)
         self.assertIn('1 MB of memory', html)
@@ -926,6 +933,11 @@ class TestPages(unittest.TestCase):
     def test_cpu_backstop(self):
         # The child sets a CPU limit just past its time limit, so it ends even if the server dies
         self.assertTrue(jobs.run_with_timeout(jobs.set_cpu_limit, 5, 30))
+        # The system ends it, long before the time limit, and that counts as reaching the time limit
+        start = time.monotonic()
+        with self.assertRaises(jobs.ComputationTimeout):
+            jobs.run_with_timeout(use_cpu_past_the_limit, 0, 60)
+        self.assertLess(time.monotonic() - start, 45)
 
     def test_similar(self):
         with app_config():
