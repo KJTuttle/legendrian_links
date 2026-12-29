@@ -51,7 +51,7 @@
       <datalist id="link-names">
         {% for item in link_names %}<option value="{{ item['name'] }}">{{ item['note'] | truncate(70) }}</option>{% endfor %}
       </datalist>
-      <p class="hint">Search the examples, the link atlas and saved results by {{ guide("names-of-links", "name") }},
+      <p class="hint">Search the examples, the link atlas and saved results by {{ guide("web_app.md#names-of-links", "name") }},
         description or invariant. Left empty, this is {{ defaults["link"] }}.</p>
     </div>
     <div class="way by-plat {{ 'in-use' if 'plat' in form['ways_in_use'] }}">
@@ -69,8 +69,8 @@
           {{ problem("num_strands_per_handle") }}
         </div>
       </div>
-      <p class="hint">How {{ guide("describing-a-link-plat-diagrams", "plats") }} and
-        {{ guide("1-handles", "1-handles") }} are written. This web page takes at most
+      <p class="hint">How {{ guide("describing_links.md#describing-a-link-plat-diagrams", "plats") }} and
+        {{ guide("one_handles.md", "1-handles") }} are written. This web page takes at most
         {{ limits['strands'] }} strands and {{ limits['crossings'] }} crossings, counting copies; the downloaded Python
         package has no limit.</p>
     </div>
@@ -89,20 +89,20 @@
           {{ problem("grid") }}
         </div>
       </div>
-      <p class="hint">How {{ guide("the-link", "grids") }} are written. Grids of size at most {{ limits['grid'] }}.</p>
+      <p class="hint">How {{ guide("url_arguments.md#the-link", "grids") }} are written. Grids of size at most {{ limits['grid'] }}.</p>
     </div>
   </fieldset>
 
   <fieldset>
     <legend>Compute</legend>
     <label class="choice"><input type="checkbox" name="auto_dgas" value="lch" {% if 'lch' in form['dgas'] %}checked{% endif %}> LCH</label>
-    <p class="hint">The Legendrian contact homology DGA and its augmentations, {{ guide("coefficients", "mod 2") }} unless
+    <p class="hint">The Legendrian contact homology DGA and its augmentations, {{ guide("README.md#coefficients", "mod 2") }} unless
       set below</p>
     <label class="choice"><input type="checkbox" name="auto_dgas" value="rsft" {% if 'rsft' in form['dgas'] %}checked{% endif %}> RSFT</label>
-    <p class="hint">Also called PDA, the {{ guide("planar-diagram-algebra-rsft", "planar diagram algebra") }}</p>
+    <p class="hint">Also called PDA, the {{ guide("planar_diagram_algebra.md", "planar diagram algebra") }}</p>
     <label class="choice"><input type="checkbox" name="rulings" value="true" {% if 'rulings' in checked %}checked{% endif %}{{ mark("rulings") }}> Ruling polynomials</label>
     {{ problem("rulings") }}
-    <p class="hint">Graded and ungraded: {{ guide("ruling-polynomials", "rho") }} = 0 and 1 unless set below</p>
+    <p class="hint">Graded and ungraded: {{ guide("rulings.md", "rho") }} = 0 and 1 unless set below</p>
   </fieldset>
   </div>
 
@@ -123,7 +123,7 @@
     {{ problem("reverse_front") }}
     <label class="choice"><input type="checkbox" name="lazy_disks" value="true" {% if 'lazy_disks' in checked %}checked{% endif %}{{ mark("lazy_disks") }}> Only draw it (no disks)</label>
     {{ problem("lazy_disks") }}
-    <p class="hint">What {{ guide("changing-the-diagram", "each change") }} does. Reversing the front does not give the
+    <p class="hint">What {{ guide("url_arguments.md#changing-the-diagram", "each change") }} does. Reversing the front does not give the
       mirror knot.</p>
   </details>
 
@@ -140,7 +140,7 @@
       </div>
       <label class="choice"><input type="checkbox" name="lch_signs" value="true" {% if 'lch_signs' in checked %}checked{% endif %}{{ mark("lch_signs") }}> LCH over Z with signs (no augmentations)</label>
       {{ problem("lch_signs") }}
-      <p class="hint">p is a prime; 0 means over Z, with {{ guide("signs", "signs") }}.</p>
+      <p class="hint">p is a prime; 0 means over Z, with {{ guide("conventions.md#signs", "signs") }}.</p>
     </fieldset>
     <fieldset>
       <legend>Augmentations</legend>
@@ -154,8 +154,8 @@
       {{ problem("lin_only") }}
       <label class="choice"><input type="checkbox" name="spec_poly" value="true" {% if 'spec_poly' in checked %}checked{% endif %}{{ mark("spec_poly") }}> Spectral sequence polynomials</label>
       {{ problem("spec_poly") }}
-      <p class="hint">Filling {{ guide("augmentation-options", "unset values") }} keeps only some of the augmentations.
-        {{ guide("poincaré-polynomials-and-spectral-sequences", "Spectral sequence") }} polynomials are for RSFT.</p>
+      <p class="hint">Filling {{ guide("url_arguments.md#augmentation-options", "unset values") }} keeps only some of the augmentations.
+        {{ guide("linearized_homology.md#poincaré-polynomials-and-spectral-sequences", "Spectral sequence") }} polynomials are for RSFT.</p>
     </fieldset>
     <fieldset>
       <legend>RSFT</legend>
@@ -176,7 +176,7 @@
       </div>
       <label class="choice"><input type="checkbox" name="rsft_h1_coefficients" value="true" {% if 'rsft_h1_coefficients' in checked %}checked{% endif %}{{ mark("rsft_h1_coefficients") }}> H<sub>1</sub> coefficients</label>
       {{ problem("rsft_h1_coefficients") }}
-      <p class="hint">The {{ guide("planar-diagram-algebra-options", "algebras and partitions") }}</p>
+      <p class="hint">The {{ guide("url_arguments.md#planar-diagram-algebra-options", "algebras and partitions") }}</p>
     </fieldset>
     <fieldset>
       <legend>Rulings</legend>
@@ -186,7 +186,7 @@
           {{ problem("ruling_rho") }}
         </div>
       </div>
-      <p class="hint">{{ guide("ruling-polynomials", "rho") }} is the grading modulus: 0 for Z-graded rulings, 1 for
+      <p class="hint">{{ guide("rulings.md", "rho") }} is the grading modulus: 0 for Z-graded rulings, 1 for
         ungraded ones.</p>
     </fieldset>
     </div>
@@ -209,8 +209,8 @@
           {{ problem("surgery_degrees") }}
         </div>
       </div>
-      <p class="hint">Bounds on the {{ guide("surgery-contact-homology", "contact homology") }}, from words up to a
-        {{ guide("what-is-computed", "weight") }}, which stands in for action</p>
+      <p class="hint">Bounds on the {{ guide("surgery.md", "contact homology") }}, from words up to a
+        {{ guide("surgery.md#what-is-computed", "weight") }}, which stands in for action</p>
     </fieldset>
     <fieldset>
       <legend>Symplectic homology</legend>
@@ -243,9 +243,9 @@
           {{ problem("sh_conjugacy_class") }}
         </div>
       </div>
-      <p class="hint">{{ guide("symplectic-homology", "Symplectic homology") }} in Hochschild degrees j, so SH<sup>2 &minus; j</sup>,
-        from words up to a {{ guide("what-is-computed", "weight") }}. The {{ guide("with-1-handles", "1-handle models") }}
-        and {{ guide("the-laurent-model", "laurent") }} classes</p>
+      <p class="hint">{{ guide("symplectic_homology.md", "Symplectic homology") }} in Hochschild degrees j, so SH<sup>2 &minus; j</sup>,
+        from words up to a {{ guide("surgery.md#what-is-computed", "weight") }}. The {{ guide("symplectic_homology.md#with-1-handles", "1-handle models") }}
+        and {{ guide("symplectic_homology.md#the-laurent-model", "laurent") }} classes</p>
     </fieldset>
     </div>
     <label class="choice"><input type="checkbox" name="simplify" value="true" {% if 'simplify' in checked %}checked{% endif %}{{ mark("simplify") }}> Cancel pairs of generators first (faster, same answer)</label>

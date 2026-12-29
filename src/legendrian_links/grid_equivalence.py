@@ -559,10 +559,10 @@ def compare_legendrian_knots(
         (DS, Definition 3.1). This is the one assumption, it is not checked, and a 'different' by Theorem 4.2 can be
         wrong if it is not true. The figure eight knot [6, 1, 4, 5, 3, 2] / [3, 5, 6, 2, 1, 4] and its reverse show it:
         they have links of both types and different exchange classes, and they are the same Legendrian knot. There are
-        three ways to find out, and the README has the details. symmetry_test.trivial_symmetry_test can prove it for a
-        knot that is known to be hyperbolic, for example by angle_structures.angle_structure. A published source can
-        have it: DS, Proposition 6.1, gives one for 9_42, 9_43, 9_44, 9_45, 10_128 and 10_160. Other programs compute
-        the group of a hyperbolic knot, as a rule numerically, which is not a proof.
+        three ways to find out, and docs/comparing_knots.md has the details. symmetry_test.trivial_symmetry_test can
+        prove it for a knot that is known to be hyperbolic, for example by angle_structures.angle_structure. A published
+        source can have it: DS, Proposition 6.1, gives one for 9_42, 9_43, 9_44, 9_45, 10_128 and 10_160. Other programs
+        compute the group of a hyperbolic knot, as a rule numerically, which is not a proof.
     :param max_stabilizations: The number of stabilizations of the larger of two grids in a link; the smaller one gets
         as many more as the sizes differ. Links with fewer are tried first.
     :param max_grids: The most grids that one search for a path, or one exchange class, may see. If the reduction of a

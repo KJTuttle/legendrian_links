@@ -1,4 +1,4 @@
-{# A link to a section of the README on GitHub, by the anchor GitHub gives its heading #}
-{% macro guide(anchor, text) -%}
-<a href="https://github.com/KJTuttle/legendrian_links#{{ anchor }}" target="_blank" rel="noopener">{{ text }}</a>
+{# A link to a page of the documentation on GitHub, or to a section of it by the anchor GitHub gives its heading #}
+{% macro guide(page, text) -%}
+<a href="https://github.com/KJTuttle/legendrian_links/blob/master/docs/{{ page }}" target="_blank" rel="noopener">{{ text }}</a>
 {%- endmacro %}

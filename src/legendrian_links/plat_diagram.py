@@ -107,7 +107,7 @@ class PlatDiagram(LCHMixin, RSFTMixin):
         mirror: bool = False,
     ) -> None:
         """Plat diagram of a Legendrian link in R^3, or in #^k(S^1xS^2) when num_strands_per_handle is given.
-        See the README for the other parameters.
+        See docs/python.md and docs/url_arguments.md for the other parameters.
 
         :param lazy_disks: Do not find the disks. set_lch then builds the LCH DGA of a link in R^3 by a sweep of the
             front. set_rsft, and set_lch with 1-handles, need set_disks() first.

@@ -99,7 +99,7 @@
 <h2>Diagram</h2>
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
 <p class="aside">Lagrangian resolution of the plat with {% if front_crossings %}front crossings <span class="wrap">{{ front_crossings }}</span>{% else %}no front crossings{% endif %}.
-  {{ guide("describing-a-link-plat-diagrams", "How to read it") }}</p>
+  {{ guide("describing_links.md#describing-a-link-plat-diagrams", "How to read it") }}</p>
 {% if disks and disks["n_disks"] and not disks["drawn"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
 {% endif %}
@@ -167,7 +167,7 @@
 {% if rulings %}
 <section id="rulings">
 <h2>Rulings</h2>
-<p class="aside">Ruling polynomials, in z, for each grading modulus {{ guide("ruling-polynomials", "rho") }} (rho = 1 is ungraded rulings).</p>
+<p class="aside">Ruling polynomials, in z, for each grading modulus {{ guide("rulings.md", "rho") }} (rho = 1 is ungraded rulings).</p>
 <div class="scroll">
 <table>
   <tr>
@@ -194,7 +194,7 @@
 {% if surgery %}
 <section id="surgery">
 <h2>Contact homology after surgery</h2>
-<p><b>Contact homology after Legendrian surgery</b>, from cyclic words of action {{ guide("what-is-computed", "weight") }} at most {{ surgery["max_weight"] }}
+<p><b>Contact homology after Legendrian surgery</b>, from cyclic words of action {{ guide("surgery.md#what-is-computed", "weight") }} at most {{ surgery["max_weight"] }}
 (stability checked up to {{ surgery["max_weight"] + surgery["window"] }}){% if surgery["simplify"] %}, after cancelling
 pairs of generators{% endif %}.</p>
 {% if surgery["error"] %}
@@ -219,7 +219,7 @@ pairs of generators{% endif %}.</p>
 {% if sh %}
 <section id="sh">
 <h2>Symplectic homology</h2>
-<p><b>Symplectic homology SH<sup>*</sup>(X) after Legendrian surgery</b>, as LH<sup>Ho</sup><sub>j</sub> = SH<sup>2 &minus; j</sup>(X), from words of action {{ guide("what-is-computed", "weight") }} at most {{ sh["max_weight"] }}
+<p><b>Symplectic homology SH<sup>*</sup>(X) after Legendrian surgery</b>, as LH<sup>Ho</sup><sub>j</sub> = SH<sup>2 &minus; j</sup>(X), from words of action {{ guide("surgery.md#what-is-computed", "weight") }} at most {{ sh["max_weight"] }}
 (stability checked up to {{ sh["max_weight"] + sh["window"] }}){% if sh["handle_model"] %}, with the
 {{ sh["handle_model"] }} model of the 1-handles{% endif %}{% if sh["loop_class"] %}, in the class of the loop
 {{ sh["loop_class"] }}{% endif %}{% if sh["conjugacy_class"] %}, in the conjugacy class of
@@ -249,7 +249,7 @@ pairs of generators{% endif %}.</p>
 </table>
 </div>
 {% if predicted %}
-<p class="aside">Predicted is the rank that group homology gives for this DGA {{ guide("one-relator-predictions", "from its relator") }}.</p>
+<p class="aside">Predicted is the rank that group homology gives for this DGA {{ guide("symplectic_homology.md#one-relator-predictions", "from its relator") }}.</p>
 {% endif %}
 {% if not sh["acyclic"] %}
 <p class="aside">Stable means that the rank did not change from one window of weights to the next. That is evidence, not

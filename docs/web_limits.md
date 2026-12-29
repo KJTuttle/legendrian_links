@@ -1,0 +1,64 @@
+# Limits, saved results and the browser version
+
+[Documentation](README.md)
+
+What limits the web app, how it keeps results, and what differs when it runs in your browser alone.
+
+## What to expect
+
+- The web interface works best for links with few chords (the summary shows the count; say, < 30). Even then, bilinearized Poincaré polynomials may take a while.
+- Many augmentations mean a long wait. The terminal logs show how many there are and what is being computed.
+- For larger computations, use Python or `legendrian-surgery`, which have no limits.
+
+## Server limits
+
+To keep the server responsive, each computation is limited. A computation stopped by time or memory returns HTTP 503.
+
+| Limit | Default | Environment variable |
+|---|---|---|
+| Plat size (after `n_copy`) | 40 strands, 500 crossings | fixed |
+| Grid size | n ≤ 20 for an n × n grid (arc index n); coordinates 0 to 19 for `grid` | fixed |
+| `n_copy` | 4 (`PlatDiagram` itself has no limit) | fixed |
+| Time per computation | 120 seconds | `LEGENDRIAN_WEB_TIMEOUT` (seconds; 0 for none, which also computes in the server's own process with no memory limit and no Stop button) |
+| Memory per computation | 1024 MB | `LEGENDRIAN_WEB_MEMORY_MB` (0 for none). Linux and Windows enforce it; macOS may not. On Windows it counts what the computation adds to the memory Python already holds. |
+| Computations at once | 2 (others wait their turn) | `LEGENDRIAN_WEB_JOBS` |
+| Wait before showing "still computing" | 4 seconds | `LEGENDRIAN_WEB_WAIT` |
+
+Each computation runs in a separate process, so the [Groebner timeout](troubleshooting.md#threading-and-groebner-bases) works in the web app too.
+
+## Saved results
+
+| Setting | Default | Environment variable |
+|---|---|---|
+| Where results are saved | `results.sqlite3` in the user's cache folder (`~/.cache/legendrian_links/results.sqlite3`) | `LEGENDRIAN_WEB_STORE`: a file path; a folder, in which `results.sqlite3` is made; or `off` (also `none`, `false`, `0`) to save nothing |
+| Size at which the least recently used results are removed | 500 MB | `LEGENDRIAN_WEB_STORE_MB` |
+
+- Results are tied to a fingerprint of the code. After any code change they are no longer shown, and they are removed first when the store is full.
+- Only finished results are saved. A computation stopped by a limit restarts when its page is reopened. A search for moves does so only after two minutes.
+
+<img src="figures/request_lifecycle.svg" width="80%" alt="A flow chart of a request to the web app. Invalid arguments give status 400 with the form and the reason. Otherwise, a result saved for this URL and this version of the code is shown at once with status 200. If none is saved, the request joins the running job for its URL or starts one, which waits its turn (at most LEGENDRIAN_WEB_JOBS run at once) and computes in a child process limited by LEGENDRIAN_WEB_TIMEOUT and LEGENDRIAN_WEB_MEMORY_MB. If the job is not done within LEGENDRIAN_WEB_WAIT seconds, the page shows still computing with status 202 and waits, or stops the job. When the job is done it loads again, which goes back to the saved-result check. A finished job gives status 200, and its result is saved; a job stopped by time or memory gives 503, and bad input or a failure gives 400 or 500; these are not saved">
+
+*The life of a request, from `app.py` and `jobs.py`. The "still computing" page asks `/api/progress` whether the job still runs, and then loads again, unless the job was stopped. Without JavaScript it reloads every 2 seconds, which finds the result saved or joins the running job. Its Stop button posts to `/stop`.*
+
+## Deployment notes
+
+- Background computations belong to one server process. With several worker processes (as with gunicorn), each runs its own, sharing the saved results.
+- A script using the app object `APP` (for example its test client) must start under `if __name__ == '__main__':`, as for any `multiprocessing` program.
+
+## The browser version
+
+[kjtuttle.github.io/legendrian_links](https://kjtuttle.github.io/legendrian_links/) is this web app with no server: [Pyodide](https://pyodide.org) runs the Python code on the visitor's device. It has every page of the web app and gives the same results, though it can number the augmentations in another order. The differences are:
+
+- **Download:** about 28 MB on the first visit. Browsers usually keep it for later visits.
+- **Speed:** slower than the installed code. In our tests, longer computations took 1.5 to 3 times as long, after 4 to 5 seconds for Python to start.
+- **No time or memory limits:** press Stop to end a computation, which leaves the page you were on, or the form with what you asked for. A very large one can run out of memory, above all on a phone.
+- **Saved results** last until the page is closed. The address of a page computes it again, so it can still be shared or bookmarked. URL arguments go after `#/?`, or after `?` as here.
+- **Browsers:** Chrome or Edge 119, Firefox 124, Safari 17.4, or later.
+
+The site is in `browser/`, and it also holds the live pages of [Legendrian Links in Action](in_action.md). GitHub builds it, checks it and publishes it whenever `master` changes (`.github/workflows/browser.yml`). To build it yourself, with Python 3.14:
+
+```console
+$ python browser/build.py _site
+$ node browser/smoke_test.mjs _site
+$ python -m http.server --directory _site
+```

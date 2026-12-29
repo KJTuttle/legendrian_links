@@ -1,5 +1,6 @@
 """Helpers shared by the tests."""
 import json
+import re
 
 import sympy
 
@@ -9,6 +10,11 @@ from legendrian_links import algebra
 def comparable_list_of_dicts(l):
     # Have to convert to sets of json strings as we cannot make sets of dicts in TestCase.AssertEqual
     return sorted([json.dumps({str(k): str(v) for k, v in d.items()}, sort_keys=True) for d in l])
+
+
+def github_anchor(heading):
+    """The anchor GitHub gives a heading: lower case, without punctuation, with - for each space."""
+    return re.sub(r'[^\w\- ]', '', heading.strip().lower()).replace(' ', '-')
 
 
 def solver_alone(dga, **options):

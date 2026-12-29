@@ -382,8 +382,8 @@ class RSFTMixin:
             """The monomial in the T symbols with exponents given by an H1 weight."""
             return prod([t ** e for t, e in zip(self.rsft_t_symbols, weight, strict=False) if e != 0])
 
-        # Coefficients are Z/2 on purpose: orientation signs for RSFT are not worked out yet (see the README to-do
-        # list), so coeff_mod is fixed at 2 here and below.
+        # Coefficients are Z/2 on purpose: orientation signs for RSFT are not worked out yet (see docs/to_do.md),
+        # so coeff_mod is fixed at 2 here and below.
         rsft_del = {
             symbols[w]: algebra.Differential(
                 sympy.Add(*[coefficient(weight) * prod([symbols[f] for f in m])

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from helpers import github_anchor
 from legendrian_links.surgery.assemble import SurgeryResult
 from legendrian_links.web import app as web, compute
 from legendrian_links.web.app import APP
@@ -16,7 +17,7 @@ from legendrian_links.web.arguments import KNOWN_ARGS, LinkRequest, parse_int_li
 from legendrian_links.web.jobs import JobRunner
 from legendrian_links.web.store import ResultStore
 
-README = Path(__file__).resolve().parent.parent / 'README.md'
+DOCS = Path(__file__).resolve().parent.parent / 'docs'
 STATIC = Path(web.__file__).parent / 'static'
 
 
@@ -353,22 +354,16 @@ class TestWebForm(unittest.TestCase):
         self.assertEqual(self.client.get('/?link=no_such_link').status_code, 400)
 
 
-def github_anchor(heading):
-    """The anchor GitHub gives a heading: lower case, without punctuation, with - for each space."""
-    return re.sub(r'[^\w\- ]', '', heading.strip().lower()).replace(' ', '-')
-
-
 class TestWebGuide(unittest.TestCase):
 
     def setUp(self):
         self.client = APP.test_client()
-        self.readme = README.read_text()
 
     def test_every_page_links_to_the_guide(self):
         for url in ('/', '/?link=m3_1', '/?link=no_such_link', '/form', '/editor', '/compare', '/similar?link=m3_1'):
             with self.subTest(url=url):
                 self.assertRegex(self.client.get(url).get_data(as_text=True),
-                                 r'legendrian_links#web-interface"[^>]*>How to use it</a>')
+                                 r'legendrian_links/blob/master/docs/web_app\.md"[^>]*>How to use it</a>')
 
     def test_every_page_has_the_credit_once(self):
         for url in ('/', '/?link=no_such_link', '/form', '/editor', '/compare', '/similar?link=m3_1'):
@@ -380,17 +375,19 @@ class TestWebGuide(unittest.TestCase):
                 self.assertEqual(html.count('Russell Avdek'), 1)
 
     def test_guide_links_lead_to_headings(self):
-        headings = {github_anchor(line.lstrip('#')) for line in self.readme.splitlines() if re.match(r'#+ ', line)}
         for template in STATIC.glob('*.html'):
-            for anchor in re.findall(r'guide\("([^"]+)"', template.read_text()):
-                with self.subTest(template=template.name, anchor=anchor):
-                    self.assertIn(anchor, headings)
+            for target in re.findall(r'guide\("([^"]+)"', template.read_text(encoding='utf-8')):
+                with self.subTest(template=template.name, target=target):
+                    name, _, anchor = target.partition('#')
+                    text = (DOCS / name).read_text(encoding='utf-8')
+                    if anchor:
+                        self.assertIn(anchor, {github_anchor(h) for h in re.findall('^#+ (.*)$', text, re.MULTILINE)})
 
     def test_results_link_to_their_conventions(self):
         for query, handles in (('link=m3_1&auto_dgas=lch', False),
                                ('n_strands=4&crossings=1,1,1&num_strands_per_handle=2&lch_signs=true', True)):
             html = self.client.get('/?' + query).get_data(as_text=True)
-            self.assertIn('#conventions"', html)
+            self.assertIn('/docs/conventions.md"', html)
             self.assertEqual('#handle-generators-c0_i_j_l"' in html, handles)
         html = self.client.get('/?link=m3_1&auto_dgas=lch').get_data(as_text=True)
         self.assertIn('>How to read the polynomials</a>', html)

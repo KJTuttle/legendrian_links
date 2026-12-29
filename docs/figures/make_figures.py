@@ -1,4 +1,4 @@
-"""Draws the figures of docs/code_explanation.md and the README.
+"""Draws the figures of docs/code_explanation.md and the other pages in docs/.
 
 Run from the root of the repository with
 
@@ -419,10 +419,10 @@ def fig_pipeline():
 
 
 def fig_plat_anatomy():
-    """plat_anatomy.svg (README): how the numbers of a plat are read, on the trefoil n_strands=4, crossings=1,1,1.
-    Left, the front with strand positions and crossing positions; right, the resolved diagram that the web page
-    draws, with its columns, chords and base point. The right cusps of the front and the chords {4} and {5} that
-    Ng's resolution adds for them are circled in orange."""
+    """plat_anatomy.svg (describing_links.md): how the numbers of a plat are read, on the trefoil n_strands=4,
+    crossings=1,1,1. Left, the front with strand positions and crossing positions; right, the resolved diagram that the
+    web page draws, with its columns, chords and base point. The right cusps of the front and the chords {4} and {5}
+    that Ng's resolution adds for them are circled in orange."""
     trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])
     cusp_color = COLORS[1]
     body = ''
@@ -881,9 +881,9 @@ def fig_search_tree():
 
 
 def fig_spectral_sequence():
-    """heart_spectral_sequence.svg (README and code_explanation.md): the pages of the heart-shaped sphere's spectral
-    sequence, generators placed by filtration p (across) and degree q (up). E_1 has all four generators and d_1 maps
-    x to y; E_2 keeps z and the class of w, which the code represents by w + x (SpectralSequence.representatives);
+    """heart_spectral_sequence.svg (linearized_homology.md, code_explanation.md): the pages of the heart-shaped sphere's
+    spectral sequence, generators placed by filtration p (across) and degree q (up). E_1 has all four generators and d_1
+    maps x to y; E_2 keeps z and the class of w, which the code represents by w + x (SpectralSequence.representatives);
     d_2 of that class would be y, which is already gone, so E_3 = E_4 = E_2 is the homology of the sphere."""
     ox, oy, cw, rh, pw = 70, 78, 52, 52, 282
     gens = {'z': (1, 0), 'y': (2, 1), 'x': (3, 2), 'w': (4, 2)}
