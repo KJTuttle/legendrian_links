@@ -1,6 +1,6 @@
 # Transverse knots and augmentation numbers
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Comparing Legendrian knots](comparing_knots.md) · [Example](examples.md#5-are-these-two-transverse-knots-different) · [How it works](code_explanation/transverse.md#29-transverse-knots-braids-and-augmentation-numbers)
 
 `transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart. It can also show that two transverse knots are the same, by a conjugation of their braids or by a chain of braid moves. For closed 3-braids it also uses their classification. It can also try to decide whether a transverse knot is a transverse stabilization. A browser can show the moves behind these answers step by step, and for comparisons also those of links (see [Seeing the steps](comparing_knots.md#seeing-the-steps)).
 
@@ -158,4 +158,4 @@ These two are different as topological links too. The example only shows how the
 - **Time and memory.** We took every 10th of the 215 two-component links of the atlas and computed all numbers of its pushoff over $\mathbb{F}_3$. For 20 of these 22 links that took at most about 6 seconds, and for 16 of them less than 1 second. For the other two every number needs more than `max_steps`. Four braids with 5 strands and 11 letters took 2 to 13 seconds. The whole program used up to 82 MB of memory.
 - **The limit.** `max_steps` (5,000,000) limits the work for each number, and `result.left_out` lists the numbers that it left out, separately for each link. It can take a while to find that every number of a link is out of reach: 49 seconds for the 16 numbers of the pushoff of the atlas link `m(L9n10)_1` over $\mathbb{F}_3$. Over $\mathbb{F}_5$ many numbers on 5 strands reach the default limit. A larger `max_steps` can bring some of them within reach.
 
-Neither module takes diagrams with 1-handles. The code explanation has the definitions, the conventions and the sources, for [knots](code_explanation.md#29-transverse-knots-braids-and-augmentation-numbers) and for [links](code_explanation.md#210-transverse-links).
+Neither module takes diagrams with 1-handles. The code explanation has the definitions, the conventions and the sources, for [knots](code_explanation/transverse.md#29-transverse-knots-braids-and-augmentation-numbers) and for [links](code_explanation/transverse.md#210-transverse-links).

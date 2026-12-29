@@ -1,5 +1,7 @@
 # Two-component links from the Legendrian atlas
 
+[Documentation](README.md)
+
 This records the whole Chongchitmate–Ng atlas of two-component Legendrian links (215 diagrams, 56 link types),
 converted to plats and run through the code, with the checks made on each conversion and the results.
 

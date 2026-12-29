@@ -1,6 +1,6 @@
 # 1-handles
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Surgery contact homology](surgery.md) · [Symplectic homology](symplectic_homology.md) · [How it works](code_explanation/contact_homology.md#8-links-in-connected-sums-of-s1-x-s2-1-handles)
 
 Legendrians in $`\#^k(S^1\times S^2)`$ are drawn in Gompf standard form with `k = num_one_handle` 1-handles. Some strands leave through the right side of a handle and return through its left side, instead of closing with cusps.
 

@@ -1,6 +1,6 @@
 # Conventions
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Describing a link](describing_links.md) · [How it works](code_explanation/reference.md#13-conventions-in-one-place)
 
 ## Indices and coordinates
 

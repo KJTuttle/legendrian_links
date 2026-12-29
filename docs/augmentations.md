@@ -1,6 +1,6 @@
 # Augmentations
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Ruling polynomials](rulings.md) · [Linearized homology](linearized_homology.md) · [Example](examples.md#3-how-do-rulings-count-augmentations) · [How it works](code_explanation/augmentations.md#6-augmentations)
 
 The tools for augmentations beyond `set_augmentations`, and for other algebra on the LCH DGA. [Python interface](python.md) comes first.
 
@@ -56,15 +56,15 @@ The log says what was chosen and why.
 
 **The default is still `'solver'`.** The two methods list the same augmentations in different orders. So the keys of `bilin_polys` and the entries of `homotopy_classes`, which number the augmentations by their place in the list, mean different augmentations for the two methods. With `'auto'` the order depends on which method was chosen.
 
-Section 6.8 of [docs/code_explanation.md](code_explanation.md) explains the method.
+[Section 6.8 of the code explanation](code_explanation/augmentations.md#68-listing-augmentations-by-a-sweep-of-the-front) explains the method.
 
 ## Homotopy of augmentations
 
-These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5):
+These tools are in `algebra/homotopy.py` ([how it works, section 6.5](code_explanation/augmentation_category.md#65-homotopy-of-augmentations)):
 
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
-- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $`|\mathrm{Aut}\,\varepsilon|`$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
+- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` ([how it works, section 6.6](code_explanation/augmentation_category.md#66-the-augmentation-category)). `aug_category.automorphism_count` gives $`|\mathrm{Aut}\,\varepsilon|`$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
 - `homotopy.homotopy_class_counts(dga)` gives the number of homotopy classes with each linearized polynomial, without listing them, for the $\mathbb{Z}$-graded LCH DGA of a knot in $\mathbb{R}^3$.
 - `aug_category.isomorphism_class_size(base, e)` gives the number of augmentations isomorphic to `e`, for knots and links with $\mathbb{Z}$ gradings.
 - `aug_category.hom_dimension_table(base, augmentations)` gives the dimensions of $H^*\mathrm{Hom}_+$ for all pairs, and `dimension_profiles` turns the table into one profile for each augmentation.
@@ -128,7 +128,7 @@ The cylinder needs a DGA over $\mathbb{Z}/2$ (`coeff_mod=2`, the default), such 
 
 - Chords and base points are numbered from 1: `q_k` is chord `{k}`, and `t_i` belongs to component i - 1.
 - The signs differ from those of `set_lch`: `q_j` becomes `-q_j` for every chord of even degree.
-- `algebra/l_infinity.py` also takes links given as data, with any number of base points (docs/code_explanation.md, section 5.5).
+- `algebra/l_infinity.py` also takes links given as data, with any number of base points ([how it works, section 5.5](code_explanation/contact_homology.md#55-ngs-l-infinity-operations)).
 - 1-handles are refused.
 
 `algebra/l_infinity_h0.py` computes the homology in degree 0, $H_0$, as a ring over $\mathbb{Q}$ with generators and relations, and Ng's Poisson bracket on it as a table:
@@ -156,4 +156,4 @@ Brackets of the generators, in the new letters, before reducing modulo the relat
 ```
 
 - It needs rotation number 0 on each component, and it removes pairs of chords until no chord of negative degree is left. If that fails it raises `H0Refused`. This is common, depends on the diagram, and does not show anything about the link.
-- `check_map` checks whether given maps between two results are inverse isomorphisms of Poisson algebras (docs/code_explanation.md, section 5.6).
+- `check_map` checks whether given maps between two results are inverse isomorphisms of Poisson algebras ([how it works, section 5.6](code_explanation/contact_homology.md#56-the-poisson-bracket-on-h_0)).

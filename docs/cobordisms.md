@@ -1,6 +1,6 @@
 # Lagrangian cobordisms between Legendrian knots
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Linearized homology](linearized_homology.md) · [How it works](code_explanation/linearized_homology.md#74-obstructions-to-lagrangian-cobordisms)
 
 `cobordisms.cobordism_test(bottom, top)` looks for a published reason why there is no exact Lagrangian cobordism from the Legendrian knot `bottom` up to the Legendrian knot `top`. A cobordism is here a surface in the symplectization of $\mathbb{R}^3$ that is exact Lagrangian, connected and orientable, has Maslov number 0, and is a cylinder over `bottom` far down and over `top` far up. Both knots are plats in $\mathbb{R}^3$ with rotation number 0.
 
@@ -42,4 +42,4 @@ Each test checks a condition that holds whenever there is such a cobordism. If t
 4. **`HOMOLOGY`**: the top knot has enough homotopy classes of augmentations over $\mathbb{F}_p$ with each linearized homology that is needed.
 5. **`PAIRS`**: for every two classes of the bottom knot, the top knot has two classes with matching dimensions of $H^* \mathrm{Hom}_+$.
 
-`HOMOLOGY` and `PAIRS` use the field $\mathbb{F}_p$ for each $p$ in `primes`, by default only $p = 2$. They are skipped if either knot has more than `max_augmentations=20_000` augmentations, and `PAIRS` also if either knot has more than `max_classes=100` classes. `result.tested` lists the tests that were done, and `result.skipped` those that a limit left out, with the reason. The [code explanation](code_explanation.md#74-obstructions-to-lagrangian-cobordisms) has the theorems and their sources.
+`HOMOLOGY` and `PAIRS` use the field $\mathbb{F}_p$ for each $p$ in `primes`, by default only $p = 2$. They are skipped if either knot has more than `max_augmentations=20_000` augmentations, and `PAIRS` also if either knot has more than `max_classes=100` classes. `result.tested` lists the tests that were done, and `result.skipped` those that a limit left out, with the reason. The [code explanation](code_explanation/linearized_homology.md#74-obstructions-to-lagrangian-cobordisms) has the theorems and their sources.

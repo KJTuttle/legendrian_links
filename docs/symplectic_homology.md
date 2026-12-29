@@ -1,6 +1,6 @@
 # Symplectic homology
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Surgery contact homology](surgery.md) · [1-handles](one_handles.md) · [Example](examples.md#4-what-is-the-symplectic-homology-after-surgery) · [How it works](code_explanation/symplectic_homology.md#116-symplectic-homology)
 
 `compute_symplectic_homology(source, degrees, max_weight, window)` computes SH(X), for X the 4-manifold made by attaching 2-handles to $B^4$ along the link.
 
@@ -12,10 +12,10 @@ Details:
 - **The complex** (`HochschildComplex`, `surgery/hochschild.py`) is the small model from the bimodule resolution.
   - It has the empty loops `e_i` in degree 0 (written `t_i` in `hochschild.py`'s docstring).
   - Each word closing into a loop, read from its first letter, gives a checked copy in degree |w| and a hatted copy (first letter marked) in degree |w| + 1.
-  - The module docstring gives the differential and signs. They are Bourgeois, Ekholm and Eliashberg's (4-2) to (4-5) with two misprints corrected: (4-5) puts the second check on the last letter instead of the second, and the S term of (4-4) has the wrong sign. As printed they give $d^2 \neq 0$ ([code explanation, section 11.6](code_explanation.md#116-symplectic-homology)).
+  - The module docstring gives the differential and signs. They are Bourgeois, Ekholm and Eliashberg's (4-2) to (4-5) with two misprints corrected: (4-5) puts the second check on the last letter instead of the second, and the S term of (4-4) has the wrong sign. As printed they give $d^2 \neq 0$ ([code explanation, section 11.6](code_explanation/symplectic_homology.md#116-symplectic-homology)).
   - `check_d_squared` tests $d^2 = 0$, and the tests compare the reduced complex with the normalized bar complex, degree by degree.
 - **A smaller complex.** `basis='classes'` computes with `RotationComplex` (`surgery/rotation_complex.py`), which has one plain and one marked cell for each rotation class of words, in place of one for each rotation. The default is `basis='words'`. The proof that the ranks are the same has not been verified by a person.
-  - The tests give the same `h`, `h_stable` and `h_ranks` ([code explanation, section 11.6](code_explanation.md#116-symplectic-homology)). `word_counts` counts the cells, `conventions['complex']` names the complex, and `certified` can be true in more degrees.
+  - The tests give the same `h`, `h_stable` and `h_ranks` ([code explanation, section 11.6](code_explanation/symplectic_homology.md#116-symplectic-homology)). `word_counts` counts the cells, `conventions['complex']` names the complex, and `certified` can be true in more degrees.
   - Its ranks are right over $\mathbb{Q}$ and modulo odd primes, not modulo 2.
   - It works with `simplify=True` and with 1-handles for `handle_model='truncation'` and `'etgu-lekili'`. `handle_model='laurent'` refuses it.
 - **Degrees.** LH^Ho_j is SH^{2-j}(X) in the cohomological convention of Seidel and Etgü–Lekili, and H_j(LQ; $\mathbb{Q}$) when X = T\*Q. The unit of SH is in degree j = 2, and the `e_i` match H^2(X).
@@ -101,7 +101,7 @@ When the cancelled DGA has one chord `x` with `d x = ±(A - B)` for words A, B i
 
 - When A B^-1 is not a proper power, Lyndon's identity theorem makes the DGA quasi-isomorphic to the group algebra of π_1(X), and a class γ has the group homology of its centralizer over $\mathbb{Q}$.
 - The result's `predicted` field and the `predicted` column of `table()`, the web page and its exports hold this prediction, for a conjugacy class (or a loop class when π_1 is abelian), with a warning where the computed rank differs, for instance because the class lies above the cap.
-- For T\*Σ_2 the contractible class is predicted 1, 4, 1. `contractible_class_cycle(cx)`, where `cx` is a `LaurentHochschildComplex` (the Hochschild complex built with `handle_model='laurent'`), finds that degree-2 class directly, as an 8-term cycle of weight 22 built from the cyclic word x B^-1 x A^-1. `marked_chord_sum` is 0 on every boundary and nonzero on it, so its class is nonzero at every cap from 22 on (docs/code_explanation.md, section 11.8).
+- For T\*Σ_2 the contractible class is predicted 1, 4, 1. `contractible_class_cycle(cx)`, where `cx` is a `LaurentHochschildComplex` (the Hochschild complex built with `handle_model='laurent'`), finds that degree-2 class directly, as an 8-term cycle of weight 22 built from the cyclic word x B^-1 x A^-1. `marked_chord_sum` is 0 on every boundary and nonzero on it, so its class is nonzero at every cap from 22 on ([how it works, section 11.8](code_explanation/symplectic_homology.md#118-splitting-by-conjugacy-class)).
 
 ## Limits
 

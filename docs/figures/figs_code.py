@@ -1,4 +1,4 @@
-"""Figures for docs/code_explanation.md.
+"""Figures for docs/code_explanation.md and its pages.
 
 Run through make_figures.py, which calls main().
 """

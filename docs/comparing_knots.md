@@ -1,6 +1,6 @@
 # Comparing Legendrian knots by their grids
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Transverse knots](transverse.md) · [Example](examples.md#2-are-these-two-grids-the-same-legendrian-knot) · [How it works](code_explanation/comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)
 
 `grid_equivalence.compare_legendrian_knots(grid_1, grid_2)` takes two knots, each given as a `GridDiagram` or a `PlatDiagram`, and answers `'same'`, `'different'` or `'undecided'` for the oriented Legendrian knots of their fronts. A plat is first converted to a grid and made smaller. It can prove that two knots are the same, and it can tell apart knots whose invariants all agree. It searches for moves between the grids and rests on two theorems in Dynnikov and Shastin's [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), Theorems 4.1 and 4.2.
 
@@ -46,7 +46,7 @@ Two plats work the same way. The next two are the knot of type $9_{42}$ above an
 - **Orientation of plats.** A `PlatDiagram` orients its knot by its own rule, so one made with `from_grid` can be the reverse of the grid's knot. `orientation_flips=[True]` turns it around.
 - **Reverse and Legendrian mirror.** For a grid, compare the knot with `GridDiagram.from_xo(O, X)` for its reverse, and with `GridDiagram.from_xo([n + 1 - x for x in reversed(X)], [n + 1 - o for o in reversed(O)])`, where `n = len(X)`, for its Legendrian mirror. Orientation counts everywhere.
 
-It is for knots, not links. `aug_invariants.distinguishing_value` compares two knots by their augmentations instead (see [Homotopy of augmentations](augmentations.md#homotopy-of-augmentations)). The [code explanation](code_explanation.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
+It is for knots, not links. `aug_invariants.distinguishing_value` compares two knots by their augmentations instead (see [Homotopy of augmentations](augmentations.md#homotopy-of-augmentations)). The [code explanation](code_explanation/comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
 
 ## Seeing the steps
 
@@ -146,4 +146,4 @@ def preserving_both(M):
 - SnapPy can certify the canonical triangulation with `canonical_retriangulation(verified=True)`, and `isomorphisms_to` then lists all isometries. This needs Sage. Dunfield, Hoffman and Licata explain why it is a proof ([arXiv:1407.7827v3](https://arxiv.org/abs/1407.7827v3), Section 3).
 - Names of knots differ between tables, so `planar_diagram_code` is safer than a name. The mirror image does not matter, as it has the same group.
 
-The [code explanation](code_explanation.md#28-testing-for-a-trivial-symmetry-group) has the steps of the test and their sources.
+The [code explanation](code_explanation/comparing_knots.md#28-testing-for-a-trivial-symmetry-group) has the steps of the test and their sources.

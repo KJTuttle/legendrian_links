@@ -46,7 +46,7 @@ $ python
 
 The bilinearized homology takes one computation for each ordered pair of augmentations: 21² = 441 here. The 2-copy of this knot (`n_copy=2`) has 61,356 augmentations, so about 3.8 billion pairs. For such links use `lin_only=True`, which computes one linearized homology for each augmentation (about 4 minutes here).
 
-For hard cases, `set_augmentations` has the options `batch_size` and `filtered` (section 6.3 of [docs/code_explanation.md](code_explanation.md)).
+For hard cases, `set_augmentations` has the options `batch_size` and `filtered` ([section 6.3 of the code explanation](code_explanation/augmentations.md#63-solving-the-polynomial-equations-the-search-tree)).
 
 The same computation in one step (augmentations and all bilinearized polynomials, over $\mathbb{Z}/2$):
 
@@ -91,7 +91,7 @@ For a link in $\mathbb{R}^3$ made with `lazy_disks=True`, `set_lch` builds the L
 - **What still needs the disks:** diagrams with 1-handles, the PDA and the $L_\infty$ operations. Leave out `lazy_disks=True` there. For the first two, calling `pd.set_disks()` before `set_lch` or `set_rsft` also works.
 - `lazy_disks=True` cannot be combined with `lazy_lch=False` or `lazy_rsft=False`.
 
-Section 5.7 of [docs/code_explanation.md](code_explanation.md) explains the method.
+[Section 5.7 of the code explanation](code_explanation/contact_homology.md#57-building-the-differential-by-a-sweep-of-the-front) explains the method.
 
 ## Checking a DGA
 
