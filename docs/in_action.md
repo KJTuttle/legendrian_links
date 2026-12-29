@@ -97,7 +97,7 @@ The planar diagram algebra has a filtration, so its linearized homology comes wi
 
 ## 1-handles
 
-Links in $\#^k(S^1\times S^2)$ run through 1-handles, drawn as pairs of boxes. A disk can end inside a handle.
+Links in $`\#^k(S^1\times S^2)`$ run through 1-handles, drawn as pairs of boxes. A disk can end inside a handle.
 
 <img src="figures/one_handle_gompf.svg" width="100%" alt="A link with two strands through a 1-handle: its front on the left and the resolved diagram on the right, with a disk that ends in the right box">
 

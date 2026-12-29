@@ -14,7 +14,7 @@ This project is a fork of Russell Avdek's legendrian_links, extended to Legendri
 
 ## What it computes
 
-For Legendrian links in $\mathbb{R}^3$ and, with 1-handles, in $\#^k(S^1\times S^2)$:
+For Legendrian links in $\mathbb{R}^3$ and, with 1-handles, in $`\#^k(S^1\times S^2)`$:
 
 - **The LCH DGA** mod a prime or over $\mathbb{Z}$, with its [conventions](docs/conventions.md), and the [planar diagram algebra](docs/planar_diagram_algebra.md)
 - **[Augmentations](docs/augmentations.md)** and their [(bi)linearized homology](docs/linearized_homology.md) and spectral sequences

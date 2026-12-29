@@ -13,7 +13,7 @@ This is the complete list. Every true/false argument is false by default; for ho
 | `crossings` | Positions from 0 to `n_strands` - 2, left to right | Crossings of the plat in the front projection, resolved by Lagrangian resolution. |
 | `grid_x`, `grid_o` | Comma separated lists | A grid diagram, converted to a plat (see [Grid diagrams](describing_links.md#grid-diagrams)); the page names the grid. Entry i of each list is the row of the X (or O) in column i; columns (from the left) and rows (from the bottom) count from 1, as in the [Legendrian knot atlas](https://sites.math.duke.edu/~ng/atlas/) and gridlink. Example: `http://127.0.0.1:5000/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, the atlas's first m(3_1). |
 | `grid` | Components separated by `\|`; each a list of corners `column,row` separated by `;` | A grid diagram by its corners, in order around each component; columns from the left, rows from the top, from 0. Example: the Hopf link `grid=0,0;2,0;2,2;0,2\|1,1;3,1;3,3;1,3`. A JSON list of lists also works. |
-| `num_one_handle` | Integer; default 0 (a plat in $\mathbb{R}^3$) | Number of 1-handles, for Legendrians in $\#^k(S^1\times S^2)$. May be left out; if given, it must be the number of entries of `num_strands_per_handle`. |
+| `num_one_handle` | Integer; default 0 (a plat in $\mathbb{R}^3$) | Number of 1-handles, for Legendrians in $`\#^k(S^1\times S^2)`$. May be left out; if given, it must be the number of entries of `num_strands_per_handle`. |
 | `num_strands_per_handle` | Comma separated positive integers | How many strands pass through each 1-handle; one entry per handle. See [1-handles](one_handles.md). |
 
 ## Changing the diagram

@@ -64,15 +64,15 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
-- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $|\mathrm{Aut}\,\varepsilon|$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
+- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $`|\mathrm{Aut}\,\varepsilon|`$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
 - `homotopy.homotopy_class_counts(dga)` gives the number of homotopy classes with each linearized polynomial, without listing them, for the $\mathbb{Z}$-graded LCH DGA of a knot in $\mathbb{R}^3$.
 - `aug_category.isomorphism_class_size(base, e)` gives the number of augmentations isomorphic to `e`, for knots and links with $\mathbb{Z}$ gradings.
 - `aug_category.hom_dimension_table(base, augmentations)` gives the dimensions of $H^*\mathrm{Hom}_+$ for all pairs, and `dimension_profiles` turns the table into one profile for each augmentation.
-- `aug_category.composition(base, e_1, e_2, e_3, i, j)` gives the product of $H^i\mathrm{Hom}_+(e_2, e_3)$ and $H^j\mathrm{Hom}_+(e_1, e_2)$, with its `rank_profile()`, and `product_profile(base, e)` those profiles for the endomorphisms of `e`.
+- `aug_category.composition(base, e_1, e_2, e_3, i, j)` gives the product of $`H^i\mathrm{Hom}_+(e_2, e_3)`$ and $`H^j\mathrm{Hom}_+(e_1, e_2)`$, with its `rank_profile()`, and `product_profile(base, e)` those profiles for the endomorphisms of `e`.
 - `aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0)` looks for a value of the augmentation categories that tells two knots apart. `None` means only that the values it compares agree, not that the knots are isotopic. `compare_legendrian_knots` can also prove that two knots are the same (see [Comparing Legendrian knots by their grids](comparing_knots.md)).
 - `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's count for a knot ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724), Theorem 1 and Corollary 2). Three numbers must agree over $\mathbb{F}_q$:
-  - `cardinality`: the homotopy cardinality of the augmentation category, a sum over homotopy classes of $q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|$;
-  - `from_count`: $q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}$, from the number of augmentations;
+  - `cardinality`: the homotopy cardinality of the augmentation category, a sum over homotopy classes of $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$;
+  - `from_count`: $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$, from the number of augmentations;
   - `from_rulings`: $q^{tb/2} R(q^{1/2} - q^{-1/2})$, from the ruling polynomial in NRSS's normalization.
 
   `agrees()` is True when they do. For the trefoil over $\mathbb{Z}/3$ at `t = -1`, below: 10 $\mathbb{Z}$-graded augmentations, and all three numbers are 5.

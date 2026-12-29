@@ -57,7 +57,7 @@ In the web interface, use the `sh` URL argument and its options ([Surgery and sy
 
 ## With 1-handles
 
-For a link in $\#^k(S^1\times S^2)$, X is $\natural^k(S^1\times B^3)$ with 2-handles. Its subcritical part has SH = 0, so still SH(X) = HH(A), with A the full Ekholm–Ng DGA including the internal generators `c^p_{ij}`.
+For a link in $`\#^k(S^1\times S^2)`$, X is $\natural^k(S^1\times B^3)$ with 2-handles. Its subcritical part has SH = 0, so still SH(X) = HH(A), with A the full Ekholm–Ng DGA including the internal generators `c^p_{ij}`.
 
 - Every component must have rot = 0 in Gompf's sense (`PlatDiagram.rotation_number_with_handles`; see [Rotation numbers with 1-handles](one_handles.md#rotation-numbers-with-1-handles)), which makes the grading single-valued. Otherwise the error is as for [surgery](surgery.md#conventions-and-checks).
 - The DGA is infinite, so `QuiverDGA.from_plat_diagram(pd, handle_levels=P)` keeps the levels p <= P.

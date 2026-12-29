@@ -2,7 +2,7 @@
 
 [Documentation](README.md)
 
-Legendrians in $\#^k(S^1\times S^2)$ are drawn in Gompf standard form with `k = num_one_handle` 1-handles. Some strands leave through the right side of a handle and return through its left side, instead of closing with cusps.
+Legendrians in $`\#^k(S^1\times S^2)`$ are drawn in Gompf standard form with `k = num_one_handle` 1-handles. Some strands leave through the right side of a handle and return through its left side, instead of closing with cusps.
 
 ## Drawing conventions
 

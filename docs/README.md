@@ -35,7 +35,7 @@ This is the index of the documentation of [Legendrian links](../README.md). New 
 | Page | What it covers |
 |---|---|
 | [Conventions](conventions.md) | Indices, chords, Maslov potentials, signs and the variables t |
-| [1-handles](one_handles.md) | Links in $\#^k(S^1\times S^2)$ |
+| [1-handles](one_handles.md) | Links in $`\#^k(S^1\times S^2)`$ |
 | [Planar diagram algebra](planar_diagram_algebra.md) | Avdek's algebra, which the code calls `rsft` |
 | [Surgery contact homology](surgery.md) | Contact homology after Legendrian surgery |
 | [Symplectic homology](symplectic_homology.md) | Symplectic homology after Legendrian surgery |
@@ -80,7 +80,7 @@ The Python examples on these pages run as tests (`tests/test_docs.py`).
 | Bounds on contact homology after Legendrian surgery | `surgery_ch` | `compute_surgery_ch(...)`, `legendrian-surgery` | [Surgery contact homology](surgery.md) |
 | Symplectic homology after Legendrian surgery | `sh` | `compute_symplectic_homology(...)`, `legendrian-surgery --sh` | [Symplectic homology](symplectic_homology.md) |
 
-The focus is on enumerating **augmentations** and computing **bilinearized homologies** of LCH DGAs and [planar diagram algebras](https://arxiv.org/abs/2205.13031). Links live in $\mathbb{R}^3$ or, with 1-handles, in $\#^k(S^1\times S^2)$ (see [1-handles](one_handles.md) for what is computed there).
+The focus is on enumerating **augmentations** and computing **bilinearized homologies** of LCH DGAs and [planar diagram algebras](https://arxiv.org/abs/2205.13031). Links live in $\mathbb{R}^3$ or, with 1-handles, in $`\#^k(S^1\times S^2)`$ (see [1-handles](one_handles.md) for what is computed there).
 
 > **Naming.** The planar diagram algebra comes from rational SFT, so the code, the URL arguments and the web page call it `rsft` or "RSFT". These pages call it the PDA. It is Avdek's PDA, not Ng's LSFT.
 

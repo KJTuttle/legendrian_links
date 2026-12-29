@@ -30,7 +30,7 @@
 
 - The DGA is the integer LCH DGA at `t_j = -1`. `h_k` uses the usual LCH grading of chords, which is the grading Bourgeois, Ekholm and Eliashberg use for LH^cyc alongside the CZ grading of orbits (their section 2.1 and Theorem 5.1; section 7.1 puts both in one complex for the unknot). So `h_k` and `c_k` can be added.
 - Every component must have rot = 0. Otherwise `QuiverDGA.from_plat_diagram` raises `InvalidDGA`, a `ValueError` that names the component; the web page shows its message.
-- Diagrams with 1-handles are refused, since contact homology with 1-handles would need CH($\#^k(S^1\times S^2)$). [Symplectic homology](symplectic_homology.md) takes them.
+- Diagrams with 1-handles are refused, since contact homology with 1-handles would need CH($`\#^k(S^1\times S^2)`$). [Symplectic homology](symplectic_homology.md) takes them.
 - A degree is **stable** when `h_k` equals the rank one window lower, that of H_k(F_{W-window}) -> H_k(F_W). This is evidence that the rank has settled, not a proof: in the figure below, the trefoil's `h_2` is stable at 0 up to W = 11 and then becomes 1 (see also the Hopf link under [Symplectic homology](symplectic_homology.md)).
 - Ranks are computed modulo two large primes and checked exactly over $\mathbb{Q}$ for matrices with at most 2,000 columns. The output names the degrees not checked exactly.
 

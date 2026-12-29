@@ -23,4 +23,4 @@ Unlike LCH, the differential also counts disks with several positive corners, si
 
 - in $\mathbb{Z}$ when every rotation number is 0;
 - in $\mathbb{Z}/(2\gcd(\mathrm{rot}))$ otherwise;
-- in $\mathbb{Z}$ with $|T_j| = -2\,\mathrm{rot}_j$ when `rsft_h1_coefficients=True`.
+- in $\mathbb{Z}$ with $`|T_j| = -2\,\mathrm{rot}_j`$ when `rsft_h1_coefficients=True`.

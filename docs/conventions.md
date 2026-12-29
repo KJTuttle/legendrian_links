@@ -32,7 +32,7 @@ Orientation signs follow Figure 4 of [Etnyre and Ng's survey](https://arxiv.org/
 
 <img src="figures/orientation_signs.svg" width="90%" alt="Three crossings, each with its four quadrants labeled by corner name and orientation sign. Both strands pointing right (even degree): the quadrants 'r' and 'd' have sign −1, 'l' and 'u' have +1. Both strands pointing left (even degree): 'l' and 'u' have −1, 'r' and 'd' have +1. Strands in opposite directions (odd degree): every quadrant has +1. In each case the −1 quadrants are the two on the left of the under-strand, which goes up from left to right">
 
-*A disk's sign over $\mathbb{Z}$ is the product of the orientation signs at its corners. Only crossings of even degree have quadrants with sign −1: the two on the left of the under-strand.*
+*A disk's sign over $`\mathbb{Z}`$ is the product of the orientation signs at its corners. Only crossings of even degree have quadrants with sign −1: the two on the left of the under-strand.*
 
 ## t variables
 
@@ -67,4 +67,4 @@ Example: the 2-component `polyfillable` link.
 | $\mathbb{Z}/5$ | `(-1, -1)` | 150 |
 | $\mathbb{Z}/5$ | `(1, 1)`, `(2, -2)`, `(-2, 2)` | 20 each |
 
-Leverson's paper on links (*Augmentations and rulings of Legendrian links in $\#^k(S^1\times S^2)$*, Pacific J. Math. 288 (2017), Theorem 1.1) explains this. Take a link with base points `t_1, ..., t_s`, numbered from 1 as in the paper. Every ρ-graded augmentation with ρ even ($\mathbb{Z}$-graded included) sends `t_1 ... t_s` to `(-1)^s`. The counts fit: every choice of `t` with augmentations has `t_0 t_1 = 1`. A choice with that product can still have none.
+Leverson's paper on links (*Augmentations and rulings of Legendrian links in $`\#^k(S^1\times S^2)`$*, Pacific J. Math. 288 (2017), Theorem 1.1) explains this. Take a link with base points `t_1, ..., t_s`, numbered from 1 as in the paper. Every ρ-graded augmentation with ρ even ($\mathbb{Z}$-graded included) sends `t_1 ... t_s` to `(-1)^s`. The counts fit: every choice of `t` with augmentations has `t_0 t_1 = 1`. A choice with that product can still have none.

@@ -53,7 +53,7 @@ Braid(n_strands=4, word=(3, 2, 1, 3, 2, 3, 3))
 True
 ```
 
-`answer.first` and `answer.second` are the two shortened braids, and `answer.by` is a braid $b$ with $b^{-1} \cdot$ first $\cdot\, b$ = second. The program checks this before it answers, and the last lines check it again: `same_braid` decides whether two words are the same braid. `braid_conjugacy(first, second)` asks the question for any two braids on the same number of strands, and answers `'conjugate'`, `'not conjugate'` or `'undecided'`.
+`answer.first` and `answer.second` are the two shortened braids, and `answer.by` is a braid $b$ with $b^{-1} \cdot$ first $`\cdot\, b`$ = second. The program checks this before it answers, and the last lines check it again: `same_braid` decides whether two words are the same braid. `braid_conjugacy(first, second)` asks the question for any two braids on the same number of strands, and answers `'conjugate'`, `'not conjugate'` or `'undecided'`.
 
 ## Braid moves
 
