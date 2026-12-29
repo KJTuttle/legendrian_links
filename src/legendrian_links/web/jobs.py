@@ -183,22 +183,23 @@ _OUT_OF_MEMORY = '__legendrian_links_out_of_memory__'
 
 
 def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb: int, timeout: float = 0) -> None:
-    """The child process: set the memory limit and the CPU backstop, then send func(arg) back to the parent."""
+    """The child process: set the memory limit and the CPU backstop, then send func(arg) back to the parent, or
+    _OUT_OF_MEMORY if the memory runs out while it is computed or sent. send pickles the whole result before it sends
+    anything, so the message can still go out."""
     if memory_mb:
         set_memory_limit(memory_mb)
     if timeout:
         # Several threads (numpy's, for instance) can use CPU time faster than the clock runs
         set_cpu_limit(timeout * (os.cpu_count() or 1) + CPU_GRACE_SECONDS)
     try:
-        result: Any = func(arg)
+        connection.send(func(arg))
     except MemoryError:
-        result = _OUT_OF_MEMORY
+        connection.send(_OUT_OF_MEMORY)
     except SystemError:
         # An allocation refused inside C code can surface as a SystemError ("error return without exception set")
         if not memory_mb:
             raise
-        result = _OUT_OF_MEMORY
-    connection.send(result)
+        connection.send(_OUT_OF_MEMORY)
     connection.close()
 
 

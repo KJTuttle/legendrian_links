@@ -79,6 +79,17 @@ def fail_like_a_refused_allocation(_):
     raise SystemError('error return without exception set')
 
 
+class TooLargeToPickle:
+    """A result for which the memory runs out when it is pickled."""
+
+    def __reduce__(self):
+        raise MemoryError
+
+
+def compute_too_large_to_pickle(_):
+    return TooLargeToPickle()
+
+
 @contextlib.contextmanager
 def app_config(**config):
     """Run with these APP.config values, by default a fresh store and fresh jobs, so no saved result or job from
@@ -115,6 +126,10 @@ class TestJobs(unittest.TestCase):
         self.assertEqual(jobs.run_with_timeout(allocate, 20 * MB, 60, memory_mb=50), 20 * MB)
         with self.assertRaises(jobs.ComputationOutOfMemory):
             jobs.run_with_timeout(allocate, 60 * MB, 60, memory_mb=50)
+
+    def test_memory_runs_out_while_the_result_is_sent(self):
+        with self.assertRaises(jobs.ComputationOutOfMemory):
+            jobs.run_with_timeout(compute_too_large_to_pickle, None, 60, memory_mb=400)
 
     def test_data_segment_that_cannot_be_read(self):
         for status in ({'side_effect': FileNotFoundError}, {'return_value': b'Name:\tpython\nVmRSS:\t   80 kB\n'}):
