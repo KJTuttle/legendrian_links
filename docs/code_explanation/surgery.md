@@ -324,7 +324,8 @@ first and list the cancelled pairs in their result. Ranks at a finite cap can di
 both have settled, because the two truncations are different.
 
 The code uses the cancelled DGA only for homology. [Cancelling generators](../surgery.md#cancelling-generators) advises against using it for augmentations or
-bilinearized homology.
+bilinearized homology. To count augmentations of a diagram without 1-handles, use `DGA.destabilized()` of the LCH DGA,
+which keeps the multiplier that the count needs ([section 7.2](linearized_homology.md#cancelling-generators-of-the-dga-first)).
 
 ### 11.5 Proofs of vanishing and growth rates
 

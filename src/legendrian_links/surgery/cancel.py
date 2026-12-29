@@ -20,7 +20,9 @@ same weights, see `carry_weights`. It can also lead from a letter of v back to b
 weights at all, and `cancel` leaves that pair in place.
 
 Do not use the cancelled DGA for augmentations or bilinearized homology: an augmentation of A' pulls back to A, but
-counting them needs the change of variables, which is not tracked here.
+counting them needs the change of variables, which is not tracked here. To count augmentations of a
+diagram without 1-handles, use DGA.destabilized() of the LCH DGA, which keeps the multiplier that the count needs
+(algebra/destabilize.py).
 """
 from __future__ import annotations
 
