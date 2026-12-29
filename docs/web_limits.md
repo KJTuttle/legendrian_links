@@ -22,7 +22,7 @@ To keep the server responsive, each computation is limited. A computation stoppe
 | `/rulings` | 100,000 pairings of the strands, which a sweep of the front keeps (`max_pairings` in Python) | fixed |
 | `/linearized` | 10,000 augmentations (`max_augmentations` in Python) | fixed |
 | Time per computation | 120 seconds | `LEGENDRIAN_WEB_TIMEOUT` (seconds; 0 for none, which also computes in the server's own process with no memory limit and no Stop button) |
-| Memory per computation | 1024 MB | `LEGENDRIAN_WEB_MEMORY_MB` (0 for none). Linux and Windows enforce it; macOS may not. On Windows it counts what the computation adds to the memory Python already holds. |
+| Memory per computation | 1024 MB | `LEGENDRIAN_WEB_MEMORY_MB` (0 for none). Linux and Windows enforce it; macOS may not. On Linux and Windows it counts what the computation adds to the memory Python already holds. |
 | Computations at once | 2 (others wait their turn) | `LEGENDRIAN_WEB_JOBS` |
 | Wait before showing "still computing" | 4 seconds | `LEGENDRIAN_WEB_WAIT` |
 

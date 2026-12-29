@@ -251,8 +251,9 @@ def computing_state(job: Job, label: str, verb: str = 'computing') -> dict[str, 
 
 
 def query_of(args: Any) -> str:
-    """The URL arguments of a request in standard form, as a query string."""
-    pairs = args.items(multi=True) if isinstance(args, MultiDict) else args.items()
+    """The URL arguments of a request in standard form, as a query string. Of a repeated argument it has the value that
+    the page shows (first_values)."""
+    pairs = first_values(args).items(multi=True) if isinstance(args, MultiDict) else args.items()
     return urlencode(canonical_args(pairs))
 
 
@@ -666,21 +667,30 @@ def table_rows(first: dict[str, Any], second: dict[str, Any]) -> list[dict[str, 
     return rows
 
 
+def query_and(query: str, name: str, value: str) -> str:
+    """A side's query that computes this too: a DGA joins those of its auto_dgas, and any other value replaces its
+    own."""
+    args = MultiDict(parse_qsl(query))
+    if name == 'auto_dgas':
+        args.add(name, value)
+        return query_of(args)
+    return query_with(args, **{name: value})
+
+
 def more_to_compare(sides: Sequence[dict[str, Any]]) -> list[dict[str, str]]:
     """Invariants that neither side of the compare page has computed yet and both can, each with the address of the
     page that compares them too."""
     requests = [side['data']['request'] for side in sides]
     options = []
     if not any(req['ruling_rhos'] for req in requests):
-        options.append(('ruling polynomials', 'rulings=true'))
+        options.append(('ruling polynomials', 'rulings', 'true'))
     if not any(req['rsft'] or req['lch_signs'] or req['strands_per_handle'] for req in requests):
-        options.append(('RSFT', 'auto_dgas=rsft'))
+        options.append(('RSFT', 'auto_dgas', 'rsft'))
     if all(req['lch'] and req['coeff_mod'] == 2 for req in requests):
-        options.append(('LCH mod 3', 'coeff_mod=3'))
-    # In standard form (query_of), a second auto_dgas joins the first, and a second coeff_mod replaces it
+        options.append(('LCH mod 3', 'coeff_mod', '3'))
     return [{'name': name, 'url': '/compare?' + urlencode({
-        key: query_of(MultiDict(parse_qsl(f"{side['query']}&{option}"))) for key, side in zip('ab', sides, strict=True)
-    })} for name, option in options]
+        key: query_and(side['query'], argument, value) for key, side in zip('ab', sides, strict=True)
+    })} for name, argument, value in options]
 
 
 @APP.route('/compare')

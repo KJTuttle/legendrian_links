@@ -13,12 +13,14 @@ from __future__ import annotations
 import itertools
 import multiprocessing
 import os
+import re
 import signal
 import sys
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from legendrian_links import utils
@@ -103,11 +105,27 @@ def mp_context() -> Any:
     return _MP_CONTEXT
 
 
+def data_segment_bytes() -> int:
+    """The size of this process's data segment now, as Linux counts it for RLIMIT_DATA: VmData in /proc/self/status.
+    0 where there is no such file (macOS) or it has no such line. See https://man7.org/linux/man-pages/man5/proc_pid_status.5.html"""
+    try:
+        status = Path('/proc/self/status').read_bytes()
+    except OSError:
+        return 0
+    found = re.search(rb'^VmData:\s*(\d+) kB$', status, re.MULTILINE)
+    return int(found[1]) * 1024 if found else 0
+
+
 def set_memory_limit(memory_mb: int) -> bool:
-    """Limit the data segment of this process (heap and anonymous memory maps, where numpy arrays live) to memory_mb
-    MB, so an allocation past it raises MemoryError. On Windows the limit is on what the process adds to the memory it
-    already holds (windows_limits.limit_memory). Returns whether the limit could be set: Linux and Windows enforce it;
-    some systems (macOS) accept it without enforcing it."""
+    """Let this process add at most memory_mb MB to the memory it already holds, so an allocation past it raises
+    MemoryError. Returns whether the limit could be set.
+
+    What it holds now is left out because numpy's BLAS library reserves memory for every CPU when it is loaded, which
+    on a machine with many CPUs can be more than a computation needs.
+
+    On Linux the limit is on the data segment (heap and anonymous memory maps, where numpy arrays live), and on Windows
+    it is that of windows_limits.limit_memory. Where the size of the data segment can't be read (macOS), the limit is on
+    the whole data segment; macOS accepts it without enforcing it."""
     if sys.platform == 'win32':
         from legendrian_links.web import windows_limits
         return windows_limits.limit_memory(memory_mb * 1024 * 1024)
@@ -115,7 +133,7 @@ def set_memory_limit(memory_mb: int) -> bool:
         import resource
     except ImportError:
         return False
-    limit = memory_mb * 1024 * 1024
+    limit = data_segment_bytes() + memory_mb * 1024 * 1024
     try:
         _, hard = resource.getrlimit(resource.RLIMIT_DATA)
         if hard != resource.RLIM_INFINITY:
@@ -165,22 +183,27 @@ _OUT_OF_MEMORY = '__legendrian_links_out_of_memory__'
 
 
 def _run_child[T, R](func: Callable[[T], R], arg: T, connection: Any, memory_mb: int, timeout: float = 0) -> None:
-    """The child process: set the memory limit and the CPU backstop, then send func(arg) back to the parent."""
+    """The child process: set the memory limit and the CPU backstop, then send func(arg) back to the parent, or
+    _OUT_OF_MEMORY if the memory runs out while it is computed or sent. send pickles the whole result before it sends
+    anything, so the message can still go out."""
     if memory_mb:
         set_memory_limit(memory_mb)
     if timeout:
         # Several threads (numpy's, for instance) can use CPU time faster than the clock runs
         set_cpu_limit(timeout * (os.cpu_count() or 1) + CPU_GRACE_SECONDS)
+    out_of_memory = False
     try:
-        result: Any = func(arg)
+        connection.send(func(arg))
     except MemoryError:
-        result = _OUT_OF_MEMORY
+        out_of_memory = True
     except SystemError:
         # An allocation refused inside C code can surface as a SystemError ("error return without exception set")
         if not memory_mb:
             raise
-        result = _OUT_OF_MEMORY
-    connection.send(result)
+        out_of_memory = True
+    # Not in the except blocks: there the exception still holds on to the memory of func, and send needs some too
+    if out_of_memory:
+        connection.send(_OUT_OF_MEMORY)
     connection.close()
 
 
