@@ -17,7 +17,7 @@
 
 ## What is computed
 
-- **Weights.** The code's plat diagrams are combinatorial and carry no chord lengths, so weights stand in for action. A chord's weight $w(c)$ is the least positive integer with $w(c) \ge 1 + w(b_1) + \cdots + w(b_k)$ for every word $b_1 \cdots b_k$ of $\partial c$. A word weighs the sum of its letters. The **weight cap** $W$ is `max_weight`.
+- **Weights.** The code's plat diagrams are combinatorial and carry no chord lengths, so weights stand in for action. A chord's weight $w(c)$ is the least positive integer with $w(c) \ge 1 + w(b_1) + \cdots + w(b_k)$ for every word $b_1 \cdots b_k$ of $\partial c$`. A word weighs the sum of its letters. The **weight cap** `$W$ is `max_weight`.
 - `h_k` stands for the dimension over $\mathbb{Q}$ of the degree $k$ homology of $LH^{\mathrm{cyc}}$. The code computes it from the cyclic words of chords up to the weight cap $W$.
   - Words of weight at most $W$ span a subcomplex $F_W$.
   - `h_k` is the rank of the map $H_k(F_W) \to H_k(F_{W + \mathrm{window}})$. Using this rank, rather than the dimension of $H_k(F_W)$ itself, drops classes that survive only because the words killing them are above the cap.

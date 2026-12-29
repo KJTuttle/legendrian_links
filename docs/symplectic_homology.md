@@ -22,13 +22,13 @@ result = compute_symplectic_homology(PlatDiagram(n_strands=2, front_crossings=[]
 print(result.table())
 ```
 
-From the command line, add `--sh` to `legendrian-surgery`. For 1-handles, `--strands-per-handle` lists the strands through each handle, as `num_strands_per_handle` does in Python, so `--strands-per-handle 2,2` means two handles with 2 strands each; the number of handles is the list's length (`--handles` is the old name and still works). For example, `legendrian-surgery --sh --n-strands 3 --strands-per-handle 1 --degrees 0-6 --max-weight 8` has one strand through one handle and a standard unknot, the $T^*S^2$ check of [With 1-handles](#with-1-handles). It has no `--crossings`, since the default is none.
+From the command line, add `--sh` to `legendrian-surgery`. For 1-handles, `--strands-per-handle` lists the strands through each handle, as `num_strands_per_handle` does in Python, so `--strands-per-handle 2,2` means two handles with 2 strands each; the number of handles is the list's length (`--handles` is the old name and still works). For example, `legendrian-surgery --sh --n-strands 3 --strands-per-handle 1 --degrees 0-6 --max-weight 8` has one strand through one handle and a standard unknot, the $`T^*S^2`$ check of [With 1-handles](#with-1-handles). It has no `--crossings`, since the default is none.
 
 In the web interface, use the `sh` URL argument and its options ([Surgery and symplectic homology options](url_arguments.md#surgery-and-symplectic-homology-options)).
 
 ## Degrees
 
-$LH^{\mathrm{Ho}}_j$ is $SH^{2-j}(X)$ in the cohomological convention of Seidel and of Etgü and Lekili, and it is $H_j(\mathcal{L}Q; \mathbb{Q})$, the homology of the free loop space, when $X = T^*Q$. The unit of $SH$ is in degree $j = 2$, and the empty loops `e_i` match $H^2(X)$.
+$LH^{\mathrm{Ho}}_j$ is $SH^{2-j}(X)$ in the cohomological convention of Seidel and of Etgü and Lekili, and it is $H_j(\mathcal{L}Q; \mathbb{Q})$, the homology of the free loop space, when $`X = T^*Q`$. The unit of $SH$ is in degree $j = 2$, and the empty loops `e_i` match $H^2(X)$.
 
 - The degree arguments (`degrees`, `--degrees`, `sh_degrees`) take $j$. The result's `sh_degree` gives $2 - j$.
 - `h`, `h_stable` and `window` mean the same as for `compute_surgery_ch`, unless $SH = 0$ is proven (see [Removed components and proven zeros](#removed-components-and-proven-zeros)): then `h` is 0 for every `window`.
@@ -43,7 +43,7 @@ A rank is **stable** when the last step up of the cap did not change it. This is
 
 So compute a rank for several caps, and compare with a theorem where there is one:
 
-- The tb = -1 unknot gives rank 1 in every degree $j \ge 0$, which is $H_*(\mathcal{L}S^2; \mathbb{Q})$ for $X = T^*S^2$. A stabilized unknot gives 0.
+- The tb = -1 unknot gives rank 1 in every degree $j \ge 0$, which is $`H_*(\mathcal{L}S^2; \mathbb{Q})`$ for $`X = T^*S^2`$. A stabilized unknot gives 0.
 - The Hopf link (the $A_2$ Milnor fiber) gives 2, 2, 2 in degrees 0, 1, 2 at caps 6 to 10. At cap 30 it gives 2 in every degree from 0 to 6, stable. This matches [Etgü and Lekili](https://arxiv.org/abs/1502.07922), Corollary 42 (rank 2 in every degree $j \ge 0$). With `basis='classes'`, degrees 0 to 8 are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB; December 2026).
 
 <img src="figures/sh_heatmap.svg" width="85%" alt="The rank h_j of symplectic homology of the Hopf link, n_strands=4, crossings=1,1, for degrees j = 0 to 6 and caps 6 to 30 in steps of 2, window 2. Degrees 0 to 2 are 2 at every cap. Degrees 3 and 4 are 0 up to cap 10, 1 at cap 12, and 2 from cap 14. Degrees 5 and 6 are 0 up to cap 18, 1 at cap 20, and 2 from cap 22. From cap 24 every degree is 2 and stable, matching the prediction of 2 in every degree. At cap 8, degrees 3 and 4 are 0 and marked stable, though the true rank is 2">
@@ -85,7 +85,7 @@ For a link in $`\#^k(S^1\times S^2)`$, $X$ is $\natural^k(S^1\times B^3)$ with 2
 
 - Every component must have rot = 0 in Gompf's sense (`PlatDiagram.rotation_number_with_handles`; see [Rotation numbers with 1-handles](one_handles.md#rotation-numbers-with-1-handles)), which makes the grading single-valued. Otherwise the error is as for [surgery](surgery.md#conventions-and-checks).
 - The DGA is infinite, so `QuiverDGA.from_plat_diagram(pd, handle_levels=P)` keeps the levels p <= P.
-- A strand through a handle once and closed up (`PlatDiagram(n_strands=1, front_crossings=[], num_one_handle=1, num_strands_per_handle=[1])`) gives SH = 0, as X = $B^4$. A standard unknot beside it gives $T^*S^2$ again, in both the truncation and the Etgü–Lekili models.
+- A strand through a handle once and closed up (`PlatDiagram(n_strands=1, front_crossings=[], num_one_handle=1, num_strands_per_handle=[1])`) gives SH = 0, as X = $B^4$. A standard unknot beside it gives $`T^*S^2`$ again, in both the truncation and the Etgü–Lekili models.
 
 There are three models of the handles, chosen with `handle_model` (`sh_handle_model` in the web app):
 
@@ -107,28 +107,28 @@ There are three models of the handles, chosen with `handle_model` (`sh_handle_mo
   - The free product of the free group on these letters with the free algebra on the chords has the same HH as the full DGA.
 - **Tests** check that `c^0_{12} -> u`, `c^1_{21} -> (-1)^{|u|} u^-1`, other `c^1 -> 0` commutes with the differential.
 - **Cancellation.** Chords are then cancelled against unit monomials (`d a = ±p b q + v` with p, q words in the letters) and the weights recomputed.
-- **Example.** The $T^*T^2$ plat of Etgü–Lekili's Fig. 9 (in `tests/test_surgery_laurent.py`) reduces to one chord with a commutator differential. It gives 1, 2, 1 in every loop class at caps 10 to 14. The truncation model finds no contractible-loop SH^0 class up to cap 12, that is, among words of weight below 13.
+- **Example.** The $`T^*T^2`$ plat of Etgü–Lekili's Fig. 9 (in `tests/test_surgery_laurent.py`) reduces to one chord with a commutator differential. It gives 1, 2, 1 in every loop class at caps 10 to 14. The truncation model finds no contractible-loop SH^0 class up to cap 12, that is, among words of weight below 13.
 - **Loop classes.** `loop_class=(m, n, ...)` computes one class in $\mathbb{Z}^{\text{handles}}$ (coordinates count handle crossings).
 - **Handles with 3 or more strands** have no letter model, since K_n is not formal for n >= 3 (Etgü–Lekili, after their Definition 9). [Bäcke](https://arxiv.org/abs/2303.12178) gives its minimal model (Theorem 1.2, written out in Proposition 5.17): products of two arrows vanish and the one higher product μ_n takes n arrows around the circle to an idempotent. He computes it for n stops on the boundary of a disk, which he identifies with Etgü–Lekili's Theorem 12 algebra (his Remark 5.25). `'laurent'` keeps their finite generators `c^0`, `c^1` for such a handle (their Theorem 12), so one diagram can mix letters and 3+ strand handles, with cancellation and weights acting on both.
 - **1-strand handles** are refused; use `'etgu-lekili'` or `'truncation'`.
 
 ### Conjugacy classes
 
-`conjugacy_class='u0 u1^-1'` (a word in the handle letters of the cancelled DGA; `'1'` for contractible loops) computes one free homotopy class of loops in X, a conjugacy class of π_1(X). This refines `loop_class`: for $T^*\Sigma_g$ with $g \ge 2$ each $H_1$ class holds infinitely many conjugacy classes, so its ranks never settle.
+`conjugacy_class='u0 u1^-1'` (a word in the handle letters of the cancelled DGA; `'1'` for contractible loops) computes one free homotopy class of loops in X, a conjugacy class of π_1(X). This refines `loop_class`: for $`T^*\Sigma_g`$ with $g \ge 2$ each $H_1$ class holds infinitely many conjugacy classes, so its ranks never settle.
 
 - **How.** Each letter is labeled by a word in the free group on the handles (walking each component, `loop_words`), and each component's word is a relator. surgery/groups.py decides conjugacy in the resulting group when it is free, free abelian, or C'(1/6) small cancellation, which covers surface groups. For small cancellation it uses Dehn's algorithm (Lyndon–Schupp, Theorem V.4.4), and it looks for the annular diagram that joins two conjugate words, which has one or two layers of regions (Theorems V.5.3 to V.5.5). A finite permutation quotient of π_1 prunes the search.
 - **Example.** On the genus-2 plat of Etgü–Lekili §4.1, the contractible class gives 1 and 2g = 4 in degrees 0 and 1. The classes of `u0` and `u0 u1` give 1, 1. All are stable by cap 6. The degree-2 class of the contractible loops is born at weight 18 to 22, above what the full search reaches (it finds no degree-2 cycle up to weight 17).
 
 ### One-relator predictions
 
-When the cancelled DGA has one chord `x` with `d x = ±(A - B)` for words A, B in the handle letters, as for $T^*T^2$ and $T^*\Sigma_g$, `surgery/one_relator.py` predicts the answer from group theory.
+When the cancelled DGA has one chord `x` with `d x = ±(A - B)` for words A, B in the handle letters, as for $`T^*T^2`$ and $`T^*\Sigma_g`$, `surgery/one_relator.py` predicts the answer from group theory.
 
 - When A B^-1 is not a proper power, Lyndon's identity theorem makes the DGA quasi-isomorphic to the group algebra of π_1(X), and a class γ has the group homology of its centralizer over $\mathbb{Q}$.
 - The result's `predicted` field and the `predicted` column of `table()`, the web page and its exports hold this prediction, for a conjugacy class (or a loop class when π_1 is abelian), with a warning where the computed rank differs, for instance because the class lies above the cap.
-- For $T^*\Sigma_2$ the contractible class is predicted 1, 4, 1. `contractible_class_cycle(cx)`, where `cx` is a `LaurentHochschildComplex` (the Hochschild complex built with `handle_model='laurent'`), finds that degree-2 class directly, as an 8-term cycle of weight 22 built from the cyclic word x B^-1 x A^-1. `marked_chord_sum` is 0 on every boundary and nonzero on it, so its class is nonzero at every cap from 22 on ([how it works, section 11.8](code_explanation/symplectic_homology.md#118-splitting-by-conjugacy-class)).
+- For $`T^*\Sigma_2`$ the contractible class is predicted 1, 4, 1. `contractible_class_cycle(cx)`, where `cx` is a `LaurentHochschildComplex` (the Hochschild complex built with `handle_model='laurent'`), finds that degree-2 class directly, as an 8-term cycle of weight 22 built from the cyclic word x B^-1 x A^-1. `marked_chord_sum` is 0 on every boundary and nonzero on it, so its class is nonzero at every cap from 22 on ([how it works, section 11.8](code_explanation/symplectic_homology.md#118-splitting-by-conjugacy-class)).
 
 ## Limits
 
 - As for the cyclic complex, the number of words grows exponentially with the cap, and with handles each level adds n^2 generators per handle.
 - The trefoil's degree 0 grows quickly with the cap.
-- With handles, the truncation model needs large caps (see the $T^*T^2$ example in [The Laurent model](#the-laurent-model)).
+- With handles, the truncation model needs large caps (see the $`T^*T^2`$ example in [The Laurent model](#the-laurent-model)).

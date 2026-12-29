@@ -140,20 +140,20 @@ Equal invariants do not show that two grids are the same Legendrian.
 ## Symplectic homology
 
 `compute_symplectic_homology` ([Symplectic homology](symplectic_homology.md)) computes $SH$ of the 4-manifold built by attaching
-2-handles along the link, and with 1-handles. Where $X = T^*Q$, $SH_j$ is $H_j(\mathcal{L}Q; \mathbb{Q})$, the homology of the free loop
+2-handles along the link, and with 1-handles. Where $`X = T^*Q`$, $SH_j$ is $H_j(\mathcal{L}Q; \mathbb{Q})$, the homology of the free loop
 space.
 
 | X | Answer | What the code gives | Test |
 |---|---|---|---|
-| $T^*S^2$ (tb −1 unknot) | 1 in every degree j ≥ 0 | 1, 1, 1, ... | `tests/test_surgery_hochschild.py` |
+| $`T^*S^2`$ (tb −1 unknot) | 1 in every degree j ≥ 0 | 1, 1, 1, ... | `tests/test_surgery_hochschild.py` |
 | $B^4$ (stabilized unknot) | 0 | 0 | `tests/test_surgery_hochschild.py` |
 | $A_2$ Milnor fiber (Hopf link) | 2 in every degree j ≥ 0 (Etgü–Lekili, arXiv:1502.07922, Cor. 42) | 2, 2, 2 in degrees 0 to 2 at caps 6 to 10; 2 in degrees 0 to 6, stable, at cap 30 | `TestValues.test_hopf` and `test_hopf_higher_degrees` (slow, degrees 0 to 4 at cap 20) in `tests/test_surgery_hochschild.py` |
-| $T^*T^2$ (Etgü–Lekili, arXiv:1703.04515, Fig. 9) | 1, 2, 1 in every loop class | 1, 2, 1 in 5 classes at weight 10 to 14 | `TestTStarT2` (slow) in `tests/test_surgery_laurent.py` |
-| $T^*\Sigma_2$ (Etgü–Lekili §4.1) | contractible loops 1, 4, 1; other classes 1, 1 | contractible loops 1, 4 and the class of u0 1, 1, stable by cap 6; the degree 2 class of contractible loops as an explicit cycle of weight 22 (no degree 2 cycle up to weight 17), and 1, 4, 1 predicted from group homology | `TestConjugacyClasses` in `tests/test_surgery_laurent.py`, `tests/test_one_relator.py` |
+| $`T^*T^2`$ (Etgü–Lekili, arXiv:1703.04515, Fig. 9) | 1, 2, 1 in every loop class | 1, 2, 1 in 5 classes at weight 10 to 14 | `TestTStarT2` (slow) in `tests/test_surgery_laurent.py` |
+| $`T^*\Sigma_2`$ (Etgü–Lekili §4.1) | contractible loops 1, 4, 1; other classes 1, 1 | contractible loops 1, 4 and the class of u0 1, 1, stable by cap 6; the degree 2 class of contractible loops as an explicit cycle of weight 22 (no degree 2 cycle up to weight 17), and 1, 4, 1 predicted from group homology | `TestConjugacyClasses` in `tests/test_surgery_laurent.py`, `tests/test_one_relator.py` |
 
-The answers for $T^*T^2$ and $T^*\Sigma_2$ need `handle_model='laurent'`, which turns each 2-strand handle into an invertible
-letter ([how it works, section 11.7](code_explanation/symplectic_homology.md#117-the-laurent-handle-model)). With the default model the class of $T^*T^2$ in $SH^0$ and
-contractible loops is born at a weight between 13 and 22, beyond what can be computed. $T^*\Sigma_g$ needs the split by conjugacy
+The answers for $`T^*T^2`$ and $`T^*\Sigma_2`$ need `handle_model='laurent'`, which turns each 2-strand handle into an invertible
+letter ([how it works, section 11.7](code_explanation/symplectic_homology.md#117-the-laurent-handle-model)). With the default model the class of $`T^*T^2`$ in $SH^0$ and
+contractible loops is born at a weight between 13 and 22, beyond what can be computed. $`T^*\Sigma_g`$ needs the split by conjugacy
 class of $\pi_1$ ([section 11.8](code_explanation/symplectic_homology.md#118-splitting-by-conjugacy-class)), since each class in $H_1$ holds infinitely many free homotopy classes of loops.
 
 To reproduce (the last one takes about 30 seconds):
@@ -170,4 +170,4 @@ t_star_t2 = PlatDiagram(n_strands=8, num_strands_per_handle=[2, 2], front_crossi
     3, 4, 2, 3, 1, 2, 0, 1, 1, 3, 2, 4, 3, 5, 4, 6, 5, 1, 3, 4, 1, 0, 2, 1, 3, 2, 4, 3, 0, 2, 1])
 print(compute_symplectic_homology(t_star_t2, range(0, 3), 10, window=4, handle_model='laurent', loop_class=(0, 0)).h)
 ```
-The plat of $T^*\Sigma_g$ is built by `surface_plat(g)` in `tests/test_surgery_laurent.py`.
+The plat of $`T^*\Sigma_g`$ is built by `surface_plat(g)` in `tests/test_surgery_laurent.py`.
