@@ -22,7 +22,11 @@ The columns come in that order. Column 0 holds the left cusps and has no crossin
 
 ## Maslov potentials
 
-Each component's Maslov potential is even on strands oriented left to right and odd on the others. Crossing signs come from orientations and Leibniz signs from gradings, so $d^2 = 0$ over the integers needs this normalization.
+A **Maslov potential** gives each strand of the front, between its cusps, an integer, so that at every cusp the upper strand has the value of the lower one plus 1. The degree of a crossing is the potential of the strand that comes in at the top left minus that of the strand that comes in at the bottom left. A chord from a right cusp has degree 1. If the rotation number of a component is not 0, its potential jumps at the base point (see [t variables](#t-variables)).
+
+The potential of each component is fixed only up to a constant. So the degree of a chord between two components depends on a choice, and for links the results that use degrees do too. That is why some functions have an argument `maslov_shifts`.
+
+**The code's choice.** Each component's potential is even on strands oriented left to right and odd on the others. Crossing signs come from orientations and Leibniz signs from gradings, so $d^2 = 0$ over the integers needs this normalization.
 
 <img src="figures/trefoil_potentials.svg" width="80%" alt="The trefoil's resolved diagram with the Maslov potential written on every strand segment in columns x = 0 to 6: 0 and −2 on the segments oriented left to right, −1 on the others, changing by 1 at each cusp. Under each crossing is its grading: |{1}| = |{2}| = |{3}| = 0 and |{4}| = |{5}| = 1. At {4} the potentials 0 and −1 of its two strands are ringed, giving |{4}| = 0 − (−1) = 1">
 

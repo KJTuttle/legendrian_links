@@ -125,7 +125,7 @@ The ruling polynomial can be read off the front, without any disks. It still kno
 
 A ruling with $s$ switches gives the term $z^{s - c + 1}$, where $c = 3$ is the number of right cusps. Two rulings have 4 switches and three have 2, so $R(z) = 2z^2 + 3$.
 
-**Count the augmentations.** By a theorem of Henry and Rutherford ([arXiv:1308.4662](https://arxiv.org/abs/1308.4662), Theorem 1.1), the number of augmentations over the field with $q$ elements is $R(q^{1/2} - q^{-1/2})$ times a power of $q^{1/2}$ that depends only on the degrees of the generators. For this diagram the power is $q^2$. At $z = q^{1/2} - q^{-1/2}$, $z^2 = q - 2 + 1/q$:
+**Count the augmentations.** By a theorem of Henry and Rutherford ([arXiv:1308.4662](https://arxiv.org/abs/1308.4662), Theorem 1.1), the number of augmentations of a knot over the field with $q$ elements is $R(q^{1/2} - q^{-1/2})$ times a power of $q^{1/2}$ that depends only on the degrees of the generators. For this diagram the power is $q^2$. At $z = q^{1/2} - q^{-1/2}$, $z^2 = q - 2 + 1/q$:
 
 | $q$ | $z^2$ | $R(z)$ | $q^2 R(z)$ |
 |---|---|---|---|
@@ -158,7 +158,7 @@ The search for augmentations finds the same numbers:
 
 ## 4. What is the symplectic homology after surgery?
 
-Attach 2-handles to the 4-ball along the Hopf link of two unknots with tb = −1. The result is the $A_2$ Milnor fiber, and its symplectic homology has rank 2 in every degree $j \ge 0$ (Etgü and Lekili, [arXiv:1502.07922](https://arxiv.org/abs/1502.07922), Corollary 42). What does the program say?
+Attach 2-handles to the 4-ball along the Hopf link of two unknots with tb = −1. The result is the $A_2$ Milnor fiber, and its symplectic homology has rank 2 in every degree $j \ge 0$ (Etgü and Lekili, [arXiv:1502.07922](https://arxiv.org/abs/1502.07922), Corollary 42). Here $j$ is the program's degree, which stands for $SH^{2-j}$ in the usual cohomological grading. What does the program say?
 
 **In the web app,** draw the Hopf link with 4 strands and the crossings `1,1`, and ask for symplectic homology with the largest weight cap that the web app allows: `http://127.0.0.1:5000/?n_strands=4&crossings=1,1&sh=True&sh_max_weight=10`.
 
@@ -200,7 +200,7 @@ Ng's table of transverse knots ([arXiv:1010.0451v2](https://arxiv.org/abs/1010.0
 ('different', (3, 2, 1), (0, 5))
 ```
 
-Over the field with 3 elements, at $\lambda = 2$ and $\mu = 1$, the transverse homology of the first knot has no augmentations and that of the second has 5. This number is an invariant of the transverse knot, so the two are different.
+Over the field with 3 elements, at $\lambda = 2$ and $\mu = 1$, the transverse homology of the first knot has no augmentations and that of the second has 5. (Transverse homology is Ng's invariant of transverse knots, and $\lambda$ and $\mu$ are two parameters of it that are not 0.) This number is an invariant of the transverse knot, so the two are different.
 
 **When the numbers agree.** A transverse knot and its transverse mirror always have the same augmentation numbers. For closed 3-braids the program can still decide, by Birman and Menasco's classification ([arXiv:0802.1072v2](https://arxiv.org/abs/0802.1072v2)):
 

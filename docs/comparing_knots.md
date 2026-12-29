@@ -2,7 +2,12 @@
 
 [Documentation](README.md) · See also: [Transverse knots](transverse.md) · [Example](examples.md#2-are-these-two-grids-the-same-legendrian-knot) · [How it works](code_explanation/comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)
 
-`grid_equivalence.compare_legendrian_knots(grid_1, grid_2)` takes two knots, each given as a `GridDiagram` or a `PlatDiagram`, and answers `'same'`, `'different'` or `'undecided'` for the oriented Legendrian knots of their fronts. A plat is first converted to a grid and made smaller. It can prove that two knots are the same, and it can tell apart knots whose invariants all agree. It searches for moves between the grids and rests on two theorems in Dynnikov and Shastin's [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), Theorems 4.1 and 4.2.
+`grid_equivalence.compare_legendrian_knots(grid_1, grid_2)` takes two knots, each given as a `GridDiagram` or a `PlatDiagram`, and answers `'same'`, `'different'` or `'undecided'` for the oriented Legendrian knots of their fronts. A plat is first converted to a grid and made smaller. It can prove that two knots are the same, and it can tell apart knots whose invariants all agree. It searches for moves between the grids.
+
+**Why moves can show both.** The method is Dynnikov and Shastin's ([arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4)). Turning a grid by 45 degrees one way gives the front of a Legendrian knot, here called $L_+$. Turning it the other way gives a second knot $L_-$, which is Legendrian for the mirror image of the contact structure. There are three kinds of moves: exchange moves keep both knots, (de)stabilizations of type I keep $L_+$, and those of type II keep $L_-$.
+
+- *Theorem 4.1:* two grids have the same $L_+$ exactly when exchange moves and (de)stabilizations of type I join them. The same holds for $L_-$ and type II. So a chain of such moves proves `'same'`.
+- *Theorem 4.2:* if the symmetry group of the knot is trivial (see below), and two grids have the same $L_+$ and the same $L_-$, then exchange moves alone join them. For `'different'`, the program finds a grid A with the $L_+$ of the first knot and a grid B with the $L_+$ of the second, such that A and B have the same $L_-$. If the two knots were the same, exchange moves would join A and B. The program lists all grids that exchange moves reach from A, and B is not one of them.
 
 The first pair below is a knot of type $9_{42}$ and its reverse, which are the same (their Proposition 7.1). The second is two knots of type $9_{45}$, which are different (Proposition 7.4).
 
@@ -23,6 +28,8 @@ True
 >>> compare_legendrian_knots(knot_1, knot_2).answer
 'undecided'
 ```
+
+In the reason above, a "link" is not a link in the sense of knot theory. A *link of type I* between two grids means that after some stabilizations of type I of each (or none), exchange moves join them. So both grids have the same $L_+$. A link of type II is the same with type II and $L_-$.
 
 Two plats work the same way. The next two are the knot of type $9_{42}$ above and its Legendrian mirror, which are different (Proposition 7.1). Here the program has to find further grids by itself, with `find_steps`:
 

@@ -2,19 +2,19 @@
 
 [Documentation](README.md) · See also: [Ruling polynomials](rulings.md) · [Linearized homology](linearized_homology.md) · [Example](examples.md#3-how-do-rulings-count-augmentations) · [How it works](code_explanation/augmentations.md#6-augmentations)
 
-The tools for augmentations beyond `set_augmentations`, and for other algebra on the LCH DGA. [Python interface](python.md) comes first.
+An **augmentation** is a map of DGAs from the LCH DGA to a field that has the zero differential. So it is a choice of a value for each chord of degree 0, and 0 for all others, such that every differential goes to 0. (The variables $t_j$ get values too, see [Values of t](conventions.md#values-of-t-used-for-augmentations).) Each augmentation turns the DGA into a finite chain complex, whose homology is the [linearized homology](linearized_homology.md).
+
+[Python interface](python.md) shows how to compute augmentations with `set_augmentations`. This page has the tools for very long lists of them and for comparing them, and two more constructions on the DGA: the cylinder and Ng's L-infinity operations.
 
 ## Many augmentations: compressed representations
 
 When there are too many augmentations for memory (e.g. `2**100`), they can still be computed as **compressed representations**. Each stands for p^k augmentations, where k is its number of free variables (values `None`).
 
-The (2, 5) torus knot itself (`n_copy=1`) has few augmentations, so decompressing them is fine:
+The (2, 5) torus knot has few augmentations, so decompressing them is fine:
 
 ```pycon
-$ python
 >>> import legendrian_links as ll
->>> front = [1 for _ in range(5)]
->>> pd = ll.PlatDiagram(n_strands=4, front_crossings=front, n_copy=1, lazy_disks=False, lazy_lch=True, lazy_rsft=True)
+>>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1, 1, 1])
 >>> pd.set_lch(lazy_augs=True, lazy_bilin=True)
 >>> pd.lch_dga.set_augmentations(decompress=False)
 >>> pd.lch_dga.decompress_augmentations()
@@ -22,11 +22,19 @@ $ python
 
 `set_augmentations` logs both counts: here 8 compressed augmentations, which stand for 21 augmentations.
 
-Bilinearized homology and the rest then work as usual. With very many augmentations, `fill_na` keeps a subset by filling every free variable with one value. `DGA.homotopy_cardinality`, `rulings.nrss_check` and `rulings.nrss_check_link` need every augmentation, so they then refuse with a `ValueError`. After loading a pickle, `has_all_polynomials()` says whether its polynomials are for every augmentation. Which ones `fill_na` keeps depends on the variables that the search left free, and that can differ between platforms. Set `aug_fill_na` before the search for a subset that is the same everywhere. Here `fill_na` keeps 8 of the 21:
+Bilinearized homology and the rest then work as usual.
+
+**Keeping only some of them.** When there are too many augmentations to list, `fill_na` gives every free variable the same value, so each compressed representation stands for one augmentation. Here this keeps 8 of the 21:
 
 ```pycon
 >>> pd.lch_dga.decompress_augmentations(fill_na=0)
+>>> len(pd.lch_dga.augmentations)
+8
 ```
+
+- Which augmentations are kept depends on the variables that the search left free, and that can differ between platforms. For a subset that is the same everywhere, set `aug_fill_na` before the search.
+- `DGA.homotopy_cardinality`, `rulings.nrss_check` and `rulings.nrss_check_link` need every augmentation, so with a subset they raise `ValueError`.
+- After loading a pickle, `has_all_polynomials()` says whether its polynomials are for every augmentation.
 
 ## Listing augmentations by a sweep
 
@@ -60,20 +68,34 @@ The log says what was chosen and why.
 
 ## Homotopy of augmentations
 
+Two augmentations can be homotopic as maps of DGAs. Homotopic augmentations have the same linearized homology, so a list of homotopy classes is shorter and loses nothing there. For a knot in $\mathbb{R}^3$, the number of classes does not depend on the diagram, unlike the number of augmentations.
+
+### Homotopy classes
+
 These tools are in `algebra/homotopy.py` ([how it works, section 6.5](code_explanation/augmentation_category.md#65-homotopy-of-augmentations)):
 
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
-- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` ([how it works, section 6.6](code_explanation/augmentation_category.md#66-the-augmentation-category)). `aug_category.automorphism_count` gives $`|\mathrm{Aut}\,\varepsilon|`$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
 - `homotopy.homotopy_class_counts(dga)` gives the number of homotopy classes with each linearized polynomial, without listing them, for the $\mathbb{Z}$-graded LCH DGA of a knot in $\mathbb{R}^3$.
+
+### The augmentation category
+
+The augmentation category $`\mathcal{A}ug_+`$ of Ng, Rutherford, Shende, Sivek and Zaslow has the augmentations as its objects. Between two of them there is a complex $\mathrm{Hom}_+$ with differential $m_1$, and there are products $m_2$ and higher operations $m_k$. The category sees more than the homology of each augmentation on its own: also how the augmentations are related to each other. `algebra/aug_category.py` computes it for knots and links in $\mathbb{R}^3$ with one base point on each component ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939), Propositions 4.14 and 4.26; [how it works, section 6.6](code_explanation/augmentation_category.md#66-the-augmentation-category)):
+
+- `aug_category.isomorphism` gives an isomorphism between two augmentations, `isomorphism_classes` the isomorphism classes, and `automorphism_count` the number of automorphisms $`|\mathrm{Aut}\,\varepsilon|`$. For links the isomorphism classes are not the homotopy classes.
 - `aug_category.isomorphism_class_size(base, e)` gives the number of augmentations isomorphic to `e`, for knots and links with $\mathbb{Z}$ gradings.
 - `aug_category.hom_dimension_table(base, augmentations)` gives the dimensions of $H^*\mathrm{Hom}_+$ for all pairs, and `dimension_profiles` turns the table into one profile for each augmentation.
 - `aug_category.composition(base, e_1, e_2, e_3, i, j)` gives the product of $`H^i\mathrm{Hom}_+(e_2, e_3)`$ and $`H^j\mathrm{Hom}_+(e_1, e_2)`$, with its `rank_profile()`, and `product_profile(base, e)` those profiles for the endomorphisms of `e`.
 - `aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0)` looks for a value of the augmentation categories that tells two knots apart. `None` means only that the values it compares agree, not that the knots are isotopic. `compare_legendrian_knots` can also prove that two knots are the same (see [Comparing Legendrian knots by their grids](comparing_knots.md)).
+
+### Checking a count of augmentations
+
+This count can be computed in three ways, from three independent parts of the code, so it is a good check of all of them.
+
 - `rulings.nrss_check(pd)` checks Ng–Rutherford–Shende–Sivek's count for a knot ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724), Theorem 1 and Corollary 2). Three numbers must agree over $\mathbb{F}_q$:
   - `cardinality`: the homotopy cardinality of the augmentation category, a sum over homotopy classes of $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$;
   - `from_count`: $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$, from the number of augmentations;
-  - `from_rulings`: $q^{tb/2} R(q^{1/2} - q^{-1/2})$, from the ruling polynomial in NRSS's normalization.
+  - `from_rulings`: $q^{tb/2} R(q^{1/2} - q^{-1/2})$, from the ruling polynomial $R$ in the normalization of that paper: a ruling counts as $z$ to the power #switches - #right cusps, so $R$ is [ours](rulings.md) divided by $z$ for a knot.
 
   `agrees()` is True when they do. For the trefoil over $\mathbb{Z}/3$ at `t = -1`, below: 10 $\mathbb{Z}$-graded augmentations, and all three numbers are 5.
 
@@ -98,6 +120,8 @@ These tools are in `algebra/homotopy.py` ([how it works, section 6.5](code_expla
 ```
 
 ## Baues–Lemaire cylinder
+
+The cylinder is a DGA that describes homotopies: an augmentation of the cylinder is two augmentations of the original DGA together with a homotopy between them.
 
 The cylinder needs a DGA over $\mathbb{Z}/2$ (`coeff_mod=2`, the default), such as that of the (2, 5) torus knot. It uses the DGA, not the augmentations, so they need not be computed:
 

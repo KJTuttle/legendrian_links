@@ -4,14 +4,16 @@
 
 A link is given to the program as a plat or as a grid diagram, which it converts to a plat.
 
-## Describing a link: plat diagrams
+## Plat diagrams
 
-Every link is represented by a **plat diagram** in $\mathbb{R}^3$; a grid diagram is converted to one (see [Grid diagrams](#grid-diagrams)). Plats make [holomorphic disks particularly nice](https://arxiv.org/abs/2104.00505), which helps the computation. The cost is size: plat position typically adds many crossings.
+A **plat diagram** is a front whose left cusps all lie at the left edge and whose right cusps all lie at the right edge, with only crossings in between. At both edges the cusps join strands 0 and 1, strands 2 and 3, and so on, so the number of strands is even. (Strands that run through a [1-handle](one_handles.md) are the exception: they have no cusps.) Every Legendrian link in $\mathbb{R}^3$ has such a front.
+
+The program works with plats only, and converts a [grid diagram](#grid-diagrams) to one. Plats make [holomorphic disks particularly nice](https://arxiv.org/abs/2104.00505), which helps the computation. The cost is size: plat position typically adds many crossings.
 
 A plat is given by two arguments:
 
 - `n_strands`: the number of strands, numbered from 0 at the top.
-- `crossings` (Python: `front_crossings`): the front crossings from left to right, each given by its **position**, from 0 to `n_strands` - 2. Position `i` lies between strands `i` and `i + 1`.
+- `crossings` (Python: `front_crossings`): the front crossings from left to right, each given by its **position**, from 0 to `n_strands` - 2. Position `i` lies between strands `i` and `i + 1`. You do not say which strand is in front, since in a front it is always the one with the smaller slope.
 
 On the web page's drawing, the numbers on the left are crossing positions. The numbers along the bottom are columns, and each chord is labeled by its column.
 
@@ -62,5 +64,10 @@ The resolved diagram has more chords than the front has crossings: [Ng's resolut
 
 ## Mirrors
 
-- **`reverse_front`** (formerly `mirror`, which still works) applies `(x, y, z) -> (-x, -y, z)`, which reverses the order of the front crossings. This map is a rotation by 180° about the z-axis. A front shows no crossing information, which comes from the slopes, so the reversed front is the same knot turned around, not its mirror; a mirror needs a map that reverses orientation. The rotations about the z-axis are contactomorphisms in the rotationally symmetric model of the contact structure, so this map is contact isotopic to the identity, and the new diagram is Legendrian isotopic to the old one. So its invariants are the same, up to the choices the code reads off the diagram: the orientation of each component (which can flip the sign of rot) and the relative [Maslov potentials](conventions.md#maslov-potentials) of a link's components (which its gradings depend on). Raw augmentation counts can also differ, since the generators' degrees change.
-- **Ng's Legendrian mirror** is `(x, y, z) -> (x, -y, -z)`, which flips the front upside down. For a plat in $\mathbb{R}^3$, give it as `crossings` with each `c` replaced by `n_strands - 2 - c`.
+- **`reverse_front`** (formerly `mirror`, which still works) reverses the order of the front crossings. The new link is Legendrian isotopic to the old one, so it is **not** a mirror image, and its invariants are the same. What can change is what the code reads off the diagram:
+  - the orientation of each component, and with it the sign of rot;
+  - the relative [Maslov potentials](conventions.md#maslov-potentials) of a link's components, on which its gradings depend;
+  - the number of augmentations, which depends on the generators and their degrees.
+
+  *Why it is the same link.* The map is $(x, y, z) \mapsto (-x, -y, z)$, the rotation by 180° about the z-axis. In the rotationally symmetric model of the contact structure, all rotations about the z-axis are contactomorphisms, so this one is contact isotopic to the identity.
+- **Ng's Legendrian mirror** is $(x, y, z) \mapsto (x, -y, -z)$, which flips the front upside down. It can be a different Legendrian knot. For a plat in $\mathbb{R}^3$, give it as `crossings` with each `c` replaced by `n_strands - 2 - c`.

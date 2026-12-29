@@ -24,7 +24,7 @@ To keep the server responsive, each computation is limited. A computation stoppe
 | Computations at once | 2 (others wait their turn) | `LEGENDRIAN_WEB_JOBS` |
 | Wait before showing "still computing" | 4 seconds | `LEGENDRIAN_WEB_WAIT` |
 
-Each computation runs in a separate process, so the [Groebner timeout](troubleshooting.md#threading-and-groebner-bases) works in the web app too.
+Each computation runs in a separate process, so the [Gröbner timeout](troubleshooting.md#threading-and-gröbner-bases) works in the web app too.
 
 ## Saved results
 
@@ -34,7 +34,7 @@ Each computation runs in a separate process, so the [Groebner timeout](troublesh
 | Size at which the least recently used results are removed | 500 MB | `LEGENDRIAN_WEB_STORE_MB` |
 
 - Results are tied to a fingerprint of the code. After any code change they are no longer shown, and they are removed first when the store is full.
-- Only finished results are saved. A computation stopped by a limit restarts when its page is reopened. A search for moves does so only after two minutes.
+- Only finished results are saved. A computation stopped by a limit starts again when you reopen its page. A search for moves does so only if you reopen its page more than two minutes later. Until then the page says which limit it reached.
 
 <img src="figures/request_lifecycle.svg" width="80%" alt="A flow chart of a request to the web app. Invalid arguments give status 400 with the form and the reason. Otherwise, a result saved for this URL and this version of the code is shown at once with status 200. If none is saved, the request joins the running job for its URL or starts one, which waits its turn (at most LEGENDRIAN_WEB_JOBS run at once) and computes in a child process limited by LEGENDRIAN_WEB_TIMEOUT and LEGENDRIAN_WEB_MEMORY_MB. If the job is not done within LEGENDRIAN_WEB_WAIT seconds, the page shows still computing with status 202 and waits, or stops the job. When the job is done it loads again, which goes back to the saved-result check. A finished job gives status 200, and its result is saved; a job stopped by time or memory gives 503, and bad input or a failure gives 400 or 500; these are not saved">
 

@@ -2,7 +2,9 @@
 
 [Documentation](README.md) · See also: [Augmentations](augmentations.md) · [Lagrangian cobordisms](cobordisms.md) · [Example](examples.md#1-are-these-two-legendrian-knots-different) · [How it works](code_explanation/linearized_homology.md#7-linearized-and-bilinearized-homology)
 
-The tools for (bi)linearized homology beyond `set_all_bilin`. [Python interface](python.md) comes first.
+An [augmentation](augmentations.md) $\varepsilon$ makes the chords into a finite chain complex: in each term of a differential, all letters but one are replaced by their values under $\varepsilon$. Its homology is the **linearized homology**. The set of the Poincaré polynomials that all the augmentations give is an invariant of the Legendrian knot. (For a link, this holds once the Maslov potentials of the components are fixed.) With two augmentations, one for the letters to the left of the kept one and one for those to the right, it is the **bilinearized homology** of Bourgeois and Chantraine.
+
+[Python interface](python.md) shows how to compute both with `set_all_bilin`. This page shows how to see the homology, how to count it for very many augmentations, how to find torsion over the integers, and how the spectral sequences of filtered complexes are written.
 
 ## Seeing the linearized homology
 
@@ -38,7 +40,7 @@ You can also give one augmentation, as `{number of a chord: value}`. A chord tha
 - **Speed:** it handles 64 augmentations per machine word and skips free generators absent from the linearized differential, so billions of augmentations take seconds to minutes (`algebra/bitsliced.py`).
 - **From a table:** the list of [the sweep](augmentations.md#listing-augmentations-by-a-sweep) is read directly, 64 rows per machine word.
 - **Only $\mathbb{Z}/2$** for now, since it stores one bit per augmentation. $\mathbb{Z}/p$ is on the [to do list](to_do.md).
-- This method has given exact m = 1 lists for 2,252 of the 2,352 Petkova–Schwartz grids that were first sampled ([docs/results.md](results.md)). The other 100 are still random samples, which are lower bounds.
+- For its use on a large atlas, see [Results](results.md#petkovaschwartz-atlas).
 
 ## Torsion over the integers
 
