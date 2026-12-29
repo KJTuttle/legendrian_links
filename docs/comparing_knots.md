@@ -1,6 +1,6 @@
 # Comparing Legendrian knots by their grids
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Transverse knots](transverse.md) · [Example](examples.md#2-are-these-two-grids-the-same-legendrian-knot) · [How it works](code_explanation.md#27-comparing-legendrian-knots-by-grid-moves)
 
 `grid_equivalence.compare_legendrian_knots(grid_1, grid_2)` takes two knots, each given as a `GridDiagram` or a `PlatDiagram`, and answers `'same'`, `'different'` or `'undecided'` for the oriented Legendrian knots of their fronts. A plat is first converted to a grid and made smaller. It can prove that two knots are the same, and it can tell apart knots whose invariants all agree. It searches for moves between the grids and rests on two theorems in Dynnikov and Shastin's [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), Theorems 4.1 and 4.2.
 

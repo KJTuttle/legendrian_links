@@ -1,6 +1,6 @@
 # Transverse knots and augmentation numbers
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Comparing Legendrian knots](comparing_knots.md) · [Example](examples.md#5-are-these-two-transverse-knots-different) · [How it works](code_explanation.md#29-transverse-knots-braids-and-augmentation-numbers)
 
 `transverse.py` describes transverse knots in the standard contact $\mathbb{R}^3$ by braids, computes the augmentation numbers of their transverse homology (L. Ng, [arXiv:1010.0451v2](https://arxiv.org/abs/1010.0451v2)), and uses them to tell two transverse knots apart. It can also show that two transverse knots are the same, by a conjugation of their braids or by a chain of braid moves. For closed 3-braids it also uses their classification. It can also try to decide whether a transverse knot is a transverse stabilization. A browser can show the moves behind these answers step by step, and for comparisons also those of links (see [Seeing the steps](comparing_knots.md#seeing-the-steps)).
 

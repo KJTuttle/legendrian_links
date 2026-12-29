@@ -1,6 +1,6 @@
 # Symplectic homology
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Surgery contact homology](surgery.md) · [1-handles](one_handles.md) · [Example](examples.md#4-what-is-the-symplectic-homology-after-surgery) · [How it works](code_explanation.md#116-symplectic-homology)
 
 `compute_symplectic_homology(source, degrees, max_weight, window)` computes SH(X), for X the 4-manifold made by attaching 2-handles to $B^4$ along the link.
 

@@ -1,6 +1,6 @@
 # Augmentations
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Ruling polynomials](rulings.md) · [Linearized homology](linearized_homology.md) · [Example](examples.md#3-how-do-rulings-count-augmentations) · [How it works](code_explanation.md#6-augmentations)
 
 The tools for augmentations beyond `set_augmentations`, and for other algebra on the LCH DGA. [Python interface](python.md) comes first.
 
@@ -64,7 +64,7 @@ These tools are in `algebra/homotopy.py` (docs/code_explanation.md, section 6.5)
 
 - `DGA.are_homotopy_equivalent(aug_1, aug_2)` solves a linear system over $\mathbb{Z}/p$ (`homotopy.homotopy` returns the homotopy).
 - `DGA.set_homotopy_classes()` groups the augmentations into homotopy classes.
-- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` (docs/code_explanation.md, section 6.6). `aug_category.automorphism_count` gives $`|\mathrm{Aut}\,\varepsilon|`$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
+- The augmentation category itself ($\mathrm{Hom}_+$ with $m_1$, $m_2$ and the higher operations $m_k$, for knots and links in $\mathbb{R}^3$ with one base point on each component, after Ng–Rutherford–Shende–Sivek–Zaslow, Propositions 4.14 and 4.26) is in `algebra/aug_category.py` ([how it works, section 6.6](code_explanation.md#66-the-augmentation-category)). `aug_category.automorphism_count` gives $`|\mathrm{Aut}\,\varepsilon|`$, `isomorphism` an isomorphism between two augmentations and `isomorphism_classes` the isomorphism classes. For links these are not the homotopy classes.
 - `homotopy.homotopy_class_counts(dga)` gives the number of homotopy classes with each linearized polynomial, without listing them, for the $\mathbb{Z}$-graded LCH DGA of a knot in $\mathbb{R}^3$.
 - `aug_category.isomorphism_class_size(base, e)` gives the number of augmentations isomorphic to `e`, for knots and links with $\mathbb{Z}$ gradings.
 - `aug_category.hom_dimension_table(base, augmentations)` gives the dimensions of $H^*\mathrm{Hom}_+$ for all pairs, and `dimension_profiles` turns the table into one profile for each augmentation.

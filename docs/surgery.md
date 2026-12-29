@@ -1,6 +1,6 @@
 # Surgery contact homology
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Symplectic homology](symplectic_homology.md) · [1-handles](one_handles.md) · [How it works](code_explanation.md#11-contact-homology-after-legendrian-surgery)
 
 `legendrian_links.surgery` bounds the contact homology CH(X) of contact (−1)-surgery (Legendrian surgery) on a link in the standard contact $S^3$.
 

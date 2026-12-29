@@ -1,5 +1,7 @@
 # Results
 
+[Documentation](README.md)
+
 What the code has been checked against, what came out, and how to run the checks again. The small checks are tests
 in this repository; the full atlas runs took hours and were run with scripts kept outside the repository (each
 section says which). All runs below were made in December 2026.

@@ -1,6 +1,6 @@
 # Planar diagram algebra (`rsft`)
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Spectral sequences](linearized_homology.md#poincaré-polynomials-and-spectral-sequences) · [How it works](code_explanation.md#9-the-planar-diagram-algebra-rsft-in-the-code)
 
 - **Generators** are words of chords, written `{x_1,...,x_n}`, where `x_i` is a chord's label (its column). Coefficients are in $\mathbb{Z}/2$.
 - **Differential.** It counts disks inscribed in the planar diagram `PD(w)` of each word `w` (`pda.py`; `rsft_method='legacy'` keeps the original computation for comparison).

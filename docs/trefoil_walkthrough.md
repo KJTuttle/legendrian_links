@@ -1,5 +1,7 @@
 # How the code computes LCH and augmentations: the trefoil, step by step
 
+[Documentation](README.md)
+
 This walkthrough follows one example through the whole program: the right-handed trefoil with maximal
 Thurston–Bennequin number, tb = 1. For each step it names the function that runs, what goes in, what comes out,
 and why.

@@ -1,6 +1,6 @@
 # Linearized homology
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Augmentations](augmentations.md) · [Lagrangian cobordisms](cobordisms.md) · [Example](examples.md#1-are-these-two-legendrian-knots-different) · [How it works](code_explanation.md#7-linearized-and-bilinearized-homology)
 
 The tools for (bi)linearized homology beyond `set_all_bilin`. [Python interface](python.md) comes first.
 
@@ -42,7 +42,7 @@ You can also give one augmentation, as `{number of a chord: value}`. A chord tha
 
 ## Torsion over the integers
 
-For a Legendrian knot in $\mathbb{R}^3$ with rotation number 0, `algebra/integral.py` computes the linearized and bilinearized homology over $\mathbb{Z}$, where it can have torsion (docs/code_explanation.md, section 7.5). An example is the knot $m(8_{21})$ of [Lipshitz and Ng](https://arxiv.org/abs/2308.13482) (arXiv:2308.13482v2, Section 2.2.1). For $n \neq 0$, their augmentation $\varepsilon_n$ has the homology $\mathbb{Z}$ in degree 1, $\mathbb{Z}^2 \oplus \mathbb{Z}/n$ in degree 0 and $\mathbb{Z}/n$ in degree $-1$. Here is $n = 3$:
+For a Legendrian knot in $\mathbb{R}^3$ with rotation number 0, `algebra/integral.py` computes the linearized and bilinearized homology over $\mathbb{Z}$, where it can have torsion ([how it works, section 7.5](code_explanation.md#75-homology-over-the-integers-and-its-torsion)). An example is the knot $m(8_{21})$ of [Lipshitz and Ng](https://arxiv.org/abs/2308.13482) (arXiv:2308.13482v2, Section 2.2.1). For $n \neq 0$, their augmentation $\varepsilon_n$ has the homology $\mathbb{Z}$ in degree 1, $\mathbb{Z}^2 \oplus \mathbb{Z}/n$ in degree 0 and $\mathbb{Z}/n$ in degree $-1$. Here is $n = 3$:
 
 ```pycon
 >>> import legendrian_links as ll

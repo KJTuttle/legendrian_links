@@ -1,6 +1,6 @@
 # Ruling polynomials
 
-[Documentation](README.md)
+[Documentation](README.md) · See also: [Augmentations](augmentations.md) · [Example](examples.md#3-how-do-rulings-count-augmentations) · [How it works](code_explanation.md#64-rulings-counting-augmentations-without-solving)
 
 `ruling_polynomial(rho)` gives the rho-graded ruling polynomial as `{power of z: number of rulings}`, with exponent #switches - #right cusps + #components (Chekanov–Pushkar and Ng's atlas, for knots):
 
@@ -13,7 +13,7 @@
 - It is `None` when rho does not divide 2 rot of every component.
 - It takes milliseconds, so it is a quick test for whether rho-graded augmentations exist.
 - For plats in $\mathbb{R}^3$ it also gives their number over each $\mathbb{F}_q$, up to a power of $q^{1/2}$ fixed by the generators (Henry–Rutherford, Theorem 1.1; `rulings.henry_rutherford_number`). Henry and Rutherford let each `t_j` be any unit, while the DGA code fixes `t_j = -1`, so for links the DGA's count can be smaller.
-- It works with or without 1-handles (`src/legendrian_links/rulings.py`). With 1-handles the rulings are Leverson's (Pacific J. Math. 288 (2017), arXiv:1510.06071, Definitions 2.11 and 2.14; docs/code_explanation.md, section 6.4).
+- It works with or without 1-handles (`src/legendrian_links/rulings.py`). With 1-handles the rulings are Leverson's (Pacific J. Math. 288 (2017), arXiv:1510.06071, Definitions 2.11 and 2.14; [how it works, section 6.4](code_explanation.md#64-rulings-counting-augmentations-without-solving)).
 - For links it depends on the Maslov potential of each component; `maslov_shifts` shifts them (see `rulings.py`).
 
 ## Listing the rulings
