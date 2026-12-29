@@ -1,4 +1,4 @@
-"""Draws the figures of docs/code_explanation.md and the other pages in docs/.
+"""Draws the figures of the pages in docs/.
 
 Run from the root of the repository with
 

@@ -14,10 +14,15 @@ from helpers import github_anchor
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / 'docs'
-PAGES = [ROOT / 'README.md', *sorted(DOCS.glob('*.md'))]
+CODE_PAGES = sorted((DOCS / 'code_explanation').glob('*.md'))
+PAGES = [ROOT / 'README.md', *sorted(DOCS.glob('*.md')), *CODE_PAGES]
 IN_ACTION = 'https://kjtuttle.github.io/legendrian_links/in_action/'
 # A block of code: its language and its text. A block can stand inside a list, with spaces before it.
 BLOCK = re.compile(r'^ *```(\w*)\n(.*?)^ *```$', re.MULTILINE | re.DOTALL)
+
+
+def name_of(page):
+    return page.relative_to(ROOT).as_posix()
 
 
 def text_of(page):
@@ -57,9 +62,9 @@ def links_of(page):
     return [target for target in targets if not target.startswith(('http://', 'https://'))]
 
 
-@pytest.mark.parametrize('page', [page for page in PAGES if examples_of(page).strip()], ids=lambda page: page.name)
+@pytest.mark.parametrize('page', [page for page in PAGES if examples_of(page).strip()], ids=name_of)
 def test_examples(page):
-    test = doctest.DocTestParser().get_doctest(examples_of(page), {}, page.name, str(page), 0)
+    test = doctest.DocTestParser().get_doctest(examples_of(page), {}, name_of(page), str(page), 0)
     # Some examples write files
     with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
         result = doctest.DocTestRunner(optionflags=doctest.NORMALIZE_WHITESPACE).run(test)
@@ -74,7 +79,7 @@ class TestLinks(unittest.TestCase):
         anchors = {page: anchors_of(page) for page in PAGES}
         for page in PAGES:
             for target in links_of(page):
-                with self.subTest(page=page.name, target=target):
+                with self.subTest(page=name_of(page), target=target):
                     name, _, anchor = target.partition('#')
                     path = (page.parent / name).resolve() if name else page
                     self.assertTrue(path.exists())
@@ -84,6 +89,10 @@ class TestLinks(unittest.TestCase):
     def test_index_lists_every_page(self):
         listed = {target.partition('#')[0] for target in links_of(DOCS / 'README.md')}
         self.assertEqual({page.name for page in DOCS.glob('*.md')} - listed, {'README.md'})
+
+    def test_code_explanation_lists_its_pages(self):
+        listed = {target.partition('#')[0] for target in links_of(DOCS / 'code_explanation.md')}
+        self.assertEqual({page.relative_to(DOCS).as_posix() for page in CODE_PAGES} - listed, set())
 
     def test_live_pages(self):
         """The pages that the browser version publishes are those that the docs link to."""

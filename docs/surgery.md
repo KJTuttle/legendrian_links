@@ -1,6 +1,6 @@
 # Surgery contact homology
 
-[Documentation](README.md) · See also: [Symplectic homology](symplectic_homology.md) · [1-handles](one_handles.md) · [How it works](code_explanation.md#11-contact-homology-after-legendrian-surgery)
+[Documentation](README.md) · See also: [Symplectic homology](symplectic_homology.md) · [1-handles](one_handles.md) · [How it works](code_explanation/surgery.md#11-contact-homology-after-legendrian-surgery)
 
 `legendrian_links.surgery` bounds the contact homology CH(X) of contact (−1)-surgery (Legendrian surgery) on a link in the standard contact $S^3$.
 
@@ -88,7 +88,7 @@ Related tools:
   - With a certificate at every component the DGA is acyclic, so its Hochschild homology ([symplectic homology](symplectic_homology.md)) vanishes. LH^cyc need not vanish, since it leaves out the empty word (the twice stabilized unknot still has h_1 = h_3 = 1).
   - `check_certificate` recomputes `d x`.
   - `lift_certificate(dga, cancel(dga), certificate)` turns a certificate for the smaller DGA that `cancel` gives into one for `dga`. In the smaller DGA it is often a single generator.
-  - `remove_components(dga, certificates)` removes the certified components, with every word that visits them. The Hochschild homology does not change ([proof](code_explanation.md#acyclicity-certificates)).
+  - `remove_components(dga, certificates)` removes the certified components, with every word that visits them. The Hochschild homology does not change ([proof](code_explanation/surgery.md#acyclicity-certificates)).
 - `growth_profile(dga, caps, degrees)` returns r(W), the sum over the given degrees of the rank of H_k(F_W) -> H_k(F_{2W}) for LH^cyc. `fit_growth` fits log r against log W (polynomial degree) and against W (exponential rate). Its `likely()` says `'undecided'` when there are fewer than three caps with a nonzero rank, or when both fits are about as close.
   - These are estimates from a few caps, not proofs. The values depend on the weights.
   - For the tb = -1 unknot, r(W) = W / 2, degree 1.

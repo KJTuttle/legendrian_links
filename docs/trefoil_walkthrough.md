@@ -659,7 +659,7 @@ an augmentation of a knot to a field that is graded mod an even $`\rho`$, in par
 one, must send `t` to `-1`. Mod 2, `-1 = 1`. For every other coefficient ring, the integers included, the
 specialized differential depends on the choice. (Leverson's theorem concerns augmentations to fields. It
 follows that an augmentation of a knot to the integers also sends `t` to `-1`. This walkthrough uses fields only; the
-search over the integers is in [section 7.5 of the code explanation](code_explanation.md#75-homology-over-the-integers-and-its-torsion).)
+search over the integers is in [section 7.5 of the code explanation](code_explanation/linearized_homology.md#75-homology-over-the-integers-and-its-torsion).)
 [Over Z/3](#the-same-computation-over-z3) shows what goes
 wrong at `t = 1`.
 

@@ -77,6 +77,7 @@ This checks for unused imports and variables, undefined names, unsorted imports,
 ## Documentation
 
 - A new feature is described on the page of its topic, with a line in the table of [What it computes](README.md#what-it-computes). The main README changes only for a new kind of computation.
+- How it works goes on a page of the [code explanation](code_explanation.md), whose sections keep their numbers, since the code cites them. A new section goes into its contents.
 - A new page gets a line in the [index](README.md).
 - `tests/test_docs.py` runs the Python examples (`pycon` blocks and `python` blocks with `>>>`) of every page, one session for each page, and checks that every link between the pages leads to a file and a heading that exist.
 

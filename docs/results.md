@@ -154,7 +154,7 @@ space.
 | T*Σ_2 (Etgü–Lekili §4.1) | contractible loops 1, 4, 1; other classes 1, 1 | contractible loops 1, 4 and the class of u0 1, 1, stable by cap 6; the degree 2 class of contractible loops as an explicit cycle of weight 22 (no degree 2 cycle up to weight 17), and 1, 4, 1 predicted from group homology | `TestConjugacyClasses` in `tests/test_surgery_laurent.py`, `tests/test_one_relator.py` |
 
 The T*T^2 and T*Σ_2 answers need `handle_model='laurent'`, which turns each 2-strand handle into an invertible
-letter (docs/code_explanation.md, section 11.7). With the default model the contractible-loop SH^0 class of T*T^2
+letter ([how it works, section 11.7](code_explanation/symplectic_homology.md#117-the-laurent-handle-model)). With the default model the contractible-loop SH^0 class of T*T^2
 is born at a weight between 13 and 22, beyond what can be computed. T*Σ_g needs the split by conjugacy class of
 π_1 (section 11.8), since each H_1 class holds infinitely many free homotopy classes of loops.
 

@@ -44,7 +44,7 @@ This is the index of the documentation of [Legendrian links](../README.md). New 
 
 | Page | What it covers |
 |---|---|
-| [How the code works](code_explanation.md) | The mathematics, the algorithms and the architecture |
+| [How the code works](code_explanation.md) | The mathematics, the algorithms and the architecture, on 12 pages |
 | [The trefoil, step by step](trefoil_walkthrough.md) | The trefoil through the LCH computation, function by function |
 | [Two-component links](atlas_links.md) | A report on the two-component links of Chongchitmate and Ng's atlas |
 | [Results](results.md) | What the code has been checked against (knot atlases, published DGAs, symplectic homology) and how to rerun each check |
