@@ -24,7 +24,7 @@ from werkzeug.datastructures import MultiDict
 
 import legendrian_links as ll
 from legendrian_links.web import jobs
-from legendrian_links.web.app import APP, compare_rows, computing_state, side_args
+from legendrian_links.web.app import APP, compare_rows, computing_state, query_of, side_args
 from legendrian_links.web.arguments import (
     LINK_NAMES,
     LinkRequest,
@@ -770,6 +770,39 @@ class TestPages(unittest.TestCase):
             # RSFT is not defined with 1-handles
             handles = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&auto_dgas=lch&rulings=true'
             self.assertEqual(list(offered('/compare?' + urlencode({'a': handles, 'b': handles}))), ['LCH mod 3'])
+
+    def test_compare_offers_more_than_a_side_says(self):
+        """What it offers replaces a value that a side gives itself, and a DGA joins the ones that it gives."""
+        side = 'm3_1&auto_dgas=lch&coeff_mod=2&rulings=false'
+        with app_config():
+            _, html = self.get('/compare?' + urlencode({'a': side, 'b': f'{side}&reverse_front=true'}))
+            links = {name: unescape(url) for url, name in re.findall(r'<a href="(/compare.*?)">(.*?)</a>', html)}
+            for name, shown in (('ruling polynomials', 'LCH · rulings'), ('RSFT', 'LCH · RSFT'),
+                                ('LCH mod 3', 'LCH mod 3')):
+                with self.subTest(name=name):
+                    _, html = self.get(links[name])
+                    self.assertIn(f'>m3_1 · {shown}</a>', html)
+                    self.assertIn(f'>m3_1 · front reversed · {shown}</a>', html)
+
+    def test_repeated_argument(self):
+        """The links of a page are about the link that it shows, the first value of a repeated argument."""
+        for query, standard in (
+                ('link=m3_1&link=4_1', 'link=m3_1'),
+                ('link=m3_1&coeff_mod=3&coeff_mod=2', 'link=m3_1&coeff_mod=3'),
+                # An empty first value counts as none, as on the page
+                ('link=&link=4_1&auto_dgas=lch', 'auto_dgas=lch'),
+                ('link=m3_1&auto_dgas=rsft&auto_dgas=lch', 'link=m3_1&auto_dgas=lch%2Crsft')):
+            with self.subTest(query=query):
+                self.assertEqual(sorted(query_of(side_args(query)).split('&')), sorted(standard.split('&')))
+        with app_config():
+            _, html = self.get('/?link=m3_1&link=4_1&auto_dgas=lch')
+            self.assertIn('m3_1 · LCH', html)
+            links = [unescape(url) for url in re.findall(r'(?:href|data-copy-address)="(/[^"]*)"', html)]
+            for page in ('/export.json?', '/export.csv?', '/export.tex?', '/compare?', '/similar?', '/editor?', '/?'):
+                with self.subTest(page=page):
+                    urls = [unquote(url) for url in links if url.startswith(page)]
+                    self.assertTrue(any('link=m3_1' in url for url in urls), urls)
+                    self.assertFalse(any('4_1' in url for url in urls), urls)
 
     def test_compare_leaves_space_under_the_column_numbers(self):
         # They end at the bottom edge of the drawing itself
