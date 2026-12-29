@@ -152,7 +152,7 @@ def ended_by_cpu_limit(exit_code: int | None) -> bool:
     """Whether a child process with this exit code was ended by the limit of set_cpu_limit."""
     if sys.platform == 'win32':
         from legendrian_links.web import windows_limits
-        return exit_code == windows_limits.CPU_LIMIT_EXIT_CODE
+        return exit_code in windows_limits.CPU_LIMIT_EXIT_CODES
     sigxcpu = getattr(signal, 'SIGXCPU', None)
     return sigxcpu is not None and exit_code == -sigxcpu
 

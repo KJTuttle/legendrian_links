@@ -17,8 +17,9 @@ LOG = utils.get_logger(__name__)
 # Type checkers skip the rest of the file when they check for another system
 assert sys.platform == 'win32', "job objects exist only on Windows"
 
-# The exit code of a process that Windows ended because it had used up its CPU time (ERROR_NOT_ENOUGH_QUOTA)
-CPU_LIMIT_EXIT_CODE = 1816
+# The exit codes of a process that Windows ended because it had used up its CPU time. Windows 11 gives
+# STATUS_QUOTA_EXCEEDED; the documentation of job objects names ERROR_NOT_ENOUGH_QUOTA, the same error in another form
+CPU_LIMIT_EXIT_CODES = (0xC0000044, 1816)
 
 # From winnt.h
 JOB_OBJECT_LIMIT_PROCESS_TIME = 0x2
@@ -113,8 +114,8 @@ def limit_memory(n_bytes: int) -> bool:
 
 
 def limit_cpu_time(seconds: int) -> bool:
-    """End this process, with CPU_LIMIT_EXIT_CODE, once it has used this many seconds of CPU time (time in the system
-    does not count, and Windows looks only every few seconds). Returns whether the limit could be set."""
+    """End this process, with one of CPU_LIMIT_EXIT_CODES, once it has used this many seconds of CPU time (time in the
+    system does not count, and Windows looks only every few seconds). Returns whether the limit could be set."""
     limits = ExtendedLimits()
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_TIME
     limits.BasicLimitInformation.PerProcessUserTimeLimit = seconds * TICKS_PER_SECOND
