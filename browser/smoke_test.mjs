@@ -53,6 +53,15 @@ assert.ok(steps.text.startsWith('<!DOCTYPE html>') && !steps.text.includes('wind
 const saved = ask(`/export.steps?${pair}`);
 assert.ok(saved.filename.endsWith('.html'));
 assert.equal(saved.text, steps.text);
+for (const [kind, query] of [['rulings', 'link=m3_1&rulings=true&ruling_rho=0'], ['linearized', 'link=m3_1&coeff_mod=3']]) {
+  const shown = ask(`/${kind}?${query}`);
+  assert.deepEqual([shown.type, shown.filename], ['text/html', '']);
+  assert.ok(shown.text.startsWith('<!DOCTYPE html>') && !shown.text.includes('window.parent.shell'));
+  const file = ask(`/export.${kind}?${query}`);
+  assert.ok(file.filename.endsWith('.html'));
+  assert.equal(file.text, shown.text);
+}
+assert.ok(ask('/linearized?link=m3_1&coeff_mod=0', 400).text.includes('window.parent.shell'));
 assert.equal(ask('/draw.svg?link=m3_1').type, 'image/svg+xml');
 assert.ok(ask(`/export.tex?${trefoil}`).filename.endsWith('.tex'));
 ask('/api/search?q=m3');
