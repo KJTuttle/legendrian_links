@@ -21,7 +21,8 @@ from legendrian_links.linearized_pages import save_linearized_homology
 from legendrian_links.ruling_pages import save_rulings
 from legendrian_links.utils import SweepLimitError
 from legendrian_links.web import jobs, plat_pages
-from legendrian_links.web.app import APP, page_request_from
+from legendrian_links.web.app import APP, page_request_from, with_page_links
+from legendrian_links.web.compute import page_mark
 from legendrian_links.web.jobs import ComputationOutOfMemory, ComputationTimeout
 from legendrian_links.web.plat_pages import PageOutcome, make_page, page_key, page_kind, page_plat
 from legendrian_links.web.store import ResultStore
@@ -122,9 +123,11 @@ def expression(text):
 class PageTest(unittest.TestCase):
     """Tests without a limit, so that a page is made in this process, where they can replace parts of it."""
 
+    CONFIG: dict = {}
+
     def setUp(self):
         self.client = APP.test_client()
-        config = app_config(COMPUTE_TIMEOUT=0, COMPUTE_WAIT=600)
+        config = app_config(COMPUTE_TIMEOUT=0, COMPUTE_WAIT=600, **self.CONFIG)
         config.__enter__()
         self.addCleanup(config.__exit__, None, None, None)
 
@@ -147,7 +150,13 @@ class PageTest(unittest.TestCase):
         return html
 
 
+# Finished pages stay in memory for a while, and a file for them takes time
+NO_STORE = {'STORE': ResultStore(None)}
+
+
 class TestValues(PageTest):
+
+    CONFIG = NO_STORE
 
     def test_rulings(self):
         for diagram, rho, polynomial, switches, number in RULINGS:
@@ -232,6 +241,7 @@ class TestAgainstTheExport(PageTest):
     """The results page finds the same numbers in other ways: the polynomials from the DGA with its disks, and the
     number of rulings without a list."""
 
+    CONFIG = NO_STORE
     SEED = 1257
 
     def compare_rulings(self, query, row):
@@ -603,3 +613,229 @@ class TestSaved(PageTest):
         found = make_page(request('rulings', 'link=m3_1&n_copy=4&rulings=true&ruling_rho=0'))
         self.assertEqual((found.page, found.limit), ('', 'max_pairings'))
         self.assertEqual(found, PageOutcome(refusal=found.refusal, limit='max_pairings'))
+
+
+def section(html, name):
+    """The text of a section of the results page, or '' if it is not there."""
+    return html.partition(f'<section id="{name}">')[2].partition('</section>')[0]
+
+
+def formula(html):
+    """A polynomial that the results page shows, for expression."""
+    return re.sub('<sup>(.*?)</sup>', r'**(\1)', html)
+
+
+def links_of(html):
+    """The addresses of the links in a part of a page to the page of a plat and to its file."""
+    found = [unescape(address) for address in re.findall(r'<a href="([^"]*)"', html)]
+    return [address for address in found if re.match('/(export[.])?(rulings|linearized)[?]', address)]
+
+
+class ResultsPage:
+    """What a results page shows beside its links: [(rho, polynomial, number of rulings, links)], and the polynomials
+    and the links of the line Linearized of LCH, or None."""
+
+    def __init__(self, html):
+        self.html = html
+        self.rulings = []
+        for row in section(html, 'rulings').split('<tr>')[2:]:
+            rho, polynomial, *more = re.findall(r'<td[^>]*>(.*?)</td>', row, re.DOTALL)
+            count = int(more[0]) if more else None
+            self.rulings.append((int(rho), formula(polynomial) if more else None, count, links_of(row)))
+        line = re.search(r'<li>Linearized: (.*?)</li>', section(html, 'lch-augmentations'), re.DOTALL)
+        self.homology = None
+        if line:
+            shown = line[1].partition('. ')[0]
+            self.homology = [formula(text) for text in shown.split(', ')], links_of(line[1])
+
+
+class TestLinks(PageTest):
+
+    CONFIG = NO_STORE
+
+    def results(self, query):
+        response = self.client.get(f'/?{query}')
+        self.assertEqual(response.status_code, 200)
+        return ResultsPage(response.get_data(as_text=True))
+
+    def follow(self, links):
+        """The data of the page that two links lead to: the page, and the same as a file."""
+        page, file = links
+        self.assertEqual(file, page.replace('/', '/export.', 1))
+        shown, saved = self.client.get(page), self.client.get(file)
+        self.assertEqual((shown.status_code, saved.data), (200, shown.data))
+        self.assertIn('Content-Disposition', saved.headers)
+        return page_data(shown.get_data(as_text=True))
+
+    def check_rulings(self, results, rhos, front, label):
+        self.assertEqual([row[0] for row in results.rulings], rhos)
+        for rho, polynomial, count, links in results.rulings:
+            data = self.follow(links)
+            self.assertEqual((data['rho'], data['places'], data['number']), (rho, front, str(count)))
+            self.assertEqual(data['title'], f'Normal rulings of {label}, ρ = {rho}')
+            shown = re.fullmatch(r'The ruling polynomial is (.*)\.', data['summary'][2])[1]
+            self.assertEqual(expression(shown), expression(polynomial))
+
+    def check_homology(self, results, p, front, label):
+        polynomials, links = results.homology
+        data = self.follow(links)
+        self.assertEqual((data['p'], data['places']), (p, front))
+        self.assertTrue(data['title'].startswith(f'Linearized homology of {label} over F'))
+        self.assertEqual({expression(text) for text in numbers(data)}, {expression(text) for text in polynomials})
+        return data
+
+    def test_each_link_leads_to_its_page(self):
+        for diagram, label, more, rhos, p in (
+                ('link=polyfillable', 'polyfillable', '', [0, 1], 2),
+                ('link=polyfillable', 'polyfillable', '&ruling_rho=0,1,2&coeff_mod=3', [0, 1, 2], 3),
+                (FLIPPED, 'polyfillable · knot 1 reversed', '', [0, 1], 2),
+                (REVERSED, 'polyfillable · front reversed', '&ruling_rho=2', [2], 2),
+                ('n_strands=4&crossings=1,2,2,0,0,1,1', 'plat 4: 1,2,2,0,0,1,1', '&auto_dgas=rsft', [0, 1], 2),
+                (GRID, 'grid diagram', '', [0, 1], 2),
+                ('n_strands=2&n_copy=2', 'plat 2, no crossings · 2-copy', '', [0, 1], 2)):
+            with self.subTest(diagram=diagram, more=more):
+                query = f'{diagram}&rulings=true&auto_dgas=lch&lin_only=true{more}'
+                results = self.results(query)
+                front = json.loads(self.client.get(f'/export.json?{query}').data)['diagram']['front_crossings']
+                self.check_rulings(results, rhos, front, label)
+                data = self.check_homology(results, p, front, label)
+                if diagram == GRID:
+                    self.assertEqual((len(front), number_of_all(data)), (7, 10))
+                if diagram in POLYFILLABLE_FRONTS and p == 2:
+                    self.assertEqual((front, data['degrees'][:-3]), POLYFILLABLE_FRONTS[diagram])
+
+    def test_only_lch_has_the_homology(self):
+        both = self.results('link=polyfillable&auto_dgas=lch,rsft')
+        self.assertEqual(len(both.homology[1]), 2)
+        self.assertIn('Linearized: ', section(both.html, 'rsft-augmentations'))
+        self.assertEqual(links_of(both.html), both.homology[1])
+        for query in ('link=polyfillable&auto_dgas=rsft', 'link=polyfillable&lch_signs=true',
+                      'link=polyfillable&lazy_disks=true'):
+            self.assertEqual(links_of(self.results(query).html), [])
+
+    def test_spectral_sequence_polynomials(self):
+        """spec_poly changes the polynomials of RSFT only."""
+        plain_page = self.results('link=polyfillable&auto_dgas=lch,rsft')
+        results = self.results('link=polyfillable&auto_dgas=lch,rsft&spec_poly=true')
+        self.assertEqual(results.homology[0], plain_page.homology[0])
+        self.check_homology(results, 2, POLYFILLABLE_FRONTS[POLYFILLABLE][0], 'polyfillable')
+        rsft = section(results.html, 'rsft-augmentations')
+        self.assertNotEqual(rsft, section(plain_page.html, 'rsft-augmentations'))
+        self.assertEqual(links_of(rsft), [])
+        self.assertEqual(links_of(results.html), results.homology[1])
+
+    def test_no_ruling_and_no_augmentation(self):
+        results = self.results('link=m10_132_v&auto_dgas=lch&rulings=true&ruling_rho=0')
+        (rho, polynomial, count, links), = results.rulings
+        self.assertEqual((rho, polynomial, count), (0, '0', 0))
+        self.assertIsNotNone(self.follow(links)['noRuling'])
+        self.assertIsNone(results.homology)
+        self.assertEqual(links_of(results.html), links)
+
+    def test_rotation_number(self):
+        results = self.results(f'{ROT_1}&auto_dgas=lch&rulings=true&ruling_rho=0,1,2')
+        self.assertIsNone(results.homology)
+        self.assertEqual([(rho, len(links)) for rho, _, _, links in results.rulings], [(0, 0), (1, 2), (2, 2)])
+        for rho, _, count, links in results.rulings[1:]:
+            data = self.follow(links)
+            self.assertEqual((data['rho'], data['number']), (rho, str(count)))
+
+    def test_one_handles(self):
+        """A sentence stands in the place of the links, if there is a polynomial."""
+        rulings = 'The page that shows the rulings one at a time is only for links in R³, without 1-handles.'
+        homology = ('The page that shows the linearized homology step by step is only for links in R³, without '
+                    '1-handles.')
+        with_augmentations = 'n_strands=4&crossings=1,0,2,1&num_strands_per_handle=2'
+        for query, sentences in ((f'{ONE_HANDLE}&rulings=true&ruling_rho=1&auto_dgas=lch', [rulings]),
+                                 (f'{with_augmentations}&auto_dgas=lch', [homology]),
+                                 (f'{with_augmentations}&auto_dgas=lch&rulings=true', [rulings, homology]),
+                                 ('link=m3_1&auto_dgas=lch&rulings=true', [])):
+            with self.subTest(query=query):
+                html = plain(self.results(query).html)
+                self.assertEqual([text for text in (rulings, homology) if text in html], sentences)
+                self.assertEqual([html.count(text) for text in sentences], [1] * len(sentences))
+                self.assertEqual(bool(links_of(html)), not sentences)
+        self.assertIn('<td>2z<sup>2</sup> + z<sup>4</sup></td>',
+                      self.results(f'{ONE_HANDLE}&rulings=true&ruling_rho=1').html)
+
+    def test_only_some_augmentations(self):
+        sentence = 'That page is about all 5 augmentations, so it can have more polynomials.'
+        results = self.results('link=m3_1&auto_dgas=lch&aug_fill_na=0')
+        self.assertIn(sentence, plain(results.html))
+        self.assertIn('keeps only these of the 5 augmentations', plain(results.html))
+        self.assertEqual(numbers(self.follow(results.homology[1])), {'q + 2': 5})
+        for query in ('link=m3_1&auto_dgas=lch', 'link=m5_2_1&auto_dgas=lch&aug_fill_na=0'):
+            self.assertNotIn('That page is about all', plain(self.results(query).html))
+
+    def test_two_addresses_with_one_result(self):
+        """The saved results have no address. Each address gets links with its own arguments, and all are right."""
+        first, second = (f'link=m3_1&auto_dgas=lch&rulings=true&{name}=true' for name in ('reverse_front', 'mirror'))
+        with app_config():
+            one = self.results(first)
+            with mock.patch('legendrian_links.web.app.compute_results') as never:
+                two = self.results(second)
+                never.assert_not_called()
+            self.assertEqual(APP.config['STORE'].count(), 1)
+        for results, name in ((one, 'reverse_front=true'), (two, 'mirror=true')):
+            links = links_of(results.html)
+            self.assertEqual(len(links), 6)
+            for link in links:
+                self.assertIn(name, link)
+            self.check_homology(results, 2, [1, 1, 1], 'm3_1 · front reversed')
+
+    def test_repeated_arguments(self):
+        """The links have the value that the results page shows."""
+        for more, label, rhos, p in (
+                ('link=m3_1&link=4_1', 'm3_1', [0, 1], 2), ('link=4_1&link=m3_1', '4_1', [0, 1], 2),
+                ('link=&link=m3_1', 'm10_132_nv', [0, 1], 2),
+                ('link=m3_1&coeff_mod=3&coeff_mod=2', 'm3_1', [0, 1], 3),
+                ('link=m3_1&coeff_mod=2&coeff_mod=3', 'm3_1', [0, 1], 2),
+                ('link=m3_1&ruling_rho=1&ruling_rho=0', 'm3_1', [1], 2),
+                ('link=m3_1&ruling_rho=0,2&ruling_rho=1', 'm3_1', [0, 2], 2),
+                ('link=m3_1&reverse_front=false&reverse_front=true', 'm3_1', [0, 1], 2),
+                ('link=m3_1&n_copy=1&n_copy=2', 'm3_1', [0, 1], 2)):
+            with self.subTest(more=more):
+                results = self.results(f'{more}&auto_dgas=lch&lin_only=true&rulings=true')
+                self.assertIn(f'<h1 class="wrap">{label}</h1>', results.html)
+                self.check_rulings(results, rhos, ll.data.LINKS[label]['front_crossings'], label)
+                if label == 'm10_132_nv':
+                    self.assertIn('No augmentations of the LCH DGA', results.html)
+                    self.assertIsNone(results.homology)
+                else:
+                    self.check_homology(results, p, ll.data.LINKS[label]['front_crossings'], label)
+
+    def test_bare_address(self):
+        results = ResultsPage(self.client.get('/').get_data(as_text=True))
+        self.check_homology(results, 2, [1, 1, 1], 'm3_1')
+
+    def test_marks(self):
+        """A text cannot make a link, and an address cannot leave its place."""
+        mark = '<!-- page rulings 0 -->'
+        with mock.patch('legendrian_links.web.compute.diagram_name', return_value=f'{mark}<!-- tools -->'):
+            results = self.results('link=m3_1&auto_dgas=lch')
+        self.assertIn('&lt;!-- page rulings 0 --&gt;&lt;!-- tools --&gt;', results.html)
+        self.assertEqual(links_of(results.html), results.homology[1])
+        for name in ('page rulings', 'page linearized'):
+            self.assertNotIn(f'<!-- {name}', results.html)
+        html = with_page_links(mark, MultiDict([('link', '"><b>x</b>&y'), ('n_copy', "'2")]))
+        self.assertNotIn('<b>', html)
+        page = PageReader(html)
+        self.assertEqual([element['tag'] for element in page.elements], ['a', 'a'])
+        self.assertEqual(dict(parse_qsl(page.elements[0]['attributes']['href'].partition('?')[2])),
+                         {'link': '"><b>x</b>&y', 'n_copy': "'2", 'rulings': 'true', 'ruling_rho': '0'})
+        self.assertRegex(html, '&amp;ruling_rho=0"')
+        for kind, number in (('steps', 0), ('rulings', '0 --><b>'), ('rulings', -1)):
+            with self.assertRaisesRegex(ValueError, 'There is no page'):
+                page_mark(kind, number)
+
+    def test_other_pages_have_no_links(self):
+        query = 'link=m3_1&auto_dgas=lch&rulings=true'
+        for url in (f"/compare?{urlencode({'a': query, 'b': query})}", f'/similar?{query}', f'/export.json?{query}',
+                    f'/export.csv?{query}', f'/export.tex?{query}'):
+            html = self.client.get(url).get_data(as_text=True)
+            self.assertEqual(links_of(html), [])
+            self.assertNotIn('<!-- page', html)
+
+
+if __name__ == '__main__':
+    unittest.main()

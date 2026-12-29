@@ -67,6 +67,7 @@ from legendrian_links.web.compute import (
     HANDLE_TINTS,
     JINJA_ENV,
     KNOT_COLORS,
+    PAGE_MARK,
     TOOLS_MARK,
     Outcome,
     classical_invariants,
@@ -343,11 +344,28 @@ def link_names_list() -> list[dict[str, str]]:
             [{'name': name, 'note': LINK_NAMES[name]['note']} for name in atlas.ATLAS_LINKS])
 
 
+# The links to a page about the plat and to its file, in the place of a mark
+PAGE_LINKS = Markup('<a href="/{0}?{1}">{2}</a>, or <a href="/export.{0}?{1}">save that page as a file</a>')
+PAGE_LINK_TEXTS = {'rulings': 'Show on the front', 'linearized': 'See it step by step'}
+
+
+def with_page_links(html: str, args: Any) -> str:
+    """The results with links in the place of their marks (compute.page_mark). A link has the URL arguments args, each
+    with the value that the results are made from, and names its own rho or p."""
+    given = first_values(MultiDict(args))
+
+    def links(mark: re.Match[str]) -> str:
+        kind, number = mark.groups()
+        numbers = {'rulings': 'true', 'ruling_rho': number} if kind == 'rulings' else {'coeff_mod': number}
+        return str(PAGE_LINKS.format(kind, query_with(given, **numbers), PAGE_LINK_TEXTS[kind]))
+    return PAGE_MARK.sub(links, html)
+
+
 def render_page(args: Any, result: PageResult, notes: list[str], req: LinkRequest | None = None) -> Response:
     """The main page: the form, filled in from args, then an error, notes or the still-computing message, the tools
     for the result (export, compare, code) and the results."""
     # The results were rendered by the results template, which escapes what it shows
-    summary, _, sections = (Markup(part) for part in result.html.partition(TOOLS_MARK))
+    summary, _, sections = (Markup(part) for part in with_page_links(result.html, args).partition(TOOLS_MARK))
     page = INDEX_TEMPLATE.render(
         form=form_state(args, req),
         link_names=link_names_list(),
