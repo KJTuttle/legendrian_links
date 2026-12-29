@@ -1625,7 +1625,7 @@ def _yes_text(knot: Diagram, given: Braid, result: StabilizationDecision, smalle
     letter = word_name((-n,))
     chain, keep = "The shortened braid is", ''
     if result.moves:
-        chain = "The next steps lead from the shortened braid to"
+        chain = "The steps on braids before the last one lead from the shortened braid to"
         keep = (f" They are conjugations and positive stabilizations, done or undone, which keep the transverse knot "
                 f"({NG_THURSTON}, Proposition 4).")
     text = (*_braid_origin(knot, given, result.braid, '', 'knot', 'searched'),

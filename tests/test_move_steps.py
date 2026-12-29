@@ -1690,6 +1690,8 @@ class TestStabilization(PageChecks, BraidChecks):
                 self.assertIn(part, text)
             self.assertEqual('arXiv:0812.3665v2, Proposition 4)' in text, len(sections[-2].steps) > 0
                              or 'shortened this braid' in text)
+            self.assertEqual('The steps on braids before the last one lead from the shortened braid' in text,
+                             len(sections[-2].steps) > 0)
             self.assertEqual('does not say that the Legendrian knot itself is a stabilization' in text,
                              not isinstance(knot, Braid))
             shown = [page.data['title'], page.data['answer']]
