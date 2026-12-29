@@ -453,7 +453,9 @@ For a knot $`\varepsilon(t) = -1`$, because this holds for fields by Leverson's 
 and bilinearized differentials are those of section 7.1, now on the free abelian group spanned by the chords (BC, Sections
 2.2 and 2.3), and
 
-$$`H_k = \ker \partial_k / \mathrm{im}\, \partial_{k+1}.`$$
+```math
+H_k = \ker \partial_k / \mathrm{im}\, \partial_{k+1}.
+```
 
 The collection of these graded groups over all augmentations is an invariant of the knot, and so is the one over all
 ordered pairs (BC, Sections 2.2 and 2.3).
