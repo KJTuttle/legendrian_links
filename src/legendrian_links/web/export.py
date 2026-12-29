@@ -21,9 +21,9 @@ def to_json(data: dict[str, Any]) -> str:
 
 def to_csv(data: dict[str, Any]) -> str:
     """The summary as one CSV table with columns section, name, degree, value: a row for each component, chord,
-    generator (its differential), polynomial, augmentation count, ruling polynomial and row of the surgery and
-    symplectic homology tables. What the page says about how far to trust a number is there too: the weight cap, whether
-    a rank is stable, every warning, d^2 != 0, and why something was not computed."""
+    generator (its differential), polynomial, augmentation count, number of homotopy classes, ruling polynomial and row
+    of the surgery and symplectic homology tables. What the page says about how far to trust a number is there too: the
+    weight cap, whether a rank is stable, every warning, d^2 != 0, and why something was not computed."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator='\n')
     writer.writerow(['section', 'name', 'degree', 'value'])
@@ -47,6 +47,8 @@ def to_csv(data: dict[str, Any]) -> str:
                 writer.writerow([f"{section} linearized polynomial", '', cut, p])
             for p in dga['bilin_polys'] or []:
                 writer.writerow([f"{section} bilinearized polynomial", '', cut, p])
+            for row in dga.get('homotopy_classes') or []:
+                writer.writerow([f"{section} homotopy classes", row['polynomial'], '', row['n_classes']])
     for row in data.get('rulings') or []:
         writer.writerow(['ruling polynomial', f"rho {row['rho']}", '', row['polynomial'] or row['reason']])
     for section, table in (('surgery CH', data.get('surgery')), ('SH', data.get('sh'))):
@@ -131,6 +133,12 @@ def python_code(req: LinkRequest) -> str:
         lines += [f"pd.set_lch(coeff_mod={req.coeff_mod})" if req.coeff_mod != 2 else "pd.set_lch()",
                   "print(len(pd.lch_dga.augmentations), 'augmentations')",
                   f"print('{label}:', pd.lch_dga.lin_poly_list)"]
+        # The numbers of homotopy classes are for knots in R^3 with every augmentation listed. A request does not say
+        # how many components its link has
+        if not req.strands_per_handle and req.aug_fill_na is None:
+            lines += ["if len(pd.knots) == 1 and pd.lch_dga.augmentations:",
+                      "    print('homotopy classes of augmentations by linearized polynomial:',",
+                      "          ll.algebra.homotopy.homotopy_class_counts(pd.lch_dga))"]
     if req.rsft:
         lines += ["pd.set_rsft()", "print('RSFT linearized:', pd.rsft_dga.lin_poly_list)"]
         if req.rsft_algebra == 'tensor':

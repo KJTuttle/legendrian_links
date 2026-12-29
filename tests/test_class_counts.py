@@ -1,8 +1,11 @@
 """The numbers of homotopy classes of augmentations in the web app: the table on the results page, the row of /compare
 and the exports (algebra/homotopy.py, homotopy_class_counts; Ng-Rutherford-Shende-Sivek, arXiv:1511.06724v1,
 Proposition 7 and Corollary 11)."""
+import contextlib
 import copy
+import csv
 import functools
+import io
 import json
 import random
 import re
@@ -27,6 +30,7 @@ from legendrian_links.web.compute import (
     get_template_context,
     results_data,
 )
+from legendrian_links.web.export import python_code, to_csv
 from test_aug_invariants import M9_45_GRID
 from test_web_features import app_config, request_of
 
@@ -356,6 +360,42 @@ class TestCompare(unittest.TestCase):
                 _, html = (APP.test_client().get('/similar?' + query).get_data(as_text=True) for query in queries)
             self.assertIn(CLASSES, unescape(html))
             self.assertEqual('agreeing on' in html, found)
+
+
+class TestExports(unittest.TestCase):
+
+    def test_csv(self):
+        """One row for each polynomial, and none without numbers."""
+        def rows(query, p=2):
+            table = csv.reader(io.StringIO(to_csv(summary(lch(query, p)))))
+            return [row for row in table if 'homotopy classes' in row[0]]
+
+        self.assertEqual(rows('link=m8_21'), [['LCH homotopy classes', '2*q + 4 + 1/q', '', '4'],
+                                              ['LCH homotopy classes', 'q + 2', '', '6']])
+        self.assertEqual(rows('link=m3_1', 3), [['LCH mod 3 homotopy classes', 'q + 2', '', '10']])
+        for query in ('link=polyfillable', 'link=m8_21&aug_fill_na=0', *NO_AUGMENTATIONS):
+            self.assertEqual(rows(query), [])
+
+    def output(self, query):
+        """What the printed Python code prints when it runs."""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            exec(python_code(request_of(query)), {})
+        return out.getvalue()
+
+    def test_python_code(self):
+        """The code runs, and prints the numbers when they exist. Only it can see how many components there are."""
+        text = 'homotopy classes of augmentations by linearized polynomial:'
+        self.assertIn(f'{text} {{q + 2: 5}}\n', self.output(lch(GRID)))
+        self.assertIn(f'{text} {{q + 2: 10}}\n', self.output(lch('link=m3_1', 3)))
+        for query in (*WITHOUT_NUMBERS['links'], *NO_AUGMENTATIONS):
+            code = python_code(request_of(lch(query)))
+            self.assertIn('homotopy_class_counts', code)
+            printed = self.output(lch(query))
+            self.assertIn(' augmentations\n', printed)
+            self.assertNotIn(text, printed)
+        for query in (*WITHOUT_NUMBERS['1-handles'], 'link=m8_21&aug_fill_na=0', 'link=m5_2_1&aug_fill_na=0'):
+            self.assertNotIn('homotopy_class_counts', python_code(request_of(lch(query))))
+        self.assertIn(' augmentations\n', self.output(lch(WITHOUT_NUMBERS['1-handles'][0])))
 
 
 if __name__ == '__main__':
