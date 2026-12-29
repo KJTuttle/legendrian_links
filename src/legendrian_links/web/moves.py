@@ -96,6 +96,12 @@ def diagram_of(req: LinkRequest) -> LinkRequest:
                        link_name=req.link_name, grid_note=req.grid_note)
 
 
+def diagram_fields(req: LinkRequest) -> dict[str, Any]:
+    """The diagram of a request as plain values for a key, with its name, which the pages have in their titles."""
+    diagram = diagram_of(req)
+    return {**asdict(diagram), 'grid_note': None, 'label': request_label(diagram)}
+
+
 def is_flipped(req: LinkRequest) -> bool:
     """Whether the request of a knot reverses the orientation that the code picks."""
     return any(req.orientation_flips or [])
@@ -129,9 +135,7 @@ def pair_label(*requests: LinkRequest) -> str:
 def pair_key(first: LinkRequest, second: LinkRequest, fingerprint: str = '') -> str:
     """A key for the search between two knots: the diagrams count, and their names, which the page of steps has in its
     title. What the requests compute does not count. fingerprint names the version of the code."""
-    diagrams = [{**asdict(diagram_of(req)), 'grid_note': None, 'label': request_label(diagram_of(req))}
-                for req in (first, second)]
-    text = json.dumps(['moves', *diagrams], sort_keys=True)
+    text = json.dumps(['moves', diagram_fields(first), diagram_fields(second)], sort_keys=True)
     return hashlib.sha256(f"{fingerprint}\n{text}".encode()).hexdigest()[:32]
 
 

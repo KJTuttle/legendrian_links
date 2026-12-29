@@ -40,10 +40,13 @@ A **normal ruling** pairs the strands of a front at each place between the cross
 >>> path = save_rulings('trefoil.html', trefoil, rho=0)
 ```
 
-The page shows one ruling at a time on the front. Each eye has its own color, and the switches are circled. A table says for each crossing what happens there, and why there can or cannot be a switch. The file works without a network. If it is there already, `save_rulings` raises `FileExistsError`, unless you set `overwrite=True`.
+The page shows one ruling at a time on the front. Each eye has its own color, and the switches are circled. A table says for each crossing what happens there, and why there can or cannot be a switch. The file works without a network. If it is there already, `save_rulings` raises `FileExistsError`, unless you set `overwrite=True`. `ruling_pages.rulings_page` takes the same arguments without the path and `overwrite`, and returns the page as text.
+
+The web app shows this page at `/rulings`, and saves it as a file at `/export.rulings`. The [results page](web_app.md#what-the-results-page-shows) links to both beside each ruling polynomial.
 
 - **The limit.** Both functions list at most `max_rulings` rulings (default 100). If there are more, you get the first ones, and `found.number` is still the number of all rulings. The page says how many it shows out of how many. At the first crossing where two rulings differ, the one with a switch there comes first.
 - **Large fronts.** `max_pairings` (default 100,000) limits the pairings of the strands that a sweep of the front keeps. Beyond it you get a `SweepLimitError`, and no list.
+- **In the web app** these two limits have their defaults, and the [time and memory limits](web_limits.md#server-limits) of the server hold too. If a limit stops the page, this does not mean that there are no rulings. In Python you can set a larger `max_pairings`.
 - **What is checked.** Before the page is written, every ruling is checked again against the definition, with code that the list does not use. It is also checked that no ruling is there twice and that none is left out, or none before the last one listed if there are more than `max_rulings`. If something is wrong, `save_rulings` raises `RuntimeError` and writes nothing.
 - **No ruling.** The list is then empty. The page shows the front and says what this means: there is no rho-graded augmentation to any field.
 - **Links.** The rulings depend on the Maslov potentials of the components, except for `rho=1`. Both functions take `maslov_shifts`, and the page names the shifts.

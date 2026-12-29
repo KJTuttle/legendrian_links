@@ -80,6 +80,23 @@ RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
 # Where the page puts its tools (export, compare, ...) in the results: after the summary, before the drawing
 TOOLS_MARK = Markup('<!-- tools -->')
 
+# Where the page puts the links to /rulings and /linearized (plat_pages.py), with rho or p. The results are saved
+# without their address, and two addresses can share them, so the links are made when they are shown. A mark is an HTML
+# comment. Text from the URL is escaped, so it has no < and cannot look like one
+PAGE_MARK = re.compile(r'<!-- page (rulings|linearized) (\d+) -->')
+
+
+def page_mark(kind: str, number: int) -> Markup:
+    """The place of the links to a page about the plat: kind is 'rulings', with number = rho, or 'linearized', with
+    number = p."""
+    mark = f'<!-- page {kind} {number} -->'
+    if not PAGE_MARK.fullmatch(mark):
+        raise ValueError(f"There is no page {kind!r} with the number {number!r}")
+    return Markup(mark)
+
+
+JINJA_ENV.globals['page_mark'] = page_mark
+
 # The colors of the components, in the drawings and the editor. Each has a contrast of at least 3 to 1 with white, which
 # a test checks
 KNOT_COLORS = [

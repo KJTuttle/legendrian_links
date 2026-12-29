@@ -3,13 +3,20 @@
 {% set fold_augs = 12 %}
 {% set fold_generators = 30 %}
 
-{% macro augmentations(ctx) -%}
+{% macro augmentations(ctx, handles=false) -%}
 {% if ctx["has_augs"] %}
 <p class="aside">{{ guide("linearized_homology.md#poincaré-polynomials-and-spectral-sequences", "How to read the polynomials") }}</p>
 <p>Poincare polynomials for {{ ctx["name"] }} augmentations{% if ctx["max_degree"] is not none %}, in degrees at most
   {{ ctx["max_degree"] }} only{% endif %}:</p>
 <ul>
-  <li>Linearized: {% for p in ctx["lin_poly_list"] %}{{ p | formula }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
+  <li>Linearized: {% for p in ctx["lin_poly_list"] %}{{ p | formula }}{% if not loop.last %}, {% endif %}{% endfor %}
+    {%- if ctx["name"] == "LCH" and ctx["lin_poly_list"] %}
+    {%- if handles %}. The page that shows the linearized homology step by step is only for links in R³, without 1-handles.
+    {%- else %}. {{ page_mark("linearized", ctx["coeff_mod"]) }}.
+    {%- if ctx["n_augs_in_all"] is not none %} That page is about all {{ ctx["n_augs_in_all"] }} augmentations, so it can have
+    more polynomials.{% endif %}
+    {%- endif %}
+    {%- endif %}</li>
   {% if ctx["commutative"] %}
   <li>Bilinearized: not computed. This DGA is commutative, so only the linearized polynomials (the diagonal of the
     table) are computed.</li>

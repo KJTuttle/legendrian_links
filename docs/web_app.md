@@ -45,6 +45,10 @@ The numbers in the list are those in the picture.
 
 **Good to know:**
 
+- **Where the polynomials come from:** Two kinds of polynomials have links to a page that shows where they come from, and to the same page as a file.
+  - "Show on the front", in the table of the ruling polynomials, opens the [normal rulings](rulings.md#listing-the-rulings) for the rho of its row. The page shows the first 100 rulings, and says how many there are.
+  - "See it step by step", at the linearized polynomials of LCH mod p, opens the [linearized homology](linearized_homology.md#seeing-the-linearized-homology) over $\mathbb{F}_p$. This page is always about all augmentations: it counts all of them, and shows the first 10 for each polynomial. If `aug_fill_na` is set, it can have more augmentations than the results page, and so also more polynomials. The results page then says so.
+  - The page is about the diagram of the results page, with the same copies, reversed front and orientations. Links with 1-handles have no such page.
 - **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
 - **Reversed components** (`orientation_flips`) are named under the title and in the lists of saved results.
 - **Generators** are sorted by number: the chords and words of chords first, then the 1-handle generators `Cp_i_j_l` by handle `l`, level `p` and strands `i`, `j`. The exports use the same order.
@@ -65,11 +69,20 @@ The numbers in the list are those in the picture.
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
 | `/moves` | Looks for moves that show that two knots are the same Legendrian knot (see [Comparing links](#comparing-links)). Takes `a` and `b`, as `/compare` does. |
 | `/steps`, `/export.steps` | The moves that `/moves` found, step by step, as a page or as a file. Without such moves they lead to `/moves`. |
+| `/rulings`, `/export.rulings` | The normal rulings on the front, one at a time, as a page or as a file (see [Listing the rulings](rulings.md#listing-the-rulings)). Needs `rulings=true` and one number in `ruling_rho`. |
+| `/linearized`, `/export.linearized` | The linearized homology of LCH over $\mathbb{F}_p$, step by step, as a page or as a file (see [Seeing the linearized homology](linearized_homology.md#seeing-the-linearized-homology)). p is `coeff_mod`, or 2 without it. |
 | `/editor` | Draw a plat by tapping the front projection, then open it in the form to choose what to compute. Starts from `n_strands` and `crossings`, or `link`. The form keeps what the result you came from computes; otherwise LCH is ticked. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
 | `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and the Stop button of a result lead to it. |
 | `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). With `oriented=true` it also follows `orientation_flips`. |
 
-`/export.json`, `/export.csv`, `/export.tex` and `/similar` take the results page's URL arguments.
+`/export.json`, `/export.csv`, `/export.tex`, `/similar`, `/rulings`, `/linearized` and their two files take the results page's URL arguments.
+
+**When there is no page.** `/rulings` and `/linearized` then say why:
+
+- Both refuse links with 1-handles.
+- `/rulings` refuses a missing rho, several of them, and a rho that does not divide twice the rotation number of every component. For rho = 0 every rotation number has to be 0.
+- `/linearized` refuses a component whose rotation number is not 0, and LCH over the integers (`coeff_mod=0` or `lch_signs=true`).
+- Both have [limits of their own](web_limits.md#server-limits), besides the time and memory limits of every computation. If a limit or Stop ends the page, this does not mean that there are no rulings, or no augmentations.
 
 ### Comparing links
 

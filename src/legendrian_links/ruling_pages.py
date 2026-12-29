@@ -1,8 +1,8 @@
 """The normal rulings of a plat in R^3 as one HTML page, which shows them one at a time on the front.
 
-save_rulings takes the list of normal_rulings (rulings.py), checks it with check_rulings, and writes the page. Its
-template is data/rulings.html. The conventions are those of rulings.py. On the page, places are counted from the top and
-crossings from the left, both from 1.
+rulings_page takes the list of normal_rulings (rulings.py), checks it with check_rulings, and makes the page from the
+template data/rulings.html. save_rulings writes it as a file. The conventions are those of rulings.py. On the page,
+places are counted from the top and crossings from the left, both from 1.
 
 check_rulings does not use the code that makes the list. It reads the definition from the eyes: C. Leverson,
 arXiv:1403.4982, Definition 2.8 and Figure 7 for knots, and arXiv:1510.06071v1, Definition 2.11 for links. It also
@@ -226,6 +226,24 @@ def _page_data(title: str, front: RulingFront, found: NormalRulings, maslov_shif
             'rulings': [_ruling_data(front, ruling) for ruling in found.rulings]}
 
 
+def rulings_page(pd: PlatDiagram, rho: int = 0, *, maslov_shifts: Sequence[int] | None = None,
+                 max_rulings: int = MAX_RULINGS, max_pairings: int | None = MAX_PAIRINGS, title: str | None = None
+                 ) -> str:
+    """The page of save_rulings as text, with the same arguments. check_rulings checks every ruling and the list before
+    the page is made. Raises what save_rulings raises, except for FileExistsError.
+
+    >>> import legendrian_links as ll
+    >>> rulings_page(ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1]), title='The trefoil')[:15]
+    '<!DOCTYPE html>'
+    """
+    check_title(title)
+    found = normal_rulings(pd, rho, maslov_shifts, max_rulings, max_pairings)
+    front = ruling_front_in_r3(pd, rho, maslov_shifts)
+    check_rulings(front, found, max_rulings, max_pairings)
+    title = "Normal rulings of a plat" if title is None else title
+    return filled_template(TEMPLATE, title, _page_data(title, front, found, maslov_shifts), FRONT_PARTS)
+
+
 def save_rulings(path: str | os.PathLike[str], pd: PlatDiagram, rho: int = 0, *,
                  maslov_shifts: Sequence[int] | None = None, max_rulings: int = MAX_RULINGS,
                  max_pairings: int | None = MAX_PAIRINGS, title: str | None = None, overwrite: bool = False) -> Path:
@@ -251,10 +269,6 @@ def save_rulings(path: str | os.PathLike[str], pd: PlatDiagram, rho: int = 0, *,
     ...     path.name, path.read_text(encoding='utf-8')[:15]
     ('rulings.html', '<!DOCTYPE html>')
     """
-    check_title(title)
-    found = normal_rulings(pd, rho, maslov_shifts, max_rulings, max_pairings)
-    front = ruling_front_in_r3(pd, rho, maslov_shifts)
-    check_rulings(front, found, max_rulings, max_pairings)
-    title = "Normal rulings of a plat" if title is None else title
-    data = _page_data(title, front, found, maslov_shifts)
-    return write_page(path, filled_template(TEMPLATE, title, data, FRONT_PARTS), overwrite)
+    page = rulings_page(pd, rho, maslov_shifts=maslov_shifts, max_rulings=max_rulings, max_pairings=max_pairings,
+                        title=title)
+    return write_page(path, page, overwrite)

@@ -6,8 +6,8 @@ summaries.
 Results are keyed by request_key, which includes a fingerprint of the code (see code_fingerprint), so a result saved
 by other code is never shown. Past max_bytes the least recently used results are removed.
 
-The answers of the search for moves between two knots (moves.py) are in a table of their own, so no list or count of
-results has them. They share the size limit with the results.
+The answers of the search for moves between two knots (moves.py) and the pages about one plat (plat_pages.py) are in a
+table of their own, so no list or count of results has them. They share the size limit with the results.
 
 The file is LEGENDRIAN_WEB_STORE (default results.sqlite3 in the user's cache folder; 'off' keeps nothing), and its
 size limit LEGENDRIAN_WEB_STORE_MB (default 500)."""
@@ -68,16 +68,17 @@ CREATE TABLE IF NOT EXISTS pairs (
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
-# The files besides the code and the templates of the web app that a page of steps is made of (move_steps.steps_page)
-STEPS_FILES = ('data/move_steps.html', 'data/plat_drawing.js')
+# The files besides the code and the templates of the web app that the pages of move_steps.py, ruling_pages.py and
+# linearized_pages.py are made of
+PAGE_FILES = ('data/linearized.html', 'data/move_steps.html', 'data/plat_drawing.js', 'data/rulings.html')
 
 
 def code_fingerprint(root: Path = PACKAGE_ROOT) -> str:
-    """A hash of the package's Python files, the web app's templates and STEPS_FILES: it changes whenever the code that
+    """A hash of the package's Python files, the web app's templates and PAGE_FILES: it changes whenever the code that
     computes or draws a page changes. root is the folder of the package."""
     digest = hashlib.sha256()
     for path in sorted([*root.rglob('*.py'), *(root / 'web' / 'static').glob('*.html'),
-                        *(root / name for name in STEPS_FILES)]):
+                        *(root / name for name in PAGE_FILES)]):
         digest.update(str(path.relative_to(root)).encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()[:16]
@@ -120,7 +121,8 @@ class SavedResult:
 
 @dataclass
 class SavedPair:
-    """One saved answer about two knots: data as moves.py made it, and the page of steps, or '' if there is none."""
+    """One saved answer about two knots: data as moves.py made it, and the page of steps, or '' if there is none. Or one
+    saved page about a plat (plat_pages.py), with empty data."""
     data: dict[str, Any]
     page: str
     seconds: float
@@ -220,8 +222,8 @@ class ResultStore:
 
     @_nothing_saved_on_error(lambda: None)
     def put_pair(self, key: str, data: dict[str, Any], page: str, seconds: float) -> None:
-        """Save an answer about two knots, replacing any under the same key, then remove the oldest entries past
-        max_bytes."""
+        """Save an answer about two knots or a page about a plat, replacing any under the same key, then remove the
+        oldest entries past max_bytes."""
         if self.path is None:
             return
         data_blob, page_blob = _pack(json.dumps(data)), _pack(page)
@@ -235,7 +237,7 @@ class ResultStore:
 
     @_nothing_saved_on_error(lambda: None)
     def get_pair(self, key: str) -> SavedPair | None:
-        """The saved answer about two knots under key, or None."""
+        """The saved answer about two knots, or the saved page about a plat, under key, or None."""
         if self.path is None:
             return None
         with self._connect() as db:

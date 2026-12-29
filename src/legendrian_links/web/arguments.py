@@ -316,6 +316,11 @@ def unused_name(name: str) -> BadRequest:
     return BadRequest(f"Unknown link {name!r}, but {count} it{more}", 'link', choices=matches[:MAX_CHOICES])
 
 
+def asks_for_integers(args: Mapping[str, str]) -> bool:
+    """Whether URL arguments ask for LCH over the integers: lch_signs=true or coeff_mod=0."""
+    return parse_flag(args, 'lch_signs') or text_arg(args, 'coeff_mod') == '0'
+
+
 def parse_link_shape(args: Mapping[str, str]) -> LinkRequest:
     """The diagram part of a request: a link by name, or n_strands and crossings (and 1-handles), or a grid diagram.
     With none of them, the default link."""
@@ -425,8 +430,7 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
     # Without a diagram and a DGA, the RSFT DGA of the default link is computed
     default_rsft = no_diagram_given and not dgas
     # coeff_mod=0 asks for the integers, as in Python: the same as lch_signs=True
-    coeff_text = text_arg(args, 'coeff_mod')
-    integers = coeff_text is not None and coeff_text.strip() == '0'
+    integers = text_arg(args, 'coeff_mod') == '0'
     req.coeff_mod = 2 if integers else int_arg(args, 'coeff_mod', 2, 2, MAX_COEFF_MOD)
     if not is_prime(req.coeff_mod):
         raise BadRequest(f"coeff_mod must be a prime, since augmentations are counted over the field Z/p, not "
@@ -435,7 +439,7 @@ def parse_request(args: Mapping[str, str], dga_list: list[str] | None = None) ->
     req.aug_fill_na = None if fill_text is None else parse_int(fill_text, 'aug_fill_na', 0, req.coeff_mod - 1)
     req.lin_only = parse_flag(args, 'lin_only')
     req.spec_poly = parse_flag(args, 'spec_poly')
-    req.lch_signs = parse_flag(args, 'lch_signs') or integers
+    req.lch_signs = asks_for_integers(args)
     rsft_algebra = (text_arg(args, 'rsft_algebra') or 'commutative').lower()
     if rsft_algebra not in RSFT_ALGEBRAS:
         raise BadRequest(f"rsft_algebra must be one of {', '.join(RSFT_ALGEBRAS)}, not {rsft_algebra!r}",

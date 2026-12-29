@@ -50,7 +50,7 @@ from legendrian_links.web.compute import (
     tex_symbol_name,
 )
 from legendrian_links.web.export import python_code, to_csv
-from legendrian_links.web.store import STEPS_FILES, ResultStore, code_fingerprint
+from legendrian_links.web.store import PAGE_FILES, ResultStore, code_fingerprint
 
 MB = 1024 * 1024
 
@@ -309,10 +309,11 @@ class TestStore(unittest.TestCase):
                                           there(store, newest, 'c')], [read_first, not read_first, True])
 
     def test_fingerprint(self):
-        """It changes with the code, the templates of the web app and the files that a page of steps is made of."""
+        """It changes with the code, the templates of the web app and the files that the pages in data/ are made of."""
         root = Path(tempfile.mkdtemp(prefix='legendrian-code-test-'))
-        files = ('grid_moves.py', 'web/app.py', 'web/static/compare.html', *STEPS_FILES)
-        self.assertEqual(set(STEPS_FILES), {'data/move_steps.html', 'data/plat_drawing.js'})
+        files = ('grid_moves.py', 'web/app.py', 'web/static/compare.html', *PAGE_FILES)
+        self.assertEqual(set(PAGE_FILES), {'data/move_steps.html', 'data/plat_drawing.js', 'data/rulings.html',
+                                           'data/linearized.html'})
         for name in files:
             self.assertTrue((Path(ll.__file__).parent / name).is_file(), name)
             (root / name).parent.mkdir(parents=True, exist_ok=True)

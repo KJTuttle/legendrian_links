@@ -160,11 +160,13 @@
 {% for ctx in dgas if not ctx["skip_augs"] %}
 <section id="{{ ctx['name'] | lower }}-augmentations">
 <h2>{{ ctx["name"] }} augmentations</h2>
-{{ dga_macro.augmentations(ctx) }}
+{{ dga_macro.augmentations(ctx, svg_context["handle_boxes"]) }}
 </section>
 {% endfor %}
 
 {% if rulings %}
+{% set with_polynomial = rulings | rejectattr("polynomial", "none") | list %}
+{% set has_pages = with_polynomial and not svg_context["handle_boxes"] %}
 <section id="rulings">
 <h2>Rulings</h2>
 <p class="aside">Ruling polynomials, in z, for each grading modulus {{ guide("rulings.md", "rho") }} (rho = 1 is ungraded rulings).</p>
@@ -174,6 +176,7 @@
     <th>rho</th>
     <th>Ruling polynomial</th>
     <th>Rulings</th>
+    {% if has_pages %}<th>One at a time</th>{% endif %}
   </tr>
   {% for row in rulings %}
   <tr>
@@ -181,13 +184,17 @@
     {% if row["polynomial"] is not none %}
     <td>{{ row["polynomial"] | formula }}</td>
     <td>{{ row["count"] }}</td>
+    {% if has_pages %}<td>{{ page_mark("rulings", row["rho"]) }}</td>{% endif %}
     {% else %}
-    <td colspan="2">{{ row["reason"] }}</td>
+    <td colspan="{{ 3 if has_pages else 2 }}">{{ row["reason"] }}</td>
     {% endif %}
   </tr>
   {% endfor %}
 </table>
 </div>
+{% if with_polynomial and svg_context["handle_boxes"] %}
+<p class="aside">The page that shows the rulings one at a time is only for links in R³, without 1-handles.</p>
+{% endif %}
 </section>
 {% endif %}
 

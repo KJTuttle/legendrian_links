@@ -19,7 +19,9 @@ An [augmentation](augmentations.md) $\varepsilon$ makes the chords into a finite
 
 The page lists the $\mathbb{Z}$-graded augmentations, which are 0 on every chord of nonzero degree, by their Poincaré polynomials. Here there are five, with q + 2. For each one it shows the chords in columns by degree, with an arrow for each coefficient of the linearized differential that is not 0. A table names the terms of the differential that give it. Then one pair of chords after the other cancels, and the page says why and which arrows change. In the end only the homology is left, with a cycle for each chord that is left. Which chords are left depends on the order of cancelling, but not how many there are in each degree.
 
-Chords are numbered from 1: first the crossings from the left, then the right cusps from the top. Every `t_j` is -1. The file works without a network. If it is there already, `save_linearized_homology` raises `FileExistsError`, unless you set `overwrite=True`.
+Chords are numbered from 1: first the crossings from the left, then the right cusps from the top. Every `t_j` is -1. The file works without a network. If it is there already, `save_linearized_homology` raises `FileExistsError`, unless you set `overwrite=True`. `linearized_pages.linearized_homology_page` takes the same arguments without the path and `overwrite`, and returns the page as text.
+
+The web app shows this page for all augmentations at `/linearized`, and saves it as a file at `/export.linearized`. The [results page](web_app.md#what-the-results-page-shows) links to both beside the linearized polynomials of LCH mod p.
 
 You can also give one augmentation, as `{number of a chord: value}`. A chord that you leave out has the value 0:
 
@@ -27,8 +29,9 @@ You can also give one augmentation, as `{number of a chord: value}`. A chord tha
 >>> path = save_linearized_homology('one.html', trefoil, coeff_mod=3, augmentation={3: 1})
 ```
 
-- **Two limits.** The page shows the first `per_polynomial=10` augmentations for each polynomial, and says how many there are. Every polynomial is there. A plat with more than `max_augmentations=10_000` augmentations raises `ValueError` with their number. For such a plat, give one augmentation or a larger limit.
-- **What is refused.** 1-handles, a rotation number that is not 0, a `coeff_mod` that is not a prime, and values that are not an augmentation raise `ValueError`. So does a front that is too large to count its augmentations or to compute its differential. If a plat has no $\mathbb{Z}$-graded augmentation, the page shows the front and says so.
+- **Two limits.** The page shows the first `per_polynomial=10` augmentations for each polynomial, and says how many there are. Every polynomial is there. A plat with more than `max_augmentations=10_000` augmentations raises `SweepLimitError` with their number. For such a plat, give one augmentation or a larger limit.
+- **What is refused.** 1-handles, a rotation number that is not 0, a `coeff_mod` that is not a prime, and values that are not an augmentation raise `ValueError`. A front that is too large to count its augmentations or to compute its differential raises `SweepLimitError`. This error is a `ValueError` too, so code that catches `ValueError` also catches it. If a plat has no $\mathbb{Z}$-graded augmentation, the page shows the front and says so.
+- **In the web app** the two limits have their defaults, and the [time and memory limits](web_limits.md#server-limits) of the server hold too. If a limit stops the page, this does not mean that there are no augmentations. In Python you can set a larger `max_augmentations`.
 - **Links.** The result depends on the Maslov potentials of the components. `maslov_shifts` shifts them, and the page names the shifts. Over $\mathbb{F}_p$ with p > 2, the `maslov_shifts` have to differ by even numbers, and other units `t_j` can have other augmentations, which the page does not show.
 - **What is checked.** Before the page is written, the complex, each step, the cycles and the polynomials are checked again with code that the cancelling does not use. The number of augmentations is counted by a second method. If something is wrong, `save_linearized_homology` raises `RuntimeError` and writes nothing.
 

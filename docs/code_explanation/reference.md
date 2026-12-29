@@ -171,10 +171,14 @@ section, but readers jumping between sections should watch for these.
 - **The list of the rulings.** `normal_rulings` and `save_rulings` take plats in $`\mathbb{R}^3`$, and raise `ValueError`
   with 1-handles. They list at most `max_rulings` rulings, by default 100, and always give the number of all. They do not
   give the returns of a ruling or its number of augmentations. A page has one $`\rho`$ ([section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving)).
+  In the web app the limits are the defaults. A link over `max_pairings` gets no page, which does not mean that it has no
+  rulings.
 - **The page of the linearized homology.** `save_linearized_homology` takes plats in $`\mathbb{R}^3`$ whose components all
   have rotation number 0, over a field $`\mathbb{F}_p`$, with $`\mathbb{Z}`$-graded augmentations at $`t_j = -1`$. It
   raises `ValueError` for 1-handles and for other rotation numbers. By default it takes at most 10,000 augmentations and
   shows 10 for each polynomial. It does not show the bilinearized homology of two different augmentations ([section 7.2](linearized_homology.md#72-how-the-code-computes-it)).
+  In the web app the page is always about all augmentations. The limits are the defaults. A link over a limit gets no
+  page, which does not mean that it has no augmentations.
 - **Obstructions to Lagrangian cobordisms.** `cobordism_test` only looks for reasons against a cobordism. When it finds
   none, that shows nothing: it does not mean that a cobordism exists. It takes knots in $`\mathbb{R}^3`$ with rotation
   number 0, not links and no diagrams with 1-handles, and speaks only about exact Lagrangian cobordisms that are

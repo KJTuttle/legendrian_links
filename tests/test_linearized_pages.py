@@ -32,6 +32,7 @@ from legendrian_links.linearized_pages import (
     Term,
     augmentation_text,
     check_page,
+    linearized_homology_page,
     save_linearized_homology,
     term_text,
 )
@@ -202,8 +203,9 @@ class TestExamples(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r'There are 87,381 Z-graded augmentations over F_2, more than '
                                         r'max_augmentations = 10,000\. One can give an augmentation or a larger max'):
                 found_for(seventeen, 2)
-            with self.assertRaisesRegex(ValueError, 'There are 5 Z-graded augmentations'):
+            with self.assertRaisesRegex(SweepLimitError, 'There are 5 Z-graded augmentations') as caught:
                 found_for(TREFOIL, 2, max_augmentations=4)
+            self.assertEqual((caught.exception.limit, caught.exception.crossing), ('max_augmentations', None))
         self.assertEqual(found_for(TREFOIL, 2, max_augmentations=5).number, 5)
         with (mock.patch.object(aug_sweep, 'plat_count', side_effect=AssertionError),
               mock.patch.object(linearized_pages, '_all_augmentations', side_effect=AssertionError)):
@@ -215,17 +217,20 @@ class TestExamples(unittest.TestCase):
 
     def test_too_large_to_count(self):
         """The message does not name the limits of the sweep, which this function does not have."""
-        error = SweepLimitError("over it, give a larger max_matrices", 'max_matrices')
+        error = SweepLimitError("over it, give a larger max_matrices", 'max_matrices', 7)
         with (mock.patch.object(aug_sweep, 'plat_count', side_effect=error),
-              self.assertRaisesRegex(ValueError, 'too large to count its augmentations. One can give an') as caught):
+              self.assertRaisesRegex(SweepLimitError, 'too large to count its augmentations. One can give an'
+                                     ) as caught):
             found_for(TREFOIL, 2)
+        self.assertEqual((caught.exception.limit, caught.exception.crossing), ('max_matrices', 7))
         self.assertNotIn('max_matrices', str(caught.exception))
         self.assertTrue(caught.exception.__suppress_context__)
 
     def test_differential_too_large(self):
         with (mock.patch.object(ll.PlatDiagram, 'set_lch', side_effect=SweepLimitError("give max_terms", 'max_terms')),
-              self.assertRaisesRegex(ValueError, 'its differential has too many terms')):
+              self.assertRaisesRegex(SweepLimitError, 'its differential has too many terms') as caught):
             found_for(TREFOIL, 2, {1: 1})
+        self.assertEqual(caught.exception.limit, 'max_terms')
 
     def test_hopf_link(self):
         for p, shifts, degrees, groups, listed in (
@@ -815,6 +820,25 @@ class TestPage(unittest.TestCase):
         self.assertEqual(save_linearized_homology(str(self.path), TREFOIL, overwrite=True), self.path)
         self.assertNotIn(b'\r', self.path.read_bytes())
         self.assertEqual([file.name for file in self.path.parent.iterdir()], ['page.html'])
+
+    def test_page_is_the_file(self):
+        """linearized_homology_page passes on every argument, and the pages of docs/in_action are its pages."""
+        for pd, given in ((TREFOIL, {'title': 'A trefoil', 'per_polynomial': 2}), (SEVEN, {
+                'coeff_mod': 5, 'augmentation': SEVEN_VALUES}), (HOPF, {'maslov_shifts': [1, 0]})):
+            save_linearized_homology(self.path, pd, overwrite=True, **given)
+            self.assertEqual(self.path.read_bytes(), linearized_homology_page(pd, **given).encode())
+        with self.assertRaisesRegex(SweepLimitError, 'There are 5'):
+            linearized_homology_page(TREFOIL, max_augmentations=4)
+        for name, front, title in (
+                ('homology_m8_21', (6, [1, 1, 3, 3, 2, 2, 1, 3]), 'Linearized homology of m(8_21)'),
+                ('homology_chekanov_1', (6, [1, 2, 0, 2, 0, 1, 3, 4, 2, 3, 3, 1]),
+                 "Linearized homology of Chekanov's first knot"),
+                ('homology_chekanov_2', (4, [1, 2, 0, 2, 0, 1, 1, 0, 2, 2, 1]),
+                 "Linearized homology of Chekanov's second knot")):
+            with self.subTest(name=name):
+                save_linearized_homology(self.path, plat(*front), title=title, overwrite=True)
+                example = Path(__file__).parent.parent / 'docs' / 'in_action' / f'{name}.html'
+                self.assertEqual(self.path.read_bytes(), example.read_bytes().replace(b'\r', b''))
 
     def test_values_are_reduced(self):
         pages = [self.page(SEVEN, 5, augmentation=values).source

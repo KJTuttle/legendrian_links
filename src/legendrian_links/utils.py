@@ -65,10 +65,17 @@ def component_units(t_values: Sequence[int] | None, n_components: int, coeff_mod
 
 
 class SweepLimitError(ValueError):
-    """Raised when a sweep of the front reaches one of its limits: the sweep that finds augmentations (aug_sweep.py) or
-    the one that builds the LCH differential (differential_sweep.py), before they go over it, or the sweep of rulings
-    (rulings.py), at the first crossing over it. limit is the name of the argument that sets the limit, and crossing the
-    front crossing where it was reached, counted from 0 (None when it was not at a crossing)."""
+    """Raised when a computation stops because of its size. The computation then has no answer about the link, but the
+    message can give a number that was already found. The limits are those of
+
+    - the sweep that finds augmentations (aug_sweep.py) and the one that builds the LCH differential
+      (differential_sweep.py), before they go over it;
+    - the sweep of rulings (rulings.py), at the first crossing over it;
+    - the page of the linearized homology (linearized_pages.py): the two sweeps that it uses, and max_augmentations.
+
+    limit is the name of the argument that sets the limit. It can belong to a sweep that the called function uses, and
+    not to that function. crossing is the front crossing where the limit was reached, counted from 0 (None when it was
+    not at a crossing)."""
 
     def __init__(self, message: str, limit: str, crossing: int | None = None) -> None:
         super().__init__(message)
