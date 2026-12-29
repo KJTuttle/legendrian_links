@@ -36,6 +36,8 @@ Bilinearized homology and the rest then work as usual.
 - `DGA.homotopy_cardinality`, `rulings.nrss_check` and `rulings.nrss_check_link` need every augmentation, so with a subset they raise `ValueError`.
 - After loading a pickle, `has_all_polynomials()` says whether its polynomials are for every augmentation.
 
+**Only their number.** `DGA.destabilized().count_augmentations()` counts all augmentations over $\mathbb{F}_p$, for every prime p, on a smaller DGA in which pairs of generators are cancelled. It gives no list of them. [Cancelling generators first](linearized_homology.md#cancelling-generators-first) has an example and says what is refused.
+
 ## Listing augmentations by a sweep
 
 For a plat in $\mathbb{R}^3$ and a prime `coeff_mod`, `aug_method='sweep'` finds the augmentations by moving along the front, without solving equations:
