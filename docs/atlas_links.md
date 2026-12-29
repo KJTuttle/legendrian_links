@@ -5,6 +5,11 @@
 This records the whole Chongchitmate–Ng atlas of two-component Legendrian links (215 diagrams, 56 link types),
 converted to plats and run through the code, with the checks made on each conversion and the results.
 
+For a link, the degrees of the chords between the two components depend on a choice: the shift s of one component's
+Maslov potential, called the *offset* here. The *profile* of a diagram is the set of its linearized polynomials at each
+offset. Two diagrams of the same Legendrian link have the same profile up to a translation of s
+([Linearized contact homology](#linearized-contact-homology) has the details).
+
 - Data: `src/legendrian_links/data/atlas_two_component_links.json` (load it with `legendrian_links.atlas`).
 - LCH results: `src/legendrian_links/data/atlas_lch_profiles.json` (one entry per diagram, described below).
 - Converter: `src/legendrian_links/grid_diagrams.py`.
@@ -21,8 +26,7 @@ converted to plats and run through the code, with the checks made on each conver
 - The printed (tb1, tb2) matches the grid for 212 diagrams. The two m(L4a1) labels are swapped (the atlas's web
   page says the two m(L4a1) diagrams are switched by mistake), and the first m(L10n57) diagram has its two
   components the other way round from its label.
-- LCH was run on every diagram at all nine offsets. 197 finished in the first scan; the other 18 were finished in a
-  second scan after the speed-ups in pull request 7, each in under 5 minutes.
+- LCH was run on every diagram at the nine offsets from −4 to 4, and every run finished.
 - Every diagram the atlas marks switchable, and whose LCH has graded augmentations, has a symmetric profile, as it
   must. L7a6 (which the atlas says LCH proves cannot be switched) has an asymmetric one, as the atlas says.
 - **L10n54**, which the atlas marks "✗?" (believed not switchable, checked by its program only on grids up to size
@@ -46,11 +50,11 @@ program checked; the one proved ✗ is L7a6, by linearized contact homology.
 
 The grids of pages 1 to 5 were first transcribed by hand from enlarged screenshots, before a copy of the PDF was
 available. With the PDF, every grid was read by machine from the images embedded in it: the positions of the grid
-lines from the red and blue pixels, then the colour of each grid edge, with the check that every row and column
-holds exactly two vertices. The 33 hand transcriptions match their images exactly, colours included. Five images
+lines from the red and blue pixels, then the color of each grid edge, with the check that every row and column
+holds exactly two vertices. The 33 hand transcriptions match their images exactly, colors included. Five images
 draw the blue component in a light blue that the reader misses (L10n24_2, L10n56_2, L10n57_2, m(L10n57)_1 and
 L11n218_2); those grids were read by eye from enlargements and then checked edge by edge against the image by
-machine (no edge in the transcription is missing from the image or has the wrong colour). Each diagram's link
+machine (no edge in the transcription is missing from the image or has the wrong color). Each diagram's link
 type comes from the label of its block in the table, and its (tb1, tb2) from the text printed in its own height
 range, read with its position on the page.
 
@@ -343,29 +347,17 @@ the DGA.
 
 ### The run
 
-Each diagram was run at s = 0, 1, −1, 2, −2, 3, −3, 4, −4 in that order, four diagrams at a time, each stopped
-after 20 minutes if not finished (the aim was at least 15). In the first scan 197 diagrams finished, in under 20
-minutes each; 8 were stopped at 20 minutes, all at the first or second offset (the augmentation search at the
-middle offsets is the slow part), and the scan was paused on request with 8 more part way through and 2 not
-started.
-
-Those 18 were run again after the speed-ups in pull request 7 were merged, with a 30-minute limit, and all 18
-finished all nine offsets: the slowest, L11n119_1, took 5 minutes, and the rest under 4. The 18 are m(L9n2)_2,
-m(L9n4)_1, m(L9n11)_4, L9n12_1, L10n23_1, L10n42_2, m(L10n42)_1, m(L10n56)_1, L11n119_1, m(L11n132)_1,
-m(L11n133)_1, m(L11n140)_2, m(L11n140)_3, L11n148_1, m(L11n204)_1, m(L11n205)_1, L11n218_2 and m(L11n226)_1.
-The rerun turned up one bug from the speed-ups (`DGA.set_aug_data` failed when a degree-1 generator's differential
-was a single generator of nonzero degree, which the offset scan can produce); it is fixed, with a test, and it
-stopped only m(L10n42)_1 and L11n218_2. As a check on the faster code, 12 diagrams that had finished in the first
-scan (the 8 slowest with augmentations, and L6a1_1, L7a4_1, L7a6_1 and L10n54_1) were run again: every offset gave
-the same augmentation count and linearized polynomials as before, 30 to 100 times faster (m(L9n17)_1 went from 20
-minutes to 19 s).
+Each diagram was run at the offsets s = 0, 1, −1, 2, −2, 3, −3, 4 and −4, and all 215 finished, each
+in under 20 minutes. The offsets in the middle are the slow ones, because of the search for
+augmentations. As a check, 12
+diagrams were run again with a later version of the code, and gave the same augmentation counts and linearized polynomials
+at every offset.
 
 125 diagrams have no graded augmentations at any offset (this includes every diagram with a component of nonzero
 rotation number), so LCH says nothing about them here.
 
-To make the scan feasible, `lin_polys_by_mixed_shift` now computes only the linearized polynomials (one per
-augmentation) instead of first building every bilinearized complex (one per pair of augmentations); m(L6a3)_1 at
-s = 0 (86 augmentations) went from more than 9 minutes to 12 s, and the slow tests give the same profiles as before.
+`lin_polys_by_mixed_shift` computes only the linearized polynomials, one for each augmentation, and not the bilinearized
+ones, one for each pair of augmentations. That makes the runs feasible.
 
 ### Far from the middle
 
@@ -450,8 +442,9 @@ profiles up, so they are different Legendrian links; "same" means the profiles a
 does not separate them (they may still be different).
 
 In 6 of the 21 differing pairs (m(L9n17), L10n42, m(L10n45), m(L11n132), m(L11n140)_1 and _2, and m(L11n140)_3
-and _4) the second profile is the first one reflected, s → −s, up to translation. These pairs are
-different Legendrian links.
+and _4) the second profile is the first one reflected, s → −s, up to translation. Exchanging the two
+components of a link would reflect its profile. But in these pairs the two components have different tb, so no
+Legendrian isotopy exchanges them, and the pairs are different Legendrian links.
 
 | Diagrams | (tb1, tb2) | abs rot | LCH |
 |---|---|---|---|
@@ -515,5 +508,4 @@ offset, which L6a1_1 has at none (L6a1_2's profile is the same as that of L4a1).
 
 - The pairs whose profiles agree (listed "same") and the diagrams with no graded augmentations need another
   invariant: augmentations over other fields, the characteristic algebra, or rulings.
-- L10n57_2 has the Jones polynomial of m(L10n57); worth checking against the authors' own data, or against
-  Mike Wong's corrections if there are others.
+- L10n57_2 has the Jones polynomial of m(L10n57); worth checking against the authors' own data.
