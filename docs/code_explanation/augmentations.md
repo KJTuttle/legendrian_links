@@ -381,10 +381,12 @@ stops after `max_rulings` rulings, so the others cost no time. Their number come
 polynomial, and it is `found.number`. `max_pairings` limits the pairings that this sweep keeps, and also those that the
 sweep from the right keeps. Beyond it there is a `SweepLimitError`.
 
-**The page.** `save_rulings` in `ruling_pages.py` writes the rulings as an HTML page. Between two crossings an eye is
-shaded between its two strands. At a switch its edge goes to the crossing and back, and at another crossing along its
-strand. The front is drawn by the part of `data/plat_drawing.js` that the page of the linearized homology ([section 7.2](linearized_homology.md#72-how-the-code-computes-it))
-uses too. Before the file is written, `check_rulings` checks the list with code that the list does not use:
+**The page.** `rulings_page` in `ruling_pages.py` makes an HTML page of the rulings, and `save_rulings` writes it to a
+file. The web app shows the same page at `/rulings`, through `web/plat_pages.py`. Between two crossings an eye is shaded
+between its two strands. At a switch its edge goes to the crossing and back, and at another crossing along its strand.
+The front is drawn by the part of `data/plat_drawing.js` that the page of the linearized homology
+([section 7.2](linearized_homology.md#72-how-the-code-computes-it)) uses too. Before the page is made, `check_rulings`
+checks the list with code that the list does not use:
 
 - Every ruling starts at the left cusps and closes at the right ones. Its eyes are exchanged at the crossings without a
   switch and stay at the others. The two eyes at a switch are disjoint or nested, and its degree is 0 mod $`\rho`$. The

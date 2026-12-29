@@ -52,8 +52,8 @@ All paths are under `src/legendrian_links/`.
 | `aug_choice.py` | What the rulings of a front say about the augmentations of its LCH DGA before any search: that there are none, or whether `aug_method='auto'` takes the sweep or the solver ([section 6.8](augmentations.md#68-listing-augmentations-by-a-sweep-of-the-front)). |
 | `aug_sweep.py` | The sweep of a front that counts and lists the augmentations of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ (`plat_count`, `plat_augmentations`), and `SweepSource`, which gives the list to a DGA ([section 6.8](augmentations.md#68-listing-augmentations-by-a-sweep-of-the-front)). |
 | `rulings.py` | $`\rho`$-graded normal rulings and ruling polynomials of plats, with or without 1-handles, Henry–Rutherford's normalized augmentation number and the number of augmentations over all units for plats in $`\mathbb{R}^3`$ and the list of their rulings, `normal_rulings` ([section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving)), and `nrss_check` and `nrss_check_link` ([section 6.7](augmentation_category.md#67-homotopy-cardinality)). |
-| `ruling_pages.py` | `save_rulings`, which writes the normal rulings of a plat in $`\mathbb{R}^3`$ as an HTML page with the template `data/rulings.html`, and `check_rulings`, which checks them before ([section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving)). |
-| `linearized_pages.py` | `save_linearized_homology`, which writes the linearized homology of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ as an HTML page with the template `data/linearized.html`, and `check_page`, which checks it before ([section 7.2](linearized_homology.md#72-how-the-code-computes-it)). |
+| `ruling_pages.py` | `rulings_page`, which makes an HTML page of the normal rulings of a plat in $`\mathbb{R}^3`$ with the template `data/rulings.html`, `save_rulings`, which writes it to a file, and `check_rulings`, which checks them before ([section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving)). |
+| `linearized_pages.py` | `linearized_homology_page`, which makes an HTML page of the linearized homology of a plat in $`\mathbb{R}^3`$ over $`\mathbb{F}_p`$ with the template `data/linearized.html`, `save_linearized_homology`, which writes it to a file, `check_diagram`, which refuses the plats that have no such page, and `check_page`, which checks it before ([section 7.2](linearized_homology.md#72-how-the-code-computes-it)). |
 | `aug_invariants.py` | `distinguishing_value`, which compares two knots by their augmentation categories, and the loop over all augmentations of a link at every choice of units ([section 6.6](augmentation_category.md#66-the-augmentation-category)). |
 
 **Algebra**
@@ -103,13 +103,14 @@ All paths are under `src/legendrian_links/`.
 
 | Module | What it holds |
 |---|---|
-| `web/app.py` | The Flask web app: its pages (results, search, export, compare, moves between two knots and their steps, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
+| `web/app.py` | The Flask web app: its pages (results, search, export, compare, moves between two knots and their steps, normal rulings, linearized homology, similar results, plat editor) and how each finds a result, saved or computed. Its templates, CSS and JavaScript are in `web/static/`. |
 | `web/arguments.py` | Checks the URL arguments (or the form) and turns them into a `LinkRequest`, with its label and the key it is saved under. |
 | `web/compute.py` | Builds the `PlatDiagram` of a request and renders the diagram and the tables, with the disk outlines for clickable disks, and the summary of the invariants that saved results, compare and export use. |
 | `web/moves.py` | The search for moves between two knots: its orientations, rounds and answers, the key it is saved under, and the Python code for a larger search ([section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)). |
+| `web/plat_pages.py` | The two pages about one plat, its normal rulings and its linearized homology: which requests have one, its title and file name, the key it is saved under, and making it. |
 | `web/names.py` | The names of links that the web app has, and finding them by the ways people write a name. |
 | `web/jobs.py` | Runs computations in background threads, each in a separate process with a time limit and a memory limit. In a browser, which has neither threads nor processes, it runs them directly. |
-| `web/store.py` | The saved results, in an SQLite file, and in a table of their own the answers about two knots. Both tables share one size limit. |
+| `web/store.py` | The saved results, in an SQLite file, and in a table of their own the answers about two knots and the pages of `web/plat_pages.py`. Both tables share one size limit. |
 | `web/export.py` | The JSON, CSV and LaTeX exports and the Python code box. |
 
 **Data and helpers**
@@ -118,7 +119,7 @@ All paths are under `src/legendrian_links/`.
 |---|---|
 | `data/links.json` | Named plats (such as `m3_1`, `4_1`, `polyfillable`, `m10_132_nv`), used by the web app, the scripts and the tests. |
 | `data/atlas_*.json` | The atlas links: their grids, the plats made from them, and their LCH profiles. |
-| `utils.py` | Logging, a decorator that logs when the main steps start and end, the checks of the Maslov shifts and of the $`t_j`$ given for the components of a link, the sign $`(-1)^n`$, and `SweepLimitError`, the error of the two sweeps of the front. |
+| `utils.py` | Logging, a decorator that logs when the main steps start and end, the checks of the Maslov shifts and of the $`t_j`$ given for the components of a link, the sign $`(-1)^n`$, and `SweepLimitError`, the error of a computation that stops because the link is too large for one of its limits. |
 
 `cli.py` holds the command-line tools installed with the package: `legendrian-surgery` (bounds on surgery contact
 homology, and symplectic homology with `--sh`) and `legendrian-atlas-scan` (which computed the atlas profiles).

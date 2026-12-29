@@ -149,10 +149,12 @@ augmentations whose bilinearized homology differs from both linearized ones.
 
 #### Cancelling pairs, and the page that shows it
 
-`save_linearized_homology` in `linearized_pages.py` writes the linearized homology of a plat in $`\mathbb{R}^3`$ over
-$`\mathbb{F}_p`$, at $`t_j = -1`$, as an HTML page. The page shows the linearized complex of an augmentation and then
-cancels one pair of chords after the other. The augmentations are $`\mathbb{Z}`$-graded: $`\varepsilon`$ is 0 on every
-chord of nonzero degree. A plat with none can still have ungraded ones, and the page does not look for those.
+`linearized_homology_page` in `linearized_pages.py` makes an HTML page of the linearized homology of a plat in
+$`\mathbb{R}^3`$ over $`\mathbb{F}_p`$, at $`t_j = -1`$, and `save_linearized_homology` writes it to a file. The web app
+shows the same page at `/linearized`, through `web/plat_pages.py`. The page shows the linearized complex of an
+augmentation and then cancels one pair of chords after the other. The augmentations are $`\mathbb{Z}`$-graded:
+$`\varepsilon`$ is 0 on every chord of nonzero degree. A plat with none can still have ungraded ones, and the page does
+not look for those.
 
 **The arrows.** Let $`d(x, y)`$ be the coefficient of $`y`$ in the linearized differential of $`x`$. There is an arrow
 $`x \to y`$ if it is not 0. It goes from a degree $`k`$ to the degree $`k - 1`$. The linearized differential is the
@@ -210,7 +212,7 @@ a part of the polynomials. The list comes from the solver, sorted by the values 
 and so on. The augmentations are grouped by their polynomials, and the page shows the first `per_polynomial` of each group.
 If one augmentation is given, nothing is counted or listed.
 
-**The check.** Before the file is written, `check_page` checks what the page shows. It uses no code from
+**The check.** Before the page is made, `check_page` checks what the page shows. It uses no code from
 `algebra/cancelling.py` but its types:
 
 - The list has as many augmentations as the sweep counted, and none is there twice. Each one is an augmentation, and has
