@@ -21,7 +21,7 @@ messages:
 >>> import logging
 >>> logging.disable(logging.CRITICAL)
 >>> import legendrian_links as ll
->>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])    # the right-handed Hopf link
+>>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])    # the Hopf link of section 2.2
 
 ```
 
@@ -290,7 +290,7 @@ Brackets of the generators, in the new letters, before reducing modulo the relat
 A new letter is written like the letter that it replaces, so $`q_3`$ means two things here: on the left of its lift it is
 the new letter, on the right the original one. Each method says in its docstring which letters it takes and gives.
 `class_of` takes a cycle in the original letters and gives its class in the new ones. The relations simplify with a
-Groebner basis, which is computed when it is first needed, since it can take much longer than the table:
+Gröbner basis, which is computed when it is first needed, since it can take much longer than the table:
 
 ```pycon
 >>> for x in second_h0.groebner_basis:

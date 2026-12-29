@@ -94,17 +94,17 @@ q^{\dim \mathrm{Hom}^0 - \dim B^0 - l}\, \frac{(q - 1)^l}{|\mathrm{Aut}\,\vareps
    a closed element takes every value, and the closed elements where it is nonzero are the isomorphisms (NRSS,
    Proposition 7). There are $`(q - 1) q^{\dim Z^0 - 1}`$ of them, so
    $`|\mathrm{Aut}\,\varepsilon| = (q - 1) q^{\dim Z^0 - 1 - \dim B^0}`$, and the size of the class is
-   $`q^{\dim \mathrm{Hom}^0 - \dim Z^0} = q^{\rho(\varepsilon)}`$, where $`\rho(\varepsilon)`$ is the rank of $`m_1`$ on
+   $`q^{\dim \mathrm{Hom}^0 - \dim Z^0} = q^{r_0(\varepsilon)}`$, where $`r_0(\varepsilon)`$ (`rho` in the code) is the rank of $`m_1`$ on
    $`\mathrm{Hom}^0`$. Since $`y^+`$ is closed, this is the rank of the linearized differential of $`\varepsilon`$ from
    the chords of degree 0 to those of degree $`-1`$.
-3. *$`\rho`$ from the homology.* Let $`c_k`$ be the number of chords of degree $`k`$, $`d_k`$ the linearized differential
+3. *$`r_0`$ from the homology.* Let $`c_k`$ be the number of chords of degree $`k`$, $`d_k`$ the linearized differential
    from degree $`k`$ to degree $`k - 1`$, and $`H_k`$ the linearized homology. Then
    $`\dim H_k = c_k - \mathrm{rank}\, d_k - \mathrm{rank}\, d_{k+1}`$. This gives every rank from the top degree down, and
-   $`\rho = \mathrm{rank}\, d_0`$ (`homotopy.rank_to_degree_minus_one`). So all augmentations with one linearized
+   $`r_0 = \mathrm{rank}\, d_0`$ (`homotopy.rank_to_degree_minus_one`). So all augmentations with one linearized
    polynomial have classes of the same size, and
 
 ```math
-\#\{\text{classes with this polynomial}\} = \#\{\text{augmentations with this polynomial}\} \,/\, q^{\rho}.
+\#\{\text{classes with this polynomial}\} = \#\{\text{augmentations with this polynomial}\} \,/\, q^{r_0}.
 ```
 
 `homotopy_class_counts` counts the augmentations with `DGA.linearized_poincare_counts` over $`\mathbb{F}_2`$ ([section
@@ -129,7 +129,9 @@ cross-check of section 6.5, unless `grading_mod` is 1; for links it gives the cl
 All four need only $`m_1`$ and $`m_2`$. `m_k` computes every operation, for use on its own.
 The category lives in `algebra/aug_category.py`.
 
-**Scope.** A knot or link with one base point on each component, without 1-handles
+### Scope
+
+A knot or link with one base point on each component, without 1-handles
 ([section 14](reference.md#14-known-limitations-and-open-questions)), and $`m_k`$ for every $`k \geq 1`$. The base point variables $`t_j`$ must have degree 0.
 
 - When every component has $`\mathrm{rot} = 0`$, this holds with the default `grading_mod=0`, which is what
@@ -157,7 +159,9 @@ $`|\mathrm{Aut}\,\varepsilon| = 2`$:
 
 ```
 
-**The model: the DGA of a copy, written as matrices.** The operations come from copies of the knot.
+### The model: the DGA of a copy, written as matrices
+
+The operations come from copies of the knot.
 Proposition 4.26 of NRSSZ ([arXiv:1502.04939](https://arxiv.org/abs/1502.04939)) writes the DGA of the $`m`$-copy
 (the knot and $`m - 1`$ copies pushed in the Reeb direction and perturbed by a Morse function) directly from the
 knot's DGA. This is not the front n-copy that `n_copy` builds, though for a plat the two give equivalent
@@ -187,7 +191,9 @@ Theorem 3.1 forces $`-1`$, and over $`\mathbb{F}_2`$ we have $`-1 = 1`$. So $`\D
 to $`-I`$, and $`\partial X`$ becomes $`YX - XY`$. The code keeps the general formula, so an augmentation built by
 hand with another value of $`t`$ still works. For links other values do occur, as the example below shows.
 
-**Links.** For a link with one base point on each component, NRSSZ's Proposition 4.14 gives the $`m`$-copy in the same
+### Links
+
+For a link with one base point on each component, NRSSZ's Proposition 4.14 gives the $`m`$-copy in the same
 way. Write $`r(a)`$ and $`c(a)`$ for the components of the upper and lower ends of a chord $`a`$ (NRSSZ,
 Definition 3.5).
 
@@ -236,7 +242,9 @@ $`t_j`$ to $`-1`$:
 
 ```
 
-**Morphisms.** $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ has the basis
+### Morphisms
+
+$`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ has the basis
 
 - $`a_k^+`$, of degree $`|a_k| + 1`$, for each chord $`a_k`$;
 - $`x^+`$, of degree 1 ($`x_j^+`$ for each component $`j`$ of a link);
@@ -248,7 +256,9 @@ the $`a_k^+`$, in the order of `lch_dga.gradings`, then $`r`$ is $`x^+`$ and $`r
 $`l`$ components, $`r + j`$ is $`x_j^+`$ and $`r + l + j`$ is $`y_j^+`$ (`x_index(j)` and `y_index(j)`; the properties
 `x` and `y` are for knots).
 
-**The operations $`m_k`$.** $`m_k`$ comes from the $`(k + 1)`$-copy: $`m_1`$ from the 2-copy, $`m_2`$ from the
+### The operations m_k
+
+$`m_k`$ comes from the $`(k + 1)`$-copy: $`m_1`$ from the 2-copy, $`m_2`$ from the
 3-copy. To read the coefficient of a basis element $`g^+`$ in $`m_k(b_k^+, \dots, b_1^+)`$, where the $`b_i^+`$ are
 basis elements too:
 
@@ -267,7 +277,9 @@ indices, and the figure follows the one whose off-diagonal letters step from cop
 the diagonal subwords into their values under $`\varepsilon_1, \varepsilon_2, \varepsilon_3`$, and step 2 keeps
 the word of off-diagonal letters. Here $`\lambda`$ is the coefficient of the term.*
 
-**The code never builds the copies.** The module docstring expands the formulas above into the coefficients of
+### The code never builds the copies
+
+The module docstring expands the formulas above into the coefficients of
 $`m_1`$ and $`m_2`$. As with the bilinearized slots of [section 7.2](linearized_homology.md#72-how-the-code-computes-it), these come from the places in each word of the
 knot's differential where all the other letters have degree 0.
 
@@ -304,7 +316,9 @@ $`m_3(x^+, x^+, x^+) = -a^+`$ (NRSSZ, section 4.4.2). Here $`a^+`$ is the basis 
 
 ```
 
-**Where each disk passes the base point.** The formulas need to know where in each word a disk passes the base point.
+### Where each disk passes the base point
+
+The formulas need to know where in each word a disk passes the base point.
 `lch_dga` forgets this, because there $`t`$ commutes with everything ([section 5.3](contact_homology.md#53-the-variables-t_j)). So
 `PlatDiagram.lch_base_pointed_dga(coeff_mod, grading_mod, maslov_shifts)` rebuilds the differential with
 $`t^{\pm 1}`$ written in its place in each word, as a `BasePointedDGA`. There $`t_j`$ is the letter $`-(2j + 1)`$ and
@@ -320,7 +334,26 @@ $`t_j^{-1}`$ is $`-(2j + 2)`$, so for a knot they are $`-1`$ and $`-2`$ (`T` and
 point at its left end, before its bottom corners, so `lch_base_pointed_dga` writes its word as
 $`t^{-1}\{1\}\{2\}\{3\}`$.*
 
-**What the code offers.** The functions take the `BasePointedDGA` (the argument `dga`) and augmentations as
+### Duality
+
+The cohomology of the category has the same dimensions as the bilinearized homology of [section 7](linearized_homology.md#7-linearized-and-bilinearized-homology),
+with the two augmentations swapped:
+
+```math
+\dim H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) = \dim LCH^{\varepsilon_2, \varepsilon_1}_{1-k}.
+```
+
+For $`\varepsilon_1 = \varepsilon_2 = \varepsilon`$ this is $`\dim H^k = \dim LCH^\varepsilon_{1-k}`$. In the code it is
+the coefficient of $`q^{1-k}`$ in `bilin_poincare_poly(e_2, e_1)`. It is NRSSZ's duality
+$`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) \cong \mathrm{Hom}_-(\varepsilon_2, \varepsilon_1)^\dagger[-2]`$ (their
+Theorem 1.2, proved as Proposition 5.4, with cohomology in Corollary 5.6). Their section 5.2 writes it as
+$`LCH^{\varepsilon_2, \varepsilon_1}_{-k} \cong H^{k+1}\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. The swap matters: the
+formula holds on the 132 ordered pairs of distinct augmentations among 12 augmentations of $`m(8_{21})`$, over
+$`\mathbb{F}_2`$ and over $`\mathbb{F}_3`$, and without the swap it fails for 88 and 54 of them.
+
+### What the code offers
+
+The functions take the `BasePointedDGA` (the argument `dga`) and augmentations as
 `Augmentation`s, named tuples of `values` and `units` (one unit for each $`t_j`$; for a knot, `t` is the only one);
 `augmentation_from_dga` converts an augmentation dict of `lch_dga` or `lch_dga_with_shifts`. Vectors are sparse dicts
 in the numbering of the basis above.
@@ -337,17 +370,8 @@ in the numbering of the basis above.
   `augmentations` $`= (\varepsilon_1, \dots, \varepsilon_{k+1})`$ and `alphas` $`= (\alpha_k, \dots, \alpha_1)`$, in the
   same order as `m2`. It evaluates on the given vectors and builds no table of coefficients, which would grow quickly
   with $`k`$.
-- `cohomology` and `cohomology_dimensions` give $`H^* \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. For
-  $`\varepsilon_1 = \varepsilon_2 = \varepsilon`$, $`\dim H^k = \dim LCH^\varepsilon_{1-k}`$ (the duality in
-  the parenthesis below). For $`\varepsilon_1 \neq \varepsilon_2`$ the same holds for bilinearized homology with the pair swapped:
-  $`\dim H^k \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ is the coefficient of $`q^{1-k}`$ in
-  `bilin_poincare_poly(e_2, e_1)`. (This is NRSSZ's duality
-  $`\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2) \cong \mathrm{Hom}_-(\varepsilon_2, \varepsilon_1)^\dagger[-2]`$,
-  their Theorem 1.2, proved as Proposition 5.4, with cohomology in Corollary 5.6. Their section 5.2 writes it as
-  $`LCH^{\varepsilon_2, \varepsilon_1}_{-k} \cong H^{k+1}\mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$. It holds on
-  the 132 ordered pairs of distinct augmentations among 12 augmentations of $`m(8_{21})`$, over $`\mathbb{F}_2`$
-  and over $`\mathbb{F}_3`$; without the swap it fails for 88 and 54 of them. For knots the tests cover only
-  $`\varepsilon_1 = \varepsilon_2`$; for links they cover pairs with different values on the $`t_j`$ too.)
+- `cohomology` and `cohomology_dimensions` give $`H^* \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, whose dimensions
+  are those of the bilinearized homology (*Duality* above).
 - `endomorphism_algebra(dga, e)` is $`H^0 \mathrm{Hom}_+(\varepsilon, \varepsilon)`$ with the product $`m_2`$, as
   structure constants: a `FiniteAlgebra`, whose `products[i][j]` is $`m_2`$ of the $`i`$-th and $`j`$-th basis
   classes, in that order.
@@ -360,7 +384,9 @@ in the numbering of the basis above.
   values on the $`t_j`$ and the dimensions of $`H^*\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, which isomorphic
   augmentations share.
 
-**Isomorphisms by linear algebra.** Unless `grading_mod` is 1, an element of degree 0 is
+### Isomorphisms by linear algebra
+
+Unless `grading_mod` is 1, an element of degree 0 is
 $`\alpha = \sum_j d_j y_j^+ + \sum_a k_a a^+`$, with $`a`$ over the chords of degree $`-1`$. If it is closed, it is an
 isomorphism exactly when every $`d_j`$ is nonzero (NRSS, [arXiv:1511.06724](https://arxiv.org/abs/1511.06724) v1,
 Proposition 7 and Corollary 8).
@@ -382,7 +408,9 @@ every `grading_mod`, and the tests compare them with the linear algebra. `isomor
 of $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$ and solves for left and right inverses.
 `automorphism_count_from_algebra` counts the invertible elements of the endomorphism algebra, as follows.
 
-**Counting invertible elements of an algebra.** For a commutative algebra $`R`$ of dimension $`d`$ over $`\mathbb{F}_p`$, the count
+### Counting invertible elements of an algebra
+
+For a commutative algebra $`R`$ of dimension $`d`$ over $`\mathbb{F}_p`$, the count
 comes from its structure, without listing elements.
 
 1. The Frobenius map $`F(v) = v^p`$ is linear.
@@ -399,7 +427,9 @@ A non-commutative algebra is counted by listing its elements. That is limited to
 most 16 over $`\mathbb{F}_2`$, 10 over $`\mathbb{F}_3`$ and 6 over $`\mathbb{F}_5`$. `isomorphism_by_enumeration` has the
 same limit on $`H^0 \mathrm{Hom}_+(\varepsilon_1, \varepsilon_2)`$, and the linear algebra has it on $`W`$.
 
-**Dimensions and products in every degree.** Beyond $`H^0`$, the code gives the dimensions of all
+### Dimensions and products in every degree
+
+Beyond $`H^0`$, the code gives the dimensions of all
 $`H^*\mathrm{Hom}_+`$ and the products between them, and the numbers in them that do not depend on choices.
 
 - `hom_dimension_table(dga, augmentations)` is the table of the dimensions of
@@ -425,7 +455,9 @@ $`H^*\mathrm{Hom}_+`$ and the products between them, and the numbers in them tha
 Isomorphic augmentations have the same values: composing with an isomorphism on either side is a linear isomorphism of
 $`H^*\mathrm{Hom}_+`$ that respects the products.
 
-**Telling two knots apart.** If two links are Legendrian isotopic, their categories $`\mathcal{A}ug_+`$ are
+### Telling two knots apart
+
+If two links are Legendrian isotopic, their categories $`\mathcal{A}ug_+`$ are
 $`A_\infty`$ equivalent (NRSSZ, Theorem 4.20), with gradings mod $`m`$ for $`m \mid 2r`$ as in *Scope* above (Remark 4.4). An
 equivalence gives a bijection of isomorphism classes, and degree-preserving linear isomorphisms of all
 $`H^*\mathrm{Hom}_+(\varepsilon, \varepsilon')`$ that respect composition. So the number of isomorphism classes with a given
@@ -458,80 +490,60 @@ class of the first has an $`\mathrm{End}(\varepsilon)`$ with the dimensions belo
 
 ```
 
-**What `None` means.** Only that these values agree. It does not show that the knots are isotopic. The function also does
+### What None means
+
+Only that these values agree. It does not show that the knots are isotopic. The function also does
 not check that the knots have the same smooth type, $`tb`$ or rotation number.
 
 *Mirrors.* For the Legendrian mirror every word of the DGA is reversed, so over $`\mathbb{F}_2`$ the category is the opposite
 one: the rows and columns of the dimension table swap, and so do $`(i, \mathrm{left})`$ and $`(j, \mathrm{right})`$ in the
 rank profiles. This is why the profiles keep rows and columns, and left and right, apart.
 
-**Tests.** `tests/test_aug_category.py`
+**Tests.** The main checks in `tests/test_aug_category.py` are:
 
-- compares $`m_1`$ and $`m_2`$ with a literal construction of the 2- and 3-copies of Proposition 4.26
-  (`tests/aug_category_reference.py`);
-- reproduces the unknot and trefoil computations of NRSSZ's sections 4.4.2 and 4.4.3;
-- checks the strict unit, $`m_1^2 = 0`$, the transpose relation above, the duality for
-  $`\varepsilon_1 = \varepsilon_2`$, and associativity on $`H^0`$;
-- checks that `are_isomorphic` agrees with `are_homotopy_equivalent` on pairs of $`\mathbb{Z}`$-graded augmentations of
-  knots, and for links with DGA homotopy after rescaling by units $`d_j`$ (section 6.5);
-- compares `isomorphism` and `automorphism_count` with the two general methods, over $`\mathbb{F}_2`$ and
-  $`\mathbb{F}_3`$, $`\mathbb{Z}`$-graded and mod 2, and checks that the isomorphisms are closed;
-- checks NRSS's Corollary 8 on small links: from each $`\varepsilon`$, the closed isomorphisms to all augmentations
-  number $`(q - 1)^l q^{r'}`$, with $`r'`$ the number of chords of degree $`-1`$;
-- for links, compares $`m_1`$ and $`m_2`$ with the 2- and 3-copies of Proposition 4.14 and with tables worked out by
-  hand for the Hopf link and the unlink of two unknots, and checks $`m_1^2 = 0`$, the Leibniz rule with its signs, the
-  strict unit, associativity on $`H^0`$ and the duality for augmentations with different values on the $`t_j`$, also
-  with shifted potentials and for $`m(L4a1)`$ #2, with rotation numbers $`-1`$ and $`1`$, graded mod 2;
-- compares `m_k` with `m1_columns` and `m2`, with the 4- and 5-copies, with NRSSZ's section 4.4.2 for the unknot
-  ($`k \leq 6`$) and with a table worked out by hand for the Hopf link ($`k \leq 7`$), and checks the
-  $`A_\infty`$ relations with 3, 4 and 5 inputs, linearity, the degree $`2 - k`$ and that $`m_k`$ is 0 on the unit
-  for $`k \geq 3`$;
-- checks that the words of the two-component atlas links are composable and that $`\partial^2 = 0`$ with the $`t_j`$ not
-  commuting (a sample; the slow run takes all 215 links, with both orientations of the second component);
-- checks invariance under cyclic permutation of a grid. It forms one pair (linearized polynomial,
-  $`|\mathrm{Aut}|`$) for each homotopy class, and compares the multisets of pairs for a grid, one cyclic permutation
-  of its columns and one of its rows. A cyclic permutation of a grid is a Legendrian isotopy (Ozsváth, Szabó and
-  Thurston, [arXiv:math/0611841](https://arxiv.org/abs/math/0611841), Lemma 4.3 and Proposition 4.4: a cyclic
-  permutation is a sequence of commutations and of the grid (de)stabilizations that give Legendrian isotopies). Their
-  grids become fronts by another convention, but it differs from the code's by a symmetry of the grid that takes
-  cyclic permutations to cyclic permutations. $`\mathcal{A}ug_+`$ is invariant up to equivalence (NRSSZ,
-  Theorem 4.20), so the multisets must agree;
-- checks the dimension table on the trefoil and on two Legendrian mirrors, and for `composition` the unit, associativity
-  in all degrees, $`H^0`$ against `endomorphism_algebra`, that the rank profile is the same for isomorphic
-  augmentations, and rank profiles worked out by hand.
+- the operations against a literal construction of the 2- to 5-copies (`tests/aug_category_reference.py`), against the
+  computations in NRSSZ's sections 4.4.2 and 4.4.3, and against tables worked out by hand;
+- the identities: $`m_1^2 = 0`$, the $`A_\infty`$ relations with up to 5 inputs, the strict unit, associativity on
+  cohomology, and the duality;
+- isomorphism against DGA homotopy (section 6.5) and against the two general methods, and the count of isomorphisms in
+  NRSS's Corollary 8;
+- invariance: the pairs (linearized polynomial, $`|\mathrm{Aut}|`$) of all homotopy classes agree for a grid and its cyclic
+  permutations, which are Legendrian isotopic (Ozsváth, Szabó and Thurston,
+  [arXiv:math/0611841](https://arxiv.org/abs/math/0611841), Lemma 4.3 and Proposition 4.4).
 
-`tests/test_aug_invariants.py` checks `distinguishing_value` on Chekanov's pair and on Legendrian mirrors, and the swaps of
-the mirror above. It also checks that the function finds no difference between a knot and itself with the other
-orientation or after cyclic permutations of a grid. `tests/test_nrss_links.py` compares `isomorphism_class_size` with the
-classes that `isomorphism_classes` lists, and `tests/test_homotopy.py` compares `homotopy_class_counts` with
-`homotopy_classes`.
+`tests/test_aug_invariants.py`, `tests/test_nrss_links.py` and `tests/test_homotopy.py` check `distinguishing_value`, the
+sizes of the classes and their numbers.
 
 ## 6.7 Homotopy cardinality
 
-The homotopy classes of section 6.5 and the automorphism counts of section 6.6 together give the homotopy
-cardinality of $`\mathcal{A}ug_+`$, which Ng, Rutherford, Shende and Sivek relate to the number of augmentations
-and to the ruling polynomial.
+The *homotopy cardinality* of $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$ is a weighted count of augmentations. It is the sum
+over the isomorphism classes
 
-- `DGA.homotopy_cardinality()` computes the homotopy cardinality of $`\mathcal{A}ug_+`$ over $`\mathbb{F}_q`$
-  (here $`q = p`$, the prime `coeff_mod`; Ng, Rutherford, Shende and Sivek,
-  [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); *NRSS* below). It reads every dimension it needs from
-  linearized *homology*, through the duality of NRSSZ (section 6.6),
-  $`\dim H^k\mathrm{Hom}_+(\varepsilon,\varepsilon) = \dim LCH^\varepsilon_{1-k}`$ (their Proposition 5.4 and
-  Corollary 5.6, with the degrees of their section 5.2 and Remark 5.11, which write it as
-  $`LCH^\varepsilon_* \cong H^{1-*}\mathrm{Hom}_+(\varepsilon, \varepsilon)`$). It sums
-  $`q^{\dim LCH_2 - \dim LCH_3 + \cdots}/|\mathrm{Aut}\,\varepsilon|`$ over the classes, where $`LCH_k`$ is the
-  linearized homology of any augmentation $`\varepsilon`$ in the class.
+```math
+\sum_{[\varepsilon]} \frac{q^{\dim LCH_2 - \dim LCH_3 + \cdots}}{|\mathrm{Aut}\,\varepsilon|},
+```
+
+where $`LCH_k`$ is the linearized homology of any augmentation $`\varepsilon`$ in the class. Ng, Rutherford, Shende and
+Sivek ([arXiv:1511.06724](https://arxiv.org/abs/1511.06724); *NRSS* here) prove that for a knot it is equal to two other numbers. One
+comes from the number of all augmentations and one from the ruling polynomial:
+
+```math
+q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug} \qquad \text{and} \qquad q^{tb/2} R(q^{1/2} - q^{-1/2}),
+```
+
+where their $`R`$ is $`z^{-1}`$ times the ruling polynomial of [section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving). So the three numbers check three parts of the code
+against each other: the classes and automorphisms of sections 6.5 and 6.6, the search for augmentations, and the rulings.
+
+- `DGA.homotopy_cardinality()` computes the sum for $`q = p`$, the prime `coeff_mod`. It reads every dimension from
+  linearized *homology*, through the duality of section 6.6.
   - $`|\mathrm{Aut}\,\varepsilon| = q - 1`$ when $`\dim LCH_1^\varepsilon = 1`$. (By the duality, $`LCH_1^\varepsilon`$
     is $`H^0\,\mathrm{Hom}_+(\varepsilon, \varepsilon)`$, which contains the identity morphism; when it has
     dimension 1 it is the field itself, with $`q - 1`$ invertible elements.)
   - Otherwise $`|\mathrm{Aut}\,\varepsilon|`$ needs the product on $`H^0\,\mathrm{Hom}_+`$, which the DGA alone does
     not have. The result is then `None` with the reason, unless the argument `automorphisms` gives
     $`|\mathrm{Aut}\,\varepsilon|`$ (section 6.6 computes it).
-- `rulings.nrss_check(pd)` takes the counts $`|\mathrm{Aut}\,\varepsilon|`$ from the augmentation category (section
-  6.6) and passes them on. It compares the homotopy cardinality with NRSS's two formulas, in exact arithmetic:
-  - $`q^{(tb - \chi^*)/2}(q-1)^{-1}\#\mathrm{Aug}`$, and
-  - $`q^{tb/2} R(q^{1/2} - q^{-1/2})`$, where their $`R`$ is $`z^{-1}`$ times the ruling polynomial of [section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving).
-
+- `rulings.nrss_check(pd)` takes the counts $`|\mathrm{Aut}\,\varepsilon|`$ from the augmentation category and compares the
+  three numbers, in exact arithmetic.
   The unknot, the trefoil, $`m(8_{21})`$ (16 augmentations in 10 classes over $`\mathbb{F}_2`$) and $`m(9_{45})`$
   (5 classes, with $`|\mathrm{Aut}| = 1, 1, 1, 2, 2`$) reproduce NRSS's examples.
 - `rulings.nrss_check_link(pd, maslov_shifts=None)` is the same check for a link in $`\mathbb{R}^3`$ with $`l`$

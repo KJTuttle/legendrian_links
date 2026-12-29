@@ -8,6 +8,14 @@ This page builds on [grids](diagrams.md#26-grid-diagrams-as-input), and nothing 
 - [2.8 Testing for a trivial symmetry group](#28-testing-for-a-trivial-symmetry-group)
 - [2.11 The moves behind an answer, step by step](#211-the-moves-behind-an-answer-step-by-step)
 
+**Papers with short names on this page:**
+
+| Short name | Paper |
+|---|---|
+| DS | I. Dynnikov and V. Shastin, *Distinguishing Legendrian knots with trivial orientation-preserving symmetry group*, [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4) |
+| NT | L. Ng and D. Thurston, *Grid diagrams, braids, and contact geometry*, [arXiv:0812.3665v2](https://arxiv.org/abs/0812.3665v2) |
+| BM2 | J. Birman and W. Menasco, *A note on closed 3-braids*, [arXiv:0802.1072v2](https://arxiv.org/abs/0802.1072v2) |
+
 The examples on this page share one Python session. It starts with these lines, which also switch off the log
 messages:
 
@@ -18,7 +26,6 @@ messages:
 >>> from legendrian_links.transverse import Braid, compare_transverse_knots, decide_stabilization
 >>> from legendrian_links.transverse_links import compare_transverse_links
 >>> k4_1_plat = ll.PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1])    # the figure eight knot
->>> hidden = Braid(4, (2, 1, -2, 3, 2, -1, -3))    # a stabilization, for section 2.11
 
 ```
 
@@ -26,21 +33,25 @@ messages:
 
 `grid_equivalence.compare_legendrian_knots` takes two knots, given by grids or by plats, and answers `'same'`,
 `'different'` or `'undecided'` for their Legendrian knots. It follows Dynnikov and Shastin,
-[arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), called DS in this section. Grids are written as `X` and `O`,
+[arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4), called DS on this page. Grids are written as `X` and `O`,
 as in [section 2.6](diagrams.md#26-grid-diagrams-as-input). The moves are in `grid_moves.py`.
 
-**Two knots from one grid.** Turning a grid $`R`$ counterclockwise gives the front of [section 2.6](diagrams.md#26-grid-diagrams-as-input). Its knot is
+### Two knots from one grid
+
+Turning a grid $`R`$ counterclockwise gives the front of [section 2.6](diagrams.md#26-grid-diagrams-as-input). Its knot is
 $`L_+(R)`$. Turning $`R`$ clockwise gives a knot $`L_-(R)`$ that is Legendrian for the mirror image of the standard
 contact structure (DS, p. 8). The front of the grid with its columns in reverse order is the mirror image of
 $`L_-(R)`$, so two grids have the same $`L_-`$ exactly when their column reversals have the same $`L_+`$.
 
-**The moves.** Grids are taken up to translation, that is up to cyclic permutations of the columns and of the rows.
+### The moves of grids
+
+Grids are taken up to translation, that is up to cyclic permutations of the columns and of the rows.
 
 - An *exchange move* (DS, Definition 4.2) moves an edge to a free place, across a rectangle of the torus that contains
   no other corner of the grid. It keeps the size of the grid, $`L_+`$ and $`L_-`$. `exchange_moves` lists the simplest
-  ones: two neighbouring columns with corners in rows $`\{a, b\}`$ and $`\{c, d\}`$ are swapped when the four rows are
+  ones: two neighboring columns with corners in rows $`\{a, b\}`$ and $`\{c, d\}`$ are swapped when the four rows are
   different and $`c, d`$ lie in the same one of the two arcs into which $`a, b`$ cut the circle of rows. The last column
-  is a neighbour of the first, and the same holds for rows. Every exchange move is a chain of such swaps, up to
+  is a neighbor of the first, and the same holds for rows. Every exchange move is a chain of such swaps, up to
   translation (Dynnikov, [arXiv:1911.11806v1](https://arxiv.org/abs/1911.11806v1), start of the proof of Proposition
   5.4).
 - The *exchange class* of a grid is everything that exchange moves reach from it. It is finite. `exchange_class`
@@ -60,7 +71,9 @@ $`L_-(R)`$, so two grids have the same $`L_-`$ exactly when their column reversa
   $`R_1`$ to $`R_2`$. The group is trivial if every diffeomorphism of $`S^3`$ that keeps the orientations of $`S^3`$ and
   of the knot is isotopic to the identity through such diffeomorphisms (Definition 3.1).
 
-**The rules.** A *link* of type I between two grids is a number of type I stabilizations of each (or none) that lie in
+### The rules
+
+A *link* of type I between two grids is a number of type I stabilizations of each (or none) that lie in
 one exchange class. By Theorem 4.1 it proves that $`L_+`$ is the same. A link of type II does this for $`L_-`$. Links can
 be chained.
 
@@ -95,7 +108,9 @@ True
 
 ```
 
-**Why the assumption is needed.** The figure eight knot below and its reverse are joined by a link of type I and by one
+### Why the assumption is needed
+
+The figure eight knot below and its reverse are joined by a link of type I and by one
 of type II, each with one stabilization, and neither grid lies in the exchange class of the other. So they are the same
 Legendrian knot, and the symmetry group of $`4_1`$ cannot be trivial. If the search for links of type I were cut short
 here, rule 3 with a wrong claim about the symmetry group would give a wrong `'different'`. `compare_legendrian_knots`
@@ -114,7 +129,9 @@ False
 
 ```
 
-**The search.** `find_link` looks for one link.
+### The search
+
+`find_link` looks for one link.
 
 - Exchange moves keep the size, tb and rot of $`L_+`$ and of $`L_-`$. So both sides are stabilized to the same size, and
   only choices of corners for which the rotation numbers agree are tried. All of these are tried, those that use both
@@ -131,7 +148,9 @@ The comparison tries links with no stabilizations first, then with one, and so o
 larger grid. If a limit was reached and rules 1 to 3 do not decide, the answer is `'undecided'` with the reason
 `LIMIT_REACHED`.
 
-**Plats, and making a grid smaller.** A plat is converted to a grid with `to_grid` ([section 2.6](diagrams.md#26-grid-diagrams-as-input)), and tb and rot are
+### Plats, and making a grid smaller
+
+A plat is converted to a grid with `to_grid` ([section 2.6](diagrams.md#26-grid-diagrams-as-input)), and tb and rot are
 compared. The grid is often larger than needed, and large grids have large exchange classes. So `reduce_grid` makes it
 smaller:
 
@@ -139,7 +158,7 @@ smaller:
   one at an X. Such a grid has an O with an X directly above or below it in its column and an X directly to its right or
   left in its row, where the last row is next to the first and the same for columns. The empty corner is on the side of
   the two X's, and the type is I if this is the northeast or the southwest corner (`destabilizations`).
-- To undo the stabilization, the column and the row of that O are removed, and the X of the neighbouring column is put
+- To undo the stabilization, the column and the row of that O are removed, and the X of the neighboring column is put
   in the row of the other X. Then the search goes on from the smaller grid.
 - It ends when a complete exchange class has no such grid, or at `max_grids` in one class. The comparison then goes on
   with the grid it reached, and the limit counts for the reason of an `'undecided'`.
@@ -159,7 +178,9 @@ a certificate starts at the converted grid:
 
 A grid given as a `GridDiagram` is not made smaller.
 
-**Helper grids found by the program.** A plat keeps only $`L_+`$. Its grid has the right $`L_+`$, but $`L_-`$ depends on
+### Helper grids found by the program
+
+A plat keeps only $`L_+`$. Its grid has the right $`L_+`$, but $`L_-`$ depends on
 how the grid was made. So rule 3 often needs other grids with the same $`L_+`$, and the argument `find_steps` lets the
 program look for them.
 
@@ -201,12 +222,16 @@ the size of a grid. So two knots whose grids were reduced to different sizes can
 grids or through a grid in `through`. An `'undecided'` still does not mean that the knots are the same or hard to tell
 apart.
 
-**Checking an answer.** `check_certificate` replays the links behind an answer, without a search: the stabilizations and
+### Checking an answer
+
+`check_certificate` replays the links behind an answer, without a search: the stabilizations and
 their types, each exchange move, and that the chains join the right grids. For rule 3 it does not compute the exchange
 class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group. A plat is converted to its
 grid again. `compare_legendrian_knots` does not call it. Section 2.11 shows the moves one at a time.
 
-**The search of the web app.** When `/compare` finds no invariant that tells two knots apart, it links to `/moves`. This
+### The search of the web app
+
+When `/compare` finds no invariant that tells two knots apart, it links to `/moves`. This
 page asks `compare_legendrian_knots` by the rules of `web/moves.py`:
 
 - *Orientations.* `/compare` compares knots without their orientations, but `compare_legendrian_knots` compares oriented
@@ -232,11 +257,13 @@ all.
 
 Theorem 4.2 of section 2.7 needs a knot $`K`$ whose orientation-preserving symmetry group is trivial. This is the group
 of the diffeomorphisms of $`S^3`$ that keep the orientations of $`S^3`$ and of $`K`$, up to isotopy through such
-diffeomorphisms (DS, Definition 3.1, with DS as in section 2.7). `symmetry_test.trivial_symmetry_test` can prove that it
+diffeomorphisms (DS, Definition 3.1). `symmetry_test.trivial_symmetry_test` can prove that it
 is trivial. It answers `'trivial'` or `'undecided'`, and never that the group is not trivial. The method is that of the
 proof of DS, Proposition 6.2. It needs the Alexander polynomial of $`K`$ and the knowledge that $`K`$ is hyperbolic.
 
-**The polynomial.** `knot_diagrams.alexander_polynomial` takes a grid or a plat of a knot. A plat goes through `to_grid`
+### The Alexander polynomial
+
+`knot_diagrams.alexander_polynomial` takes a grid or a plat of a knot. A plat goes through `to_grid`
 ([section 2.6](diagrams.md#26-grid-diagrams-as-input)). Let $`n`$ be the size of the grid, and take the $`n \times n`$ matrix with an entry $`t^{-w}`$ for each
 lattice point, where $`w`$ is the winding number of the knot around the point. Its determinant is the Alexander
 polynomial $`D`$ up to a sign, a power of $`t`$ and the factor $`(1 - t)^{n-1}`$ (Ozsváth, Stipsicz and Szabó,
@@ -256,7 +283,9 @@ Definition 3.3.4 and Theorem 3.3.6).
 
 ```
 
-**The crossings.** `planar_diagram_code` writes the same knot as a list of crossings, so that another program can read
+### The crossings
+
+`planar_diagram_code` writes the same knot as a list of crossings, so that another program can read
 exactly this knot. With $`c`$ crossings, the arcs are numbered $`0, \ldots, 2c - 1`$ along the knot. A crossing is
 $`[i, j, k, l]`$, where $`i`$ is the incoming under arc and the others follow counterclockwise. This is the convention
 of the packages [KnotTheory](http://katlas.org/wiki/Planar_Diagrams) and
@@ -268,7 +297,9 @@ of the packages [KnotTheory](http://katlas.org/wiki/Planar_Diagrams) and
 
 ```
 
-**Hyperbolic by an angle structure.** Cut the complement of $`K`$ into $`n`$ ideal tetrahedra. Opposite edges of a
+### Hyperbolic by an angle structure
+
+Cut the complement of $`K`$ into $`n`$ ideal tetrahedra. Opposite edges of a
 tetrahedron have equal dihedral angles, so there are $`3n`$ angles, written here as fractions of $`\pi`$. An *angle
 structure* is a choice of positive angles such that the three angles of each tetrahedron add up to 1 and the angles
 around each of the $`n`$ edges of the triangulation add up to 2 (Futer and Guéritaud, Definition 3.1).
@@ -295,7 +326,9 @@ True
 
 ```
 
-**The test.** Call an integer polynomial $`f`$ *knot-like* if it is symmetric and $`f(1) = \pm 1`$. Let $`d`$ be the
+### The steps of the test
+
+Call an integer polynomial $`f`$ *knot-like* if it is symmetric and $`f(1) = \pm 1`$. Let $`d`$ be the
 degree of $`D`$. The steps are the following, and each can end the test with `'undecided'` and the reason named:
 
 0. `CYCLOTOMIC` if every irreducible factor of $`D`$ is cyclotomic or $`D = 1`$, and `DEGREE` if $`d > 54`$. Step 2 needs
@@ -357,7 +390,9 @@ too, but its polynomial allows a period 2:
 
 If the test stops early, the lists of primes have only those tested so far.
 
-**What the answer means.** The test often stays `'undecided'`, mostly because the polynomial allows a period 2. This
+### What the answer means
+
+The test often stays `'undecided'`, mostly because the polynomial allows a period 2. This
 says nothing about the group. `'trivial'` rests on the caller's word that the knot is hyperbolic, which the test does
 not check. This cannot be left out: the satellite below, three strands along a trefoil, passes steps 0 to 2:
 
@@ -369,7 +404,9 @@ not check. This cannot be left out: the satellite below, three strands along a t
 
 ```
 
-**Using the answer.** `compare_legendrian_knots` does not run the test. If the answer is `'trivial'` for one diagram of
+### Using the answer
+
+`compare_legendrian_knots` does not run the test. If the answer is `'trivial'` for one diagram of
 the knot, pass `trivial_symmetry=True`. If it is `'undecided'`, a published source or another program may still tell. The
 [page on comparing knots](../comparing_knots.md#is-the-symmetry-group-trivial) lists the ways and says which of them are proofs.
 
@@ -381,7 +418,9 @@ it. `save_steps` writes them as one HTML file, with the code in `pages.py` and `
 rulings ([section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving)) and of linearized homology ([section 7.2](linearized_homology.md#72-how-the-code-computes-it)) use too. `steps_page` returns the same page as a string,
 and the web app shows it for two knots when its search finds moves (section 2.7). This adds no mathematics and changes no
 answer.
-DS, NT and BM2 are the papers of sections 2.7 and [2.9](transverse.md#29-transverse-knots-braids-and-augmentation-numbers).
+
+The parts about transverse knots use the braids, the pushoff and the flypes of [section 2.9](transverse.md#29-transverse-knots-braids-and-augmentation-numbers), so read
+that section first for them.
 
 These answers have moves:
 
@@ -397,12 +436,14 @@ These answers have moves:
 All others, such as `'undecided'` and a `'different'` by a number, raise `ValueError`. The answer of
 `decide_stabilization` is about one knot and has functions of its own, at the end of this section.
 
-**Grids.** The grids on the path of a link are stored up to translation, so two neighbours on it can look quite
+### Grids
+
+The grids on the path of a link are stored up to translation, so two neighbors on it can look quite
 different. Here one grid is drawn and changed, and each picture differs from the one before only by the move:
 
 - Every column and every row has a name that moves along with it. A stabilization gives new names to one column and one
   row. So an edge can be followed through all steps.
-- Each exchange move on the path becomes a swap of two neighbouring columns or rows of the drawn grid. If only the first
+- Each exchange move on the path becomes a swap of two neighboring columns or rows of the drawn grid. If only the first
   and the last one will do, a shift by one puts them side by side before.
 - A link gives its stabilizations for its grids as they are stored. A shift brings the drawn grid to that position. The
   stabilizations of the first grid are made, and those of the second are undone in reverse order.
@@ -413,7 +454,9 @@ Thurston, Lemma 4.3 and Proposition 4.4).
 Each section of steps on grids has a `goal`, the drawn grid at its end. The page shows it beside every step. Its columns
 and rows have the names that they have after the last step, so an edge that is followed is marked there too.
 
-**Before the first move.** If a knot was given as a plat, or a transverse knot as a grid, further sections come right
+### Before the first move
+
+If a knot was given as a plat, or a transverse knot as a grid, further sections come right
 after the first one. They show what the program did with the diagram, for the first one and then for the second one:
 
 - *The plat as a grid.* `plat_grid_with_crossings` gives the grid of `to_grid` and the column and row of each crossing of
@@ -450,7 +493,9 @@ Conjugation 1
 
 Links have none of these sections.
 
-**Braids.** The pictures are words, whose closures are meant. They start at the shortened braids. A conjugation by
+### Braids
+
+The pictures are words, whose closures are meant. They start at the shortened braids. A conjugation by
 $`c`$ gives $`c^{-1} X c`$, and with a long $`c`$ this explains little. So `_single_moves` looks for a path of small
 moves from one word to the other:
 
@@ -467,7 +512,9 @@ moves from one word to the other:
 A stabilization and a destabilization are one step each. If the word has to be written in another way for them, the same
 search looks for the small moves. Where small moves are shown, the page can also show the larger steps alone.
 
-**Links.** A path of small moves conjugates the first braid to the second one, but not always by the braid of the
+### Links
+
+A path of small moves conjugates the first braid to the second one, but not always by the braid of the
 answer. Two such braids can send the components of a link to different places, and then the pictures would contradict
 `order` ([section 2.10](transverse.md#210-transverse-links)). So the search keeps the component of each strand at the left edge with every word, and a path
 has to end at the right word with the right components. In the next example, turning the braid over already gives the
@@ -486,9 +533,11 @@ second word. But only with the slide do the components go where the answer sends
 
 At the end the first strand belongs to component 1, the second to component 2 and the third to component 0. This is
 `order`: it sends component 0 to component 2, 1 to 0, and 2 to 1. In the pictures a component keeps its letter and its
-colour, also where its number changes.
+color, also where its number changes.
 
-**The checks.** `compare_legendrian_knots` does not replay its links before it answers. `describe_steps` checks the
+### The checks
+
+`compare_legendrian_knots` does not replay its links before it answers. `describe_steps` checks the
 certificate for all answers, before it makes the steps:
 
 - For Legendrian knots by `check_certificate`. For Theorem 4.2 it also lists the exchange class of $`A`$ again and
@@ -511,11 +560,15 @@ The sections before the first move are checked as well, and `RuntimeError` is ra
   the word of the braid that was compared, before it was shortened, and each block has the letters of its column.
 - The steps to the smaller grid end at the grid whose braid this is.
 
-**What this proves.** For `'same'` the moves are the proof, together with the theorems that the page names. A
+### What this proves
+
+For `'same'` the moves are the proof, together with the theorems that the page names. A
 `'different'` also rests on a theorem: on DS, Theorem 4.2, or on BM2, Theorem 3. For Theorem 4.2 it rests on the
 caller's word that the symmetry group is trivial too, which nothing here checks.
 
-**A transverse stabilization.** `describe_stabilization`, `stabilization_page` and `save_stabilization` take one knot and
+### A transverse stabilization
+
+`describe_stabilization`, `stabilization_page` and `save_stabilization` take one knot and
 the answer of `decide_stabilization` for it. Only a `'yes'` has moves, and `'no'` and `'undecided'` raise `ValueError`.
 The sections are:
 
@@ -535,6 +588,7 @@ $`sl`$ goes up by 2. All other steps are checked as above and have to keep $`sl`
 
 ```pycon
 >>> from legendrian_links.move_steps import describe_stabilization
+>>> hidden = Braid(4, (2, 1, -2, 3, 2, -1, -3))
 >>> sections = describe_stabilization(hidden, decide_stabilization(hidden))
 >>> [section.name for section in sections[:2]], [section.name for section in sections[-2:]]
 (['The braid', 'Conjugation'], ['Conjugation', 'The stabilization'])

@@ -19,7 +19,7 @@ messages:
 >>> logging.disable(logging.CRITICAL)
 >>> import sympy
 >>> import legendrian_links as ll
->>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])    # the right-handed Hopf link
+>>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])    # the Hopf link of section 2.2
 
 ```
 
@@ -124,12 +124,12 @@ does the following.
    (A polynomial such as $`x + y^2`$ is not solved this way, even though it is linear in $`x`$.)
 4. **Simplify.** Two simplifications can reveal new affine equations, so if either changes anything, go back to
    step 1. Both only change speed: the search splits into cases anyway and finds the same solutions.
-   - *Groebner basis.* At the first node of a search (`groebner_mode='root'`, the default), replace the polynomials
-     by a Groebner basis of the ideal they generate, if that basis has no more polynomials. The computation is given 0.1
+   - *Gröbner basis.* At the first node of a search (`groebner_mode='root'`, the default), replace the polynomials
+     by a Gröbner basis of the ideal they generate, if that basis has no more polynomials. The computation is given 0.1
      seconds (`GROEBNER_TIMEOUT_DEFAULT`); if it takes longer it is abandoned. `groebner_mode='every'` tries a
-     Groebner basis at every node, and `'never'` skips it. With `aug_fill_na` a DGA uses `'never'`, so that the same
+     Gröbner basis at every node, and `'never'` skips it. With `aug_fill_na` a DGA uses `'never'`, so that the same
      augmentations are kept everywhere.
-   - *Linear reduction.* At every node, and at the first when the Groebner basis changes nothing,
+   - *Linear reduction.* At every node, and at the first when the Gröbner basis changes nothing,
      `linear_reduce_polys` row reduces the polynomials as vectors of coefficients, eliminating the monomials of
      highest degree first. Any combination of the polynomials with constant coefficients that is affine then shows
      up.
@@ -143,7 +143,7 @@ A node with no polynomials left is a solution. The search keeps a stack of livin
 one, so it goes deep first and the memory it needs stays small: only the path from the root and the siblings along
 it.
 
-**History.** `groebner_mode='every'` (a Groebner basis at every node, step 4) was the behavior before December 19,
+**History.** `groebner_mode='every'` (a Gröbner basis at every node, step 4) was the behavior before December 19,
 2026. On four of the slowest Petkova and Schwartz grids it was about 7 to 16 times slower than `'root'` (for example
 567 s against 36 s), because about 80% of those bases came back unchanged or larger.
 
@@ -161,7 +161,7 @@ cost of an operation grows with the number of terms rather than with the number 
 
 - A substitution (step 1) is a single ring operation, `compose`, which replaces all the substituted variables at
   once, with no conversion to and from sympy expressions.
-- The Groebner basis of step 4 is computed in the same ring with Buchberger's algorithm (`ring_ideal_basis`). Sympy
+- The Gröbner basis of step 4 is computed in the same ring with Buchberger's algorithm (`ring_ideal_basis`). Sympy
   also offers F5B, which gives the same reduced basis, but Buchberger was about 15% faster on the atlas searches.
 - The branching count of step 6 reads the exponents of each term directly (`_generator_term_counts`).
 - Each node stores only the substitutions it added, with a pointer to its parent (`SubsNode`), so the substitutions
@@ -216,11 +216,11 @@ walkthrough](../trefoil_walkthrough.md) (step 10) shows a compressed augmentatio
   time, for filtered DGAs such as the PDA.
 - `zero_set(..., existence_only=True)` decides only whether a solution exists, and stops at the first one.
 
-**Portability note.** The Groebner timeout uses a POSIX signal, which only works in the main thread. So in other
-threads and on Windows, the Groebner step is skipped. The compressed solutions can then look different (a value can be
+**Portability note.** The Gröbner timeout uses a POSIX signal, which only works in the main thread. So in other
+threads and on Windows, the Gröbner step is skipped. The compressed solutions can then look different (a value can be
 1 where it was an expression that equals 1), but they stand for the same augmentations. The web app runs each
 computation in the main thread of a separate process, so on POSIX systems it keeps the timeout.
-[Troubleshooting](../troubleshooting.md#threading-and-groebner-bases) says more about this. The signal can also arrive just after the Groebner computation has finished, while the timer
+[Troubleshooting](../troubleshooting.md#threading-and-gröbner-bases) says more about this. The signal can also arrive just after the Gröbner computation has finished, while the timer
 is being cleared; the search catches that case too and treats it as an ordinary timeout.
 
 ### 6.4 Rulings: counting augmentations without solving

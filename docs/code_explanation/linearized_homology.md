@@ -19,7 +19,7 @@ messages:
 >>> logging.disable(logging.CRITICAL)
 >>> import legendrian_links as ll
 >>> pd = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1])    # the right-handed trefoil
->>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])    # the right-handed Hopf link
+>>> hopf = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1])    # the Hopf link of section 2.2
 >>> pd.set_lch(coeff_mod=2)
 >>> hopf.set_lch(coeff_mod=2)
 
@@ -68,8 +68,6 @@ same ranks degree by degree. So its polynomials would repeat `dga.bilin_polys`, 
 $`(\varepsilon_1, \varepsilon_2)`$ and $`(\varepsilon_2, \varepsilon_1)`$. (Over $`\mathbb{Z}`$ the dual moves
 torsion from $`H_{k-1}`$ to $`H^k`$ but keeps the ranks. `set_augmentations` finds augmentations only over
 $`\mathbb{Z}/p`$; section 7.5 is about those over $`\mathbb{Z}`$.)
-**History.** An unused `DGA.bilin_polys_dual` was removed in December 2026.
-
 For the Hopf link, the only augmentation is 0, so the linearized differential is 0 and the homology is the whole
 chain complex, with one generator in degree $`-1`$ and three in degree 1:
 

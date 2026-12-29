@@ -45,8 +45,10 @@ and footnote 4), $`CH(X)`$ is the *linearized* contact homology of $`Y`$, linear
 filling $`X`$ induces (holomorphic curves anchored in $`X`$). So it depends on the filling and not only on the contact structure. In the
 same way, $`CH(B^4)`$ is the linearized contact homology of the standard $`S^3`$ with its filling $`B^4`$.
 
-**How it is computed.** Their Theorem 5.1 builds a complex and their Theorem 5.2 shows that it computes $`CH(X)`$
-(section 5.1). So $`CH(X)`$ can be computed from the LCH DGA of $`\Lambda`$: up to
+**How it is computed.** Their Theorem 5.1 builds a complex and their Theorem 5.2 says that it computes $`CH(X)`$
+(section 5.1). The paper only sketches the proofs of these theorems, as its introduction says. Ekholm later proved the
+properties of holomorphic curves behind a related theorem, on the co-core disks of the handles
+([arXiv:1906.07228](https://arxiv.org/abs/1906.07228)). So $`CH(X)`$ can be computed from the LCH DGA of $`\Lambda`$: up to
 a connecting map, it is built from $`CH(B^4)`$ and the *cyclic complex* $`LH^{\mathrm{cyc}}`$ of the DGA.
 
 The cyclic complex is spanned by cyclic words of chords (words up to rotation, with the sign rule for rotating odd
@@ -59,7 +61,9 @@ h_k + c_k - \min(c_{k+1}, h_k) - \min(c_k, h_{k-1}) \;\leq\; \dim CH_k(X) \;\leq
 ```
 
 where $`h_k = \dim H_k(LH^{\mathrm{cyc}})`$ and $`c_k = \dim CH_k(B^4)`$, which is 1 in each odd degree
-$`k \geq 3`$ and 0 otherwise. Where the bounds come from:
+$`k \geq 3`$ and 0 otherwise. These are bounds for the true dimensions $`h_k`$. The code puts in the ranks up to the weight cap
+(section 11.2), so what it prints are bounds only where these ranks have reached their final value, which it cannot
+prove. Where the bounds come from:
 
 - In Bourgeois, Ekholm and Eliashberg's complex the cyclic complex is the subcomplex, so the connecting map
   $`\delta`$ goes from $`CH_{k+1}(B^4)`$ to $`H_k(LH^{\mathrm{cyc}})`$. (In their Theorem 5.1 the differential is the
