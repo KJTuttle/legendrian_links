@@ -10,6 +10,7 @@ In a browser (the page built from browser/) there are no threads or child proces
 limits, and submit returns when it is done. The page's Stop button ends it."""
 from __future__ import annotations
 
+import itertools
 import multiprocessing
 import os
 import signal
@@ -104,8 +105,12 @@ def mp_context() -> Any:
 
 def set_memory_limit(memory_mb: int) -> bool:
     """Limit the data segment of this process (heap and anonymous memory maps, where numpy arrays live) to memory_mb
-    MB, so an allocation past it raises MemoryError. Returns whether the limit could be set: Linux enforces it; some
-    systems (macOS) accept it without enforcing it, and Windows has no resource module."""
+    MB, so an allocation past it raises MemoryError. On Windows the limit is on what the process adds to the memory it
+    already holds (windows_limits.limit_memory). Returns whether the limit could be set: Linux and Windows enforce it;
+    some systems (macOS) accept it without enforcing it."""
+    if sys.platform == 'win32':
+        from legendrian_links.web import windows_limits
+        return windows_limits.limit_memory(memory_mb * 1024 * 1024)
     try:
         import resource
     except ImportError:
@@ -122,13 +127,17 @@ def set_memory_limit(memory_mb: int) -> bool:
 
 
 def set_cpu_limit(seconds: float) -> bool:
-    """Stop this process once it has used seconds of CPU time (the system sends SIGXCPU, which ends it). A backstop
-    for the time limit: if the server dies, its computations would otherwise run on with no one to stop them."""
+    """Stop this process once it has used seconds of CPU time (the system sends SIGXCPU, which ends it, or on Windows
+    ends it itself). A backstop for the time limit: if the server dies, its computations would otherwise run on with no
+    one to stop them. Returns whether the limit could be set."""
+    limit = int(seconds) + 1
+    if sys.platform == 'win32':
+        from legendrian_links.web import windows_limits
+        return windows_limits.limit_cpu_time(limit)
     try:
         import resource
     except ImportError:
         return False
-    limit = int(seconds) + 1
     try:
         _, hard = resource.getrlimit(resource.RLIMIT_CPU)
         if hard != resource.RLIM_INFINITY and hard < limit:
@@ -137,6 +146,15 @@ def set_cpu_limit(seconds: float) -> bool:
     except (ValueError, OSError):
         return False
     return True
+
+
+def ended_by_cpu_limit(exit_code: int | None) -> bool:
+    """Whether a child process with this exit code was ended by the limit of set_cpu_limit."""
+    if sys.platform == 'win32':
+        from legendrian_links.web import windows_limits
+        return exit_code in windows_limits.CPU_LIMIT_EXIT_CODES
+    sigxcpu = getattr(signal, 'SIGXCPU', None)
+    return sigxcpu is not None and exit_code == -sigxcpu
 
 
 # CPU seconds a computation may use, past its time limit on every CPU, before the system stops it (set_cpu_limit)
@@ -190,8 +208,7 @@ def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memor
             result = receiver.recv()
         except EOFError:
             process.join(timeout=1)
-            sigxcpu = getattr(signal, 'SIGXCPU', None)
-            if sigxcpu is not None and process.exitcode == -sigxcpu:
+            if ended_by_cpu_limit(process.exitcode):
                 raise ComputationTimeout(timeout) from None
             raise ComputationCrashed(
                 f"the computation stopped without a result (exit code {process.exitcode})") from None
@@ -211,9 +228,11 @@ def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memor
 @dataclass
 class Job:
     """One request computing in the background. state is 'queued', 'running' or 'done'; when done, result holds what
-    the computation returned, or error the exception that stopped it. stop is set when the user stops it."""
+    the computation returned, or error the exception that stopped it. stop is set when the user stops it. number counts
+    the jobs in the order they were made; the clock cannot tell that order, since on Windows it can stand still for
+    15 milliseconds."""
     key: str
-    submitted: float = field(default_factory=time.time)
+    number: int = field(default_factory=itertools.count().__next__)
     started: float | None = None
     finished: float | None = None
     state: str = 'queued'
@@ -297,7 +316,7 @@ class JobRunner:
         running)."""
         with self._lock:
             return sum(1 for other in self._jobs.values()
-                       if other.state == 'queued' and other.submitted < job.submitted)
+                       if other.state == 'queued' and other.number < job.number)
 
     def _forget_old(self) -> None:
         """Drop jobs that finished more than FINISHED_JOB_SECONDS ago, or STOPPED_JOB_SECONDS if they were stopped.
