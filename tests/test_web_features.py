@@ -24,7 +24,7 @@ from werkzeug.datastructures import MultiDict
 
 import legendrian_links as ll
 from legendrian_links.web import jobs
-from legendrian_links.web.app import APP, compare_rows, computing_state, side_args
+from legendrian_links.web.app import APP, compare_rows, computing_state, query_of, side_args
 from legendrian_links.web.arguments import (
     LINK_NAMES,
     LinkRequest,
@@ -69,9 +69,25 @@ def use_cpu_past_the_limit(seconds):
             pass
 
 
+def allocate(n_bytes):
+    """Allocate this many bytes, and return only how many, since sending them back would take more memory."""
+    return len(bytearray(n_bytes))
+
+
 def fail_like_a_refused_allocation(_):
     """What CPython can raise when an allocation fails inside C code under a memory limit."""
     raise SystemError('error return without exception set')
+
+
+class TooLargeToPickle:
+    """A result for which the memory runs out when it is pickled."""
+
+    def __reduce__(self):
+        raise MemoryError
+
+
+def compute_too_large_to_pickle(_):
+    return TooLargeToPickle()
 
 
 @contextlib.contextmanager
@@ -104,6 +120,41 @@ class TestJobs(unittest.TestCase):
         # A refused allocation can also show up as a SystemError
         with self.assertRaises(jobs.ComputationOutOfMemory):
             jobs.run_with_timeout(fail_like_a_refused_allocation, None, 60, memory_mb=400)
+
+    def test_memory_limit_leaves_out_what_the_process_holds(self):
+        # A child process holds more than 50 MB before it computes anything, on any number of CPUs
+        self.assertEqual(jobs.run_with_timeout(allocate, 20 * MB, 60, memory_mb=50), 20 * MB)
+        with self.assertRaises(jobs.ComputationOutOfMemory):
+            jobs.run_with_timeout(allocate, 60 * MB, 60, memory_mb=50)
+
+    def test_memory_runs_out_while_the_result_is_sent(self):
+        with self.assertRaises(jobs.ComputationOutOfMemory):
+            jobs.run_with_timeout(compute_too_large_to_pickle, None, 60, memory_mb=400)
+
+    def test_out_of_memory_message_is_sent_after_the_exception(self):
+        """While an exception is handled, it still holds the memory of the computation, and send needs some too."""
+        def refuse(error):
+            raise error
+
+        for error, refused_by in ((MemoryError(), 'func'), (SystemError(), 'func'), (MemoryError(), 'send')):
+            with self.subTest(error=error, refused_by=refused_by), mock.patch.object(jobs, 'set_memory_limit'):
+                sent = []
+
+                def send(result, error=error, sent=sent):
+                    if result == 'too large':
+                        raise error
+                    sent.append((result, sys.exception()))
+
+                func = refuse if refused_by == 'func' else lambda _: 'too large'
+                jobs._run_child(func, error, mock.Mock(send=send), memory_mb=400)
+                self.assertEqual(sent, [(jobs._OUT_OF_MEMORY, None)])
+
+    def test_data_segment_that_cannot_be_read(self):
+        for status in ({'side_effect': FileNotFoundError}, {'return_value': b'Name:\tpython\nVmRSS:\t   80 kB\n'}):
+            with self.subTest(status=status), mock.patch.object(Path, 'read_bytes', **status):
+                self.assertEqual(jobs.data_segment_bytes(), 0)
+        with mock.patch.object(Path, 'read_bytes', return_value=b'Name:\tpython\nVmData:\t   80 kB\n'):
+            self.assertEqual(jobs.data_segment_bytes(), 80 * 1024)
 
     def test_same_key_joins_the_running_job(self):
         runner = jobs.JobRunner(2)
@@ -770,6 +821,39 @@ class TestPages(unittest.TestCase):
             # RSFT is not defined with 1-handles
             handles = 'n_strands=4&crossings=1,1,1&num_strands_per_handle=2&auto_dgas=lch&rulings=true'
             self.assertEqual(list(offered('/compare?' + urlencode({'a': handles, 'b': handles}))), ['LCH mod 3'])
+
+    def test_compare_offers_more_than_a_side_says(self):
+        """What it offers replaces a value that a side gives itself, and a DGA joins the ones that it gives."""
+        side = 'm3_1&auto_dgas=lch&coeff_mod=2&rulings=false'
+        with app_config():
+            _, html = self.get('/compare?' + urlencode({'a': side, 'b': f'{side}&reverse_front=true'}))
+            links = {name: unescape(url) for url, name in re.findall(r'<a href="(/compare.*?)">(.*?)</a>', html)}
+            for name, shown in (('ruling polynomials', 'LCH · rulings'), ('RSFT', 'LCH · RSFT'),
+                                ('LCH mod 3', 'LCH mod 3')):
+                with self.subTest(name=name):
+                    _, html = self.get(links[name])
+                    self.assertIn(f'>m3_1 · {shown}</a>', html)
+                    self.assertIn(f'>m3_1 · front reversed · {shown}</a>', html)
+
+    def test_repeated_argument(self):
+        """The links of a page are about the link that it shows, the first value of a repeated argument."""
+        for query, standard in (
+                ('link=m3_1&link=4_1', 'link=m3_1'),
+                ('link=m3_1&coeff_mod=3&coeff_mod=2', 'link=m3_1&coeff_mod=3'),
+                # An empty first value counts as none, as on the page
+                ('link=&link=4_1&auto_dgas=lch', 'auto_dgas=lch'),
+                ('link=m3_1&auto_dgas=rsft&auto_dgas=lch', 'link=m3_1&auto_dgas=lch%2Crsft')):
+            with self.subTest(query=query):
+                self.assertEqual(sorted(query_of(side_args(query)).split('&')), sorted(standard.split('&')))
+        with app_config():
+            _, html = self.get('/?link=m3_1&link=4_1&auto_dgas=lch')
+            self.assertIn('m3_1 · LCH', html)
+            links = [unescape(url) for url in re.findall(r'(?:href|data-copy-address)="(/[^"]*)"', html)]
+            for page in ('/export.json?', '/export.csv?', '/export.tex?', '/compare?', '/similar?', '/editor?', '/?'):
+                with self.subTest(page=page):
+                    urls = [unquote(url) for url in links if url.startswith(page)]
+                    self.assertTrue(any('link=m3_1' in url for url in urls), urls)
+                    self.assertFalse(any('4_1' in url for url in urls), urls)
 
     def test_compare_leaves_space_under_the_column_numbers(self):
         # They end at the bottom edge of the drawing itself
