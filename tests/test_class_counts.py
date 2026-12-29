@@ -1,6 +1,7 @@
 """The numbers of homotopy classes of augmentations in the web app: the table on the results page, the row of /compare
 and the exports (algebra/homotopy.py, homotopy_class_counts; Ng-Rutherford-Shende-Sivek, arXiv:1511.06724v1,
 Proposition 7 and Corollary 11)."""
+import copy
 import functools
 import json
 import random
@@ -10,13 +11,23 @@ import unittest
 from collections import Counter
 from html import unescape
 from unittest import mock
+from urllib.parse import urlencode
 
 import sympy
 
 import legendrian_links as ll
 from legendrian_links.algebra import DGA, homotopy
-from legendrian_links.web.app import APP
-from legendrian_links.web.compute import build_plat, compute_results, get_template_context, results_data
+from legendrian_links.web.app import APP, compare_rows
+from legendrian_links.web.compute import (
+    build_plat,
+    classical_invariants,
+    comparable_invariants,
+    compute_results,
+    diagram_dependent_values,
+    get_template_context,
+    results_data,
+)
+from test_aug_invariants import M9_45_GRID
 from test_web_features import app_config, request_of
 
 GRID = 'grid_x=5,4,3,2,1&grid_o=2,1,5,4,3'
@@ -51,6 +62,8 @@ WITHOUT_NUMBERS = {
 }
 # Knots without augmentations; the second has rotation number 1
 NO_AUGMENTATIONS = ['link=m10_132_v', 'n_strands=4&crossings=1,2,0,0,1,1']
+# The row of /compare
+CLASSES = 'LCH over Z/2: homotopy classes by linearized polynomial'
 NOT_SHOWN = 'The numbers of homotopy classes are not shown, because aug_fill_na leaves out some'
 
 
@@ -113,12 +126,14 @@ class TestResultsPage(unittest.TestCase):
         """The numbers in the JSON and on the page, in the order of the line Linearized."""
         for query, p, expected in KNOTS:
             with self.subTest(query=query, p=p):
-                dga = lch_entry(query, p)
+                outcome = computed(lch(query, p))
+                self.assertEqual(outcome.status, 'ok', outcome.message)
+                [dga] = outcome.data['dgas']
                 rows = dga['homotopy_classes']
                 self.assertEqual({row['polynomial']: (row['n_augs'], row['n_classes']) for row in rows}, expected)
                 self.assertEqual([row['polynomial'] for row in rows], dga['lin_polys'])
                 self.assertEqual(dga['n_augs'], sum(n_augs for n_augs, _ in expected.values()))
-                html = computed(lch(query, p)).html
+                html = outcome.html
                 self.assertEqual(table_of(html), [['Linearized polynomial', 'Augmentations', 'Homotopy classes']] + [
                     [written(row['polynomial']), str(row['n_augs']), str(row['n_classes'])] for row in rows])
                 self.assertIn('docs/augmentations.md#homotopy-of-augmentations"', html)
@@ -216,6 +231,131 @@ class TestResultsPage(unittest.TestCase):
         with app_config():
             data = json.loads(APP.test_client().get('/export.json?' + lch('link=K9_46')).get_data(as_text=True))
         self.assertEqual(data['dgas'][0]['homotopy_classes'], [{'polynomial': 'q', 'n_augs': 8, 'n_classes': 2}])
+
+
+class TestCompare(unittest.TestCase):
+
+    def compared(self, a, b):
+        """The names of the rows of /compare that differ, the values {name: (first, second)} of all rows, and the
+        page."""
+        with mock.patch('legendrian_links.web.jobs.run_with_timeout', lambda f, req, *_, **__: f(req)), app_config():
+            response = APP.test_client().get('/compare?' + urlencode({'a': a, 'b': b}))
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        table = re.search(r'<table class="compare">.*?</table>', html, re.DOTALL)[0]
+        rows = {}
+        for row in table.split('</tr>')[1:-1]:
+            name, *values = [unescape(re.sub(r'<.*?>', '', cell)) for cell in re.findall(r'<td.*?>(.*?)</td>', row)]
+            rows[name] = tuple(values)
+        return re.findall(r'<tr class="differ">\s*<td>(.*?)</td>', table), rows, html
+
+    def test_only_the_numbers_of_classes_differ(self):
+        """Different smooth knots, with the same linearized polynomials."""
+        for first, second, values in (
+                ('K9_46', 'K10_140_1', ('2 with q', '1 with q')),
+                ('K13n3158', 'K14n21563', ('5 with 2q + 2 + 1/q, 1 with q', '3 with 2q + 2 + 1/q, 1 with q'))):
+            with self.subTest(first=first, second=second):
+                differ, rows, html = self.compared(*(f'link={name}&auto_dgas=lch&lin_only=true'
+                                                     for name in (first, second)))
+                self.assertEqual(differ, [CLASSES])
+                self.assertEqual(rows[CLASSES], values)
+                self.assertIn('not Legendrian isotopic', html)
+
+    def test_diagrams_of_one_knot(self):
+        """Two trefoils with 5 and 10 augmentations."""
+        differ, rows, html = self.compared(lch('link=m3_1'), lch(GRID))
+        self.assertEqual(differ, [])
+        self.assertEqual(rows[CLASSES], ('5 with q + 2', '5 with q + 2'))
+        self.assertNotIn('not Legendrian isotopic', html)
+
+    def test_legendrian_mirror(self):
+        """m(9_45) #2 and its mirror are different, but no invariant of this page shows it."""
+        differ, rows, html = self.compared(lch(M9_45), lch(M9_45_MIRROR))
+        self.assertEqual(differ, [])
+        self.assertEqual(rows[CLASSES], ('3 with q + 2, 2 with q2 + 2q + 2 + 1/q + q-2',) * 2)
+        self.assertEqual(comparable_invariants(summary(lch(M9_45)))[CLASSES],
+                         '3 with q + 2, 2 with q**2 + 2*q + 2 + 1/q + q**(-2)')
+        self.assertNotIn('not Legendrian isotopic', html)
+        self.assertIn('/moves?', html)
+
+    def test_cyclic_permutations_of_a_grid(self):
+        """The five diagrams of test_aug_invariants.TestDistinguishingValue.test_grid_cyclic_permutations."""
+        n, n_augs = len(M9_45_GRID[0]), []
+        for columns, rows in ((0, 0), (2, 0), (0, 3), (1, 1), (3, 2)):
+            x, o = ([(v - 1 + rows) % n + 1 for v in letters[columns:] + letters[:columns]] for letters in M9_45_GRID)
+            query = f"grid_x={','.join(map(str, x))}&grid_o={','.join(map(str, o))}&lin_only=true"
+            n_augs.append(lch_entry(query)['n_augs'])
+            self.assertEqual(comparable_invariants(summary(lch(query)))[CLASSES],
+                             '3 with q + 2, 2 with q**2 + 2*q + 2 + 1/q + q**(-2)')
+        self.assertEqual(n_augs, [20, 40, 160, 160, 80])
+
+    def test_other_orientations_and_reversed_fronts(self):
+        for query in random_knots():
+            for p in (2, 3):
+                data = summary(lch(query, p))
+                for option in ('reverse_front=true', 'orientation_flips=true'):
+                    with self.subTest(query=query, p=p, option=option):
+                        rows = compare_rows(data, summary(lch(f'{query}&{option}', p)))
+                        self.assertIn(CLASSES.replace('Z/2', f'Z/{p}'), [row['name'] for row in rows])
+                        self.assertEqual([row for row in rows if row['differ']], [])
+
+    def test_order_of_the_rows(self):
+        """The value does not depend on the order of the polynomials."""
+        data = summary(lch('link=m8_21'))
+        turned = copy.deepcopy(data)
+        turned['dgas'][0]['homotopy_classes'].reverse()
+        for summary_ in (data, turned):
+            self.assertEqual(comparable_invariants(summary_)[CLASSES], '4 with 2*q + 4 + 1/q, 6 with q + 2')
+
+    def test_options_are_not_in_the_name(self):
+        """lin_only and spec_poly do not change the numbers, so the rows are compared."""
+        plain = comparable_invariants(summary(lch('link=m8_21')))[CLASSES]
+        for option in ('lin_only=true', 'spec_poly=true'):
+            self.assertEqual(comparable_invariants(summary(lch(f'link=m8_21&{option}')))[CLASSES], plain)
+
+    def test_different_p(self):
+        """Two rows, each with a value on one side, and no difference."""
+        differ, rows, _ = self.compared(lch('link=m3_1'), lch('link=m3_1', 3))
+        self.assertEqual(differ, [])
+        self.assertEqual(rows[CLASSES], ('5 with q + 2', 'not computed'))
+        self.assertEqual(rows[CLASSES.replace('Z/2', 'Z/3')], ('not computed', '10 with q + 2'))
+
+    def test_no_numbers(self):
+        for queries in WITHOUT_NUMBERS.values():
+            for query in queries:
+                with self.subTest(query=query):
+                    data = summary(query + '&auto_dgas=lch')
+                    self.assertFalse([name for name in (*comparable_invariants(data), *diagram_dependent_values(data))
+                                      if 'homotopy classes' in name])
+
+    def test_aug_fill_na_on_one_side(self):
+        differ, rows, _ = self.compared(lch('link=m8_21'), lch('link=m8_21&aug_fill_na=0'))
+        self.assertEqual(differ, [])
+        self.assertEqual(rows[CLASSES], ('4 with 2q + 4 + 1/q, 6 with q + 2', 'not computed'))
+
+    def test_knots_without_augmentations(self):
+        for query in NO_AUGMENTATIONS:
+            self.assertEqual(comparable_invariants(summary(lch(query)))[CLASSES], 'none')
+
+    def test_data_without_the_entry(self):
+        """Then there is no row, also for a knot without augmentations."""
+        for query in ('link=m8_21', *NO_AUGMENTATIONS):
+            data = copy.deepcopy(summary(lch(query)))
+            del data['dgas'][0]['homotopy_classes']
+            self.assertNotIn(CLASSES, comparable_invariants(data))
+            self.assertFalse(any(row['differ'] for row in compare_rows(data, summary(lch(query)))))
+
+    def test_similar(self):
+        """A second diagram of the trefoil finds the first. K10_140_1 does not find K9_46, which has the same tb, |rot|
+        and polynomials, but another number of classes."""
+        for first, second, found in (('link=m3_1', GRID, True), ('link=K9_46', 'link=K10_140_1', False)):
+            queries = [lch(f'{query}&lin_only=true') for query in (first, second)]
+            self.assertEqual(*(classical_invariants(summary(query)) for query in queries))
+            with (mock.patch('legendrian_links.web.jobs.run_with_timeout', lambda f, req, *_, **__: f(req)),
+                  app_config()):
+                _, html = (APP.test_client().get('/similar?' + query).get_data(as_text=True) for query in queries)
+            self.assertIn(CLASSES, unescape(html))
+            self.assertEqual('agreeing on' in html, found)
 
 
 if __name__ == '__main__':

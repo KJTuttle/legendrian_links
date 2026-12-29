@@ -548,9 +548,18 @@ class InvariantEntry(NamedTuple):
     key: Any          # what two diagrams of one link agree on: value, but for spec_poly without repeated final pages
 
 
+def class_counts_text(rows: list[dict[str, Any]]) -> str:
+    """The numbers of homotopy classes in the rows of class_count_rows as text, such as '4 with 2*q + 4 + 1/q, 6 with
+    q + 2', sorted by the text of the polynomial. The numbers of augmentations are left out: they depend on the
+    diagram."""
+    ordered = sorted(rows, key=lambda row: str(row['polynomial']))
+    return ', '.join(f"{row['n_classes']} with {row['polynomial']}" for row in ordered) or 'none'
+
+
 def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
-    """The components, whether each DGA has augmentations, its (bi)linearized polynomials, and the ruling polynomials
-    of a summary. An entry is not an invariant of the unoriented Legendrian link when it depends on
+    """The components, whether each DGA has augmentations, its (bi)linearized polynomials, the numbers of homotopy
+    classes of augmentations of the LCH DGA of a knot, and the ruling polynomials of a summary. An entry is not an
+    invariant of the unoriented Legendrian link when it depends on
 
     - the relative Maslov potentials of the components of a link, which the code reads off the diagram: the LCH
       augmentations and their polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho
@@ -592,6 +601,10 @@ def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
             if dga[key] or (dga[key] is not None and not dga['n_augs']):
                 add(f"{where}: {kind} polynomials", ', '.join(sorted(dga[key])) or 'none', invariant,
                     ', '.join(sorted(dga.get(f'{key}_trimmed') or dga[key])) or 'none')
+        # Only LCH of a knot in R^3 with every augmentation listed has these numbers, and no option changes them
+        if dga.get('homotopy_classes') is not None:
+            add(f"{ring}: homotopy classes by linearized polynomial", class_counts_text(dga['homotopy_classes']),
+                invariant)
     for row in data.get('rulings') or []:
         add(f"ruling polynomial, rho = {row['rho']}", row['polynomial'] or row['reason'],
             not is_link or row['rho'] == 1)
