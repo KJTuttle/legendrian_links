@@ -109,8 +109,8 @@ $`x`$ coordinate. The search of section 4 is a systematic way of listing these d
 
 ### 2.3 From the front to the Lagrangian projection: Ng's resolution
 
-The code never draws the front itself. It builds a diagram that is isotopic to the Lagrangian projection using
-Ng's *resolution* (described in the same paper of Ng, and in section 2 of Etnyre and Ng's survey):
+The computation never uses a picture of the front. From the list of crossings the code builds directly a diagram that is
+isotopic to the Lagrangian projection, using Ng's *resolution* (described in the same paper of Ng, and in section 2 of Etnyre and Ng's survey):
 
 - each crossing of the front becomes a crossing of the Lagrangian diagram;
 - each left cusp is smoothed out;
@@ -266,8 +266,7 @@ has 8 strands and 16 front crossings.
 Many tables of Legendrian links, such as Chongchitmate and Ng's atlas, draw each link as a *grid diagram* rather than
 as a plat. A grid diagram is an $`n \times n`$ grid in which every row and every column holds exactly two corners of the
 link, joined by a horizontal or a vertical segment, and at each crossing the vertical segment passes over the
-horizontal one. `PlatDiagram.from_grid` (in `grid_diagrams.py`) turns a grid into a plat, so everything else in this
-document applies to it.
+horizontal one. `PlatDiagram.from_grid` (in `grid_diagrams.py`) turns a grid into a plat, so everything else on these pages applies to it.
 
 There are two ways to write a grid, and `from_grid` takes both.
 

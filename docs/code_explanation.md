@@ -28,7 +28,8 @@ each other.
 
 | Sections | What they cover | Read them if you... |
 |---|---|---|
-| 2 to 4 | The objects everything else uses: the diagram, the gradings and the disks. | want to know how a link becomes data. Everyone should read these. |
+| 2.1 to 2.6, 3 and 4 | The objects everything else uses: the diagram, the gradings and the disks. | want to know how a link becomes data. Everyone should read these. |
+| 2.7 to 2.11 | Comparing Legendrian knots by grid moves, and transverse knots and links by braids. | use `compare_legendrian_knots`, `transverse.py` or `transverse_links.py`. They need only section 2.6, and nothing later needs them. |
 | 5 to 8 | Legendrian contact homology: the DGA, its augmentations, the rulings that count them, (bi)linearized homology, and links in $`\#^k (S^1 \times S^2)`$. | use the LCH side of the program. |
 | 9 and 10 | The planar diagram algebra (PDA) and its spectral sequences. | use the PDA side (`set_rsft`). |
 | 11 | The surgery subpackage: contact and symplectic homology after Legendrian surgery. | use `legendrian-surgery` or `compute_symplectic_homology`. |
@@ -55,7 +56,7 @@ of a page share one Python session, which the top of the page starts. On this pa
 
 ## Contents
 
-Section 1 is on this page. Each other section is on the page that heads its list.
+Section 1 is on this page. Each other section is on the page that heads its list. The numbers are older than the pages, so a page can have sections that do not follow each other, such as 2.7, 2.8 and 2.11.
 
 - [1. The big picture](#1-the-big-picture)
 

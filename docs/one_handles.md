@@ -2,14 +2,14 @@
 
 [Documentation](README.md) · See also: [Surgery contact homology](surgery.md) · [Symplectic homology](symplectic_homology.md) · [How it works](code_explanation/contact_homology.md#8-links-in-connected-sums-of-s1-x-s2-1-handles)
 
-Legendrians in $`\#^k(S^1\times S^2)`$ are drawn in Gompf standard form with `k = num_one_handle` 1-handles. Some strands leave through the right side of a handle and return through its left side, instead of closing with cusps.
+Legendrians in $`\#^k(S^1\times S^2)`$ are drawn in Gompf's standard form, with `k = num_one_handle` 1-handles. Each 1-handle is drawn as two boxes, one at the left edge and one at the right edge of the diagram, which are glued to each other. A strand that runs into the right box comes out of the left box, instead of closing with a cusp.
 
 ## Drawing conventions
 
 - The 1-handle strands occupy the top `sum(num_strands_per_handle)` positions in consecutive blocks: handle 0 the first `num_strands_per_handle[0]`, handle 1 the next, and so on.
 - The other `n_strands - sum(num_strands_per_handle)` strands close with cusps, so this number must be even. (`n_strands` counts all strands, and `crossings` may involve 1-handle strands.)
-- In the front, each strand that leaves through the right side of a handle returns through its left side at the same height. The Lagrangian resolution inserts a [half twist](conventions.md#where-the-chords-come-from) for each handle with more than one strand, so in the resolved diagram the strands are matched in reverse order: the top one on the right returns as the bottom one on the left.
-- Each handle is drawn as a pair of boxes around its strands, one on each edge. The number inside is the handle's index, the last index of its generators: box 0 is handle 0, of the generators `C0_i_j_0`.
+- In the front, each strand that runs into the right box comes out of the left box at the same height. The Lagrangian resolution inserts a [half twist](conventions.md#where-the-chords-come-from) for each handle with more than one strand, so in the resolved diagram the strands are matched in reverse order: the top one on the right returns as the bottom one on the left.
+- The number inside a box is the handle's index, the last index of its generators: box 0 is handle 0, of the generators `C0_i_j_0`.
 
 Example: `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True` puts the top two strands through one 1-handle and closes the bottom two with cusps.
 
@@ -63,7 +63,7 @@ There are infinitely many, so we keep `p <= P`. This is a sub-DGA, since `d(Cp)`
 
 Over the integers, a disk's sign is the product of the orientation signs of its corners.
 
-- Crossing corners use the [convention above](conventions.md#signs).
+- Crossing corners use the [convention for crossings](conventions.md#signs).
 - A `C0_i_j_l` corner has sign `+1` at the left end of the diagram (x=0) and `(-1)^(m(i) - m(j))` at the right end, following Ekholm and Ng (section 2.4.C).
 
 $d^2 = 0$ cannot check these signs (at one end they have the form `s_i s_j`), yet they change the DGA, for example the counts of augmentations to $\mathbb{Z}/3$. The tests compare them with a hand-worked case and with the half-twist differentials in the proof of Ekholm and Ng's Proposition 3.6.

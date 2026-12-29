@@ -22,7 +22,7 @@ Two examples from Pan's paper ([arXiv:1606.05884v2](https://arxiv.org/abs/1606.0
 
 A cobordism would have genus 1. Over $\mathbb{F}_2$, $6_1$ has one class of augmentations with linearized homology of dimension 2 in degree -1 and 3 in degree 1. $4_1$ would need a class with the same dimensions and 2 more in degree 0, and it has none.
 
-There is a cobordism from the unknot up to $m(9_{46})$, but none back (proof of Theorem 5.19). This knot is `K9_46` in `links.json`:
+There is a cobordism from the unknot up to $m(9_{46})$, but none back (proof of Theorem 5.19). This knot is `K9_46` in `links.json` and in the web app:
 
 ```python
 >>> unknot = PlatDiagram(2, [])

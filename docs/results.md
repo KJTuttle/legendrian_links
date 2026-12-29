@@ -3,8 +3,13 @@
 [Documentation](README.md)
 
 What the code has been checked against, what came out, and how to run the checks again. The small checks are tests
-in this repository; the full atlas runs took hours and were run with scripts kept outside the repository (each
-section says which). All runs below were made in December 2026.
+in this repository. The full runs over the atlases took hours; their scripts and raw results are not published. All runs
+below were made in December 2026.
+
+**Words on this page.** An augmentation is *m-graded* when it is 0 on every chord whose degree is not divisible by m. So
+m = 0 means Z-graded, m = 2 graded mod 2, and m = 1 ungraded. Names such as G2436 (Petkova and Schwartz) and A0009
+(Chongchitmate and Ng) are our numbers for the diagrams of the two knot atlases. #Aug_m is the number of m-graded
+augmentations, and R^m the m-graded ruling polynomial.
 
 | Check | Size | Result | In the repo |
 |---|---|---|---|
@@ -24,7 +29,7 @@ Run the fast tests with `python -m pytest -n auto` and the slow ones with
 
 The whole Chongchitmate–Ng atlas of two-component Legendrian links (215 diagrams, 56 link types) was read from the
 atlas, converted from grids to plats, and run through the LCH code at nine relative gradings of the two components.
-[atlas_links.md](atlas_links.md) has the details and the findings, including three labelling slips in the atlas.
+[atlas_links.md](atlas_links.md) has the details and the findings, including three labeling slips in the atlas.
 
 - Data: `src/legendrian_links/data/atlas_two_component_links.json`; LCH results:
   `src/legendrian_links/data/atlas_lch_profiles.json`.
@@ -45,12 +50,8 @@ m the atlas lists and every divisor of 2|r|), the LCH DGA (t = −1) graded mod 
 - 434 of 436 rows match, none disagree. Unfinished: 15n41185-1 over Z/3 at m = 0 and m = 2 (the augmentation search
   ran out of 4.5 GB of memory after 1 hour 45 minutes). Its Z/2 counts and linearized homology match.
 
-This run found two bugs, both fixed in pull request 16: `set_aug_data` found no augmentation equations when
-`grading_mod = 1`, and the Groebner time limit could raise `TimeoutError` after the block had finished.
-
 - Tests: `TestLinearizedHomology.test_chongchitmate_ng_atlas` and `TestAugmentations` in
   `tests/test_lch_invariants.py`.
-- Full run: the scripts and results are kept with the project data (`atlas-data/ng-enhanced-2026/`).
 
 ## Petkova–Schwartz atlas
 
@@ -69,8 +70,6 @@ m = 1; G2436 is not one of them.
   the same normalized counts and linearized homology. All 6,014 pairs agree.
 - Tests: `tests/test_petkova_lch.py` checks 11 diagrams, one or two per crossing group, against the full run
   (2 are marked slow).
-- Full run: the scripts and results (one JSON line per diagram and grading) are kept with the project data
-  (`atlas-data/petkova-schwartz-2023/lch-run/`).
 
 ## Augmentation counts against HOMFLY and Kauffman
 
@@ -81,11 +80,10 @@ polynomials from KnotInfo) the counts from the run above agree with the predicti
 
 Petkova–Schwartz's names for 8 to 10 crossing knots are not KnotInfo's, so knots were identified by their Jones
 polynomial. Where two knots share one (10n14 and 10n32 are the mirrors of 10_137 and 10_155), the 2-graded
-augmentation counts tell them apart. Since the m = 1 and m = 2 counts depend only on the knot type, they cannot
-separate two Legendrians of the same type.
+augmentation counts tell them apart. Since the m = 1 and m = 2 counts depend only on the knot type and tb, they
+cannot separate two Legendrian knots with the same type and tb.
 
-- Tests: the HOMFLY and Kauffman comparison is not in the repo (it was run with scripts kept with the project data,
-  `published-examples/homfly-kauffman/`). `TestAugmentations.test_rulings_predict_augmentation_count` in
+- Tests: the HOMFLY and Kauffman comparison is not in the repository. `TestAugmentations.test_rulings_predict_augmentation_count` in
   `tests/test_lch_invariants.py` checks the step behind it, counts against graded rulings, on smaller knots.
 
 ## Published DGAs and examples
@@ -115,8 +113,8 @@ The twist knot family of the paper is our 4-strand plats `[1,2,0,2,0,1,1,0,2] + 
 and A0027 for k = 0, 1). The atlas's other diagrams of the same knots (A0008, A0024) have q^c augmentations only, so
 they are different Legendrians.
 
-The paper-only checks were run with short scripts kept with the project data (`published-examples/`); each types in
-the paper's DGA or plat and compares counts and homology.
+The checks marked "no" were run with short scripts. Each types in the paper's DGA or plat and compares counts and
+homology.
 
 ## Separating Legendrians with the same classical invariants
 
@@ -141,22 +139,22 @@ Equal invariants do not show that two grids are the same Legendrian.
 
 ## Symplectic homology
 
-`compute_symplectic_homology` ([Symplectic homology](symplectic_homology.md)) computes SH of the 4-manifold built by attaching
-2-handles along the link, and with 1-handles. Where X = T*Q, SH_j is H_j(LQ; Q), the homology of the free loop
+`compute_symplectic_homology` ([Symplectic homology](symplectic_homology.md)) computes $SH$ of the 4-manifold built by attaching
+2-handles along the link, and with 1-handles. Where $`X = T^*Q`$, $SH_j$ is $H_j(\mathcal{L}Q; \mathbb{Q})$, the homology of the free loop
 space.
 
 | X | Answer | What the code gives | Test |
 |---|---|---|---|
-| T*S^2 (tb −1 unknot) | 1 in every degree j ≥ 0 | 1, 1, 1, ... | `tests/test_surgery_hochschild.py` |
-| B^4 (stabilized unknot) | 0 | 0 | `tests/test_surgery_hochschild.py` |
-| A_2 Milnor fibre (Hopf link) | 2 in every degree j ≥ 0 (Etgü–Lekili, arXiv:1502.07922, Cor. 42) | 2, 2, 2 in degrees 0 to 2 at caps 6 to 10; 2 in degrees 0 to 6, stable, at cap 30 | `TestValues.test_hopf` and `test_hopf_higher_degrees` (slow, degrees 0 to 4 at cap 20) in `tests/test_surgery_hochschild.py` |
-| T*T^2 (Etgü–Lekili, arXiv:1703.04515, Fig. 9) | 1, 2, 1 in every loop class | 1, 2, 1 in 5 classes at weight 10 to 14 | `TestTStarT2` (slow) in `tests/test_surgery_laurent.py` |
-| T*Σ_2 (Etgü–Lekili §4.1) | contractible loops 1, 4, 1; other classes 1, 1 | contractible loops 1, 4 and the class of u0 1, 1, stable by cap 6; the degree 2 class of contractible loops as an explicit cycle of weight 22 (no degree 2 cycle up to weight 17), and 1, 4, 1 predicted from group homology | `TestConjugacyClasses` in `tests/test_surgery_laurent.py`, `tests/test_one_relator.py` |
+| $`T^*S^2`$ (tb −1 unknot) | 1 in every degree j ≥ 0 | 1, 1, 1, ... | `tests/test_surgery_hochschild.py` |
+| $B^4$ (stabilized unknot) | 0 | 0 | `tests/test_surgery_hochschild.py` |
+| $A_2$ Milnor fiber (Hopf link) | 2 in every degree j ≥ 0 (Etgü–Lekili, arXiv:1502.07922, Cor. 42) | 2, 2, 2 in degrees 0 to 2 at caps 6 to 10; 2 in degrees 0 to 6, stable, at cap 30 | `TestValues.test_hopf` and `test_hopf_higher_degrees` (slow, degrees 0 to 4 at cap 20) in `tests/test_surgery_hochschild.py` |
+| $`T^*T^2`$ (Etgü–Lekili, arXiv:1703.04515, Fig. 9) | 1, 2, 1 in every loop class | 1, 2, 1 in 5 classes at weight 10 to 14 | `TestTStarT2` (slow) in `tests/test_surgery_laurent.py` |
+| $`T^*\Sigma_2`$ (Etgü–Lekili §4.1) | contractible loops 1, 4, 1; other classes 1, 1 | contractible loops 1, 4 and the class of u0 1, 1, stable by cap 6; the degree 2 class of contractible loops as an explicit cycle of weight 22 (no degree 2 cycle up to weight 17), and 1, 4, 1 predicted from group homology | `TestConjugacyClasses` in `tests/test_surgery_laurent.py`, `tests/test_one_relator.py` |
 
-The T*T^2 and T*Σ_2 answers need `handle_model='laurent'`, which turns each 2-strand handle into an invertible
-letter ([how it works, section 11.7](code_explanation/symplectic_homology.md#117-the-laurent-handle-model)). With the default model the contractible-loop SH^0 class of T*T^2
-is born at a weight between 13 and 22, beyond what can be computed. T*Σ_g needs the split by conjugacy class of
-π_1 (section 11.8), since each H_1 class holds infinitely many free homotopy classes of loops.
+The answers for $`T^*T^2`$ and $`T^*\Sigma_2`$ need `handle_model='laurent'`, which turns each 2-strand handle into an invertible
+letter ([how it works, section 11.7](code_explanation/symplectic_homology.md#117-the-laurent-handle-model)). With the default model the class of $`T^*T^2`$ in $SH^0$ and
+contractible loops is born at a weight between 13 and 22, beyond what can be computed. $`T^*\Sigma_g`$ needs the split by conjugacy
+class of $\pi_1$ ([section 11.8](code_explanation/symplectic_homology.md#118-splitting-by-conjugacy-class)), since each class in $H_1$ holds infinitely many free homotopy classes of loops.
 
 To reproduce (the last one takes about 30 seconds):
 ```
@@ -172,4 +170,4 @@ t_star_t2 = PlatDiagram(n_strands=8, num_strands_per_handle=[2, 2], front_crossi
     3, 4, 2, 3, 1, 2, 0, 1, 1, 3, 2, 4, 3, 5, 4, 6, 5, 1, 3, 4, 1, 0, 2, 1, 3, 2, 4, 3, 0, 2, 1])
 print(compute_symplectic_homology(t_star_t2, range(0, 3), 10, window=4, handle_model='laurent', loop_class=(0, 0)).h)
 ```
-The T*Σ_g plat is built by `surface_plat(g)` in `tests/test_surgery_laurent.py`.
+The plat of $`T^*\Sigma_g`$ is built by `surface_plat(g)` in `tests/test_surgery_laurent.py`.

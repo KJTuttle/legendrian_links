@@ -14,7 +14,7 @@ A bare URL (`http://127.0.0.1:5000/`) opens the form, filled in for the trefoil 
 2. **Tick what to compute:** LCH, RSFT (the [PDA](planar_diagram_algebra.md)) or ruling polynomials. Everything else is in the three groups below, which open by themselves when an option in them is in use.
 3. **Press Compute.** If a value cannot be used, the form marks it and says why.
 
-The form fills in the [URL arguments](url_arguments.md), so you can share or bookmark a result by its URL. To read the drawing, see [Describing a link: plat diagrams](describing_links.md#describing-a-link-plat-diagrams).
+The form fills in the [URL arguments](url_arguments.md), so you can share or bookmark a result by its URL. To read the drawing, see [Plat diagrams](describing_links.md#plat-diagrams).
 
 ## Names of links
 
@@ -26,18 +26,27 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 - **Several entries:** a name such as `m(10_132)` or `Whitehead link` lists the links that have it, and you choose.
 - **Mirrors:** a link is never replaced by its mirror. `3_1` has no entry, so it only suggests `m3_1`, labeled as the mirror.
 - **Orientations:** LinkInfo writes one in braces, as in `L9n1{0}`. The names here do not say which orientation a link has, so this only suggests the `L9n1` links and their mirrors.
-- **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`.
+- **`K` names,** such as `K9_46`, come from lch.sage, which does not say which mirror image each one is. So `9_46` only suggests `K9_46`. This one is $m(9_{46})$: its tb is -1, and no Legendrian knot of type $9_{46}$ has a tb above -7.
 
 ## What the results page shows
 
+The numbers in the list are those in the picture.
+
+<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators">
+
+*The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list below.*
+
 - **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that changed when the weight cap was last raised is marked "not stable". One without that mark can still be wrong (see [Conventions and checks](surgery.md#conventions-and-checks)).
 - **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), the address of the result to copy, and the Python code for the same result, which runs with no time limit.
-- **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
 - **Links to the sections** (3), which stay in view. The differentials and the polynomials link to the parts of the documentation that explain them.
-- **Reversed components** (`orientation_flips`) are named under the title and in the lists of saved results.
 - **The drawing** (4): fits the page, or is wrapped into rows when it would be too small to read. The menu changes this, and "Full size" scrolls sideways. "Keep in view" keeps the drawing beside the chords and differentials, when it and the links take at most half the screen. Your browser keeps both choices (in its local storage).
 - **Clickable chords and disks** (5): tap a chord to circle it, or a term over $\mathbb{Z}$ in the LCH differentials to shade its disk.
 - **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
+
+**Good to know:**
+
+- **Copy buttons:** the one beside a main polynomial copies it as the exports write it, such as `2*q + 2`; "Copy as LaTeX" copies the differentials of one DGA.
+- **Reversed components** (`orientation_flips`) are named under the title and in the lists of saved results.
 - **Generators** are sorted by number: the chords and words of chords first, then the 1-handle generators `Cp_i_j_l` by handle `l`, level `p` and strands `i`, `j`. The exports use the same order.
 - **Formulas** are written without `*`, as in 2q + 2 and {1}{2}, with the factors of every word in order. The JSON and CSV exports and Python write `2*q + 2` and `{1}*{2}`.
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
@@ -46,10 +55,6 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 - **Slow computations:** one that takes more than a few seconds shows a "still computing" page, which opens the result when it is ready. You can use the form meanwhile. Stop ends the computation, also for anyone else who waits for the same result. Compare and the page of saved links with the same invariants wait in the same way, and keep what you are typing.
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
-
-<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators">
-
-*The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list above.*
 
 ## Other pages
 
@@ -98,7 +103,7 @@ The search has three rounds with different limits, and the [server limits](web_l
 | — (the atlas's first m(3_1); give the grid) | `grid_x=5,4,3,2,1&grid_o=2,1,5,4,3`, which gives 4 strands with crossings `1,2,0,2,0,2,1` | The same Legendrian knot type as `m3_1`, as a larger plat. |
 | `polyfillable` | `n_strands=6&crossings=3,1,2,2,1,3,3` | A two-component [polyfillable link](https://arxiv.org/abs/1307.7998) (screenshot below). |
 | `poly_double_trefoil` | `n_strands=8&crossings=5,1,1,3,2,4,3,3,2,4,3,1,5,5` | A polyfillable link of a pair of trefoils. |
-| `m10_132_nv` | 6 strands, 22 crossings (below) | A Legendrian m(10_132) with non-vanishing contact homology, from [arXiv:1012.5038](https://arxiv.org/pdf/1012.5038.pdf). The link of a URL that has arguments but no diagram, such as `/?auto_dgas=lch`. |
+| `m10_132_nv` | 6 strands, 22 crossings (below) | A Legendrian m(10_132) with non-vanishing contact homology, from [arXiv:1012.5038](https://arxiv.org/pdf/1012.5038.pdf). It is also the link that you get when a URL has arguments but names no link, such as `/?auto_dgas=lch`. |
 | `m10_132_v` | 8 strands, 19 crossings (below) | A Legendrian m(10_132) with vanishing contact homology, from the same paper. |
 
 <details>

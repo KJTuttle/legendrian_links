@@ -31,10 +31,10 @@ This is the complete list. Every true/false argument is false by default; for ho
 | `auto_dgas` | `lch`, `rsft`, or both (`lch,rsft`, or the argument twice) | Which DGAs to analyze; `rsft` is the PDA. |
 | `lch_signs` | True/false | Compute the LCH DGA over the integers and show its differentials (Python's `set_lch(coeff_mod=0)`; `coeff_mod=0` in a URL is the same). No augmentations: `auto_dgas` and `coeff_mod` are ignored, with a note. `rulings`, `surgery_ch` and `sh` still run. |
 | `lazy_disks` | True/false | Only draw the diagram, without computing disks or DGAs (see [Drawing without computing](web_app.md#drawing-without-computing)). |
-| `spec_poly` | True/false | With `auto_dgas=rsft`, compute the spectral sequence polynomials of bilinearizations, as in [the article](https://arxiv.org/abs/2205.13031). Needs rotation number 0 for every component, or `rsft_h1_coefficients`. |
+| `spec_poly` | True/false | With `auto_dgas=rsft`, compute the [spectral sequence polynomials](linearized_homology.md#poincaré-polynomials-and-spectral-sequences) of the bilinearizations, after Avdek ([arXiv:2205.13031](https://arxiv.org/abs/2205.13031)). Needs rotation number 0 for every component, or `rsft_h1_coefficients`. |
 | `lin_only` | True/false | Compute only linearized Poincaré polynomials, not bilinearized ones: for n augmentations, n complexes instead of n². Much faster with many augmentations. |
 | `rulings` | True/false | Add a table of ruling polynomials (see [Ruling polynomials](rulings.md)). |
-| `surgery_ch` | True/false | Add bounds on the contact homology after Legendrian surgery (see [Surgery contact homology](surgery.md)). |
+| `surgery_ch` | True/false | Add ranks for the contact homology after Legendrian surgery, from words up to a cap (see [Surgery contact homology](surgery.md)). |
 | `sh` | True/false | Add the symplectic homology of the domain after Legendrian surgery (see [Symplectic homology](symplectic_homology.md)). |
 
 ## Augmentation options
@@ -51,7 +51,7 @@ See [Planar diagram algebra](planar_diagram_algebra.md).
 
 | Argument | Value | Meaning |
 |---|---|---|
-| `rsft_algebra` | `commutative` (default), `cyclic` or `tensor` (experimental: $d^2$ can fail; see the [known issue](to_do.md#features)) | The algebra of the `rsft` DGA. |
+| `rsft_algebra` | `commutative` (default), `cyclic` or `tensor` (experimental: $d^2$ can fail; see the [known issue](to_do.md#known-issues)) | The algebra of the `rsft` DGA. |
 | `rsft_h1_coefficients` | True/false | Coefficients in $\mathbb{Z}/2[H_1]$, one `T_j` per component. |
 | `rsft_partition` | Blocks separated by `\|`, components within a block by commas, e.g. `0,1\|2` | A partition of the components. Default: every component in its own block. |
 

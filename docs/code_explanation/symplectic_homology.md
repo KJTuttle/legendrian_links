@@ -24,7 +24,7 @@ messages:
 
 The 4-manifold $`X`$ of [section 11.1](surgery.md#111-the-mathematics), made by attaching 2-handles to $`B^4`$ along the link, is a Weinstein manifold
 with boundary $`Y`$. Bourgeois, Ekholm and Eliashberg (Theorem 5.6 and Corollary 5.7, as $`B^4`$ is subcritical)
-show that the symplectic homology of $`X`$ is their $`LH^{\mathrm{Ho}}(\Lambda)`$ (sections 4.4 and 4.5), a small
+state, with sketched proofs ([section 11.1](surgery.md#111-the-mathematics)), that the symplectic homology of $`X`$ is their $`LH^{\mathrm{Ho}}(\Lambda)`$ (sections 4.4 and 4.5), a small
 complex for the Hochschild homology of the LCH DGA $`\mathcal{A}`$, taken over the ring
 $`R = \mathbb{Q}^{\#\text{components}}`$ of idempotents:
 
@@ -36,7 +36,9 @@ Since $`SH(B^4) = 0`$, there is no connecting map to leave out. So unlike [secti
 truncation by action weight. `compute_symplectic_homology(source, degrees, max_weight, window)` computes them, and
 `HochschildComplex` (in `surgery/hochschild.py`) is the complex it uses.
 
-**The complex.** The code uses the small model of $`HH`$ that comes from the resolution
+### The complex
+
+The code uses the small model of $`HH`$ that comes from the resolution
 
 ```math
 0 \to \mathcal{A} \otimes_R V \otimes_R \mathcal{A} \to \mathcal{A} \otimes_R \mathcal{A} \to \mathcal{A} \to 0,
@@ -75,25 +77,16 @@ $`\mathrm{bottom}(c_i) = \mathrm{top}(c_{i+1})`$ and $`\mathrm{bottom}(c_l) = \m
 at $`\mathrm{top}(c_1)`$, and the empty word goes to the idempotent of that component. A constant term of
 $`\partial c`$ gives nothing in the middle sum.
 
-- **Signs.** This is Bourgeois, Ekholm and Eliashberg's differential (4-2) to (4-5) (arXiv v4, section 4.4, page 35)
-  with two misprints corrected. Their (4-5) reads
-  $`d_{M}(\widehat{c_1} c_2 \cdots c_l) = \check{c}_1 c_2 \cdots c_l - c_1 \cdots \check{c}_l`$, with the second check
-  on the last letter. It belongs on the second letter: the Hochschild boundary of a marked $`c`$ followed by $`u`$ is
-  $`cu`$ minus $`uc`$ up to sign, and $`uc`$ starts at the second letter of $`cu`$. Their (4-4),
-  $`\widehat{d}(\widehat{c} w') = S(dc)\, w' + (-1)^{\vert c \vert + 1} \widehat{c}\, (dw')`$, needs the opposite sign
-  on the $`S`$ term. As printed they give $`\partial^2 \neq 0`$ for every choice of the signs of the three blocks of
-  (4-2), for either word order, and for either sign of the rotation of a hatted word (on the trefoil, for example, at
-  $`\widehat{a_1} a_4`$). This is not a difference of conventions. Their own Appendix D agrees with the correction: its
-  (D-6), the dual of $`d_M`$, puts the last letter first, which is the transpose of the corrected $`d_M`$. With both
-  corrections, and with a hatted letter counted in degree $`\vert c \vert + 1`$ when a word is rotated (the paper does
-  not say), the result is this differential up to the sign of $`d_M`$ (checked on every element of the trefoil's complex
-  up to weight 7). `HochschildComplex.check_d_squared` checks the signs used, and the tests compare the complex with the
+- **Signs.** This is Bourgeois, Ekholm and Eliashberg's differential (4-2) to (4-5) with two misprints corrected (*The two
+  misprints* below). `HochschildComplex.check_d_squared` checks the signs used, and the tests compare the complex with the
   normalized bar complex degree by degree.
 - **Truncation.** The rotation term keeps the action weight and every other term lowers it. So the elements of weight
   at most $`W`$ again span a subcomplex $`F_W`$, and the persistence ranks and stability of [section 11.2](surgery.md#112-why-the-code-needs-action-weights) apply
   unchanged.
 
-**Degrees.** $`LH^{\mathrm{Ho}}_j`$ is $`SH^{2 - j}(X)`$ in the cohomological convention of Seidel and of Etgü and
+### Degrees
+
+$`LH^{\mathrm{Ho}}_j`$ is $`SH^{2 - j}(X)`$ in the cohomological convention of Seidel and of Etgü and
 Lekili.
 
 - The unit of $`SH`$ is in $`j = 2`$.
@@ -101,7 +94,9 @@ Lekili.
   of the free loop space.
 - The table prints both $`j`$ (column `j`) and $`2 - j`$ (column `SH^`).
 
-**The unknot by hand.** The standard unknot has one generator $`c = \{1\}`$ of degree 1 with $`\partial c = 0`$ at
+### The unknot by hand
+
+The standard unknot has one generator $`c = \{1\}`$ of degree 1 with $`\partial c = 0`$ at
 $`t = -1`$, so the basis up to weight 3 is:
 
 ```pycon
@@ -146,7 +141,8 @@ the rank differs from its value one window lower (weight 4 to 8) in degrees 5; t
 Degree 5 is not marked stable: its class is $`c^5`$, of weight 5, which is not yet in $`F_4`$, so the rank one window
 lower is 0.
 
-**Other checks.**
+### Other checks
+
 
 - The twice stabilized unknot gives 0 in every degree, as its certificate in [section 11.5](surgery.md#115-proofs-of-vanishing-and-growth-rates) predicts.
 - The Hopf link, whose surgery is the $`A_2`$ Milnor fiber, gives ranks 2, 2, 2 in degrees $`j = 0, 1, 2`$, as Etgü
@@ -157,7 +153,9 @@ lower is 0.
   With `basis='classes'` (below), degrees 0 to 6 take 2 minutes and 120 MB at cap 30 with window 6, and degrees 0 to 8
   are all 2 and stable at cap 32 with window 2 (48 seconds, 100 MB).
 
-**Removed components.** `compute_symplectic_homology` first looks for acyclicity certificates of small weight, in the DGA
+### Removed components
+
+`compute_symplectic_homology` first looks for acyclicity certificates of small weight, in the DGA
 and in the smaller one that `cancel` gives, and removes the components that have one ([section 11.5](surgery.md#115-proofs-of-vanishing-and-growth-rates)). It repeats this until no certificate is found, since removing one component
 can make another's certificate lighter. The result names the removed components. For example, let one component pass
 twice through a 1-handle, beside a standard unknot. Only the first has a certificate, and without it the ranks are those
@@ -180,7 +178,9 @@ The ranks of the components that are left are still truncated, so stable is stil
 Laurent model (section 11.7), nothing is removed when `loop_class` or `conjugacy_class` is given, unless every component
 is, because the classes are those of the whole link. A warning then names the components that have a certificate.
 
-**Proven zeros.** When every component is removed, $`\mathcal{A}`$ is acyclic and $`HH(\mathcal{A}) = 0`$. Then
+### Proven zeros
+
+When every component is removed, $`\mathcal{A}`$ is acyclic and $`HH(\mathcal{A}) = 0`$. Then
 `compute_symplectic_homology` reports 0 as proven without computing ranks. This holds for every window: with `window=0` it returns 0, and not
 $`\dim H_j(F_W)`$ for the weight cap $`W`$. One component that passes twice through a 1-handle shows why this helps.
 With the certificates switched off, its ranks at cap 8 and window 2 look stable at 1:
@@ -202,6 +202,22 @@ every rank is 0, proven and not truncated: the DGA is acyclic, since each empty 
 
 By hand: $`\partial \{1\} = c^0`$, $`\partial c^1_{00} = 1 + c^0 c^1_{10}`$ and $`\partial c^1_{10} = 0`$, so
 $`\partial(c^1_{00} - \{1\} c^1_{10}) = 1`$.
+
+### The two misprints
+
+The differential above is Bourgeois, Ekholm and Eliashberg's (4-2) to (4-5) (arXiv v4, section 4.4, page 35) with two
+misprints corrected. Their (4-5) reads
+$`d_{M}(\widehat{c_1} c_2 \cdots c_l) = \check{c}_1 c_2 \cdots c_l - c_1 \cdots \check{c}_l`$, with the second check
+on the last letter. It belongs on the second letter: the Hochschild boundary of a marked $`c`$ followed by $`u`$ is
+$`cu`$ minus $`uc`$ up to sign, and $`uc`$ starts at the second letter of $`cu`$. Their (4-4),
+$`\widehat{d}(\widehat{c} w') = S(dc)\, w' + (-1)^{\vert c \vert + 1} \widehat{c}\, (dw')`$, needs the opposite sign
+on the $`S`$ term. As printed they give $`\partial^2 \neq 0`$ for every choice of the signs of the three blocks of
+(4-2), for either word order, and for either sign of the rotation of a hatted word (on the trefoil, for example, at
+$`\widehat{a_1} a_4`$). This is not a difference of conventions. Their own Appendix D agrees with the correction: its
+(D-6), the dual of $`d_M`$, puts the last letter first, which is the transpose of the corrected $`d_M`$. With both
+corrections, and with a hatted letter counted in degree $`\vert c \vert + 1`$ when a word is rotated (the paper does
+not say), the result is this differential up to the sign of $`d_M`$ (checked on every element of the trefoil's complex
+up to weight 7).
 
 ### Symplectic homology with 1-handles
 
@@ -245,6 +261,9 @@ From the command line, the surgery script (`legendrian-surgery`, [section 12.1](
 `--sh`, and takes the strands through each 1-handle with `--strands-per-handle`.
 
 ### A smaller complex: one cell for each rotation class
+
+The number of words grows exponentially with the weight cap, so a smaller complex reaches higher caps. For the Hopf link at
+cap 28 this one has 17 times fewer elements and takes 7.5 seconds instead of 58 (*Times* below).
 
 `HochschildComplex` has a checked and a hatted element for every rotation of a closed word. Over $`\mathbb{Q}`$ one of
 each for every rotation *class* is enough. This is `RotationComplex` (`surgery/rotation_complex.py`), and
@@ -520,7 +539,7 @@ class is the product of its labels, up to conjugacy, and the word of each whole 
   labeled by a *piece*, a common subword of two relators, or of one relator in two places. There are three cases:
   - *The boundaries touch.* Then cyclic permutations of the words are equal in the group, and no conjugator is needed.
   - *Some region has an edge on both boundaries.* Then every region does (Theorem V.5.5), so the diagram is one layer
-    thick, and an edge between two neighbours conjugates cyclic permutations of the words by a piece.
+    thick, and an edge between two neighbors conjugates cyclic permutations of the words by a piece.
   - *No region has an edge on both.* Then every region has exactly four edges inside, and every inner vertex has degree
     3 (Theorem V.5.3, as quoted by Logan, Theorem 6.4). So the diagram is two layers thick, with one ring of regions
     along each boundary. The curve between the rings is a third word. It is conjugate to the first word across one ring

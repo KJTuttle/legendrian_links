@@ -1,10 +1,12 @@
 # Legendrian links
 
-Compute invariants of Legendrian links from their plat diagrams: Legendrian contact homology (LCH), Avdek's planar diagram algebra (PDA), their augmentations and (bi)linearized homology, ruling polynomials, and the contact and symplectic homology of the 4-manifold obtained by Legendrian surgery on the link. Use it from a web application (no coding needed) or from Python.
+Compute invariants of Legendrian links from their plat diagrams: Legendrian contact homology (LCH), Avdek's planar diagram algebra (PDA), their augmentations and (bi)linearized homology, and ruling polynomials. For Legendrian surgery on the link, the program also estimates the contact homology of the new contact 3-manifold and the symplectic homology of the 4-manifold that it bounds.
 
-This project is a fork of Russell Avdek's legendrian_links, extended to Legendrian links in #^k(S^1×S^2). Many thanks to Russell for making the original code available.
+The program is for researchers and students in contact topology. You give a Legendrian link as a plat (a front with all its left cusps at the left edge and all its right cusps at the right edge) or as a grid diagram. You get its invariants, or a comparison with a second link. Use it from a web application (no coding needed) or from Python.
 
-> **Status:** under active development. If you have pickles or results from before December 2026, read [Changes that affect old results](docs/changes.md).
+This project is a fork of Russell Avdek's legendrian_links, extended to Legendrian links in $`\#^k(S^1\times S^2)`$. Many thanks to Russell for making the original code available.
+
+> **Status:** under active development. If you have pickles or results from before December 28, 2026, read [Changes that affect old results](docs/changes.md).
 
 > **No warranty:** the software is provided "as is", without warranty of any kind (see the [license](LICENSE)). The authors do not claim that its results are correct, so check any result you rely on.
 
@@ -33,15 +35,17 @@ The [documentation](docs/README.md#what-it-computes) has the full table, with th
 
 ### Installation
 
-The code is a Python package, `legendrian_links`, and needs Python 3.12 or later. From the root of the project:
+The code is a Python package, `legendrian_links`, and needs Python 3.12 or later. Get the code and install it in a virtual environment:
 
 ```console
+$ git clone https://github.com/KJTuttle/legendrian_links.git
+$ cd legendrian_links
 $ python3 -m venv .venv
 $ source .venv/bin/activate
-$ python -m pip install -e ".[dev]"
+$ python -m pip install -e .
 ```
 
-The `-e` flag installs the package in editable mode, so code changes take effect without reinstalling.
+On Windows, use `py -m venv .venv` for the third line and `.venv\Scripts\activate` for the fourth. The `-e` flag installs the package in editable mode, so code changes take effect without reinstalling. To run the tests as well, install `".[dev]"` in place of `.` (see [Development](docs/development.md)).
 
 ### Run the web server
 
@@ -69,6 +73,8 @@ You can also run `python -m legendrian_links.web.app`. Open the URL that appears
 >>> trefoil.ruling_polynomial()    # {power of z: number of rulings}
 {0: 2, 2: 1}
 ```
+
+So the trefoil has 5 augmentations over $\mathbb{Z}/2$, all with the linearized Poincaré polynomial $q + 2$.
 
 A link is given by the number of strands of a plat and the positions of its crossings, or by a grid diagram: see [Describing a link](docs/describing_links.md).
 

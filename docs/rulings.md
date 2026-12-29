@@ -2,7 +2,9 @@
 
 [Documentation](README.md) · See also: [Augmentations](augmentations.md) · [Example](examples.md#3-how-do-rulings-count-augmentations) · [How it works](code_explanation/augmentations.md#64-rulings-counting-augmentations-without-solving)
 
-`ruling_polynomial(rho)` gives the rho-graded ruling polynomial as `{power of z: number of rulings}`, with exponent #switches - #right cusps + #components (Chekanov–Pushkar and Ng's atlas, for knots):
+A **normal ruling** pairs the strands of a front at each place between the crossings. Each pair bounds a disk, called an *eye*, that runs from a left cusp to a right cusp. At some crossings, the *switches*, the two strands of the crossing do not pass through each other but turn back, so that they bound two different eyes there. The word "normal" stands for a rule on how these two eyes may lie: one inside the other or beside each other, but not interleaved. Rulings are read off the front, without any holomorphic disks. Counted by their number of switches, they give a polynomial that is an invariant of the Legendrian knot. In a **rho-graded** ruling every switch is at a crossing whose degree is divisible by rho, so for `rho=0` the degree is 0 and for `rho=1` there is no condition.
+
+`ruling_polynomial(rho)` gives the rho-graded ruling polynomial as `{power of z: number of rulings}`. A ruling counts as z to the power #switches - #right cusps + #components, as in Chekanov and Pushkar's work and, for knots, in Ng's atlas. (Ng, Rutherford, Shende and Sivek leave out the number of components, so for a knot their polynomial is this one divided by z.)
 
 ```pycon
 >>> import legendrian_links as ll
@@ -38,7 +40,7 @@
 >>> path = save_rulings('trefoil.html', trefoil, rho=0)
 ```
 
-The page shows one ruling at a time on the front. Each eye has its own colour, and the switches are circled. A table says for each crossing what happens there, and why there can or cannot be a switch. The file works without a network. If it is there already, `save_rulings` raises `FileExistsError`, unless you set `overwrite=True`.
+The page shows one ruling at a time on the front. Each eye has its own color, and the switches are circled. A table says for each crossing what happens there, and why there can or cannot be a switch. The file works without a network. If it is there already, `save_rulings` raises `FileExistsError`, unless you set `overwrite=True`.
 
 - **The limit.** Both functions list at most `max_rulings` rulings (default 100). If there are more, you get the first ones, and `found.number` is still the number of all rulings. The page says how many it shows out of how many. At the first crossing where two rulings differ, the one with a switch there comes first.
 - **Large fronts.** `max_pairings` (default 100,000) limits the pairings of the strands that a sweep of the front keeps. Beyond it you get a `SweepLimitError`, and no list.

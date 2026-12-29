@@ -20,7 +20,7 @@ The same step, with the grids drawn as Legendrian fronts:
 
 ## Two knots that differ
 
-This knot of type $9_{42}$ and its Legendrian mirror have the same tb, rotation number and ruling polynomials. Moves lead to two further grids, A and B, and a theorem of Dynnikov and Shastin then shows that the knots are different. The theorem needs the symmetry group of the knot to be trivial, which is known for $9_{42}$.
+This knot of type $9_{42}$ and its Legendrian mirror have the same tb, rotation number and ruling polynomials. Moves lead to two further grids, A and B, and a theorem of Dynnikov and Shastin then shows that the knots are different. The theorem needs one fact about the topological knot: up to isotopy, no symmetry except the identity keeps the orientations of both $S^3$ and the knot. This is known for $9_{42}$.
 
 ![The plan of the page: 31 steps from the first grid to A, 46 steps from the second grid to B, and 12 steps from A to B that keep a third knot](in_action/different_knots.png)
 

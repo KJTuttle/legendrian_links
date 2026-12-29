@@ -32,13 +32,7 @@ conventions and its conventions for the base point variable `t`.
 **How each step is laid out.** Every step opens with three lines: **Runs** (the function and its file),
 **Input** and **Output**. Then it explains the method, runs it on the trefoil, and checks the result.
 
-**Setting up.** From the root of the repository (Python 3.12 or later):
-
-```
-$ python3 -m venv .venv
-$ source .venv/bin/activate
-$ python -m pip install -e ".[dev]"
-```
+**Setting up.** Install the program as in the [Quick start](../README.md#installation).
 
 To check every output in this walkthrough, run it as a doctest:
 `python -m doctest -o NORMALIZE_WHITESPACE docs/trefoil_walkthrough.md`.
@@ -239,10 +233,12 @@ In each column the code looks for two adjacent segments that swap heights. For e
   upper end of the Reeb chord (larger *z*), drawn as the over-strand. This holds at every crossing, whether it
   comes from the front or from a right cusp. This is how Ng's resolution resolves a crossing: the strand with the
   smaller slope in the front becomes the over-strand (NRSSZ, [arXiv:1502.04939](https://arxiv.org/abs/1502.04939),
-  section 2.2.2; Etnyre and Ng's Figure 3 shows the loop of a right cusp the same way). The reason: the two strands
-  have equal *z* at the front crossing, or at the tip of the loop, just beside the Reeb chord, and since
-  $`dz = y\,dx`$, between there and the chord the strand that goes down gains more *z* when moving right (or loses
-  less when moving left), so it has the larger *z* at the chord.
+  section 2.2.2; Etnyre and Ng's Figure 3 shows the loop of a right cusp the same way). Here is the
+  reason. At the front crossing, or at the tip of the loop, the two strands have the same *z*. The Reeb chord lies a
+  little to one side of that point. Look at the strand that goes down, and remember that $`dz = y\,dx`$. If
+  the chord is to the right of that point, this strand has the larger *y* in between, so it gains more *z*. If the chord
+  is to the left, it has the smaller *y* in between, so it loses less *z* on the way there. In both cases it has the
+  larger *z* at the chord.
 * **`sign`**: `+1` when the two strands point the same way and `-1` otherwise. This is the **crossing sign**,
   used for the writhe.
 
@@ -450,10 +446,10 @@ Ng. In terms of the code's row index `y`, which grows downwards, it is clockwise
 
 ```
 
-![Ten copies of the resolved trefoil, one for each disk of pd.disks, each with the disk shaded in its family's colour (one colour for disks 0–2, one for 3–5, one for 8–9, grey for 6–7) and its corners marked + (positive) or − (negative). Titles: Disk 0: {4} → {3}; Disk 1: {4} → {1}; Disk 2: {4} → {1}{2}{3}; Disk 3: {5} → {3}; Disk 4: {5} → {1}; Disk 5: {5} → {3}{2}{1}; Disk 6: positive corners {1}{2}, not in LCH; Disk 7: positive corners {2}{3}, not in LCH; Disk 8: {4} → 1; Disk 9: {5} → 1](figures/trefoil_all_disks.svg)
+![Ten copies of the resolved trefoil, one for each disk of pd.disks, each with the disk shaded in its family's color (one color for disks 0–2, one for 3–5, one for 8–9, grey for 6–7) and its corners marked + (positive) or − (negative). Titles: Disk 0: {4} → {3}; Disk 1: {4} → {1}; Disk 2: {4} → {1}{2}{3}; Disk 3: {5} → {3}; Disk 4: {5} → {1}; Disk 5: {5} → {3}{2}{1}; Disk 6: positive corners {1}{2}, not in LCH; Disk 7: positive corners {2}{3}, not in LCH; Disk 8: {4} → 1; Disk 9: {5} → 1](figures/trefoil_all_disks.svg)
 
 *The 10 disks, numbered as printed above. Each title reads "positive corner → negative corners,
-counterclockwise"; a disk with no negative corner gives `1`. The colours mark the four families in the table
+counterclockwise"; a disk with no negative corner gives `1`. The colors mark the four families in the table
 below, with the two disks that LCH does not count in grey.*
 
 `Disk.is_lch` is `True` when the disk has exactly one positive corner. LCH counts those 8 disks. They fall into
