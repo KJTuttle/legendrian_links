@@ -355,7 +355,10 @@ class TestStore(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_disabled_store(self):
-        for store in (ResultStore(None), ResultStore('/proc/no/such/folder/results.sqlite3')):
+        # No system can make a folder inside a file
+        file = self.path.with_name('file')
+        file.write_text('not a folder', encoding='utf-8')
+        for store in (ResultStore(None), ResultStore(file / 'no' / 'such' / 'folder' / 'results.sqlite3')):
             self.assertFalse(store.enabled)
             self.put(store, 'k', 'm3_1')
             self.assertIsNone(store.get('k'))
