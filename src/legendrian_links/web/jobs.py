@@ -10,6 +10,7 @@ In a browser (the page built from browser/) there are no threads or child proces
 limits, and submit returns when it is done. The page's Stop button ends it."""
 from __future__ import annotations
 
+import itertools
 import multiprocessing
 import os
 import signal
@@ -211,9 +212,11 @@ def run_with_timeout[T, R](func: Callable[[T], R], arg: T, timeout: float, memor
 @dataclass
 class Job:
     """One request computing in the background. state is 'queued', 'running' or 'done'; when done, result holds what
-    the computation returned, or error the exception that stopped it. stop is set when the user stops it."""
+    the computation returned, or error the exception that stopped it. stop is set when the user stops it. number counts
+    the jobs in the order they were made; the clock cannot tell that order, since on Windows it can stand still for
+    15 milliseconds."""
     key: str
-    submitted: float = field(default_factory=time.time)
+    number: int = field(default_factory=itertools.count().__next__)
     started: float | None = None
     finished: float | None = None
     state: str = 'queued'
@@ -297,7 +300,7 @@ class JobRunner:
         running)."""
         with self._lock:
             return sum(1 for other in self._jobs.values()
-                       if other.state == 'queued' and other.submitted < job.submitted)
+                       if other.state == 'queued' and other.number < job.number)
 
     def _forget_old(self) -> None:
         """Drop jobs that finished more than FINISHED_JOB_SECONDS ago, or STOPPED_JOB_SECONDS if they were stopped.

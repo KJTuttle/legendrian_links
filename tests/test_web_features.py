@@ -112,6 +112,8 @@ class TestJobs(unittest.TestCase):
     def test_jobs_wait_their_turn(self):
         runner = jobs.JobRunner(1)
         first = runner.submit('a', time.sleep, 0.5, 0, 0)
+        while first.state != 'running':
+            time.sleep(0.01)
         second = runner.submit('b', time.sleep, 0, 0, 0)
         third = runner.submit('c', time.sleep, 0, 0, 0)
         time.sleep(0.1)
