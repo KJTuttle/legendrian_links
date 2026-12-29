@@ -69,6 +69,11 @@ def use_cpu_past_the_limit(seconds):
             pass
 
 
+def allocate(n_bytes):
+    """Allocate this many bytes, and return only how many, since sending them back would take more memory."""
+    return len(bytearray(n_bytes))
+
+
 def fail_like_a_refused_allocation(_):
     """What CPython can raise when an allocation fails inside C code under a memory limit."""
     raise SystemError('error return without exception set')
@@ -104,6 +109,19 @@ class TestJobs(unittest.TestCase):
         # A refused allocation can also show up as a SystemError
         with self.assertRaises(jobs.ComputationOutOfMemory):
             jobs.run_with_timeout(fail_like_a_refused_allocation, None, 60, memory_mb=400)
+
+    def test_memory_limit_leaves_out_what_the_process_holds(self):
+        # A child process holds more than 50 MB before it computes anything, on any number of CPUs
+        self.assertEqual(jobs.run_with_timeout(allocate, 20 * MB, 60, memory_mb=50), 20 * MB)
+        with self.assertRaises(jobs.ComputationOutOfMemory):
+            jobs.run_with_timeout(allocate, 60 * MB, 60, memory_mb=50)
+
+    def test_data_segment_that_cannot_be_read(self):
+        for status in ({'side_effect': FileNotFoundError}, {'return_value': b'Name:\tpython\nVmRSS:\t   80 kB\n'}):
+            with self.subTest(status=status), mock.patch.object(Path, 'read_bytes', **status):
+                self.assertEqual(jobs.data_segment_bytes(), 0)
+        with mock.patch.object(Path, 'read_bytes', return_value=b'Name:\tpython\nVmData:\t   80 kB\n'):
+            self.assertEqual(jobs.data_segment_bytes(), 80 * 1024)
 
     def test_same_key_joins_the_running_job(self):
         runner = jobs.JobRunner(2)
