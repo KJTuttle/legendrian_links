@@ -178,6 +178,8 @@ section > .aside { margin: 0.2rem 0 0.5rem; }
 table.numbers td, table.numbers th { text-align: center; vertical-align: middle; padding: 0.3rem 0.45rem; white-space: nowrap; }
 /* The labels of the rows stay in view when a wide table scrolls sideways */
 table.numbers tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); }
+/* The headers and long polynomials wrap, so that the three columns fit on a phone */
+table.class-counts :is(th, td.formula) { white-space: normal; }
 table.differentials .formula { overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   /* The disks of a generator go below its row, where they need no scrolling sideways */
