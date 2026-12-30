@@ -89,7 +89,8 @@ MAX_ENUMERATION = 2 ** 16
 
 
 class TooManyElements(ValueError):
-    """Raised when a count or a search would list more than MAX_ENUMERATION elements."""
+    """Raised when a count or a search would list more than MAX_ENUMERATION elements, and by
+    aug_invariants.distinguishing_value when a knot has more classes than its max_classes."""
 
 Word = tuple[int, ...]
 Vector = dict[int, int]     # {basis index: nonzero coefficient mod p}
