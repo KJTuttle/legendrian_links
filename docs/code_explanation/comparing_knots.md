@@ -244,9 +244,13 @@ page asks `compare_legendrian_knots` by the rules of `web/moves.py`:
   with `max_grids=20_000`, and `find_steps=0` with `max_grids=100_000`. The first `'same'` ends the search.
 - *Same.* One try gave `'same'` (DS, Theorem 4.1), and `check_certificate` accepts its moves. If it does not, this is an
   error and no answer. The page says in which orientation the knots are the same.
-- *Different.* There are two reasons (`moves.Difference`), and then no try is made.
+- *Different.* There are four reasons (`moves.Difference`), and then no try is made.
   - tb or $`|\mathrm{rot}|`$ differ.
   - The [Alexander polynomials](#the-alexander-polynomial) differ. The argument is below.
+  - One knot has augmentations over $`\mathbb{F}_2`$ and the other has none.
+  - Both have augmentations, and `aug_invariants.distinguishing_value` finds a
+    [difference between their categories](augmentation_category.md#telling-two-knots-apart) $`\mathcal{A}ug_+`$ over
+    $`\mathbb{F}_2`$. The argument for the last two is below too.
 - *Undecided.* Everything else. The page gives the first of these reasons that some try had: `SYMMETRY_NOT_STATED`,
   `LIMIT_REACHED`, `NO_LINK`. As above, this shows nothing about the knots.
 
@@ -256,6 +260,28 @@ symmetric. Reversing the knot turns $`V`$ into $`V^T`$, and the mirror image has
 polynomial (Ozsváth, Stipsicz and Szabó, Theorem 2.4.1, Lemma 2.4.3 and Exercise 2.4.4(b)). A Legendrian isotopy is a
 smooth isotopy. So if the polynomials differ, the knots are different in both orientations. Equal polynomials show
 nothing, and neither does a polynomial that was not computed. In both cases the search goes on.
+
+*Why augmentations are enough.* If two knots are Legendrian isotopic, their categories $`\mathcal{A}ug_+`$ are
+$`A_\infty`$ equivalent (Ng, Rutherford, Shende, Sivek and Zaslow,
+[arXiv:1502.04939v3](https://arxiv.org/abs/1502.04939v3), Theorem 4.20). The objects of the category are the
+augmentations. So if two knots are isotopic, both have augmentations or neither has, and `distinguishing_value` gives
+`None`. The number of augmentations depends on the diagram. Only whether it is 0 counts.
+
+- *Gradings.* The augmentations are graded over $`\mathbb{Z}`$, which needs rotation number 0. For other knots this test
+  is left out.
+- *Orientations.* The page compares knots without their orientations, and `distinguishing_value` compares oriented ones.
+  So the answer is `'different'` only if the test tells the first knot from the second one in every orientation that
+  would be tried. With rotation number 0 these are both.
+- *Options.* The test builds the plats without the options of the request (`moves.plain_knot`), because `aug_fill_na`
+  leaves out augmentations.
+- *Order.* `aug_sweep.plat_count` counts the augmentations without the DGA. If one count is 0 and the other is not, this
+  decides. If both are 0, there is nothing to compare. Otherwise `distinguishing_value` is called.
+- *Limits.* The test gives up, without an answer, over `MAX_COUNT_MATRICES` matrices in the count, `MAX_AUGMENTATIONS`
+  augmentations, `MAX_LCH_TERMS` terms held at once while the differential is built or `MAX_CLASSES` isomorphism
+  classes, or if a rank profile would list too many elements. If it reaches a limit in one orientation, a difference
+  in the other one is not used. The [numbers](../web_limits.md#the-test-by-augmentations) are in `web/moves.py`.
+
+If the test finds nothing, this shows nothing about the knots, and the search goes on.
 
 The page never uses rule 3. Theorem 4.2 needs a knot whose symmetry group is trivial, and nothing in the web app can know
 that. So `trivial_symmetry` is not set. If a try finds grids $`A`$ and $`B`$ as in rule 3, the pair stays undecided with

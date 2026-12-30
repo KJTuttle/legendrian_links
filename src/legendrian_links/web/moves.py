@@ -71,7 +71,7 @@ MAX_COUNT_MATRICES = 65_536
 # The most augmentations of a knot for distinguishing_value. If one knot has none and the other has some, no number of
 # them is too large, since distinguishing_value is not needed
 MAX_AUGMENTATIONS = 1_000
-# The most terms of the LCH differential (max_terms of PlatDiagram.set_lch)
+# The most terms held at once while the LCH differential is built (max_terms of PlatDiagram.set_lch)
 MAX_LCH_TERMS = 10_000
 # The most isomorphism classes of augmentations of a knot (max_classes of distinguishing_value)
 MAX_CLASSES = 50

@@ -75,7 +75,7 @@ The numbers in the list are those in the picture.
 | `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. JSON and CSV also hold the warnings of the page: which ranks are not stable, a $d^2$ that is not 0, and why something was not computed. The LaTeX opens with a comment that credits this project. |
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). It reads the 200 most recently used ones with the same tb and absolute value of rot, and says so when there are more. |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
-| `/moves` | Looks for moves that show that two knots are the same Legendrian knot (see [Comparing links](#comparing-links)). Takes `a` and `b`, as `/compare` does. |
+| `/moves` | Looks for moves that show that two knots are the same Legendrian knot, or for a reason why they are different (see [Comparing links](#comparing-links)). Takes `a` and `b`, as `/compare` does. |
 | `/steps`, `/export.steps` | The moves that `/moves` found, step by step, as a page or as a file. Without such moves they lead to `/moves`. |
 | `/rulings`, `/export.rulings` | The normal rulings on the front, one at a time, as a page or as a file (see [Listing the rulings](rulings.md#listing-the-rulings)). Needs `rulings=true` and one number in `ruling_rho`. |
 | `/linearized`, `/export.linearized` | The linearized homology of LCH over $\mathbb{F}_p$, step by step, as a page or as a file (see [Seeing the linearized homology](linearized_homology.md#seeing-the-linearized-homology)). p is `coeff_mod`, or 2 without it. |
@@ -113,12 +113,16 @@ The numbers in the list are those in the picture.
 **Looking for moves.** If no invariant tells two knots apart, the page links to `/moves`. It looks for moves between the grids of the two knots, as `compare_legendrian_knots` does (see [Comparing Legendrian knots by their grids](comparing_knots.md)). This is for knots without 1-handles. There are three answers:
 
 - **The same.** The program found moves and checked each one. The page links to the steps.
-- **Different.** There are two reasons, and neither needs a search:
+- **Different.** There are four reasons, and none of them needs a search for moves:
   - tb or |rot| differ.
   - The Alexander polynomials differ. Then the knots are different even as smooth knots, and the page gives both polynomials.
+  - One knot has augmentations over $`\mathbb{Z}/2`$, and the other has none.
+  - Both have augmentations, and their augmentation categories over $`\mathbb{Z}/2`$ differ. The page gives two numbers: how many isomorphism classes of augmentations of each knot have one and the same pattern of dimensions, or of products, of the cohomology of $`\mathrm{Hom}_+`$ (see [Telling two knots apart](code_explanation/augmentation_category.md#telling-two-knots-apart)).
 - **Undecided.** The search found no moves. This says nothing about the knots: they can be the same or different. This also happens for two diagrams of one knot, above all for larger diagrams. The page gives Python code for a larger search.
 
-`/compare` leaves out orientations, but the moves keep them. So the second knot is tried as it is drawn and with its orientation reversed, whenever tb and rot then agree with those of the first knot. The page says which of the two worked.
+The last two reasons need rotation number 0, and [diagrams that are not too large](web_limits.md#the-test-by-augmentations). They are about the Legendrian knots, and the smooth knots can be the same. The last one can tell some knots from their Legendrian mirrors, which `/compare` cannot do. The Legendrian mirror is the front reflected top to bottom. If no reason is found, this shows nothing, and the search for moves begins.
+
+`/compare` leaves out orientations, but the moves keep them. So the second knot is tried as it is drawn and with its orientation reversed, whenever tb and rot then agree with those of the first knot. The page says which of the two worked. The augmentations count as a reason only if they tell the first knot from the second one in both orientations.
 
 The search has three rounds with different limits, and the [server limits](web_limits.md#server-limits) hold for it too. If it is stopped or reaches the time or memory limit, the page says so, and this shows nothing about the knots.
 

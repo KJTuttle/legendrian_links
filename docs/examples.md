@@ -68,11 +68,11 @@ This is a knot of type $9_{42}$ and the same knot with its orientation reversed.
 - `grid_x=8,4,3,2,5,7,6,1&grid_o=2,1,7,6,8,4,3,5`
 - `grid_x=2,1,7,6,8,4,3,5&grid_o=8,4,3,2,5,7,6,1`
 
-![The compare page for the two grids: they agree on every invariant both sides computed, and the page links to a search for moves that show they are the same Legendrian knot. The table lists equal values for tb, the Alexander polynomial, the LCH polynomials, the numbers of homotopy classes of augmentations and the ruling polynomials](in_action/web_compare_9_42.png)
+![The compare page for the two grids: they agree on every invariant both sides computed, and the page links to a search for moves that show they are the same Legendrian knot, or for a reason why they are different. The table lists equal values for tb, the Alexander polynomial, the LCH polynomials, the numbers of homotopy classes of augmentations and the ruling polynomials](in_action/web_compare_9_42.png)
 
 Everything agrees. That does not show that the knots are the same, only that these invariants cannot tell them apart.
 
-**Look for moves.** Follow the link "Look for moves that show they are the same Legendrian knot".
+**Look for moves.** Follow the link "Look for moves that show they are the same Legendrian knot, or for a reason why they are different".
 
 ![The page Look for moves between two knots: These are the same Legendrian knot as they are drawn, with their orientations. The program found moves between their grids and checked each one. Below are links to see the moves step by step or to save that page as a file](in_action/web_moves_9_42.png)
 

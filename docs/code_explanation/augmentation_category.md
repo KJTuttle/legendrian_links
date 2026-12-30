@@ -476,12 +476,14 @@ equivalence gives a bijection of isomorphism classes, and degree-preserving line
 $`H^*\mathrm{Hom}_+(\varepsilon, \varepsilon')`$ that respect composition. So the number of isomorphism classes with a given
 dimension profile, or with a given product profile, is an invariant.
 
-`aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0)` compares these numbers for two knots in
-$`\mathbb{R}^3`$, over the field of `set_lch`.
+`aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0, max_classes=None)` compares these numbers for two knots
+in $`\mathbb{R}^3`$, over the field of `set_lch`.
 
 1. It lists all the augmentations of each knot, at every unit $`t`$ (`augmentations_by_unit`).
 2. It keeps one augmentation of each isomorphism class. Unless `grading_mod` is 1 these are the homotopy classes of
-   section 6.5, which are faster to find.
+   section 6.5, which are faster to find. If a knot has more than `max_classes` classes, it raises `TooManyElements`
+   here. The next step computes the dimensions for every pair of classes of a knot, which takes long for many classes.
+   Without `max_classes` there is no limit.
 3. It compares how many classes have each dimension profile.
 4. Only if these agree, it compares how many classes have each product profile.
 
@@ -502,6 +504,9 @@ class of the first has an $`\mathrm{End}(\varepsilon)`$ with the dimensions belo
 ((-1, 1), (0, 1), (3, 1))
 
 ```
+
+The page `/moves` of the web app uses this function over $`\mathbb{F}_2`$, with limits
+([The search of the web app](comparing_knots.md#the-search-of-the-web-app)).
 
 ### What None means
 
