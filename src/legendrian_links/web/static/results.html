@@ -122,7 +122,7 @@
 {% if planar_diagram_code["reason"] is none %}
 {{ copied_list("planar-diagram-code", "One entry for each front crossing", planar_diagram_code["code"] | string) }}
 {% if planar_diagram_code["code"] %}
-<p class="aside">SnapPy reads this code as it is, and KnotTheory counts the arcs from 1 and writes each crossing as <code>X[...]</code>.</p>
+<p class="aside">SnapPy reads this code as it is, and KnotTheory counts the arcs from 1 and writes each crossing as X[...].</p>
 {% else %}
 <p class="aside">The knot has no crossings, so the code is empty.</p>
 {% endif %}

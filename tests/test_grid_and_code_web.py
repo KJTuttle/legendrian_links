@@ -204,7 +204,8 @@ class TestPage(unittest.TestCase):
         self.assertNotRegex(folded_part(html), r'\bPD\b')
 
     def test_sentences(self):
-        reads = 'SnapPy reads this code as it is, and KnotTheory counts the arcs from 1'
+        reads = ('SnapPy reads this code as it is, and KnotTheory counts the arcs from 1 and writes each crossing as '
+                 'X[...].')
         empty = 'The knot has no crossings, so the code is empty.'
         for query, sentence, other in ((TREFOIL, reads, empty), (UNKNOT, empty, reads)):
             with self.subTest(query=query):
