@@ -628,7 +628,8 @@ chords of degree at least 0 (LN, Proposition 2.9). The next part has a test that
 #### Proving that there is no torsion
 
 With the search, the homology has to be computed for one augmentation after the other. `DGA.proves_no_torsion` treats all
-integer augmentations of a knot at once, and it can prove that none of them has torsion in its linearized homology. It is in `algebra/no_torsion.py`.
+integer augmentations of a knot at once, and it can prove that none of them has torsion in its linearized homology. It is
+in `algebra/no_torsion.py`.
 
 **The ring of all augmentations.** Take one commuting variable $`x_i`$ for each chord $`i`$ of degree 0. For a chord
 $`y`$ of degree 1, let $`p_y`$ be $`\partial y`$ with its constant term, at $`t = -1`$, without the words that contain a

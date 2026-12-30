@@ -371,15 +371,15 @@ class TestLimitsAndRefusals(unittest.TestCase):
     def test_hash_seed(self):
         code = """if True:
             from test_integral import diagram
-            from test_no_torsion import positive_dga
+            from test_no_torsion import answer, positive_dga
             for dga in (positive_dga('m(5_2) #2'), positive_dga('7_3 #2'),
                         *(diagram(name).lch_dga for name in ('m(8_21)', 'L_2', '11n95', 'm10_132_v'))):
-                print(dga.proves_no_torsion(all_degrees=True))"""
+                print(answer(dga.proves_no_torsion(all_degrees=True)))"""
         paths = os.pathsep.join([os.path.dirname(os.path.abspath(__file__)), *sys.path])
         processes = [subprocess.Popen(
             [sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             env={**os.environ, 'PYTHONHASHSEED': seed, 'PYTHONPATH': paths}) for seed in ('1', '2', '3')]
         outputs = [process.communicate()[0] for process in processes]
-        self.assertEqual(outputs[0].count("status='proved'"), 2)
-        self.assertEqual(outputs[0].count("status='not decided'"), 3)
+        self.assertEqual(outputs[0].count("('proved', "), 2)
+        self.assertEqual(outputs[0].count("('not decided', "), 3)
         self.assertEqual(outputs, outputs[:1] * 3)

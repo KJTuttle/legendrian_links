@@ -189,7 +189,8 @@ section, but readers jumping between sections should watch for these.
   knot in $`\mathbb{R}^3`$ with rotation number 0 at $`t = -1`$, not links and no diagrams with 1-handles. The search finds
   the augmentations with values up to a bound, and there can be infinitely many others. If it finds none, or none with
   torsion, that shows nothing about the others. `DGA.proves_no_torsion` can prove that no integer augmentation has torsion
-  in its linearized homology. Its answer `'not decided'` shows nothing about the knot. Nothing decides whether two integer augmentations are homotopic
+  in its linearized homology. Its answer `'not decided'` shows nothing about the knot. Nothing decides whether
+  two integer augmentations are homotopic
   ([section 7.5](linearized_homology.md#75-homology-over-the-integers-and-its-torsion)).
 - **Speed.** Augmentation counts can be astronomically large, and
   even compressed augmentations can expand a lot. Sympy is slow for large polynomials, and for polynomials in about
