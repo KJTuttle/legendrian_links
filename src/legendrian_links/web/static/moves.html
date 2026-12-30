@@ -28,6 +28,14 @@
   knots. The first one has <span class="wrap">{{ result.values[0] | formula }}</span>, and the second one has <span class="wrap">{{ result.values[1] | formula }}</span>.
   {%- elif result.reason == "CLASSICAL_INVARIANTS" %} the first one has tb = {{ result.first[0] | formula }} and
   |rot| = {{ result.first[1] | abs }}, and the second one has tb = {{ result.second[0] | formula }} and |rot| = {{ result.second[1] | abs }}.
+  {%- elif result.reason == "AUGMENTATIONS" %} {{ "the first one has augmentations over Z/2, and the second one has none" if result.values[0] == "yes"
+    else "the first one has no augmentations over Z/2, and the second one has some" }}. Legendrian isotopic knots either
+  both have augmentations, or neither has. This is about the Legendrian knots: the smooth knots can be the same.
+  {%- elif result.reason == "AUGMENTATION_CATEGORY" %} their augmentation categories Aug<sub>+</sub> over Z/2 differ. The program counts the
+  isomorphism classes of augmentations with one and the same pattern of dimensions, or of products, of H<sup>*</sup>Hom<sub>+</sub>. For
+  one such pattern the first knot has {{ result.values[0] }} of these classes, and the second one has {{ result.values[1] }}.
+  Legendrian isotopic knots have equal numbers. This is about the Legendrian knots: the smooth knots can be the same.
+  See {{ guide("code_explanation/augmentation_category.md#telling-two-knots-apart", "Telling two knots apart") }}.
   {%- endif %}</p>
 {% elif result %}
 <p><b>The search did not decide.</b> It found no moves that join the two knots. This does not show that they are

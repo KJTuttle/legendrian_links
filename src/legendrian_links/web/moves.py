@@ -13,13 +13,22 @@ one, since otherwise the oriented knots are different.
 The answers:
 
 - 'same': moves were found in one of the tries, and check_certificate has checked them.
-- 'different', for one of two reasons (Difference), and then no try is made:
+- 'different', for one of four reasons (Difference), and then no try is made:
   - tb or |rot| differ. Reversing a knot keeps tb and changes the sign of rot, so then the knots differ in both
     orientations.
   - The Alexander polynomials differ. The polynomial depends only on the smooth knot without its orientation (see
     compute._invariant_entries), and a Legendrian isotopy is a smooth isotopy. So then the knots differ in both
     orientations, even as smooth knots. Equal polynomials show nothing, and neither does a polynomial that was not
     computed, as for a grid of a size above compute.MAX_ALEXANDER_GRID.
+  - One knot has augmentations and the other has none.
+  - Both have augmentations, and their augmentation categories Aug_+ differ (aug_invariants.distinguishing_value).
+  The last two are about the Legendrian knots, and the smooth knots can be the same. The augmentations are those over
+  F_2, graded over Z, so rot has to be 0, and for other knots this test is left out. Legendrian isotopic knots have
+  A-infinity equivalent categories Aug_+ (Ng, Rutherford, Shende, Sivek and Zaslow, arXiv:1502.04939v3, Theorem 4.20),
+  and the augmentations are the objects, so both have some or neither has. distinguishing_value compares oriented knots.
+  So the answer is 'different' only if the test tells the first knot from the second one in every orientation that would
+  be tried. If it finds nothing in one of them, or reaches a limit there, the search goes on without it. The number of
+  augmentations is not compared, since it depends on the diagram.
   Theorem 4.2 of the paper can also tell knots apart, but only if the orientation-preserving symmetry group of the knot
   is trivial. Nobody has said so here, so trivial_symmetry is never set.
 - 'undecided': everything else. It says nothing about the knots, which can be the same or different."""
@@ -27,14 +36,18 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from typing import Any, Literal, NamedTuple
 
+from legendrian_links import aug_sweep
+from legendrian_links.algebra.aug_category import TooManyElements
+from legendrian_links.aug_invariants import distinguishing_value
 from legendrian_links.grid_equivalence import Reason, check_certificate, compare_legendrian_knots
 from legendrian_links.move_steps import steps_page
 from legendrian_links.plat_diagram import PlatDiagram
+from legendrian_links.utils import SweepLimitError
 from legendrian_links.web.arguments import BadRequest, LinkRequest, counted, request_label
 from legendrian_links.web.compute import build_plat, get_alexander_context
 
@@ -52,11 +65,30 @@ LARGER_ROUND = Round(2, 1_000_000)
 # Why a search is undecided: the first of these that some try gave
 REASONS = (Reason.SYMMETRY_NOT_STATED, Reason.LIMIT_REACHED, Reason.NO_LINK)
 
+# The limits of the test by augmentations. Over one of them the search goes on without the test.
+# The most matrices of the sweep that counts the augmentations (aug_sweep.plat_count)
+MAX_COUNT_MATRICES = 65_536
+# The most augmentations of a knot for distinguishing_value. If one knot has none and the other has some, no number of
+# them is too large, since distinguishing_value is not needed
+MAX_AUGMENTATIONS = 1_000
+# The most terms of the LCH differential (max_terms of PlatDiagram.set_lch)
+MAX_LCH_TERMS = 10_000
+# The most isomorphism classes of augmentations of a knot (max_classes of distinguishing_value)
+MAX_CLASSES = 50
+
 
 class Difference(Enum):
     """Why two knots are different."""
     CLASSICAL_INVARIANTS = 'tb or |rot| differ'
     ALEXANDER_POLYNOMIAL = 'the Alexander polynomials differ, so the knots are different even as smooth knots'
+    AUGMENTATIONS = 'one knot has augmentations over F_2 and the other has none'
+    AUGMENTATION_CATEGORY = 'the augmentation categories Aug_+ over F_2 differ'
+
+
+class AugmentationDifference(NamedTuple):
+    """What tells two oriented knots apart by their augmentations: the reason, and MovesResult.values for it."""
+    reason: Difference
+    values: tuple[str, str]
 
 
 class Try(NamedTuple):
@@ -80,7 +112,9 @@ class MovesResult:
     # The name of a Reason for 'undecided', and of a Difference for 'different'
     reason: str = ''
     # The values of the two knots that differ, as text, for a Difference other than CLASSICAL_INVARIANTS, whose values
-    # are in first and second. Empty in every other case
+    # are in first and second. The Alexander polynomials for ALEXANDER_POLYNOMIAL, 'yes' and 'no' in some order for
+    # AUGMENTATIONS (whether the knot has any), and for AUGMENTATION_CATEGORY the counts of the Distinction that
+    # distinguishing_value found for the second knot in the first orientation compared. Empty in every other case
     values: tuple[str, ...] = ()
     # The page of steps (move_steps.steps_page), for 'same'
     page: str = ''
@@ -122,6 +156,12 @@ def is_flipped(req: LinkRequest) -> bool:
     return any(req.orientation_flips or [])
 
 
+def plain_knot(req: LinkRequest, reverse: bool = False) -> PlatDiagram:
+    """The plat of the diagram of a request for a knot, oriented as it is drawn or the other way, without the options of
+    the request. aug_fill_na would leave out augmentations."""
+    return build_plat(replace(diagram_of(req), lazy_disks=True, orientation_flips=[is_flipped(req) != reverse]))
+
+
 def knot_of(req: LinkRequest, which: str, reverse: bool = False) -> PlatDiagram:
     """The plat of a request, for the search: a knot in R^3, oriented as it is drawn or the other way. Raises
     BadRequest for a link with several components and a plat with 1-handles. which names the knot in the message."""
@@ -132,8 +172,7 @@ def knot_of(req: LinkRequest, which: str, reverse: bool = False) -> PlatDiagram:
     if len(plat.knots) != 1:
         raise BadRequest(f"The search for moves is for knots in R³, and the {which} link has "
                          f"{len(plat.knots)} components")
-    return build_plat(replace(diagram_of(req), lazy_disks=True, orientation_flips=[not is_flipped(req)])
-                      ) if reverse else plat
+    return plain_knot(req, reverse=True) if reverse else plat
 
 
 def tb_and_rot(knot: PlatDiagram) -> tuple[int, int]:
@@ -168,6 +207,49 @@ def differing_polynomials(first: PlatDiagram, second: PlatDiagram) -> tuple[str,
     return None if a is None or b is None or a == b else (a, b)
 
 
+def augmentation_difference(knot: PlatDiagram, other: PlatDiagram) -> AugmentationDifference | None:
+    """What tells two oriented knots with rot 0 apart by their augmentations over F_2, or None, which shows nothing. The
+    knots must be plats of plain_knot, and this sets their LCH DGAs.
+
+    Legendrian isotopic knots have equivalent categories Aug_+ (Ng, Rutherford, Shende, Sivek and Zaslow,
+    arXiv:1502.04939v3, Theorem 4.20). So both have augmentations or neither has, which is asked first, and
+    distinguishing_value gives None for them. None is also the answer for more than MAX_AUGMENTATIONS augmentations.
+    Raises SweepLimitError or TooManyElements at the other limits."""
+    counts = [aug_sweep.plat_count(pd, 2, max_matrices=MAX_COUNT_MATRICES) for pd in (knot, other)]
+    has_any, other_has_any = ('yes' if count else 'no' for count in counts)
+    if has_any != other_has_any:
+        return AugmentationDifference(Difference.AUGMENTATIONS, (has_any, other_has_any))
+    if not all(counts) or max(counts) > MAX_AUGMENTATIONS:
+        return None
+    for pd in (knot, other):
+        pd.set_lch(coeff_mod=2, lazy_augs=True, lazy_bilin=True, max_terms=MAX_LCH_TERMS)
+    distinction = distinguishing_value(knot, other, max_classes=MAX_CLASSES)
+    if distinction is None:
+        return None
+    count, other_count = distinction.counts
+    return AugmentationDifference(Difference.AUGMENTATION_CATEGORY, (str(count), str(other_count)))
+
+
+def differing_augmentations(first: LinkRequest, second: LinkRequest,
+                            orientations: Iterable[bool]) -> AugmentationDifference | None:
+    """What tells the first knot from the second one by their augmentations, if something does so in each of these
+    orientations of the second one (whether it is reversed). It is the one found for the first of them. None shows
+    nothing about the knots: no difference was found in some orientation, a limit was reached, or rot is not 0."""
+    knot = plain_knot(first)
+    if tb_and_rot(knot)[1]:
+        return None
+    differences = []
+    try:
+        for reverse in orientations:
+            difference = augmentation_difference(knot, plain_knot(second, reverse))
+            if difference is None:
+                return None
+            differences.append(difference)
+    except (SweepLimitError, TooManyElements):
+        return None
+    return differences[0]
+
+
 def steps_title(first: LinkRequest, second: LinkRequest, reverse: bool) -> str:
     """The title of the page of steps."""
     return f"The same Legendrian knot: {pair_label(first, second)}{', with its orientation reversed' * reverse}"
@@ -191,6 +273,10 @@ def search_moves(pair: tuple[LinkRequest, LinkRequest]) -> MovesResult:
     if polynomials is not None:
         return MovesResult('different', invariants, drawn, reason=Difference.ALEXANDER_POLYNOMIAL.name,
                            values=polynomials)
+    augmentations = differing_augmentations(first, second, others)
+    if augmentations is not None:
+        return MovesResult('different', invariants, drawn, reason=augmentations.reason.name,
+                           values=augmentations.values)
     tries: list[Try] = []
     reasons: set[Reason] = set()
     for number, limits in enumerate(ROUNDS, start=1):
