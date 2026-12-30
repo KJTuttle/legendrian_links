@@ -213,10 +213,6 @@ class TestRefusals(unittest.TestCase):
             with self.assertRaises(ac.TooManyElements):
                 distinguishing_value(plat(TREFOIL), plat(TREFOIL))
 
-
-if __name__ == '__main__':
-    unittest.main()
-
     def test_max_classes(self):
         """The trefoil and m(9_45) #2 have 5 classes each, and Chekanov's two knots 1 and 3. A knot over the limit is
         refused in either place, before a dimension is computed. At the limit the answer is the one without it."""
@@ -230,3 +226,7 @@ if __name__ == '__main__':
         for first, second, limit in ((TREFOIL, TREFOIL, 5), (C1, C2, 3), (M9_45_2, MIRROR, 5)):
             pair = plat(first), plat(second)
             self.assertEqual(distinguishing_value(*pair, max_classes=limit), distinguishing_value(*pair))
+
+
+if __name__ == '__main__':
+    unittest.main()
