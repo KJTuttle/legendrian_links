@@ -67,8 +67,8 @@ ROUNDS = (Round(0, 20_000), Round(1, 20_000), Round(0, 100_000))
 LARGER_ROUND = Round(2, 1_000_000)
 # Why a search is undecided: the first of these that some try gave
 REASONS = (Reason.SYMMETRY_NOT_STATED, Reason.LIMIT_REACHED, Reason.NO_LINK)
-# How much larger the larger of the two grids can get in a round: compare_legendrian_knots makes one stabilization of it,
-# by its default max_stabilizations and in each step of find_steps
+# How much larger the larger of the two grids can get in a round: compare_legendrian_knots makes one stabilization of
+# it, by its default max_stabilizations and in each step of find_steps
 GROWTH = 1
 # Why a search is undecided without a try: a grid would grow above MAX_SIZE
 GRID_TOO_LARGE = 'GRID_TOO_LARGE'
