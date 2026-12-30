@@ -102,7 +102,22 @@ True
 - `DGA.integral_homology(e_1, e_2)` gives the bilinearized homology as a group in each degree, with `e_1` for the letters on the left and `e_2` for those on the right. With one augmentation it gives the linearized homology. Degrees where the group is 0 are left out. Values that are not an augmentation raise `ValueError`.
 - `integral.integral_augmentations(dga, bound)` lists the integer augmentations with all values between `-bound` and `bound`. A knot can have infinitely many integer augmentations, so the list is complete only for this bound, and only if `complete` is True. Otherwise `stopped_by` names the limit that ended the search (`max_augmentations` or `max_steps`). An empty list does not show that there are none.
 - The collection of the homologies over all integer augmentations is an invariant of the knot. The list for one bound is not: it depends on the diagram.
-- Finding no torsion says nothing about the knot, since the list for one bound can leave augmentations out.
+- Finding no torsion in this list says nothing about the knot, since the list for one bound can leave augmentations out. `DGA.proves_no_torsion` can prove that there is none.
+- `DGA.proves_no_torsion()` tests all integer augmentations at once ([how it works](code_explanation/linearized_homology.md#proving-that-there-is-no-torsion)). The proof behind it has not been verified by a person. Its `status` is one of
+    - `'proved'`: for every integer augmentation, the linearized homology has no torsion. This does not say that there is an integer augmentation. It does not cover the bilinearized homology of two different augmentations, which can still have torsion.
+    - `'no integer augmentations'`: the knot has none.
+    - `'not decided'`: the test failed or reached its `time_limit`, by default 60 seconds. This shows nothing about the knot, and it does not say that there is torsion.
+
+  The result counts as true only for `'proved'`, so `False` does not mean torsion. By default the test uses a theorem from a preprint to leave out the degrees $k \geq 0$. With `all_degrees=True` it tests every degree and does not use the theorem.
+
+```pycon
+>>> dga.proves_no_torsion().status    # m(8_21), which has torsion
+'not decided'
+>>> trefoil = ll.PlatDiagram(n_strands=4, front_crossings=[1, 1, 1], lazy_disks=True)
+>>> trefoil.set_lch(coeff_mod=0, lazy_augs=True, lazy_bilin=True)
+>>> trefoil.lch_dga.proves_no_torsion(all_degrees=True).status
+'proved'
+```
 
 **Limits.** This is for knots in $\mathbb{R}^3$ with rotation number 0. Links, diagrams with 1-handles, other rotation numbers and gradings mod $m$ raise `ValueError`. It does not decide whether two integer augmentations are homotopic.
 
