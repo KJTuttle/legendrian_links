@@ -2,6 +2,7 @@
 tests/test_aug_category.py checks in general."""
 import itertools
 import unittest
+from unittest import mock
 
 import pytest
 
@@ -211,6 +212,20 @@ class TestRefusals(unittest.TestCase):
             patch.setattr(ac, 'MAX_ENUMERATION', 3)
             with self.assertRaises(ac.TooManyElements):
                 distinguishing_value(plat(TREFOIL), plat(TREFOIL))
+
+    def test_max_classes(self):
+        """The trefoil and m(9_45) #2 have 5 classes each, and Chekanov's two knots 1 and 3. A knot over the limit is
+        refused in either place, before a dimension is computed. At the limit the answer is the one without it."""
+        with mock.patch.object(ac, 'hom_dimension_table') as never:
+            for first, second, limit, n_classes in ((TREFOIL, TREFOIL, 4, 5), (C1, C2, 2, 3), (C2, C1, 2, 3),
+                                                    (M9_45_2, MIRROR, 0, 5)):
+                with self.subTest(first=first, second=second), \
+                        self.assertRaisesRegex(ac.TooManyElements, f'{n_classes} isomorphism.*max_classes = {limit}$'):
+                    distinguishing_value(plat(first), plat(second), max_classes=limit)
+            never.assert_not_called()
+        for first, second, limit in ((TREFOIL, TREFOIL, 5), (C1, C2, 3), (M9_45_2, MIRROR, 5)):
+            pair = plat(first), plat(second)
+            self.assertEqual(distinguishing_value(*pair, max_classes=limit), distinguishing_value(*pair))
 
 
 if __name__ == '__main__':

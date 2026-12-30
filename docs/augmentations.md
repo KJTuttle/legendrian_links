@@ -103,7 +103,7 @@ The augmentation category $`\mathcal{A}ug_+`$ of Ng, Rutherford, Shende, Sivek a
 - `aug_category.isomorphism_class_size(base, e)` gives the number of augmentations isomorphic to `e`, for knots and links with $\mathbb{Z}$ gradings.
 - `aug_category.hom_dimension_table(base, augmentations)` gives the dimensions of $H^*\mathrm{Hom}_+$ for all pairs, and `dimension_profiles` turns the table into one profile for each augmentation.
 - `aug_category.composition(base, e_1, e_2, e_3, i, j)` gives the product of $`H^i\mathrm{Hom}_+(e_2, e_3)`$ and $`H^j\mathrm{Hom}_+(e_1, e_2)`$, with its `rank_profile()`, and `product_profile(base, e)` those profiles for the endomorphisms of `e`.
-- `aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0)` looks for a value of the augmentation categories that tells two knots apart. `None` means only that the values it compares agree, not that the knots are isotopic. `compare_legendrian_knots` can also prove that two knots are the same (see [Comparing Legendrian knots by their grids](comparing_knots.md)).
+- `aug_invariants.distinguishing_value(pd_1, pd_2, grading_mod=0, max_classes=None)` looks for a value of the augmentation categories that tells two knots apart. `None` means only that the values it compares agree, not that the knots are isotopic. With `max_classes` it raises `TooManyElements` for a knot with more isomorphism classes of augmentations than this number. The page `/moves` of the web app [uses this function](web_app.md#comparing-links). `compare_legendrian_knots` can also prove that two knots are the same (see [Comparing Legendrian knots by their grids](comparing_knots.md)).
 
 ### Checking a count of augmentations
 

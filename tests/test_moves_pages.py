@@ -54,7 +54,7 @@ REASONS = {
     'NO_LINK': 'The searches ended without reaching a limit. More steps in Python may still find moves.',
 }
 NOTHING_SHOWN = 'This shows nothing about the knots, which can be the same or different.'
-OFFER = 'Look for moves that show they are the same Legendrian knot'
+OFFER = 'Look for moves that show they are the same Legendrian knot, or for a reason why they are different'
 
 UNDECIDED_RESULT = MovesResult('undecided', (1, 0), (1, 0), (Try(1, False, 'undecided'),), reason='NO_LINK')
 
@@ -75,8 +75,10 @@ def search(a, b):
 
 @cache
 def search_alone(a, b):
-    """The answer of the search for moves itself, without the test by the Alexander polynomial that comes before it."""
-    with mock.patch.object(moves, 'differing_polynomials', return_value=None):
+    """The answer of the search for moves itself, without the tests by the Alexander polynomial and by augmentations,
+    which come before it."""
+    with mock.patch.object(moves, 'differing_polynomials', return_value=None), \
+            mock.patch.object(moves, 'differing_augmentations', return_value=None):
         return search_moves((request(a), request(b)))
 
 
@@ -216,8 +218,8 @@ class TestBySecondMethod(unittest.TestCase):
         return 'grid_x={}&grid_o={}'.format(*(','.join(map(str, line)) for line in columns))
 
     def check(self, a, b, one_knot):
-        """The answer of the search. For different knots it is the search without the test by the Alexander polynomial,
-        and with this test they are 'different'."""
+        """The answer of the search. For different knots it is the search without the tests that come before it. With
+        them the knots are 'different' by the Alexander polynomial."""
         result = search(a, b) if one_knot else search_alone(a, b)
         first, second = (build_plat(request(f'{text}&lazy_disks=true')) for text in (a, b))
         agree = self.polynomials(first) == self.polynomials(second)

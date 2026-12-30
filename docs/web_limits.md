@@ -31,6 +31,20 @@ Over the limit of `/rulings` or `/linearized`, the page is refused with HTTP 400
 
 Each computation runs in a separate process, so the [Gröbner timeout](troubleshooting.md#threading-and-gröbner-bases) works in the web app too.
 
+### The test by augmentations
+
+Before `/moves` searches for moves, it [compares the augmentations](web_app.md#comparing-links) of two knots with rotation number 0. This test has limits of its own, which are fixed:
+
+| Limit, for each of the two knots | Value |
+|---|---|
+| Matrices kept while the augmentations are counted | 65,536 |
+| Augmentations | 1,000 |
+| Terms held at once while the LCH differential is built | 10,000 |
+| Isomorphism classes of augmentations | 50 |
+| Elements of one cohomology group, listed to compare products | 65,536 |
+
+Over one of them nothing is refused: the search goes on without this test. If one knot has no augmentations and the other has some, their number does not matter. The test can add about 10 seconds to a search, and more in the browser version.
+
 ## Saved results
 
 | Setting | Default | Environment variable |
@@ -56,7 +70,7 @@ Each computation runs in a separate process, so the [Gröbner timeout](troublesh
 
 - **Download:** about 28 MB on the first visit. Browsers usually keep it for later visits.
 - **Speed:** slower than the installed code. In our tests, longer computations took 1.5 to 3 times as long, after 4 to 5 seconds for Python to start.
-- **No time or memory limits:** press Stop to end a computation, which leaves the page you were on, or the form with what you asked for. A very large one can run out of memory, above all on a phone. The limits of `/rulings` and `/linearized` in the table above hold here too.
+- **No time or memory limits:** press Stop to end a computation, which leaves the page you were on, or the form with what you asked for. A very large one can run out of memory, above all on a phone. The limits of `/rulings`, of `/linearized` and of the [test by augmentations](#the-test-by-augmentations) hold here too.
 - **Saved results** last until the page is closed. The address of a page computes it again, so it can still be shared or bookmarked. URL arguments go after `#/?`, or after `?` as here.
 - **Browsers:** Chrome or Edge 119, Firefox 124, Safari 17.4, or later.
 

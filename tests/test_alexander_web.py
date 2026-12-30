@@ -321,9 +321,12 @@ class TestMoves(unittest.TestCase):
             self.assertEqual((result.answer, result.values), (answer, ()))
 
     def test_equal_polynomials_decide_nothing(self):
-        result = test_moves_pages.search('unknot', 'K14n15581')
+        """The second pair has equal polynomials too, and its augmentations tell it apart."""
+        result = test_moves_pages.search(*test_moves_pages.NO_LINK_PAIR)
         self.assertEqual((result.answer, result.reason), ('undecided', 'NO_LINK'))
         self.assertTrue(result.tries)
+        result = test_moves_pages.search('unknot', 'K14n15581')
+        self.assertEqual((result.answer, result.reason, result.tries), ('different', 'AUGMENTATION_CATEGORY', ()))
 
     def test_a_missing_polynomial_is_no_difference(self):
         for limit in (4, 5, 40):    # without the polynomials of both, of the larger one, and of none

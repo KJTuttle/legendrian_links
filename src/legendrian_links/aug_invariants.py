@@ -96,7 +96,15 @@ def _compare_classes(classes_1: _Classes, classes_2: _Classes) -> Distinction | 
     return _first_difference('products', *products)
 
 
-def distinguishing_value(pd_1: PlatDiagram, pd_2: PlatDiagram, grading_mod: int = 0) -> Distinction | None:
+def _check_class_count(n_classes: int, max_classes: int | None) -> None:
+    """Raise aug_category.TooManyElements if a knot has more than max_classes isomorphism classes."""
+    if max_classes is not None and n_classes > max_classes:
+        raise aug_category.TooManyElements(f"A knot has {n_classes} isomorphism classes of augmentations, more than "
+                                           f"max_classes = {max_classes}")
+
+
+def distinguishing_value(pd_1: PlatDiagram, pd_2: PlatDiagram, grading_mod: int = 0,
+                         max_classes: int | None = None) -> Distinction | None:
     """A value of the augmentation categories that tells two Legendrian knots in R^3 apart, or None if the values
     compared here agree. If it is not None the knots are not Legendrian isotopic (module docstring).
 
@@ -114,13 +122,21 @@ def distinguishing_value(pd_1: PlatDiagram, pd_2: PlatDiagram, grading_mod: int 
 
     The answer is the smallest value whose counts differ, so it does not depend on the order of the augmentations.
 
+    max_classes is the most isomorphism classes that either knot may have, counted over every unit t. The table of
+    dimensions has one entry for each pair of classes of a knot. None, the default, is no limit.
+
     Raises ValueError for a link, with 1-handles, without an LCH DGA over a field, for two different primes, when
     grading_mod does not divide 2r for both knots (0 needs r = 0) or is odd with p other than 2, and when aug_fill_na
     leaves out augmentations. Raises aug_category.TooManyElements when a rank profile (Composition.rank_profile), or
-    with grading_mod 1 an isomorphism, would list too many elements."""
+    with grading_mod 1 an isomorphism, would list too many elements, and when a knot has more than max_classes classes,
+    before any dimension is computed."""
     base_1, base_2 = _knot_base(pd_1, grading_mod), _knot_base(pd_2, grading_mod)
     if base_1.coeff_mod != base_2.coeff_mod:
         raise ValueError(f"The knots have LCH DGAs over different fields, F_{base_1.coeff_mod} and "
                          f"F_{base_2.coeff_mod}: call set_lch with the same coeff_mod on both")
-    return _compare_classes((base_1, _class_representatives(pd_1, base_1)),
-                            (base_2, _class_representatives(pd_2, base_2)))
+    classes = []
+    for pd, base in ((pd_1, base_1), (pd_2, base_2)):
+        representatives = _class_representatives(pd, base)
+        _check_class_count(len(representatives), max_classes)
+        classes.append((base, representatives))
+    return _compare_classes(*classes)
