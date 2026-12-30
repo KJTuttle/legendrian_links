@@ -20,9 +20,10 @@ from markupsafe import Markup, escape
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.algebra import homotopy
-from legendrian_links.knot_diagrams import alexander_polynomial
+from legendrian_links.knot_diagrams import alexander_polynomial, planar_diagram_code
 from legendrian_links.surgery import compute_surgery_ch, compute_symplectic_homology
 from legendrian_links.web.arguments import (
+    MAX_GRID_SIZE,
     SH_WINDOW,
     SURGERY_WINDOW,
     BadRequest,
@@ -149,7 +150,7 @@ def line_context(ls: dict[str, Any], increment: int, pad: int) -> dict[str, Any]
 
 def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[str, Any]:
     """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords, its Alexander
-    polynomial and the context of each DGA it has (LCH, RSFT)."""
+    polynomial, its grid and planar diagram code, and the context of each DGA it has (LCH, RSFT)."""
     chords = [
         {
             "string": str(chord),
@@ -172,6 +173,7 @@ def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[st
         'svg_context': get_diagram_context(pd),
         'chords': chords,
         'alexander_polynomial': get_alexander_context(pd),
+        **get_grid_context(pd),
         'dgas': dgas
     }
 
@@ -378,6 +380,28 @@ def get_alexander_context(pd: ll.PlatDiagram) -> dict[str, str | None]:
     return {'polynomial': format_t_polynomial(alexander_polynomial(grid)), 'reason': None}
 
 
+def get_grid_context(pd: ll.PlatDiagram) -> dict[str, dict[str, Any]]:
+    """The grid of a link and the planar diagram code of a knot, each with the reason why there is none, or None.
+
+    'grid' has the lists x and o of PlatDiagram.to_grid().to_xo(): the rows of the X and the O in each column, numbered
+    from 1 and from the bottom. It is the grid of pd as it is, with its copies and orientations, and not
+    pd.grid_diagram, the grid that a plat was made from. There is none with 1-handles.
+
+    'planar_diagram_code' has the code of that grid (knot_diagrams.planar_diagram_code), with the arcs numbered from 0
+    and one entry for each front crossing. There is none for several components or with 1-handles."""
+    if pd.has_one_handles():
+        return {'grid': {'x': None, 'o': None, 'reason': 'given only for links without 1-handles'},
+                'planar_diagram_code': {'code': None, 'reason': 'given only for knots without 1-handles'}}
+    grid = pd.to_grid()
+    x, o = grid.to_xo()
+    code: dict[str, Any]
+    if len(pd.knots) == 1:
+        code = {'code': planar_diagram_code(grid), 'reason': None}
+    else:
+        code = {'code': None, 'reason': f'given only for knots, and this link has {len(pd.knots)} components'}
+    return {'grid': {'x': x, 'o': o, 'reason': None}, 'planar_diagram_code': code}
+
+
 def get_rulings_context(pd: ll.PlatDiagram, rhos: list[int]) -> list[dict[str, Any]]:
     """One row for each rho: the rho-graded ruling polynomial and the number of rulings, or why there are none."""
     rows: list[dict[str, Any]] = []
@@ -544,8 +568,9 @@ def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
-    """The summary of a computation: what was asked, the classical invariants, the Alexander polynomial or the reason
-    why there is none, the chords, each DGA and the other invariants. Everything in it is plain JSON."""
+    """The summary of a computation: what was asked, the classical invariants, the Alexander polynomial, the grid
+    and the planar diagram code, each with the reason if there is none, the chords, each DGA and the other invariants.
+    Everything in it is plain JSON."""
     svg = context['svg_context']
     data = {
         'label': request_label(req, export=True),
@@ -559,6 +584,8 @@ def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
                                 for i in svg['knot_labels']]),
         },
         'alexander_polynomial': context['alexander_polynomial'],
+        'grid': context['grid'],
+        'planar_diagram_code': context['planar_diagram_code'],
         'chords': [{'name': c['string'], 'from_knot': c['from_knot'], 'to_knot': c['to_knot']}
                    for c in context['chords']],
         'dgas': [dga_data(ctx) for ctx in context['dgas']],
@@ -791,6 +818,7 @@ def compute_results(req: LinkRequest) -> Outcome:
             lazy_disks=req.lazy_disks,
             lch_signs=req.lch_signs,
             max_drawn_disks=MAX_DRAWN_DISKS,
+            max_grid_size=MAX_GRID_SIZE,
             rulings=get_rulings_context(pd, req.ruling_rhos) if req.ruling_rhos else None,
             surgery=(get_surgery_context(pd, req.surgery_max_weight, req.surgery_degrees, req.simplify)
                      if req.surgery else None),
