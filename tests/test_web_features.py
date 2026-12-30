@@ -1438,7 +1438,7 @@ class TestPages(unittest.TestCase):
         data = compute_results(request_of('link=m8_21&auto_dgas=lch&aug_fill_na=1')).data
         self.assertLess(data['dgas'][0]['n_augs'], data['dgas'][0]['n_augs_in_all'])
         self.assertEqual(comparable_invariants(data)['LCH over Z/2: has augmentations'], 'yes')
-        self.assertFalse([name for name in comparable_invariants(data) if 'polynomial' in name])
+        self.assertFalse([name for name in comparable_invariants(data) if 'LCH' in name and 'polynomial' in name])
         other = copy.deepcopy(data)
         other['dgas'][0]['lin_polys'] = ['2*q + 2']
         self.assertFalse(any(row['differ'] for row in compare_rows(data, other)))

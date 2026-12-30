@@ -41,9 +41,11 @@
 
 {% if rows %}
 {% set differ = rows | selectattr('differ') | list %}
+{% set polynomials = rows | selectattr('name', 'equalto', alexander) | first %}
 <h2>Invariants</h2>
 {% if differ %}
-<p><b>These links are not Legendrian isotopic:</b> they differ in {{ differ | map(attribute='name') | join('; ') }}.</p>
+<p><b>These links are not Legendrian isotopic:</b> they differ in {{ differ | map(attribute='name') | join('; ') }}.
+  {%- if polynomials and polynomials['differ'] %} Their Alexander polynomials differ, so they are not even the same smooth knot.{% endif %}</p>
 {% else %}
 <p>They agree on every invariant both sides computed, so these invariants cannot tell them apart.
   {%- if more %} Compare them again with {% for item in more %}<a href="{{ item['url'] }}">{{ item["name"] }}</a>{{ '.' if loop.last else ' or ' if loop.revindex == 2 else ', ' }}{% endfor %}{% endif %}</p>
@@ -57,12 +59,16 @@
   <tr{% if row['differ'] %} class="differ"{% endif %}>
     <td>{{ row['name'] }}</td>
     {% for value in (row['a'], row['b']) %}
-    {% if value is none %}<td class="missing">not computed</td>{% else %}<td class="formula{% if row['name'] == 'tb, |rot|' %} wraps{% endif %}">{{ value | formula }}</td>{% endif %}
+    {% if value is none %}<td class="missing">not computed</td>{% else %}<td class="formula{% if row['name'] in ('tb, |rot|', alexander) %} wraps{% endif %}">{{ value | formula }}</td>{% endif %}
     {% endfor %}
   </tr>
   {% endfor %}
 </table>
 </div>
+{% if polynomials and polynomials['a'] is not none and polynomials['a'] == polynomials['b'] %}
+<p class="note">Equal Alexander polynomials do not show that the smooth knots are the same. A knot and its mirror image
+  always have the same one.</p>
+{% endif %}
 {% if rows | selectattr('repeated_pages', 'defined') | list %}
 <p class="note">With spec_poly, the number of pages (powers of r) depends on the diagram, and the last page repeats. Such
   repeats do not count as a difference.</p>

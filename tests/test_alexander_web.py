@@ -1,4 +1,5 @@
-"""The Alexander polynomial in the web app: on the results page, in the exports and in the search.
+"""The Alexander polynomial in the web app: on the results page, in the exports, in the search, and on /compare and
+/similar.
 
 Two knots with different polynomials are different even as smooth knots. Equal polynomials show nothing (OSS, *Grid
 Homology for Knots and Links*, Definition 3.3.4 and Theorem 3.3.6, compute the polynomial from a grid)."""
@@ -11,11 +12,14 @@ import re
 import unittest
 from html import unescape
 from unittest import mock
+from urllib.parse import unquote, urlencode
 
 import legendrian_links as ll
+import test_moves_pages
 from legendrian_links.web import compute
-from legendrian_links.web.app import APP
+from legendrian_links.web.app import APP, compare_rows
 from legendrian_links.web.compute import (
+    ALEXANDER,
     compute_results,
     format_t_polynomial,
     format_z_polynomial,
@@ -46,6 +50,11 @@ WITHOUT_POLYNOMIAL = {
     'n_strands=4&crossings=1,1,1&num_strands_per_handle=2': NO_HANDLES,
     'n_strands=2&num_strands_per_handle=2&crossings=0': NO_HANDLES,
 }
+# Two diagrams of one Legendrian knot. Their grids have sizes 5 and 9
+TREFOIL, LARGER_TREFOIL = 'link=m3_1', 'n_strands=6&crossings=3,4,4,1,3,1,1,3'
+SMOOTH = 'Their Alexander polynomials differ, so they are not even the same smooth knot.'
+EQUAL = 'Equal Alexander polynomials do not show that the smooth knots are the same.'
+MOVES_LINK = 'href="/moves?'
 
 
 def twists(k, *rest):
@@ -81,6 +90,20 @@ def read_polynomial(text):
         if number or t:
             terms[int(power or 1) if t else 0] = int(number or 1) * (-1 if sign else 1)
     return terms
+
+
+def plain(html):
+    """A page with one space for all white space."""
+    return ' '.join(html.split())
+
+
+@functools.cache
+def variants():
+    """Pairs of random diagrams of one Legendrian knot, some with the other orientation."""
+    rng = random.Random(8)
+    return [tuple(test_moves_pages.TestBySecondMethod.variant(rng, name) + rng.choice(('', '&orientation_flips=true'))
+                  for _ in range(2))
+            for name in ('m3_1', '4_1', 'm5_2_1', 'm8_21', 'K9_46') for _ in range(6)]
 
 
 class TestText(unittest.TestCase):
@@ -182,6 +205,96 @@ class TestSearchForAPolynomial(unittest.TestCase):
         self.assertEqual(words.count('[poly '), 1)
         self.assertNotIn('1 - t', words)
         self.assertNotIn('[poly', search_text(request, drawn('link=polyfillable').data))
+
+
+class TestCompare(unittest.TestCase):
+
+    def compared(self, a, b):
+        """The names of the rows of /compare that differ, the values {name: (first, second)} of all rows, and the
+        page."""
+        # Without a limit the results are computed in this process, where the tests can change the largest grid
+        with app_config(COMPUTE_TIMEOUT=0, COMPUTE_WAIT=600):
+            response = APP.test_client().get('/compare?' + urlencode({'a': a, 'b': b}))
+        self.assertEqual(response.status_code, 200)
+        html = plain(response.get_data(as_text=True))
+        rows = {}
+        for row in re.search(r'<table class="compare">.*?</table>', html)[0].split('</tr>')[1:-1]:
+            name, *values = [unescape(re.sub(r'<.*?>', '', cell)) for cell in re.findall(r'<td.*?>(.*?)</td>', row)]
+            rows[name] = tuple(values)
+        return re.findall(r'<tr class="differ"> <td>(.*?)</td>', html), rows, html
+
+    def test_only_the_polynomial_differs(self):
+        for a, b, values in (('4_1', 'm6_1_2', ('-1 + 3t - t2', '-2 + 5t - 2t2')),
+                             ('m6_1_2', '4_1', ('-2 + 5t - 2t2', '-1 + 3t - t2'))):
+            with self.subTest(a=a, b=b):
+                differ, rows, html = self.compared(a, b)
+                self.assertEqual(differ, [ALEXANDER])
+                self.assertEqual(rows[ALEXANDER], values)
+                self.assertEqual(list(rows)[:3], ['components', 'tb, |rot|', ALEXANDER])
+                self.assertIn('LCH over Z/2: linearized polynomials', rows)
+                self.assertIn(f'they differ in Alexander polynomial. {SMOOTH}', html)
+                self.assertNotIn(MOVES_LINK, html)
+                self.assertNotIn(EQUAL, html)
+
+    def test_other_rows_differ_too(self):
+        differ, _, html = self.compared('m3_1&lazy_disks=true', '4_1&lazy_disks=true')
+        self.assertEqual(differ, ['tb, |rot|', ALEXANDER])
+        self.assertIn(SMOOTH, html)
+
+    def test_equal_polynomials(self):
+        """The note is there whether other rows differ or not."""
+        differ, rows, html = self.compared('unknot', 'K14n15581')
+        self.assertEqual(rows[ALEXANDER], ('1', '1'))
+        self.assertTrue(differ)
+        self.assertNotIn(ALEXANDER, differ)
+        self.assertIn(EQUAL, html)
+        self.assertNotIn(SMOOTH, html)
+        differ, _, html = self.compared('m3_1', 'm3_1&reverse_front=true')
+        self.assertEqual(differ, [])
+        self.assertIn(EQUAL, html)
+        self.assertIn(MOVES_LINK, html)
+
+    def test_a_reason_is_no_value(self):
+        with mock.patch.object(compute, 'MAX_ALEXANDER_GRID', 5):
+            for a, b, values in ((TREFOIL, LARGER_TREFOIL, ('1 - t + t2', 'not computed')),
+                                 (LARGER_TREFOIL, TREFOIL, ('not computed', '1 - t + t2'))):
+                with self.subTest(a=a, b=b):
+                    differ, rows, html = self.compared(a, b)
+                    self.assertEqual(differ, [])
+                    self.assertEqual(rows[ALEXANDER], values)
+                    for text in (EQUAL, SMOOTH):
+                        self.assertNotIn(text, html)
+                    self.assertIn(MOVES_LINK, html)
+        differ, rows, _ = self.compared(TREFOIL, LARGER_TREFOIL)
+        self.assertEqual((differ, rows[ALEXANDER]), ([], ('1 - t + t2',) * 2))
+
+    def test_no_row_without_a_polynomial(self):
+        _, rows, html = self.compared('polyfillable&lazy_disks=true', 'm3_1&n_copy=2&lazy_disks=true')
+        self.assertNotIn(ALEXANDER, rows)
+        for text in (EQUAL, SMOOTH):
+            self.assertNotIn(text, html)
+
+    def test_diagrams_of_one_knot(self):
+        for a, b in variants():
+            with self.subTest(a=a, b=b):
+                rows = compare_rows(*(drawn(text if '=' in text.split('&')[0] else f'link={text}').data
+                                      for text in (a, b)))
+                self.assertIn(ALEXANDER, [row['name'] for row in rows])
+                self.assertEqual([row for row in rows if row['differ']], [])
+
+    def test_similar(self):
+        def found(query):
+            html = plain(client.get(f'/similar?{query}').get_data(as_text=True))
+            self.assertIn('<td>Alexander polynomial</td>', html)
+            return re.findall(r'<li><a href="/[?]([^"]*)"', html)
+
+        with app_config(COMPUTE_TIMEOUT=0, COMPUTE_WAIT=600):
+            client = APP.test_client()
+            queries = [f'{query}&lazy_disks=true' for query in ('link=4_1', 'link=m6_1_2', TREFOIL, LARGER_TREFOIL)]
+            for query in queries:
+                self.assertEqual(client.get(f'/?{query}').status_code, 200)
+            self.assertEqual(found(queries[0]), [])
+            self.assertEqual([unquote(unescape(query)) for query in found(queries[2])], [queries[3]])
 
 
 if __name__ == '__main__':

@@ -589,6 +589,10 @@ class InvariantEntry(NamedTuple):
     key: Any          # what two diagrams of one link agree on: value, but for spec_poly without repeated final pages
 
 
+# The name of its entry, which the compare page looks for
+ALEXANDER = 'Alexander polynomial'
+
+
 def class_counts_text(rows: list[dict[str, Any]]) -> str:
     """The numbers of homotopy classes in the rows of class_count_rows as text, such as '4 with 2*q + 4 + 1/q, 6 with
     q + 2', sorted by the text of the polynomial. The numbers of augmentations are left out: they depend on the
@@ -598,9 +602,16 @@ def class_counts_text(rows: list[dict[str, Any]]) -> str:
 
 
 def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
-    """The components, whether each DGA has augmentations, its (bi)linearized polynomials, the numbers of homotopy
-    classes of augmentations of the LCH DGA of a knot, and the ruling polynomials of a summary. An entry is not an
-    invariant of the unoriented Legendrian link when it depends on
+    """The components, the Alexander polynomial of a knot, whether each DGA has augmentations, its (bi)linearized
+    polynomials, the numbers of homotopy classes of augmentations of the LCH DGA of a knot, and the ruling polynomials
+    of a summary.
+
+    The Alexander polynomial has no entry when it was not computed. The reason is not a value: two diagrams of one knot
+    can lie on both sides of MAX_ALEXANDER_GRID. The polynomial depends only on the smooth knot without its orientation.
+    It is det(V - t V^T) up to a sign and a power of t, for a Seifert matrix V, and it is symmetric. Reversing the knot
+    turns V into V^T, and the mirror image has the matrix -V, so both have the same polynomial.
+
+    An entry is not an invariant of the unoriented Legendrian link when it depends on
 
     - the relative Maslov potentials of the components of a link, which the code reads off the diagram: the LCH
       augmentations and their polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho
@@ -617,6 +628,8 @@ def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
     add('components', len(pairs), True)
     if all(tb is not None for tb, _ in pairs):
         add('tb, |rot|', '; '.join(f"tb {tb}, |rot| {rot}" for tb, rot in pairs), True)
+    if data['alexander_polynomial']['polynomial'] is not None:
+        add(ALEXANDER, data['alexander_polynomial']['polynomial'], True)
     for dga in data['dgas']:
         if dga.get('lin_polys') is None:
             continue
