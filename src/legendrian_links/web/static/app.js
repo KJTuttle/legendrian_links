@@ -118,7 +118,8 @@ function setUpSearch(box) {
 
 document.querySelectorAll('.search[data-search]').forEach(setUpSearch);
 
-// --- Picking augmentations: their rows and columns in the table of pairs, and their rows in the table of augmentations ---
+// --- Picking augmentations: their rows and columns in the table of pairs, if the page has one, and their rows in the
+// table of augmentations ---
 
 // Marks elements as picked or not. A button tells screen readers too
 function setOn(elements, on) {

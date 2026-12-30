@@ -81,6 +81,12 @@ class TestPageScripts(unittest.TestCase):
         self.run_node('results', self.page('/?n_strands=4&crossings=1,1,1&auto_dgas=lch'),
                       script=(STATIC / 'app.js').read_text(encoding='utf-8'))
 
+    def test_results_without_the_table_of_pairs(self):
+        for query in ('auto_dgas=lch&lin_only=true', 'auto_dgas=rsft'):
+            with self.subTest(query=query):
+                self.run_node('results_linearized', self.page(f'/?link=polyfillable&{query}'),
+                              script=(STATIC / 'app.js').read_text(encoding='utf-8'))
+
     def test_waiting_for_moves(self):
         """After a Stop the page of /moves says so and does not load again."""
         def wait_for_stop(func, arg, timeout, memory_mb, stop):

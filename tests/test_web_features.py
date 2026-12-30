@@ -104,6 +104,20 @@ def app_config(**config):
         APP.config.update(old)
 
 
+def augmentation_section(html: str, name: str) -> str:
+    """The part of a results page about the augmentations of LCH or RSFT."""
+    return html.partition(f'<section id="{name.lower()}-augmentations">')[2].partition('</section>')[0]
+
+
+def rows_of_numbers(html: str, name: str) -> tuple[list[str], dict[int, list[str]]]:
+    """The table of the class name in a part of a page: the texts of its first row, and the cells of the other rows by
+    the number of their augmentation. The cells keep their tags."""
+    table = html.partition(f'<table class="{name} numbers">')[2].partition('</table>')[0]
+    head, *rows = re.findall(r'<tr[^>]*>(.*?)</tr>', table, re.DOTALL)
+    return ([re.sub('<.*?>', '', cell) for cell in re.findall(r'<th>(.*?)</th>', head)],
+            {int(re.findall(r'data-aug="(\d+)"', row)[0]): re.findall(r'<td[^>]*>(.*?)</td>', row) for row in rows})
+
+
 def request_of(query: str) -> LinkRequest:
     return parse_request(MultiDict(re.findall(r'([^&=]+)=([^&]*)', query)))
 
@@ -1288,6 +1302,56 @@ class TestPages(unittest.TestCase):
                          sorted(2 * [str(i) for i in range(n)]))
         self.assertEqual(len(re.findall(r'<td data-i="\d+" data-j="\d+"', pairs)), n * n)
         self.assertEqual(len(re.findall(r'<tr class="aug-row" data-aug="\d+">', augs)), n)
+
+    def test_polynomials_beside_the_values_without_bilinearized_ones(self):
+        """Where only linearized polynomials are computed there is no table of pairs. Row i of the other table then
+        starts with the polynomial of augmentation i."""
+        with app_config():
+            full, lin, rsft = (self.get(f'/?link=polyfillable&auto_dgas={more}')[1]
+                               for more in ('lch', 'lch&lin_only=true', 'rsft'))
+        _, pairs = rows_of_numbers(augmentation_section(full, 'LCH'), 'pairs')
+        lch_diagonal = [pairs[i][i] for i in range(len(pairs))]
+        self.assertGreater(len(set(lch_diagonal)), 1)    # so a wrong order shows
+        full_head, values = rows_of_numbers(augmentation_section(full, 'LCH'), 'augs')
+        dga = ll.PlatDiagram(6, [3, 1, 2, 2, 1, 3, 3], lazy_disks=False, lazy_lch=True, lazy_rsft=False).rsft_dga
+        rsft_diagonal = [str(show_formula(dga.bilin_polys[i, i])) for i in range(len(dga.augmentations))]
+        for name, html, diagonal in (('LCH', lin, lch_diagonal), ('RSFT', rsft, rsft_diagonal)):
+            with self.subTest(name=name):
+                section = augmentation_section(html, name)
+                self.assertNotIn('class="pairs', section)
+                self.assertNotIn('table of pairs', section)
+                self.assertNotIn('diagonal', section)
+                self.assertIn('<summary>Linearized polynomials and values on the degree 0 generators<', section)
+                self.assertIn("Tap an augmentation's number to highlight its row.</p>", section)
+                head, rows = rows_of_numbers(section, 'augs')
+                self.assertEqual(head[:2], ['Augmentation', 'Linearized polynomial'])
+                self.assertEqual({i: row[0] for i, row in rows.items()}, dict(enumerate(diagonal)))
+                self.assertEqual({len(row) for row in rows.values()}, {len(head) - 1})
+                if name == 'LCH':
+                    self.assertEqual(head[2:], full_head[1:])
+                    self.assertEqual({i: row[1:] for i, row in rows.items()}, values)
+
+    def test_table_of_pairs_stays_with_bilinearized_polynomials(self):
+        with app_config():
+            trefoil, both, tensor = (self.get(f'/?{query}')[1] for query in (
+                'link=m3_1&auto_dgas=lch', 'link=polyfillable&auto_dgas=lch,rsft',
+                'link=polyfillable&auto_dgas=rsft&rsft_algebra=tensor'))
+        for name, html, there in (('LCH', trefoil, True), ('LCH', both, True), ('RSFT', both, False),
+                                  ('RSFT', tensor, True)):
+            with self.subTest(name=name, there=there):
+                section = augmentation_section(html, name)
+                self.assertEqual('<table class="pairs numbers">' in section, there)
+                self.assertEqual('row and column in the table of pairs.</p>' in section, there)
+                self.assertEqual('<summary>Values on the degree 0 generators</summary>' in section, there)
+                self.assertEqual('Linearized polynomial' in rows_of_numbers(section, 'augs')[0], not there)
+        _, pairs = rows_of_numbers(augmentation_section(trefoil, 'LCH'), 'pairs')
+        self.assertEqual({i: len(row) for i, row in pairs.items()}, dict.fromkeys(range(5), 5))
+
+    def test_page_of_many_augmentations_is_small(self):
+        with app_config():
+            _, html = self.get(f"/?n_strands=4&crossings={','.join('1' * 9)}&auto_dgas=lch&lin_only=true")
+        self.assertEqual(len(rows_of_numbers(augmentation_section(html, 'LCH'), 'augs')[1]), 341)
+        self.assertLess(len(html.encode()), 500_000)
 
     def test_drawings_fit_the_page(self):
         with app_config():
