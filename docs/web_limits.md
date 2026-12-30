@@ -20,6 +20,7 @@ To keep the server responsive, each computation is limited. A computation stoppe
 | Grid size | n ≤ 20 for an n × n grid (arc index n); coordinates 0 to 19 for `grid` | fixed |
 | `n_copy` | 4 (`PlatDiagram` itself has no limit) | fixed |
 | Alexander polynomial | size 40 for the grid that the plat is converted to (`PlatDiagram.to_grid`). Above it, the page gives a reason in place of the polynomial, and the rest of the page is still computed | fixed |
+| Grids for `/moves` | size 254 for the grids that the two plats are converted to (`PlatDiagram.to_grid`). Above it, the answer is "undecided" without a search for moves, unless the page finds a reason why the knots are different | fixed |
 | `/rulings` | 100,000 pairings of the strands, which a sweep of the front keeps (`max_pairings` in Python) | fixed |
 | `/linearized` | 10,000 augmentations (`max_augmentations` in Python) | fixed |
 | Time per computation | 120 seconds | `LEGENDRIAN_WEB_TIMEOUT` (seconds; 0 for none, which also computes in the server's own process with no memory limit and no Stop button) |
@@ -70,7 +71,7 @@ Over one of them nothing is refused: the search goes on without this test. If on
 
 - **Download:** about 28 MB on the first visit. Browsers usually keep it for later visits.
 - **Speed:** slower than the installed code. In our tests, longer computations took 1.5 to 3 times as long, after 4 to 5 seconds for Python to start.
-- **No time or memory limits:** press Stop to end a computation, which leaves the page you were on, or the form with what you asked for. A very large one can run out of memory, above all on a phone. The limits of `/rulings`, of `/linearized` and of the [test by augmentations](#the-test-by-augmentations) hold here too.
+- **No time or memory limits:** press Stop to end a computation, which leaves the page you were on, or the form with what you asked for. A very large one can run out of memory, above all on a phone. The limits of `/moves`, `/rulings` and `/linearized` hold here too.
 - **Saved results** last until the page is closed. The address of a page computes it again, so it can still be shared or bookmarked. URL arguments go after `#/?`, or after `?` as here.
 - **Browsers:** Chrome or Edge 119, Firefox 124, Safari 17.4, or later.
 

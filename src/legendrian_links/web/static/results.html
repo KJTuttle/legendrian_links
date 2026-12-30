@@ -39,7 +39,7 @@
   {% if knots | length > show_at_most %}{% call fact("Other knots") %}<small><a href="#components">in the table</a></small>{% endcall %}{% endif %}
   {% endif %}
   {% endif %}
-  {% call fact("Alexander polynomial") %}{% if alexander_polynomial["polynomial"] is not none %}{{ polynomial(alexander_polynomial["polynomial"]) }}{% else %}<small>{{ alexander_polynomial["reason"] }}</small>{% endif %}{% endcall %}
+  {% call fact("Alexander polynomial") %}{% if alexander_polynomial["polynomial"] is not none %}{{ polynomial(alexander_polynomial["polynomial"]) }}{% else %}<small class="reason">{{ alexander_polynomial["reason"] }}</small>{% endif %}{% endcall %}
   {% call fact("Chords") %}{{ chords | length }}{% endcall %}
   {% for ctx in dgas %}
   {% set over = ("mod " ~ ctx["coeff_mod"]) if ctx["coeff_mod"] else "over Z" %}

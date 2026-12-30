@@ -251,8 +251,13 @@ page asks `compare_legendrian_knots` by the rules of `web/moves.py`:
   - Both have augmentations, and `aug_invariants.distinguishing_value` finds a
     [difference between their categories](augmentation_category.md#telling-two-knots-apart) $`\mathcal{A}ug_+`$ over
     $`\mathbb{F}_2`$. The argument for the last two is below too.
-- *Undecided.* Everything else. The page gives the first of these reasons that some try had: `SYMMETRY_NOT_STATED`,
-  `LIMIT_REACHED`, `NO_LINK`. As above, this shows nothing about the knots.
+- *Undecided.* Everything else. As above, this shows nothing about the knots. The page gives one of these reasons:
+  - `GRID_TOO_LARGE`: the grid of one of the knots has a size above 254, and then no try is made. A round can make the
+    larger grid one size larger, and `compare_legendrian_knots` raises `ValueError` for grids that would grow above
+    `grid_moves.MAX_SIZE` = 255. The size is that of `PlatDiagram.to_grid`, before `reduce_grid` makes the grid smaller.
+    The reasons for "different" come first. The page gives no Python code here, because the larger search would raise
+    the same error.
+  - `SYMMETRY_NOT_STATED`, `LIMIT_REACHED` or `NO_LINK`: the first of these that some try had.
 
 *Why different Alexander polynomials are enough.* The Alexander polynomial depends only on the smooth knot without its
 orientation. For a Seifert matrix $`V`$ of the knot it is $`\det(V - tV^T)`$ up to a sign and a power of $`t`$, and it is

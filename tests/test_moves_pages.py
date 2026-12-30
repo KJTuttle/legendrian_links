@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from functools import cache
 from html import unescape
 from pathlib import Path
@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 
 import legendrian_links as ll
+from legendrian_links import grid_equivalence
 from legendrian_links.grid_diagrams import jones_polynomial_plat
 from legendrian_links.grid_equivalence import Comparison, Reason, compare_legendrian_knots
 from legendrian_links.grid_moves import exchange_moves
@@ -193,6 +194,74 @@ class TestSearch(unittest.TestCase):
         self.assertEqual(len({first, *others}), len(others) + 1)
 
 
+def twists(k):
+    """The plat with 4 strands and k crossings 1, for odd k a knot. Its grid has size k + 2."""
+    return f"n_strands=4&crossings={','.join(['1'] * k)}"
+
+
+# Another diagram of m3_1, with a grid of size 6. That of m3_1 has size 5
+TREFOIL_6 = 'n_strands=6&crossings=3,3,3,1'
+
+
+@contextmanager
+def grid_limit(size):
+    """Run with this size in the place of 255, for the test of the size and for the search itself."""
+    with mock.patch.object(moves, 'MAX_SIZE', size), mock.patch.object(grid_equivalence, 'MAX_SIZE', size):
+        yield
+
+
+class TestGridSize(unittest.TestCase):
+    """Grids that would grow above the limit are 'undecided' for a reason of their own."""
+
+    def check_too_large(self, a, b, size, largest):
+        with mock.patch.object(moves, 'compare_legendrian_knots') as never:
+            result = search_moves((request(a), request(b)))
+        never.assert_not_called()
+        self.assertEqual((result.answer, result.reason, result.values, result.tries, result.reversed, result.page),
+                         ('undecided', 'GRID_TOO_LARGE', (str(size), str(largest)), (), None, ''))
+        self.assertEqual(MovesResult.from_data(json.loads(json.dumps(result.data())), ''), result)
+        self.assertEqual(moves.search_code(request(a), request(b), result), '')
+
+    def test_twists(self):
+        self.assertEqual(len(grid_of(moves.plain_knot(request(twists(251))))[0]), 253)
+        result = search_moves((request(twists(251)), request(reversed_front(twists(251)))))
+        self.assertEqual((result.answer, result.reason, result.values), ('same', '', ()))
+        for k in (253, 499):
+            with self.subTest(k=k):
+                self.check_too_large(twists(k), reversed_front(twists(k)), k + 2, 254)
+
+    def test_smaller_limits(self):
+        with grid_limit(5):
+            self.check_too_large('m3_1', reversed_front('m3_1'), 5, 4)
+        with grid_limit(6):
+            self.assertEqual(search_moves((request('m3_1'), request(reversed_front('m3_1')))).answer, 'same')
+
+    def test_either_knot_can_be_too_large(self):
+        for a, b in (('m3_1', TREFOIL_6), (TREFOIL_6, 'm3_1')):
+            with self.subTest(a=a, b=b):
+                with grid_limit(6):
+                    self.check_too_large(a, b, 6, 5)
+                with grid_limit(7):
+                    self.assertEqual(search_moves((request(a), request(b))).answer, 'same')
+
+    def test_reasons_for_different_come_first(self):
+        with grid_limit(5):
+            for b, reason in (('m5_2_1', 'ALEXANDER_POLYNOMIAL'), ('4_1', 'CLASSICAL_INVARIANTS')):
+                with self.subTest(b=b):
+                    result = search_moves((request('m3_1'), request(b)))
+                    self.assertEqual((result.answer, result.reason, result.tries), ('different', reason, ()))
+
+    def test_the_search_has_the_same_limit(self):
+        """At the first size that is too large every round would raise an error, and no round does so below it."""
+        knot = moves.plain_knot(request('m3_1'))
+        for limits in (*moves.ROUNDS, moves.LARGER_ROUND):
+            with self.subTest(limits=limits):
+                with grid_limit(5), self.assertRaisesRegex(ValueError, 'up to size 5'):
+                    compare_legendrian_knots(knot, knot, **limits._asdict())
+                with grid_limit(6):
+                    self.assertEqual(compare_legendrian_knots(knot, knot, **limits._asdict()).answer, 'same')
+
+
 # Knots with the same tb and |rot| and different polynomials, and how many random pairs of their diagrams the fast test
 # draws. The pair 4_1 and m6_1_2 takes seconds for each search
 FAST_PAIRS = {('m3_1', 'm5_2_1'): 30, ('m3_1', 'm8_21'): 1, ('m5_2_1', 'm8_21'): 1, ('unknot', 'K9_46'): 30}
@@ -336,6 +405,22 @@ class TestMovesPages(unittest.TestCase):
                     self.assertNotIn(text, html)
         self.assertIn(REASONS['NO_LINK'], self.moves(*NO_LINK_PAIR))
         self.assertIn(REASONS['SYMMETRY_NOT_STATED'], self.moves(P, Q))
+
+    def test_too_large_grids(self):
+        for k in (253, 499):
+            with self.subTest(k=k):
+                html = self.moves(twists(k), reversed_front(twists(k)))
+                self.assertIn('<b>The search did not decide.</b> The grids are too large for it, so the program did '
+                              f'not look for moves. {NOTHING_SHOWN}</p> <p>The larger grid has size {k + 2}, and the '
+                              'search takes grids up to size 254.</p>', html)
+                for text in (UNDECIDED, *REASONS.values(), SAME, DIFFERENT, 'Python', 'python-code', '/steps?'):
+                    self.assertNotIn(text, html)
+        self.assertIn(SAME, self.moves(twists(251), reversed_front(twists(251))))
+
+    def test_what_the_page_does_first(self):
+        for pair in (('m3_1', reversed_front('m3_1')), ('m3_1', '4_1')):
+            self.assertIn('<p>This page first looks for a reason why two Legendrian knots in R³ are different. If it '
+                          'finds none, it searches for moves that join their grids.', self.moves(*pair))
 
     def test_different(self):
         html = self.moves('m3_1', '4_1')

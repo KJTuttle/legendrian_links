@@ -135,7 +135,9 @@ section, but readers jumping between sections should watch for these.
   not become the smallest one of its knot. So `'undecided'` shows nothing about the knots ([section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)).
 - **The search for moves in the web app.** `/moves` has the limits of `compare_legendrian_knots`, and fixed rounds with
   small limits. It can stay undecided for two diagrams of one knot, above all for larger diagrams. It never uses Theorem
-  4.2, so it tells knots apart only by tb and $`|\mathrm{rot}|`$ ([section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)).
+  4.2. So it tells knots apart only by tb and $`|\mathrm{rot}|`$, the Alexander polynomial, and the augmentations over
+  $`\mathbb{F}_2`$ of knots with rotation number 0 ([section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)),
+  and it takes no grid above size 254.
 - **The test for a trivial symmetry group.** `trivial_symmetry_test` takes knots, not links, and uses only the Alexander
   polynomial. It often stays `'undecided'`, mostly because the polynomial allows a period 2, and always for a polynomial
   that is a product of cyclotomic ones or has a degree above 54. It never shows that a group is not trivial. `'trivial'`

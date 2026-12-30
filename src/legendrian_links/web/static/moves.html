@@ -6,7 +6,8 @@
 {% block title %}Look for moves{% if label %} between {{ label }}{% endif %}{% endblock %}
 {% block body %}
 <h1>Look for moves between two knots</h1>
-<p>This page searches for moves that join the grids of two Legendrian knots in R³.
+<p>This page first looks for a reason why two Legendrian knots in R³ are different. If it finds none, it searches for
+  moves that join their grids.
   <a href="/compare?{{ query }}">Compare the invariants</a> of the two knots.</p>
 
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
@@ -37,6 +38,10 @@
   Legendrian isotopic knots have equal numbers. This is about the Legendrian knots: the smooth knots can be the same.
   See {{ guide("code_explanation/augmentation_category.md#telling-two-knots-apart", "Telling two knots apart") }}.
   {%- endif %}</p>
+{% elif result and result.reason == "GRID_TOO_LARGE" %}
+<p><b>The search did not decide.</b> The grids are too large for it, so the program did not look for moves.
+  {{ nothing_shown }}</p>
+<p>The larger grid has size {{ result.values[0] }}, and the search takes grids up to size {{ result.values[1] }}.</p>
 {% elif result %}
 <p><b>The search did not decide.</b> It found no moves that join the two knots. This does not show that they are
   different: they can be the same or different.</p>

@@ -29,9 +29,10 @@ The answers:
   So the answer is 'different' only if the test tells the first knot from the second one in every orientation that would
   be tried. If it finds nothing in one of them, or reaches a limit there, the search goes on without it. The number of
   augmentations is not compared, since it depends on the diagram.
-  Theorem 4.2 of the paper can also tell knots apart, but only if the orientation-preserving symmetry group of the knot
-  is trivial. Nobody has said so here, so trivial_symmetry is never set.
-- 'undecided': everything else. It says nothing about the knots, which can be the same or different."""
+  Theorem 4.2 of Dynnikov and Shastin can also tell knots apart, but only if the orientation-preserving symmetry group
+  of the knot is trivial. Nobody has said so here, so trivial_symmetry is never set.
+- 'undecided': everything else. It says nothing about the knots, which can be the same or different. If a grid is too
+  large for the search (too_large_grid), no try is made. The reasons for 'different' come first, at any size."""
 from __future__ import annotations
 
 import hashlib
@@ -45,6 +46,8 @@ from legendrian_links import aug_sweep
 from legendrian_links.algebra.aug_category import TooManyElements
 from legendrian_links.aug_invariants import distinguishing_value
 from legendrian_links.grid_equivalence import Reason, check_certificate, compare_legendrian_knots
+from legendrian_links.grid_moves import MAX_SIZE
+from legendrian_links.knot_diagrams import knot_grid
 from legendrian_links.move_steps import steps_page
 from legendrian_links.plat_diagram import PlatDiagram
 from legendrian_links.utils import SweepLimitError
@@ -64,6 +67,11 @@ ROUNDS = (Round(0, 20_000), Round(1, 20_000), Round(0, 100_000))
 LARGER_ROUND = Round(2, 1_000_000)
 # Why a search is undecided: the first of these that some try gave
 REASONS = (Reason.SYMMETRY_NOT_STATED, Reason.LIMIT_REACHED, Reason.NO_LINK)
+# How much larger the larger of the two grids can get in a round: compare_legendrian_knots makes one stabilization of
+# it, by its default max_stabilizations and in each step of find_steps
+GROWTH = 1
+# Why a search is undecided without a try: a grid would grow above MAX_SIZE
+GRID_TOO_LARGE = 'GRID_TOO_LARGE'
 
 # The limits of the test by augmentations. Over one of them the search goes on without the test.
 # The most matrices of the sweep that counts the augmentations (aug_sweep.plat_count)
@@ -109,12 +117,13 @@ class MovesResult:
     tries: tuple[Try, ...] = ()
     # Whether the second knot is the first one after its orientation is reversed. None without a 'same'
     reversed: bool | None = None
-    # The name of a Reason for 'undecided', and of a Difference for 'different'
+    # The name of a Reason or GRID_TOO_LARGE for 'undecided', and the name of a Difference for 'different'
     reason: str = ''
     # The values of the two knots that differ, as text, for a Difference other than CLASSICAL_INVARIANTS, whose values
     # are in first and second. The Alexander polynomials for ALEXANDER_POLYNOMIAL, 'yes' and 'no' in some order for
     # AUGMENTATIONS (whether the knot has any), and for AUGMENTATION_CATEGORY the counts of the Distinction that
-    # distinguishing_value found for the second knot in the first orientation compared. Empty in every other case
+    # distinguishing_value found for the second knot in the first orientation compared. For GRID_TOO_LARGE, the size of
+    # the larger grid and the largest size that the search takes. Empty in every other case
     values: tuple[str, ...] = ()
     # The page of steps (move_steps.steps_page), for 'same'
     page: str = ''
@@ -200,6 +209,15 @@ def undecided_reason(reasons: Collection[Reason]) -> Reason:
     return next(reason for reason in REASONS if reason in reasons)
 
 
+def too_large_grid(knots: Iterable[PlatDiagram]) -> tuple[int, int] | None:
+    """The size of the largest grid of these knots and the largest size that the search takes, if the grid is larger.
+    Otherwise None. The size is that of PlatDiagram.to_grid, before the search makes the grid smaller, since
+    compare_legendrian_knots goes by it too and raises ValueError if it would grow above MAX_SIZE."""
+    size = max(len(knot_grid(knot).X) for knot in knots)
+    largest = MAX_SIZE - GROWTH
+    return (size, largest) if size > largest else None
+
+
 def differing_polynomials(first: PlatDiagram, second: PlatDiagram) -> tuple[str, str] | None:
     """The Alexander polynomials of two knots as text if they differ. None if they are equal or if one of them was not
     computed: neither shows anything about the knots."""
@@ -277,6 +295,10 @@ def search_moves(pair: tuple[LinkRequest, LinkRequest]) -> MovesResult:
     if augmentations is not None:
         return MovesResult('different', invariants, drawn, reason=augmentations.reason.name,
                            values=augmentations.values)
+    too_large = too_large_grid([knot, *others.values()])
+    if too_large is not None:
+        size, largest = too_large
+        return MovesResult('undecided', invariants, drawn, reason=GRID_TOO_LARGE, values=(str(size), str(largest)))
     tries: list[Try] = []
     reasons: set[Reason] = set()
     for number, limits in enumerate(ROUNDS, start=1):
@@ -309,7 +331,9 @@ def _plat_code(req: LinkRequest, flip: bool) -> str:
 
 def search_code(first: LinkRequest, second: LinkRequest, result: MovesResult) -> str:
     """Python code for a larger search between the two knots of an 'undecided', with the second one in the first
-    orientation that the search tried."""
+    orientation that the search tried. It is empty for GRID_TOO_LARGE, since the larger search takes no larger grids."""
+    if result.reason == GRID_TOO_LARGE:
+        return ''
     flip = is_flipped(second) != result.tries[0].reversed
     return '\n'.join([
         "import legendrian_links as ll",
