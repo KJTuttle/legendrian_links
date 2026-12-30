@@ -381,6 +381,9 @@ def proves_no_torsion(dga: DGA, all_degrees: bool = False, time_limit: float | N
     in R^3 with rotation number 0. See the start of this module for the test, and NoTorsionResult for the three answers.
     'proved' doesn't say that there is an integer augmentation, and 'not decided' doesn't say that there is torsion.
 
+    This doesn't cover bilinearized homology: 'proved' says nothing about the bilinearized homology of two different
+    augmentations, which can still have torsion.
+
     The answer depends on the diagram: for one diagram of a knot it can be 'proved', and for another one 'not decided'.
 
     :param all_degrees: test every degree k. By default only the degrees k <= -1 are tested, which is enough by a

@@ -521,6 +521,7 @@ class DGA(DGBase):
         """Try to prove that the linearized homology over Z of a knot with rotation number 0 has no torsion for any
         integer augmentation. The status of the result is 'proved', 'no integer augmentations' or 'not decided', and the
         last one doesn't say that there is torsion. The result is true only for 'proved', so False doesn't mean torsion.
+        This doesn't cover the bilinearized homology of two different augmentations, which can still have torsion.
         By default only the degrees k <= -1 are tested, and all_degrees=True tests every degree. The time_limit is in
         seconds, None for no limit. See no_torsion.proves_no_torsion."""
         return no_torsion.proves_no_torsion(self, all_degrees, time_limit)
