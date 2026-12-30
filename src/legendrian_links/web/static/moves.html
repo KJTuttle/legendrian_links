@@ -38,6 +38,10 @@
   Legendrian isotopic knots have equal numbers. This is about the Legendrian knots: the smooth knots can be the same.
   See {{ guide("code_explanation/augmentation_category.md#telling-two-knots-apart", "Telling two knots apart") }}.
   {%- endif %}</p>
+{% elif result and result.reason == "GRID_TOO_LARGE" %}
+<p><b>The search did not decide.</b> The grids are too large for it, so the program did not look for moves.
+  {{ nothing_shown }}</p>
+<p>The grids have sizes up to {{ result.values[0] }}, and the search takes sizes up to {{ result.values[1] }}.</p>
 {% elif result %}
 <p><b>The search did not decide.</b> It found no moves that join the two knots. This does not show that they are
   different: they can be the same or different.</p>
