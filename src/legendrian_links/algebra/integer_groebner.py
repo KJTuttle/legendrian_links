@@ -288,6 +288,7 @@ class StrongBasis:
     _pairs: list[tuple[int, int, int]] = field(default_factory=list)    # a heap of (lcm of the leading monomials, i, j)
     _n_found: int = 0
     _to_confirm: bool = False    # whether an element has left since all pairs were taken up
+    _start: list[Polynomial] = field(default_factory=list)    # the generators of the ideal that were given
 
     @classmethod
     def of(cls, generators: Iterable[Polynomial], monomials: Monomials) -> StrongBasis:
@@ -295,10 +296,12 @@ class StrongBasis:
         return cls(monomials).with_polynomials(generators)
 
     def with_polynomials(self, polynomials: Iterable[Polynomial]) -> StrongBasis:
-        """A new basis for the ideal of this one and the polynomials, which starts from the work done so far."""
-        added = sorted((f for f in polynomials if f), key=lambda f: sorted(f.items(), reverse=True), reverse=True)
-        return StrongBasis(self.monomials, self._waiting + added, dict(self._elements), list(self._pairs),
-                           self._n_found, self._to_confirm)
+        """A new basis for the ideal of this one and the polynomials, before the first step. It starts from the
+        generators of this one and not from the elements found so far. An incomplete basis can have a very large number
+        of waiting pairs, and the new polynomials can make most of them needless."""
+        start = [*self._start, *(f for f in polynomials if f)]
+        waiting = sorted(start, key=lambda f: sorted(f.items(), reverse=True), reverse=True)
+        return StrongBasis(self.monomials, waiting, _start=start)
 
     @property
     def is_complete(self) -> bool:

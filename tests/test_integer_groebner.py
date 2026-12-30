@@ -180,6 +180,16 @@ class TestStrongBasis(unittest.TestCase):
         self.assertTrue(basis.is_complete)
         self.assertFalse(basis.contains_all([linear(2, 0, 0)], NO_LIMIT))
 
+    def test_more_polynomials_after_some_steps(self):
+        """The new basis has no pairs of the old one, since these could take very long, and it has the whole ideal."""
+        generators = [linear(2, 0, 1), linear(0, 2, 1), poly({(2, 0): 3, (0, 1): 5})]
+        basis = StrongBasis.of(generators, XY)
+        basis.extend(NO_LIMIT, new_elements=3)
+        self.assertFalse(basis.is_complete)
+        larger = basis.with_polynomials([linear(3, 5, 0)])
+        self.assertEqual((larger._pairs, larger._elements), ([], {}))
+        self.assertTrue(larger.contains_all([*generators, linear(3, 5, 0)], NO_LIMIT))
+
     def test_early_stop(self):
         """A yes needs only the elements found so far, and a no the complete basis."""
         x, y = linear(1, 0, 0), linear(0, 1, 0)
