@@ -30,7 +30,7 @@ At the top are tb = 1, rot = 0 and the Poincaré polynomial $q^2 + q + q^{-2}$ o
 
 **Compare it with the second knot.** Press "Compare this link" and give the second knot as `n_strands=4&crossings=1,2,0,2,0,1,1,0,2,2,1`.
 
-![The table of the compare page: These links are not Legendrian isotopic. Both have tb 1 and |rot| 0. Three rows are marked as different: the linearized polynomials q² + q + q⁻² and q + 2, the bilinearized polynomials, and the ruling polynomials 1 and 1 + z² for rho = 0. The ruling polynomials for rho = 1 agree](in_action/web_compare_chekanov.png)
+![The table of the compare page: These links are not Legendrian isotopic. Both have tb 1 and |rot| 0. Four rows are marked as different: the linearized polynomials q² + q + q⁻² and q + 2, the bilinearized polynomials, the numbers of homotopy classes of augmentations (1 with q² + q + q⁻² and 3 with q + 2), and the ruling polynomials 1 and 1 + z² for rho = 0. The ruling polynomials for rho = 1 agree](in_action/web_compare_chekanov.png)
 
 The set of linearized polynomials is an invariant of the Legendrian knot. For the first knot it holds only $q^2 + q + q^{-2}$ and for the second only $q + 2$, so the knots are different. The graded ruling polynomials differ too. The ungraded ones ($\rho = 1$) agree, so they would not have been enough.
 
@@ -68,7 +68,7 @@ This is a knot of type $9_{42}$ and the same knot with its orientation reversed.
 - `grid_x=8,4,3,2,5,7,6,1&grid_o=2,1,7,6,8,4,3,5`
 - `grid_x=2,1,7,6,8,4,3,5&grid_o=8,4,3,2,5,7,6,1`
 
-![The compare page for the two grids: they agree on every invariant both sides computed, and the page links to a search for moves that show they are the same Legendrian knot. The table lists equal values for tb, the LCH polynomials and the ruling polynomials](in_action/web_compare_9_42.png)
+![The compare page for the two grids: they agree on every invariant both sides computed, and the page links to a search for moves that show they are the same Legendrian knot. The table lists equal values for tb, the LCH polynomials, the numbers of homotopy classes of augmentations and the ruling polynomials](in_action/web_compare_9_42.png)
 
 Everything agrees. That does not show that the knots are the same, only that these invariants cannot tell them apart.
 
