@@ -411,8 +411,8 @@ class TestMovesPages(unittest.TestCase):
             with self.subTest(k=k):
                 html = self.moves(twists(k), reversed_front(twists(k)))
                 self.assertIn('<b>The search did not decide.</b> The grids are too large for it, so the program did '
-                              f'not look for moves. {NOTHING_SHOWN}</p> <p>The grids have sizes up to {k + 2}, and the '
-                              'search takes sizes up to 254.</p>', html)
+                              f'not look for moves. {NOTHING_SHOWN}</p> <p>The larger grid has size {k + 2}, and the '
+                              'search takes grids up to size 254.</p>', html)
                 for text in (UNDECIDED, *REASONS.values(), SAME, DIFFERENT, 'Python', 'python-code', '/steps?'):
                     self.assertNotIn(text, html)
         self.assertIn(SAME, self.moves(twists(251), reversed_front(twists(251))))
