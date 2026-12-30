@@ -17,7 +17,7 @@ augmentations, and R^m the m-graded ruling polynomial.
 | [Enhanced Legendrian knot atlas](#enhanced-legendrian-knot-atlas) | 138 diagrams, 436 rows | 434 match, 0 disagree, 2 unfinished | `tests/test_lch_invariants.py` |
 | [Petkova–Schwartz atlas](#petkovaschwartz-atlas) | 2,696 diagrams | every grading done; 6,014 symmetry pairs agree | `tests/test_petkova_atlas.py`, `tests/test_petkova_lch.py` |
 | [HOMFLY and Kauffman polynomials](#augmentation-counts-against-homfly-and-kauffman) | 2,419 diagrams | 0 disagree | rulings vs counts in `tests/test_lch_invariants.py` |
-| [Published DGAs and examples](#published-dgas-and-examples) | 11 papers | all agree (one omission found in a paper) | `tests/test_published_examples.py`, `tests/test_integral.py`, `tests/test_transverse.py`, `tests/test_transverse_links.py`, `tests/test_braid_conjugacy.py`, `tests/test_braid_moves.py`, `tests/test_three_braids.py` |
+| [Published DGAs and examples](#published-dgas-and-examples) | 11 papers | all agree (one omission found in a paper) | `tests/test_published_examples.py`, `tests/test_integral.py`, `tests/test_no_torsion.py`, `tests/test_transverse.py`, `tests/test_transverse_links.py`, `tests/test_braid_conjugacy.py`, `tests/test_braid_moves.py`, `tests/test_three_braids.py` |
 | [Separating Legendrians](#separating-legendrians-with-the-same-classical-invariants) | 7,700 pairs | 609 proven distinct | no |
 | [Symplectic homology](#symplectic-homology) | 5 manifolds | matches the known answers | `tests/test_surgery_hochschild.py`, `tests/test_surgery_laurent.py` |
 
@@ -94,6 +94,7 @@ cannot separate two Legendrian knots with the same type and tb.
 | Etnyre–Ng, arXiv:1811.10966 | unknot and trefoil differentials, signs and powers of t | agree exactly | `TestEtnyreNg` |
 | Lipshitz–Ng, arXiv:2308.13482 | torsion in linearized LCH: m(8_21) and Λ_1 to Λ_4 over F_2, F_3, F_5, F_7 | 170 cases agree | no |
 | Lipshitz–Ng, arXiv:2308.13482v2, Sections 2.2.1 and 2.3.1 | the linearized homology over Z of m(8_21) and Λ_1 to Λ_4, with Z/n for several n up to 10^30 | all groups agree | `TestPublishedHomology` |
+| Lipshitz–Ng, arXiv:2308.13482v2, Sections 2.2.1, 2.3 and 2.5 | whether a knot has torsion over Z, with `DGA.proves_no_torsion`: the positive knots m(3_1), m(5_1), m(5_2)B, m(7_1), m(7_2)D, 7_3B, m(7_5)B and 8_19; m(8_21), Λ_1 to Λ_4, Λ_2 # Λ_2, m(9_45), 11n95 and 11n118, which have torsion | no torsion proved for all the positive knots, and for none of the others | `TestKnots` |
 | Bourgeois–Connolly, arXiv:2510.22360v1, Example 4.1 | the bilinearized homology over Z of a pair of augmentations of the trefoil, Z + Z/n in degree 0, for several n up to 10^30 | agrees | `TestPublishedHomology` |
 | Ng, arXiv:1010.0451v2, table on pp. 31 and 32 | the augmentation numbers over F_3 of 10 pairs of transverse knots, from the 20 braids and again from the 20 grids | all agree | `test_transverse.py` |
 | Ng, arXiv:1010.0451v2, table on pp. 31 and 32 | the braid and the grid of a row are the same transverse knot: five rows (one each of m(7_6), 9_44 and 12n_591, both of m(10_145)) whose shortened braids are not conjugate or have different numbers of strands | a chain of braid moves is found for all five, and none between the two braids of any of the 10 pairs | `test_braid_moves.py` |
