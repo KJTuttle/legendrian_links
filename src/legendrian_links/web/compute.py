@@ -19,6 +19,7 @@ from markupsafe import Markup, escape
 
 import legendrian_links as ll
 from legendrian_links import utils
+from legendrian_links.algebra import homotopy
 from legendrian_links.surgery import compute_surgery_ch, compute_symplectic_homology
 from legendrian_links.web.arguments import (
     SH_WINDOW,
@@ -156,8 +157,9 @@ def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[st
         }
         for chord in pd.chords]
     dgas = []
+    in_r3_knot = len(pd.knots) == 1 and not pd.num_strands_per_handle
     if pd.lch_dga is not None:
-        dgas.append(get_dga_context(pd.lch_dga, name="LCH", skip_augs=skip_augs))
+        dgas.append(get_dga_context(pd.lch_dga, name="LCH", skip_augs=skip_augs, in_r3_knot=in_r3_knot))
     if pd.rsft_dga is not None:
         dgas.append(get_dga_context(pd.rsft_dga, name="RSFT", skip_augs=skip_augs))
     return {
@@ -251,8 +253,22 @@ def generator_order(name: str) -> tuple[int, list[int], str]:
     return 0, [int(digits) for digits in re.findall(r'\d+', name)], name
 
 
-def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> dict[str, Any]:
-    """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template."""
+def class_count_rows(dga: ll.algebra.DGA) -> list[dict[str, Any]] | None:
+    """The numbers of augmentations and of their homotopy classes for each linearized polynomial, in the order of
+    lin_poly_list, for the LCH DGA of a knot in R^3 with its polynomials computed. None when aug_fill_na leaves
+    augmentations out, and an empty list for a knot without augmentations. Raises ArithmeticError if a number of
+    augmentations does not fit the size of its classes (homotopy.homotopy_class_counts)."""
+    if not dga.has_all_augmentations():
+        return None
+    n_augs, n_classes = homotopy.linearized_counts(dga), homotopy.homotopy_class_counts(dga)
+    return [{'polynomial': p, 'n_augs': n_augs[p], 'n_classes': n_classes[p]} for p in dga.lin_poly_list or []]
+
+
+def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False,
+                    in_r3_knot: bool = False) -> dict[str, Any]:
+    """Generators, differentials, augmentations and (bi)linearized polynomials of a DGA, for the page template.
+    in_r3_knot says that the DGA is of a knot in R^3 without 1-handles. Only then LCH gets the numbers of homotopy
+    classes: for a link they are not numbers of isomorphism classes, and its gradings depend on choices."""
     output: dict[str, Any] = {}
     output["name"] = name
     output["grading_mod"] = dga.grading_mod
@@ -299,6 +315,9 @@ def get_dga_context(dga: ll.algebra.DGA, name: str, skip_augs: bool = False) -> 
         # aug_fill_na can keep only some of the augmentations; None when they are all listed
         output["n_augs_in_all"] = (dga._count_augs_from_compressed()
                                    if dga.augmentations is not None and not dga.has_all_augmentations() else None)
+        if name == 'LCH':
+            output["in_r3_knot"] = in_r3_knot
+            output["homotopy_classes"] = class_count_rows(dga) if in_r3_knot else None
         # Pairs whose (bi)linearized differential has d^2 != 0 (set_all_bilin checks; older pickles have no record)
         output["d_squared_failures"] = len(getattr(dga, "bilin_d_squared_failures", None) or [])
         output["n_bilin_pairs"] = len(output["bilin_polys"])
@@ -473,6 +492,8 @@ def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
             d_squared_failures=ctx['d_squared_failures'],
             augmentations=ctx['augs'],
         )
+        if 'homotopy_classes' in ctx:
+            output['homotopy_classes'] = ctx['homotopy_classes']
         if ctx['spec_poly']:
             # What /compare and /similar compare: the number of pages in the polynomials depends on the diagram
             for key in ('lin_polys', 'bilin_polys'):
@@ -527,9 +548,18 @@ class InvariantEntry(NamedTuple):
     key: Any          # what two diagrams of one link agree on: value, but for spec_poly without repeated final pages
 
 
+def class_counts_text(rows: list[dict[str, Any]]) -> str:
+    """The numbers of homotopy classes in the rows of class_count_rows as text, such as '4 with 2*q + 4 + 1/q, 6 with
+    q + 2', sorted by the text of the polynomial. The numbers of augmentations are left out: they depend on the
+    diagram."""
+    ordered = sorted(rows, key=lambda row: str(row['polynomial']))
+    return ', '.join(f"{row['n_classes']} with {row['polynomial']}" for row in ordered) or 'none'
+
+
 def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
-    """The components, whether each DGA has augmentations, its (bi)linearized polynomials, and the ruling polynomials
-    of a summary. An entry is not an invariant of the unoriented Legendrian link when it depends on
+    """The components, whether each DGA has augmentations, its (bi)linearized polynomials, the numbers of homotopy
+    classes of augmentations of the LCH DGA of a knot, and the ruling polynomials of a summary. An entry is not an
+    invariant of the unoriented Legendrian link when it depends on
 
     - the relative Maslov potentials of the components of a link, which the code reads off the diagram: the LCH
       augmentations and their polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho
@@ -571,6 +601,10 @@ def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
             if dga[key] or (dga[key] is not None and not dga['n_augs']):
                 add(f"{where}: {kind} polynomials", ', '.join(sorted(dga[key])) or 'none', invariant,
                     ', '.join(sorted(dga.get(f'{key}_trimmed') or dga[key])) or 'none')
+        # Only LCH of a knot in R^3 with every augmentation listed has these numbers, and no option changes them
+        if dga.get('homotopy_classes') is not None:
+            add(f"{ring}: homotopy classes by linearized polynomial", class_counts_text(dga['homotopy_classes']),
+                invariant)
     for row in data.get('rulings') or []:
         add(f"ruling polynomial, rho = {row['rho']}", row['polynomial'] or row['reason'],
             not is_link or row['rho'] == 1)

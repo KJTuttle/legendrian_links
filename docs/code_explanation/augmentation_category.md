@@ -107,9 +107,22 @@ q^{\dim \mathrm{Hom}^0 - \dim B^0 - l}\, \frac{(q - 1)^l}{|\mathrm{Aut}\,\vareps
 \#\{\text{classes with this polynomial}\} = \#\{\text{augmentations with this polynomial}\} \,/\, q^{r_0}.
 ```
 
-`homotopy_class_counts` counts the augmentations with `DGA.linearized_poincare_counts` over $`\mathbb{F}_2`$ ([section
-7.2](linearized_homology.md#72-how-the-code-computes-it)), which does not expand the compressed ones, and otherwise goes through the list of all augmentations. Both functions
-raise an `ArithmeticError` if a division is not exact.
+`homotopy_class_counts` gets the numbers of augmentations from `homotopy.linearized_counts`, which takes the first of
+these that applies:
+
+- The polynomials in `dga.bilin_polys`, if they are there for every augmentation and are linearized ones, not those of a
+  spectral sequence. Nothing is computed again. A DGA from a pickle before format 2 does not say which kind it has, so
+  its polynomials are not used.
+- Over $`\mathbb{F}_2`$, `DGA.linearized_poincare_counts` ([section
+  7.2](linearized_homology.md#72-how-the-code-computes-it)), which does not expand the compressed augmentations.
+- The list of all augmentations, with the polynomial of each one computed.
+
+`homotopy_class_counts` and `aug_category.isomorphism_class_size` raise an `ArithmeticError` if a division is not exact.
+
+**In the web app.** `class_count_rows` in `web/compute.py` makes the table of the results page and the entry
+`homotopy_classes` of the JSON. It is only for one component without 1-handles, and gives `None` when `aug_fill_na`
+leaves augmentations out. An `ArithmeticError` ends the whole computation, so no page is shown or saved. `/compare`
+leaves out the numbers of augmentations, which depend on the diagram.
 
 ## 6.6 The augmentation category
 

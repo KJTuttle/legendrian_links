@@ -29,10 +29,12 @@ const trefoil = 'link=m3_1&auto_dgas=lch&rulings=true';
 const summary = JSON.parse(ask(`/export.json?${trefoil}`).text);
 assert.equal(summary.dgas[0].n_augs, 5);
 assert.deepEqual(summary.dgas[0].lin_polys, ['q + 2']);
+assert.deepEqual(summary.dgas[0].homotopy_classes, [{polynomial: 'q + 2', n_augs: 5, n_classes: 5}]);
 assert.equal(summary.rulings.find((row) => row.rho === 0).polynomial, '2 + z^2');
 
 const page = ask(`/?${trefoil}`);
 assert.equal(page.type, 'text/html');
+assert.ok(page.text.includes('class="class-counts'));
 assert.ok(page.text.includes('window.parent.shell'));
 assert.ok(page.text.includes('data-copy-address="/?link=m3_1'));
 assert.ok(ask('/').text.includes('m10_132_nv'));
