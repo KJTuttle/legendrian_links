@@ -6,6 +6,7 @@ import csv
 import gzip
 import io
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -90,18 +91,34 @@ def compute_too_large_to_pickle(_):
     return TooLargeToPickle()
 
 
+def temporary_folder(kind: str) -> tempfile.TemporaryDirectory:
+    """A folder legendrian-{kind}-test-... that goes at the end of its with block or with cleanup(). On Windows a file
+    that is still open cannot be deleted. Then the folder stays, without an error."""
+    return tempfile.TemporaryDirectory(prefix=f'legendrian-{kind}-test-', ignore_cleanup_errors=True)
+
+
+def stop_jobs(runner: jobs.JobRunner) -> None:
+    """Stop the jobs that are not done, and wait for their ends: a job can have the file of the store open."""
+    unfinished = [job for job in list(runner._jobs.values()) if job.state != 'done']
+    for job in unfinished:
+        runner.stop(job.key)
+    for job in unfinished:
+        job.wait(10)
+
+
 @contextlib.contextmanager
 def app_config(**config):
     """Run with these APP.config values, by default a fresh store and fresh jobs, so no saved result or job from
-    another test is reused; then put the old values back."""
-    folder = tempfile.mkdtemp(prefix='legendrian-web-test-')
-    config = {'STORE': ResultStore(Path(folder) / 'results.sqlite3'), 'JOBS': jobs.JobRunner(2), **config}
-    old = {key: APP.config[key] for key in config}
-    APP.config.update(config)
-    try:
-        yield
-    finally:
-        APP.config.update(old)
+    another test is reused; then stop the jobs, put the old values back and remove the store."""
+    with temporary_folder('web') as folder:
+        config = {'STORE': ResultStore(Path(folder) / 'results.sqlite3'), 'JOBS': jobs.JobRunner(2), **config}
+        old = {key: APP.config[key] for key in config}
+        APP.config.update(config)
+        try:
+            yield
+        finally:
+            APP.config.update(old)
+            stop_jobs(config['JOBS'])
 
 
 def augmentation_section(html: str, name: str) -> str:
@@ -250,10 +267,27 @@ class TestJobs(unittest.TestCase):
 class TestStore(unittest.TestCase):
 
     def setUp(self):
-        self.path = Path(tempfile.mkdtemp(prefix='legendrian-store-test-')) / 'results.sqlite3'
+        folder = temporary_folder('store')
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'results.sqlite3'
 
     def put(self, store, key, label, classical='[[1, 0]]', html='<p>page</p>'):
         store.put(key, label, f"link={label}", html, {'label': label}, classical, f"{label} lch", 1.5)
+
+    def test_folder_of_the_whole_run(self):
+        """conftest.py makes a folder only without LEGENDRIAN_WEB_STORE, and only its maker removes it."""
+        script = 'import os, conftest; print(os.environ["LEGENDRIAN_WEB_STORE"], os.listdir(os.environ["TEMP"]))'
+        with temporary_folder('store') as temp:
+            env = {**os.environ, 'TEMP': temp, 'TMP': temp, 'TMPDIR': temp}
+            shared = Path(temp) / 'shared'
+            shared.mkdir()
+            for given in ({}, {'LEGENDRIAN_WEB_STORE': str(shared)}):
+                with self.subTest(given=given):
+                    env.pop('LEGENDRIAN_WEB_STORE', None)
+                    done = subprocess.run([sys.executable, '-c', script], cwd=Path(__file__).parent, env=env | given,
+                                          capture_output=True, text=True, check=True)
+                    self.assertEqual('legendrian-web-test-' in done.stdout, not given)
+                    self.assertEqual(os.listdir(temp), ['shared'])
 
     def test_put_get_search(self):
         store = ResultStore(self.path)
@@ -375,7 +409,9 @@ class TestStore(unittest.TestCase):
 
     def test_fingerprint(self):
         """It changes with the code, the templates of the web app and the files that the pages in data/ are made of."""
-        root = Path(tempfile.mkdtemp(prefix='legendrian-code-test-'))
+        folder = temporary_folder('code')
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
         files = ('grid_moves.py', 'web/app.py', 'web/static/compare.html', *PAGE_FILES)
         self.assertEqual(set(PAGE_FILES), {'data/move_steps.html', 'data/plat_drawing.js', 'data/rulings.html',
                                            'data/linearized.html'})

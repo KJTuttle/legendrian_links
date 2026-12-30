@@ -3,7 +3,6 @@ the links to them on the results page."""
 import json
 import random
 import re
-import tempfile
 import threading
 import time
 import unittest
@@ -27,7 +26,7 @@ from legendrian_links.web.jobs import ComputationOutOfMemory, ComputationTimeout
 from legendrian_links.web.plat_pages import PageOutcome, make_page, page_key, page_kind, page_plat
 from legendrian_links.web.store import ResultStore
 from test_page_scripts import PageReader
-from test_web_features import app_config
+from test_web_features import app_config, temporary_folder
 
 POLYFILLABLE = 'link=polyfillable'
 FLIPPED = f'{POLYFILLABLE}&orientation_flips=false,true'
@@ -195,7 +194,9 @@ class TestValues(PageTest):
 
     def test_pages_are_those_of_python(self):
         """Every part of the diagram counts, and the file has the same bytes as the page."""
-        folder = Path(tempfile.mkdtemp())
+        temporary = temporary_folder('web')
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
         pd = ll.PlatDiagram(4, [1, 2, 2, 1], n_copy=2, reverse_front=True, lazy_disks=True,
                             orientation_flips=[True, False, False, False])
         diagram = 'n_strands=4&crossings=1,2,2,1&n_copy=2&reverse_front=true&orientation_flips=true,false,false,false'
@@ -607,7 +608,9 @@ class TestSaved(PageTest):
 
     def test_size_limit(self):
         """The pages are inside the size limit of the store: the last one stays, and the others go."""
-        folder = Path(tempfile.mkdtemp(prefix='legendrian-web-test-'))
+        temporary = temporary_folder('web')
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
         size = len(self.client.get(self.ADDRESSES[2]).data) // 8
         with app_config(STORE=ResultStore(folder / 'small.sqlite3', max_bytes=size)):
             store, code = APP.config['STORE'], APP.config['CODE_FINGERPRINT']
