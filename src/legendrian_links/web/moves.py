@@ -29,8 +29,8 @@ The answers:
   So the answer is 'different' only if the test tells the first knot from the second one in every orientation that would
   be tried. If it finds nothing in one of them, or reaches a limit there, the search goes on without it. The number of
   augmentations is not compared, since it depends on the diagram.
-  Theorem 4.2 of the paper can also tell knots apart, but only if the orientation-preserving symmetry group of the knot
-  is trivial. Nobody has said so here, so trivial_symmetry is never set.
+  Theorem 4.2 of Dynnikov and Shastin can also tell knots apart, but only if the orientation-preserving symmetry group
+  of the knot is trivial. Nobody has said so here, so trivial_symmetry is never set.
 - 'undecided': everything else. It says nothing about the knots, which can be the same or different."""
 from __future__ import annotations
 
