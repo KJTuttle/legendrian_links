@@ -1267,7 +1267,8 @@ class TestPages(unittest.TestCase):
         self.assertIn('<h1 class="wrap">m3_1</h1> <p class="aside">Right handed trefoil. 4 strands, 3 crossings, '
                       '1 component.</p>', summary)
         self.assertEqual(summary_facts(html), {
-            'tb': '1', 'rot': '0', 'Chords': '5', 'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
+            'tb': '1', 'rot': '0', 'Alexander polynomial': '1 - t + t<sup>2</sup>', 'Chords': '5',
+            'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
             'Bilinearized LCH, mod 2': '1, q + 2', 'Rulings, rho = 0': '2 + z<sup>2</sup>',
             'Rulings, rho = 1': '2 + z<sup>2</sup>'})
         # The tools come next, then the sections and links to them
