@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import sympy
 
 from .. import polynomials, utils
-from . import bilinearized, homotopy, integral
+from . import bilinearized, homotopy, integral, no_torsion
 from .aug_table import AugTable
 from .complexes import DGBase, SparseFilteredLayout, SparseGradedLayout
 from .linear import Differential, prod, word_factors
@@ -516,6 +516,14 @@ class DGA(DGBase):
         the linearized homology of aug_1. ValueError for values that are not an augmentation, and for a DGA that this
         does not cover. See integral.integral_homology."""
         return integral.integral_homology(self, aug_1, aug_2)
+
+    def proves_no_torsion(self, all_degrees: bool = False, time_limit: float | None = 60) -> no_torsion.NoTorsionResult:
+        """Try to prove that the linearized homology over Z of a knot with rotation number 0 has no torsion for any
+        integer augmentation. The status of the result is 'proved', 'no integer augmentations' or 'not decided', and the
+        last one doesn't say that there is torsion. The result is true only for 'proved', so False doesn't mean torsion.
+        By default only the degrees k <= -1 are tested, and all_degrees=True tests every degree. The time_limit is in
+        seconds, None for no limit. See no_torsion.proves_no_torsion."""
+        return no_torsion.proves_no_torsion(self, all_degrees, time_limit)
 
     def augmentation_values(self, aug: dict[Symbol, Expr | int]) -> list[int]:
         """The values of an augmentation as a list of ints in the order of self.gradings. Generators missing from
