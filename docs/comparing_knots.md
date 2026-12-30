@@ -110,7 +110,7 @@ There are three ways to find out whether you can pass `trivial_symmetry=True`.
 
 - **`'undecided'`** says nothing about the group. It is common, mostly because the polynomial allows a period 2. That happens for $10_{128}$, whose group is trivial. `reason` says which step ended the test.
 - **`hyperbolic=True`** is your statement, and `'trivial'` can be wrong if it is not true. Run the test without it first: if the reason is not `NOT_KNOWN_HYPERBOLIC`, it would not help.
-- **How to know that the knot is hyperbolic.** `angle_structures.angle_structure` proves it from a triangulation of the complement of the knot (Casson's theorem, [arXiv:1004.0440v2](https://arxiv.org/abs/1004.0440v2), Theorem 1.1). This package makes no triangulations, but [SnapPy](https://snappy.computop.org) does. It is a separate program, which this package neither uses nor installs (`pip install snappy`; Sage is not needed). `planar_diagram_code` gives it exactly your knot:
+- **How to know that the knot is hyperbolic.** `angle_structures.angle_structure` proves it from a triangulation of the complement of the knot (Casson's theorem, [arXiv:1004.0440v2](https://arxiv.org/abs/1004.0440v2), Theorem 1.1). This package makes no triangulations, but [SnapPy](https://snappy.computop.org) does. It is a separate program, which this package neither uses nor installs (`pip install snappy`; Sage is not needed). The [results page](web_app.md#what-the-results-page-shows) of a knot shows a planar diagram code that you can copy into SnapPy. In Python, `planar_diagram_code` gives it exactly your knot:
 
 ```python
 import snappy
