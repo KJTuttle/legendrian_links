@@ -17,6 +17,11 @@
 {% macro fact(name, wide=false) -%}
 <div{% if wide %} class="wide"{% endif %}><dt>{{ name }}</dt><dd>{{ caller() }}</dd></div>
 {%- endmacro %}
+{# A long list in a box that scrolls, and a button that copies it #}
+{% macro copied_list(id, name, text) -%}
+<p id="{{ id }}-name">{{ name }} <button type="button" class="copy js-only" data-copy-from="{{ id }}" aria-label="Copy: {{ name }}">Copy</button></p>
+<pre class="code long" id="{{ id }}" tabindex="0" role="region" aria-labelledby="{{ id }}-name">{{ text }}</pre>
+{%- endmacro %}
 {% set unmarked = "Unmarked values are stable, which is evidence, not proof." %}
 
 {# The main invariants #}
@@ -101,6 +106,30 @@
 {% if grid_note %}<p>Converted to a plat from {{ grid_note }}.</p>{% endif %}
 <p class="aside">Lagrangian resolution of the plat with {% if front_crossings %}front crossings <span class="wrap">{{ front_crossings }}</span>{% else %}no front crossings{% endif %}.
   {{ guide("describing_links.md#plat-diagrams", "How to read it") }}</p>
+<details class="grid-and-code">
+<summary>Grid and planar diagram code</summary>
+<h3>Grid</h3>
+{# The form reads the rows without spaces, so <wbr> lets the lines break after commas. It is not copied #}
+{% set comma = ",<wbr>" | safe %}
+{% if grid["reason"] is none %}
+{{ copied_list("grid-x", "Row of the X in each column", grid["x"] | join(comma)) }}
+{{ copied_list("grid-o", "Row of the O in each column", grid["o"] | join(comma)) }}
+<p class="aside">The form takes this grid back up to size {{ max_grid_size }}, chooses the orientations itself, and can give another plat of the same Legendrian link.</p>
+{% else %}
+<p>{{ grid["reason"] | capitalize }}.</p>
+{% endif %}
+<h3>Planar diagram code</h3>
+{% if planar_diagram_code["reason"] is none %}
+{{ copied_list("planar-diagram-code", "One entry for each front crossing", planar_diagram_code["code"] | string) }}
+{% if planar_diagram_code["code"] %}
+<p class="aside">SnapPy reads this code as it is, and KnotTheory counts the arcs from 1 and writes each crossing as X[...].</p>
+{% else %}
+<p class="aside">The knot has no crossings, so the code is empty.</p>
+{% endif %}
+{% else %}
+<p>{{ planar_diagram_code["reason"] | capitalize }}.</p>
+{% endif %}
+</details>
 {% if disks and disks["n_disks"] and not disks["drawn"] %}
 <p class="hint">This diagram has {{ disks["n_disks"] }} LCH disks, too many to draw on the page (the limit is {{ max_drawn_disks }}).</p>
 {% endif %}

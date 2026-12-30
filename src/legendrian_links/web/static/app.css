@@ -91,6 +91,8 @@ button.copy[data-note]::after { content: attr(data-note); position: absolute; z-
                                 font: 0.85rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .polynomial { display: inline-block; max-width: 100%; }
 pre.code { background: var(--shade); border-radius: 6px; padding: 0.7rem; overflow-x: auto; font-size: 0.85em; }
+/* A grid or code of hundreds of numbers wraps and scrolls in its box, so that the page stays short */
+pre.long { max-height: 12rem; margin: 0.3rem 0 0.6rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The form */
 #form { border-bottom: 1px solid var(--line); margin: 0; padding: 0.4rem 0; }
@@ -253,4 +255,5 @@ td.missing { color: var(--soft); }
 @media print {
   header.top nav, .tools, .copy, #form, .jump, .drawing-options, #to-table { display: none; }
   .drawing.kept { position: static; }
+  pre.long { max-height: none; }
 }

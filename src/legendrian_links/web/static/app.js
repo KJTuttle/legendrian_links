@@ -148,10 +148,11 @@ function pickAugmentation(button) {
   section.querySelectorAll('tr.aug-row').forEach((row) => row.classList.toggle('picked', picked.has(row.dataset.aug)));
 }
 
-// --- The links to the sections open a table that is folded away ---
+// --- The links to the sections open a table that is folded away, but not the grid and code above the drawing ---
 
 document.querySelectorAll('.jump a').forEach((link) => link.addEventListener('click', () => {
-  const folded = document.querySelector(link.getAttribute('href')).querySelector('details:not([open])');
+  const folded = document.querySelector(link.getAttribute('href')).querySelector(
+    'details:not([open], .grid-and-code)');
   if (folded) folded.open = true;
 }));
 

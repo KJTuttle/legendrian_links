@@ -336,7 +336,8 @@ itself has no limit.
 exactly this knot. With $`c`$ crossings, the arcs are numbered $`0, \ldots, 2c - 1`$ along the knot. A crossing is
 $`[i, j, k, l]`$, where $`i`$ is the incoming under arc and the others follow counterclockwise. This is the convention
 of the packages [KnotTheory](http://katlas.org/wiki/Planar_Diagrams) and
-[SnapPy](https://snappy.computop.org/spherogram.html). The left-handed trefoil:
+[SnapPy](https://snappy.computop.org/spherogram.html), but KnotTheory counts the arcs from 1. The results page of the
+web app shows this code for the grid of its plat (`get_grid_context` in `web/compute.py`). The left-handed trefoil:
 
 ```pycon
 >>> planar_diagram_code(GridDiagram.from_xo([1, 2, 3, 4, 5], [4, 5, 1, 2, 3]))
