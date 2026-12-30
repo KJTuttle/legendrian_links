@@ -24,13 +24,13 @@ Chekanov's two knots of type $m(5_2)$ have the same knot type, the same Thurston
 
 **Enter the first knot.** In the form, choose Plat and give 6 strands and the crossings `1,2,0,2,0,1,3,4,2,3,3,1`. Tick LCH and press Compute, or open `http://127.0.0.1:5000/?n_strands=6&crossings=1,2,0,2,0,1,3,4,2,3,3,1&auto_dgas=lch`.
 
-![The top of the results page for the first knot: tb 1, rot 0, 15 chords, 2 augmentations mod 2, linearized and bilinearized LCH q² + q + q⁻², and the resolved diagram on 6 strands](in_action/web_chekanov_form.png)
+![The top of the results page for the first knot: tb 1, rot 0, Alexander polynomial 2 - 3t + 2t², 15 chords, 2 augmentations mod 2, linearized and bilinearized LCH q² + q + q⁻², and the resolved diagram on 6 strands](in_action/web_chekanov_form.png)
 
 At the top are tb = 1, rot = 0 and the Poincaré polynomial $q^2 + q + q^{-2}$ of the linearized homology. The knot has two augmentations over $\mathbb{Z}/2$, and both give this polynomial.
 
 **Compare it with the second knot.** Press "Compare this link" and give the second knot as `n_strands=4&crossings=1,2,0,2,0,1,1,0,2,2,1`.
 
-![The table of the compare page: These links are not Legendrian isotopic. Both have tb 1 and |rot| 0. Four rows are marked as different: the linearized polynomials q² + q + q⁻² and q + 2, the bilinearized polynomials, the numbers of homotopy classes of augmentations (1 with q² + q + q⁻² and 3 with q + 2), and the ruling polynomials 1 and 1 + z² for rho = 0. The ruling polynomials for rho = 1 agree](in_action/web_compare_chekanov.png)
+![The table of the compare page: These links are not Legendrian isotopic. Both have tb 1, |rot| 0 and the Alexander polynomial 2 - 3t + 2t². Four rows are marked as different: the linearized polynomials q² + q + q⁻² and q + 2, the bilinearized polynomials, the numbers of homotopy classes of augmentations (1 with q² + q + q⁻² and 3 with q + 2), and the ruling polynomials 1 and 1 + z² for rho = 0. The ruling polynomials for rho = 1 agree](in_action/web_compare_chekanov.png)
 
 The set of linearized polynomials is an invariant of the Legendrian knot. For the first knot it holds only $q^2 + q + q^{-2}$ and for the second only $q + 2$, so the knots are different. The graded ruling polynomials differ too. The ungraded ones ($\rho = 1$) agree, so they would not have been enough.
 
@@ -68,7 +68,7 @@ This is a knot of type $9_{42}$ and the same knot with its orientation reversed.
 - `grid_x=8,4,3,2,5,7,6,1&grid_o=2,1,7,6,8,4,3,5`
 - `grid_x=2,1,7,6,8,4,3,5&grid_o=8,4,3,2,5,7,6,1`
 
-![The compare page for the two grids: they agree on every invariant both sides computed, and the page links to a search for moves that show they are the same Legendrian knot. The table lists equal values for tb, the LCH polynomials, the numbers of homotopy classes of augmentations and the ruling polynomials](in_action/web_compare_9_42.png)
+![The compare page for the two grids: they agree on every invariant both sides computed, and the page links to a search for moves that show they are the same Legendrian knot. The table lists equal values for tb, the Alexander polynomial, the LCH polynomials, the numbers of homotopy classes of augmentations and the ruling polynomials](in_action/web_compare_9_42.png)
 
 Everything agrees. That does not show that the knots are the same, only that these invariants cannot tell them apart.
 
@@ -162,7 +162,7 @@ Attach 2-handles to the 4-ball along the Hopf link of two unknots with tb = −1
 
 **In the web app,** draw the Hopf link with 4 strands and the crossings `1,1`, and ask for symplectic homology with the largest weight cap that the web app allows: `http://127.0.0.1:5000/?n_strands=4&crossings=1,1&sh=True&sh_max_weight=10`.
 
-![The results page of the Hopf link: both components have tb −1 and rot 0, there are 4 chords, and the ranks of symplectic homology from words of weight at most 10 are 2, 2, 2, 0, 0. Below them: Unmarked values are stable, which is evidence, not proof](in_action/web_symplectic_homology.png)
+![The results page of the Hopf link: both components have tb −1 and rot 0, the Alexander polynomial is computed only for knots, there are 4 chords, and the ranks of symplectic homology from words of weight at most 10 are 2, 2, 2, 0, 0. Below them: Unmarked values are stable, which is evidence, not proof](in_action/web_symplectic_homology.png)
 
 The last two ranks are 0, though the true ranks are 2. No value is marked "not stable", and still two of them are wrong. The ranks come from words up to a weight cap, and here the words that matter in degrees 3 and 4 are heavier than the cap.
 

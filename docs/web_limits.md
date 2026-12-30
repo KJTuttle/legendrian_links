@@ -19,6 +19,7 @@ To keep the server responsive, each computation is limited. A computation stoppe
 | Plat size (after `n_copy`) | 40 strands, 500 crossings | fixed |
 | Grid size | n ≤ 20 for an n × n grid (arc index n); coordinates 0 to 19 for `grid` | fixed |
 | `n_copy` | 4 (`PlatDiagram` itself has no limit) | fixed |
+| Alexander polynomial | size 40 for the grid that the plat is converted to (`PlatDiagram.to_grid`). Above it, the page gives a reason in place of the polynomial, and the rest of the page is still computed | fixed |
 | `/rulings` | 100,000 pairings of the strands, which a sweep of the front keeps (`max_pairings` in Python) | fixed |
 | `/linearized` | 10,000 augmentations (`max_augmentations` in Python) | fixed |
 | Time per computation | 120 seconds | `LEGENDRIAN_WEB_TIMEOUT` (seconds; 0 for none, which also computes in the server's own process with no memory limit and no Stop button) |

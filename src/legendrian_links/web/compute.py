@@ -609,7 +609,8 @@ def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
     The Alexander polynomial has no entry when it was not computed. The reason is not a value: two diagrams of one knot
     can lie on both sides of MAX_ALEXANDER_GRID. The polynomial depends only on the smooth knot without its orientation.
     It is det(V - t V^T) up to a sign and a power of t, for a Seifert matrix V, and it is symmetric. Reversing the knot
-    turns V into V^T, and the mirror image has the matrix -V, so both have the same polynomial.
+    turns V into V^T, and the mirror image has the matrix -V, so both have the same polynomial (Ozsvath, Stipsicz and
+    Szabo, Grid Homology for Knots and Links, Theorem 2.4.1, Lemma 2.4.3 and Exercise 2.4.4(b)).
 
     An entry is not an invariant of the unoriented Legendrian link when it depends on
 

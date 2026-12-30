@@ -244,9 +244,18 @@ page asks `compare_legendrian_knots` by the rules of `web/moves.py`:
   with `max_grids=20_000`, and `find_steps=0` with `max_grids=100_000`. The first `'same'` ends the search.
 - *Same.* One try gave `'same'` (DS, Theorem 4.1), and `check_certificate` accepts its moves. If it does not, this is an
   error and no answer. The page says in which orientation the knots are the same.
-- *Different.* tb or $`|\mathrm{rot}|`$ differ, and then no try is made. This is the only reason for this answer.
+- *Different.* There are two reasons (`moves.Difference`), and then no try is made.
+  - tb or $`|\mathrm{rot}|`$ differ.
+  - The [Alexander polynomials](#the-alexander-polynomial) differ. The argument is below.
 - *Undecided.* Everything else. The page gives the first of these reasons that some try had: `SYMMETRY_NOT_STATED`,
   `LIMIT_REACHED`, `NO_LINK`. As above, this shows nothing about the knots.
+
+*Why different Alexander polynomials are enough.* The Alexander polynomial depends only on the smooth knot without its
+orientation. For a Seifert matrix $`V`$ of the knot it is $`\det(V - tV^T)`$ up to a sign and a power of $`t`$, and it is
+symmetric. Reversing the knot turns $`V`$ into $`V^T`$, and the mirror image has the matrix $`-V`$, so both have the same
+polynomial (Ozsváth, Stipsicz and Szabó, Theorem 2.4.1, Lemma 2.4.3 and Exercise 2.4.4(b)). A Legendrian isotopy is a
+smooth isotopy. So if the polynomials differ, the knots are different in both orientations. Equal polynomials show
+nothing, and neither does a polynomial that was not computed. In both cases the search goes on.
 
 The page never uses rule 3. Theorem 4.2 needs a knot whose symmetry group is trivial, and nothing in the web app can know
 that. So `trivial_symmetry` is not set. If a try finds grids $`A`$ and $`B`$ as in rule 3, the pair stays undecided with
@@ -282,6 +291,13 @@ Definition 3.3.4 and Theorem 3.3.6).
 {0: -1, 1: 2, 2: -1, 3: 2, 4: -1}
 
 ```
+
+*In the web app.* The results page, `/compare` and `/moves` use this polynomial (`get_alexander_context` in
+`web/compute.py`). Since the powers start at 0 and $`D(1) = 1`$, two knots have the same polynomial exactly when the two
+results are equal. The app computes it only for a grid of size $`n \le 40`$ (`MAX_ALEXANDER_GRID`). The entries of
+the integer determinant are powers of $`B > 2 \cdot n!`$, so the time grows fast with $`n`$. Every results page has the
+polynomial, so without a limit a large plat could reach the time limit even if the page only draws it. The function
+itself has no limit.
 
 ### The crossings
 

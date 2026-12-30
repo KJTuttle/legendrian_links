@@ -419,7 +419,8 @@ section, but readers jumping between sections should watch for these.
 **Symmetries of knots** ([section 2.8](comparing_knots.md#28-testing-for-a-trivial-symmetry-group))
 
 - P. Ozsváth, A. Stipsicz and Z. Szabó, *Grid Homology for Knots and Links*, AMS (2015). The Alexander polynomial from
-  the winding numbers of a grid (Definition 3.3.4 and Theorem 3.3.6).
+  the winding numbers of a grid (Definition 3.3.4 and Theorem 3.3.6). It is an invariant (Theorem 2.4.1), it is
+  symmetric (Lemma 2.4.3), and it is the same for the reverse and the mirror image of a knot (Exercise 2.4.4(b)).
 - D. Futer and F. Guéritaud, *From angled triangulations to hyperbolic structures*,
   [arXiv:1004.0440](https://arxiv.org/abs/1004.0440); numbers as in v2. Angle structures (Definition 3.1) and Casson's
   theorem (Theorem 1.1).
