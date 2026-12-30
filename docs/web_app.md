@@ -32,11 +32,11 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 
 The numbers in the list are those in the picture.
 
-<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators. Above the table of pairs, a table gives the numbers of augmentations and of homotopy classes, 5 and 5 for q + 2">
+<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, Alexander polynomial 1 - t + t², 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators. Above the table of pairs, a table gives the numbers of augmentations and of homotopy classes, 5 and 5 for q + 2">
 
 *The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list below.*
 
-- **Main invariants** (1) at the top: tb and rot, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that changed when the weight cap was last raised is marked "not stable". One without that mark can still be wrong (see [Conventions and checks](surgery.md#conventions-and-checks)).
+- **Main invariants** (1) at the top: tb and rot, the Alexander polynomial, the number of chords and each computation's main answers, with their coefficients. A surgery or symplectic homology value that changed when the weight cap was last raised is marked "not stable". One without that mark can still be wrong (see [Conventions and checks](surgery.md#conventions-and-checks)).
 - **Tools** (2): the editor, [Compare](#comparing-links), saved links with the same invariants, export as JSON, CSV or LaTeX (see [Other pages](#other-pages)), the address of the result to copy, and the Python code for the same result, which runs with no time limit.
 - **Links to the sections** (3), which stay in view. The differentials and the polynomials link to the parts of the documentation that explain them.
 - **The drawing** (4): fits the page, or is wrapped into rows when it would be too small to read. The menu changes this, and "Full size" scrolls sideways. "Keep in view" keeps the drawing beside the chords and differentials, when it and the links take at most half the screen. Your browser keeps both choices (in its local storage).
@@ -49,6 +49,10 @@ The numbers in the list are those in the picture.
   - "Show on the front", in the table of the ruling polynomials, opens the [normal rulings](rulings.md#listing-the-rulings) for the rho of its row. The page shows the first 100 rulings, and says how many there are.
   - "See it step by step", at the linearized polynomials of LCH mod p, opens the [linearized homology](linearized_homology.md#seeing-the-linearized-homology) over $\mathbb{F}_p$. This page is always about all augmentations: it counts all of them, and shows the first 10 for each polynomial. If `aug_fill_na` is set, it can have more augmentations than the results page, and so also more polynomials. The results page then says so.
   - The page is about the diagram of the results page, with the same copies, reversed front and orientations. Links with 1-handles have no such page.
+- **Alexander polynomial:** for a knot, the page writes it with the lowest power first and with the value 1 at t = 1, such as `1 - t + t^2` for a trefoil. It does not depend on any option, so it is there even if the page only draws the link. The JSON export has the key `alexander_polynomial` with a `polynomial` and a `reason`, and one of the two is `null`. The CSV export has one row, with the polynomial or the reason. In three cases there is no polynomial, and the page gives the reason:
+  - The link has several components, as every link with `n_copy` above 1 has. The app computes it only for knots.
+  - The diagram has 1-handles.
+  - The [grid](code_explanation/diagrams.md#26-grid-diagrams-as-input) of the diagram has a size above 40, the limit in the row "Alexander polynomial" of the [server limits](web_limits.md#server-limits). `knot_diagrams.alexander_polynomial` in Python has no limit.
 - **Homotopy classes:** below the LCH polynomials, a table gives for each linearized polynomial the number of augmentations and the number of their [homotopy classes](augmentations.md#homotopy-classes). The numbers of classes do not depend on the diagram. The numbers of augmentations do.
   - The table is for knots without 1-handles, and only when every augmentation is listed. If `aug_fill_na` leaves some out, a sentence says so instead.
   - The JSON export has the same rows as `homotopy_classes`. The list is empty for a knot without 1-handles that has no augmentations, and `null` where the numbers are not defined or not complete. The CSV export has one row for each polynomial.
@@ -59,7 +63,7 @@ The numbers in the list are those in the picture.
 - **Formulas** are written without `*`, as in 2q + 2 and {1}{2}, with the factors of every word in order. The JSON and CSV exports and Python write `2*q + 2` and `{1}*{2}`.
 - **Saved results:** every finished computation is saved, so the same URL shows it again at once.
   - The search box also finds saved results by name or invariant.
-  - A polynomial, such as `q + 2`, finds results with that whole polynomial, in any order of terms.
+  - A polynomial, such as `q + 2` or `1 - t + t^2`, finds results with that whole polynomial, in any order of terms.
 - **Slow computations:** one that takes more than a few seconds shows a "still computing" page, which opens the result when it is ready. You can use the form meanwhile. Stop ends the computation, also for anyone else who waits for the same result. Compare and the page of saved links with the same invariants wait in the same way, and keep what you are typing.
 - **1-handles** are drawn as a pair of boxes, one at each end, around their strands (here and in the editor).
 - **Dark mode** follows the browser or computer setting. Drawings stay on a white background.
@@ -94,8 +98,12 @@ The numbers in the list are those in the picture.
 - A side that gives only a link computes what the other side computes, without the options that belong to one link (`aug_fill_na`, `rsft_partition`, `sh_loop_class` and `sh_conjugacy_class`). If neither side asks for anything, both compute LCH and rulings mod 2 with `ruling_rho` 0 and 1 (`auto_dgas=lch&rulings=true`).
 - When the two agree on everything, the page links to the same comparison with ruling polynomials, RSFT or LCH mod 3.
 - In a URL, write each side's `&` as `%26`: `/compare?a=m3_1%26auto_dgas%3Dlch&b=4_1%26auto_dgas%3Dlch`.
-- Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot whether it has augmentations, the polynomials, the numbers of homotopy classes and the rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
+- Only invariants of the unoriented link count as a difference: tb and |rot|, and for a knot the Alexander polynomial, whether it has augmentations, the polynomials, the numbers of homotopy classes and the rulings. The code picks each component's orientation from the diagram, so the sign of rot is not compared.
 - For links, `/compare` shows the LCH polynomials and the rulings with rho other than 1 for reference only. They depend on how the Maslov potentials of the components are offset, which the code reads off the diagram. The same goes for polynomials from part of the augmentations (`aug_fill_na`), for a given `rsft_partition` and for `rsft_algebra=tensor`, where $d^2$ can fail.
+- For knots without 1-handles, one row has the Alexander polynomial, which depends only on the smooth knot.
+  - If it differs, the two are not even the same smooth knot, and `/moves` answers "different" for them without a search.
+  - If it is equal, this shows nothing. `K14n15581` has the polynomial 1, as the unknot has, and a knot and its mirror image always have the same one.
+  - If the page of one side gives [a reason instead](#what-the-results-page-shows), the row says "not computed" for it and does not count as a difference. If both do, there is no row.
 - For knots without 1-handles, one row has the numbers of [homotopy classes](augmentations.md#homotopy-classes) of LCH augmentations by linearized polynomial, such as "4 with 2q + 4 + 1/q, 6 with q + 2". A side where `aug_fill_na` leaves augmentations out has no such numbers. The row then says "not computed" and does not count as a difference.
 - With `spec_poly`, final pages that repeat are ignored, since the number of pages depends on the diagram: 2pqr + 2pq and 2pq count as equal. The page still shows both polynomials in full.
 - An entry's name says which options it was computed with, so results with different options are not compared.
@@ -105,7 +113,9 @@ The numbers in the list are those in the picture.
 **Looking for moves.** If no invariant tells two knots apart, the page links to `/moves`. It looks for moves between the grids of the two knots, as `compare_legendrian_knots` does (see [Comparing Legendrian knots by their grids](comparing_knots.md)). This is for knots without 1-handles. There are three answers:
 
 - **The same.** The program found moves and checked each one. The page links to the steps.
-- **Different.** tb or |rot| differ. This is the only reason that the page uses.
+- **Different.** There are two reasons, and neither needs a search:
+  - tb or |rot| differ.
+  - The Alexander polynomials differ. Then the knots are different even as smooth knots, and the page gives both polynomials.
 - **Undecided.** The search found no moves. This says nothing about the knots: they can be the same or different. This also happens for two diagrams of one knot, above all for larger diagrams. The page gives Python code for a larger search.
 
 `/compare` leaves out orientations, but the moves keep them. So the second knot is tried as it is drawn and with its orientation reversed, whenever tb and rot then agree with those of the first knot. The page says which of the two worked.

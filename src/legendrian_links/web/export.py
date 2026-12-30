@@ -20,15 +20,18 @@ def to_json(data: dict[str, Any]) -> str:
 
 
 def to_csv(data: dict[str, Any]) -> str:
-    """The summary as one CSV table with columns section, name, degree, value: a row for each component, chord,
-    generator (its differential), polynomial, augmentation count, number of homotopy classes, ruling polynomial and row
-    of the surgery and symplectic homology tables. What the page says about how far to trust a number is there too: the
-    weight cap, whether a rank is stable, every warning, d^2 != 0, and why something was not computed."""
+    """The summary as one CSV table with columns section, name, degree, value: one row for the Alexander
+    polynomial, and a row for each component, chord, generator (its differential), polynomial of a DGA, augmentation
+    count, number of homotopy classes, ruling polynomial and row of the surgery and symplectic homology tables. What the
+    page says about how far to trust a number is there too: the weight cap, whether a rank is stable, every warning,
+    d^2 != 0, and why something was not computed."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator='\n')
     writer.writerow(['section', 'name', 'degree', 'value'])
     for k, component in enumerate(data['diagram']['components']):
         writer.writerow(['component', k, '', f"tb {component['tb']}, rot {component['rot']}"])
+    alexander = data['alexander_polynomial']
+    writer.writerow(['Alexander polynomial', '', '', alexander['polynomial'] or alexander['reason']])
     for chord in data['chords']:
         writer.writerow(['chord', chord['name'], '', f"from knot {chord['from_knot']} to knot {chord['to_knot']}"])
     for dga in data['dgas']:

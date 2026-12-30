@@ -13,10 +13,15 @@ one, since otherwise the oriented knots are different.
 The answers:
 
 - 'same': moves were found in one of the tries, and check_certificate has checked them.
-- 'different': tb or |rot| differ. Reversing a knot keeps tb and changes the sign of rot, so then the knots differ in
-  both orientations. This is the only reason. Theorem 4.2 of the paper can also tell knots apart, but only if the
-  orientation-preserving symmetry group of the knot is trivial. Nobody has said so here, so trivial_symmetry is never
-  set.
+- 'different', for one of two reasons (Difference), and then no try is made:
+  - tb or |rot| differ. Reversing a knot keeps tb and changes the sign of rot, so then the knots differ in both
+    orientations.
+  - The Alexander polynomials differ. The polynomial depends only on the smooth knot without its orientation (see
+    compute._invariant_entries), and a Legendrian isotopy is a smooth isotopy. So then the knots differ in both
+    orientations, even as smooth knots. Equal polynomials show nothing, and neither does a polynomial that was not
+    computed, as for a grid of a size above compute.MAX_ALEXANDER_GRID.
+  Theorem 4.2 of the paper can also tell knots apart, but only if the orientation-preserving symmetry group of the knot
+  is trivial. Nobody has said so here, so trivial_symmetry is never set.
 - 'undecided': everything else. It says nothing about the knots, which can be the same or different."""
 from __future__ import annotations
 
@@ -24,13 +29,14 @@ import hashlib
 import json
 from collections.abc import Collection
 from dataclasses import asdict, dataclass, replace
+from enum import Enum
 from typing import Any, Literal, NamedTuple
 
 from legendrian_links.grid_equivalence import Reason, check_certificate, compare_legendrian_knots
 from legendrian_links.move_steps import steps_page
 from legendrian_links.plat_diagram import PlatDiagram
 from legendrian_links.web.arguments import BadRequest, LinkRequest, counted, request_label
-from legendrian_links.web.compute import build_plat
+from legendrian_links.web.compute import build_plat, get_alexander_context
 
 
 class Round(NamedTuple):
@@ -45,6 +51,12 @@ ROUNDS = (Round(0, 20_000), Round(1, 20_000), Round(0, 100_000))
 LARGER_ROUND = Round(2, 1_000_000)
 # Why a search is undecided: the first of these that some try gave
 REASONS = (Reason.SYMMETRY_NOT_STATED, Reason.LIMIT_REACHED, Reason.NO_LINK)
+
+
+class Difference(Enum):
+    """Why two knots are different."""
+    CLASSICAL_INVARIANTS = 'tb or |rot| differ'
+    ALEXANDER_POLYNOMIAL = 'the Alexander polynomials differ, so the knots are different even as smooth knots'
 
 
 class Try(NamedTuple):
@@ -65,8 +77,11 @@ class MovesResult:
     tries: tuple[Try, ...] = ()
     # Whether the second knot is the first one after its orientation is reversed. None without a 'same'
     reversed: bool | None = None
-    # The name of a Reason, for 'undecided'
+    # The name of a Reason for 'undecided', and of a Difference for 'different'
     reason: str = ''
+    # The values of the two knots that differ, as text, for a Difference other than CLASSICAL_INVARIANTS, whose values
+    # are in first and second. Empty in every other case
+    values: tuple[str, ...] = ()
     # The page of steps (move_steps.steps_page), for 'same'
     page: str = ''
 
@@ -81,7 +96,7 @@ class MovesResult:
         """The result whose data() is data, also after it was written as JSON and read again."""
         first, second = ((int(tb), int(rot)) for tb, rot in (data['first'], data['second']))
         return cls(**{**data, 'first': first, 'second': second, 'tries': tuple(Try(*item) for item in data['tries']),
-                      'page': page})
+                      'values': tuple(data['values']), 'page': page})
 
 
 # --- The two knots ---
@@ -146,6 +161,13 @@ def undecided_reason(reasons: Collection[Reason]) -> Reason:
     return next(reason for reason in REASONS if reason in reasons)
 
 
+def differing_polynomials(first: PlatDiagram, second: PlatDiagram) -> tuple[str, str] | None:
+    """The Alexander polynomials of two knots as text if they differ. None if they are equal or if one of them was not
+    computed: neither shows anything about the knots."""
+    a, b = (get_alexander_context(knot)['polynomial'] for knot in (first, second))
+    return None if a is None or b is None or a == b else (a, b)
+
+
 def steps_title(first: LinkRequest, second: LinkRequest, reverse: bool) -> str:
     """The title of the page of steps."""
     return f"The same Legendrian knot: {pair_label(first, second)}{', with its orientation reversed' * reverse}"
@@ -160,10 +182,15 @@ def search_moves(pair: tuple[LinkRequest, LinkRequest]) -> MovesResult:
     knot = knot_of(first, 'first')
     others = {reverse: knot_of(second, 'second', reverse) for reverse in (False, True)}
     invariants = tb_and_rot(knot)
-    drawn = tb_and_rot(others[False])
+    other_drawn = others[False]
+    drawn = tb_and_rot(other_drawn)
     others = {reverse: other for reverse, other in others.items() if tb_and_rot(other) == invariants}
     if not others:
-        return MovesResult('different', invariants, drawn)
+        return MovesResult('different', invariants, drawn, reason=Difference.CLASSICAL_INVARIANTS.name)
+    polynomials = differing_polynomials(knot, other_drawn)
+    if polynomials is not None:
+        return MovesResult('different', invariants, drawn, reason=Difference.ALEXANDER_POLYNOMIAL.name,
+                           values=polynomials)
     tries: list[Try] = []
     reasons: set[Reason] = set()
     for number, limits in enumerate(ROUNDS, start=1):

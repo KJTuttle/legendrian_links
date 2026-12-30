@@ -73,7 +73,7 @@ class TestBridge(unittest.TestCase):
                     self.assertIn(text, page)
 
         with app_config(COMPUTE_WAIT=600):
-            check(200, 'The search did not decide.', a='m5_2_1', b='m3_1')
+            check(200, 'The search did not decide.', a='K14n8579', b='K14n12406')
             check(200, 'These are different Legendrian knots', b='4_1')
             check(400, 'one is not given', b='')
             check(400, 'has 2 components', b='polyfillable')

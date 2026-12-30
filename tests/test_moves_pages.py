@@ -40,6 +40,8 @@ X = 'grid_x=2,8,9,3,5,4,6,7,1&grid_o=9,1,4,7,2,8,3,5,6'
 Y = 'grid_x=5,8,9,4,6,1,7,2,3&grid_o=9,2,7,8,3,5,4,6,1'
 UNKNOT = 'n_strands=4&crossings=0,1'    # rot = -1
 TREFOIL = 'n_strands=4&crossings=1,1,1'
+# Two knots with the same tb, |rot| and Alexander polynomial, for which the search ends without a limit
+NO_LINK_PAIR = ('K14n8579', 'K14n12406')
 
 SAME = '<b>These are the same Legendrian knot</b>'
 DIFFERENT = '<b>These are different Legendrian knots:</b>'
@@ -71,6 +73,13 @@ def search(a, b):
     return search_moves((request(a), request(b)))
 
 
+@cache
+def search_alone(a, b):
+    """The answer of the search for moves itself, without the test by the Alexander polynomial that comes before it."""
+    with mock.patch.object(moves, 'differing_polynomials', return_value=None):
+        return search_moves((request(a), request(b)))
+
+
 def grid_of(knot):
     grid = knot_grid(knot)
     return grid.X, grid.O
@@ -87,8 +96,8 @@ def plain(html):
 
 class TestSearch(unittest.TestCase):
 
-    def check(self, a, b, answer, reverse=None, reason='', tries=()):
-        result = search(a, b)
+    def check(self, a, b, answer, reverse=None, reason='', tries=(), run=search):
+        result = run(a, b)
         self.assertEqual((result.answer, result.reversed, result.reason), (answer, reverse, reason))
         self.assertEqual([(item.round, item.reversed) for item in result.tries], list(tries))
         for item in result.tries[:-1] if answer == 'same' else result.tries:
@@ -116,13 +125,15 @@ class TestSearch(unittest.TestCase):
         self.check(UNKNOT, reversed_front(UNKNOT), 'same', reverse=False, tries=[(1, False)])
 
     def test_different_knots_are_never_the_same(self):
+        """The search itself does not say 'same' for the last pair, which the Alexander polynomial tells apart."""
         both = [(number, reverse) for number in (1, 2, 3) for reverse in (False, True)]
         self.check(P, Q, 'undecided', reason='SYMMETRY_NOT_STATED', tries=both)
         self.check(X, Y, 'undecided', reason='SYMMETRY_NOT_STATED', tries=[(1, False), (2, False), (3, False)])
-        self.check('m5_2_1', 'm3_1', 'undecided', reason='NO_LINK', tries=both)
+        self.check('m5_2_1', 'm3_1', 'undecided', reason='NO_LINK', tries=both, run=search_alone)
+        self.check('m5_2_1', 'm3_1', 'different', reason='ALEXANDER_POLYNOMIAL')
 
     def test_different_by_the_classical_invariants(self):
-        result = self.check('m3_1', '4_1', 'different')
+        result = self.check('m3_1', '4_1', 'different', reason='CLASSICAL_INVARIANTS')
         self.assertEqual((result.first, result.second), ((1, 0), (-3, 0)))
 
     @pytest.mark.slow
@@ -205,7 +216,9 @@ class TestBySecondMethod(unittest.TestCase):
         return 'grid_x={}&grid_o={}'.format(*(','.join(map(str, line)) for line in columns))
 
     def check(self, a, b, one_knot):
-        result = search(a, b)
+        """The answer of the search. For different knots it is the search without the test by the Alexander polynomial,
+        and with this test they are 'different'."""
+        result = search(a, b) if one_knot else search_alone(a, b)
         first, second = (build_plat(request(f'{text}&lazy_disks=true')) for text in (a, b))
         agree = self.polynomials(first) == self.polynomials(second)
         if one_knot:
@@ -213,6 +226,8 @@ class TestBySecondMethod(unittest.TestCase):
         else:
             self.assertEqual([abs(n) for n in tb_and_rot(first)], [abs(n) for n in tb_and_rot(second)])
             self.assertFalse(agree)
+            full = search(a, b)
+            self.assertEqual((full.answer, full.reason, full.tries), ('different', 'ALEXANDER_POLYNOMIAL', ()))
         if result.answer == 'same':
             self.assertTrue(agree)
         self.assertNotEqual(result.answer, 'different')
@@ -309,7 +324,7 @@ class TestMovesPages(unittest.TestCase):
         for reason, sentence in REASONS.items():
             result = MovesResult('undecided', (1, 0), (1, 0), (Try(1, False, 'undecided'),), reason=reason)
             with self.subTest(reason=reason), app_config(), self.with_result(result):
-                html = self.moves('m5_2_1', 'm3_1')
+                html = self.moves(*NO_LINK_PAIR)
                 self.assertIn(UNDECIDED, html)
                 self.assertEqual([text for text in REASONS.values() if text in html], [sentence])
                 self.assertEqual('comparing_knots.md#is-the-symmetry-group-trivial"' in html,
@@ -317,7 +332,7 @@ class TestMovesPages(unittest.TestCase):
                 self.assertIn('which can take long', html)
                 for text in ('not Legendrian isotopic', 'are the same', SAME, DIFFERENT, '/steps?'):
                     self.assertNotIn(text, html)
-        self.assertIn(REASONS['NO_LINK'], self.moves('m5_2_1', 'm3_1'))
+        self.assertIn(REASONS['NO_LINK'], self.moves(*NO_LINK_PAIR))
         self.assertIn(REASONS['SYMMETRY_NOT_STATED'], self.moves(P, Q))
 
     def test_different(self):
@@ -334,11 +349,11 @@ class TestMovesPages(unittest.TestCase):
             _, _, rest = self.client.get(url('/moves', a, b)).get_data(as_text=True).partition('id="python-code">')
             return unescape(rest.partition('</code>')[0])
 
-        code = code_of('m5_2_1', 'm3_1')
+        code = code_of(*NO_LINK_PAIR)
         self.assertIn('find_steps=2, max_grids=1_000_000)', code)
         output = io.StringIO()
         with redirect_stdout(output):
-            exec(code.replace('find_steps=2', 'find_steps=1').replace('1_000_000', '1_000'), {})
+            exec(code.replace('find_steps=2', 'find_steps=1').replace('1_000_000', '20_000'), {})
         self.assertEqual(output.getvalue(), 'undecided Reason.NO_LINK\n')
         flips = '&orientation_flips=true'
         with mock.patch.object(moves, 'compare_legendrian_knots', return_value=Comparison('undecided', Reason.NO_LINK)):

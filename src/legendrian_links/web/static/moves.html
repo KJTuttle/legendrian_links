@@ -23,8 +23,12 @@
   The program found moves between their grids and checked each one.</p>
 <p><a href="/steps?{{ query }}">See the moves step by step</a>, or <a href="/export.steps?{{ query }}">save that page as a file</a>.</p>
 {% elif result and result.answer == "different" %}
-<p><b>These are different Legendrian knots:</b> the first one has tb = {{ result.first[0] | formula }} and
-  |rot| = {{ result.first[1] | abs }}, and the second one has tb = {{ result.second[0] | formula }} and |rot| = {{ result.second[1] | abs }}.</p>
+<p><b>These are different Legendrian knots:</b>
+  {%- if result.reason == "ALEXANDER_POLYNOMIAL" %} their Alexander polynomials differ, so they are different even as smooth
+  knots. The first one has <span class="wrap">{{ result.values[0] | formula }}</span>, and the second one has <span class="wrap">{{ result.values[1] | formula }}</span>.
+  {%- elif result.reason == "CLASSICAL_INVARIANTS" %} the first one has tb = {{ result.first[0] | formula }} and
+  |rot| = {{ result.first[1] | abs }}, and the second one has tb = {{ result.second[0] | formula }} and |rot| = {{ result.second[1] | abs }}.
+  {%- endif %}</p>
 {% elif result %}
 <p><b>The search did not decide.</b> It found no moves that join the two knots. This does not show that they are
   different: they can be the same or different.</p>

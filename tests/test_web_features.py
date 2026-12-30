@@ -797,7 +797,8 @@ class TestPages(unittest.TestCase):
         self.assertIn(['SH', 'loop_class', '', '[1, 0]'], found)
 
     def test_csv_says_when_d_squared_is_not_zero(self):
-        data = {'diagram': {'components': []}, 'chords': [], 'dgas': [{
+        data = {'diagram': {'components': []}, 'chords': [],
+                'alexander_polynomial': {'polynomial': None, 'reason': 'computed only for knots'}, 'dgas': [{
             'name': 'RSFT', 'coeff_mod': 2, 'generators': [], 'n_augs': 2, 'n_augs_in_all': None, 'max_degree': None,
             'lin_polys': ['q'], 'bilin_polys': [], 'd_squared_failures': 3}]}
         self.assertIn('RSFT warning,d^2 != 0,,"for 3 pairs of augmentations, whose polynomials', to_csv(data))
@@ -1267,7 +1268,8 @@ class TestPages(unittest.TestCase):
         self.assertIn('<h1 class="wrap">m3_1</h1> <p class="aside">Right handed trefoil. 4 strands, 3 crossings, '
                       '1 component.</p>', summary)
         self.assertEqual(summary_facts(html), {
-            'tb': '1', 'rot': '0', 'Chords': '5', 'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
+            'tb': '1', 'rot': '0', 'Alexander polynomial': '1 - t + t<sup>2</sup>', 'Chords': '5',
+            'LCH augmentations, mod 2': '5', 'Linearized LCH, mod 2': 'q + 2',
             'Bilinearized LCH, mod 2': '1, q + 2', 'Rulings, rho = 0': '2 + z<sup>2</sup>',
             'Rulings, rho = 1': '2 + z<sup>2</sup>'})
         # The tools come next, then the sections and links to them
@@ -1437,7 +1439,7 @@ class TestPages(unittest.TestCase):
         data = compute_results(request_of('link=m8_21&auto_dgas=lch&aug_fill_na=1')).data
         self.assertLess(data['dgas'][0]['n_augs'], data['dgas'][0]['n_augs_in_all'])
         self.assertEqual(comparable_invariants(data)['LCH over Z/2: has augmentations'], 'yes')
-        self.assertFalse([name for name in comparable_invariants(data) if 'polynomial' in name])
+        self.assertFalse([name for name in comparable_invariants(data) if 'LCH' in name and 'polynomial' in name])
         other = copy.deepcopy(data)
         other['dgas'][0]['lin_polys'] = ['2*q + 2']
         self.assertFalse(any(row['differ'] for row in compare_rows(data, other)))

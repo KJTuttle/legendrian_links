@@ -22,6 +22,7 @@ import legendrian_links as ll
 from legendrian_links.algebra import DGA, homotopy
 from legendrian_links.web.app import APP, compare_rows
 from legendrian_links.web.compute import (
+    ALEXANDER,
     build_plat,
     classical_invariants,
     comparable_invariants,
@@ -254,14 +255,15 @@ class TestCompare(unittest.TestCase):
         return re.findall(r'<tr class="differ">\s*<td>(.*?)</td>', table), rows, html
 
     def test_only_the_numbers_of_classes_differ(self):
-        """Different smooth knots, with the same linearized polynomials."""
+        """Different smooth knots, with the same linearized polynomials. Besides the numbers, only their Alexander
+        polynomials differ."""
         for first, second, values in (
                 ('K9_46', 'K10_140_1', ('2 with q', '1 with q')),
                 ('K13n3158', 'K14n21563', ('5 with 2q + 2 + 1/q, 1 with q', '3 with 2q + 2 + 1/q, 1 with q'))):
             with self.subTest(first=first, second=second):
                 differ, rows, html = self.compared(*(f'link={name}&auto_dgas=lch&lin_only=true'
                                                      for name in (first, second)))
-                self.assertEqual(differ, [CLASSES])
+                self.assertEqual(differ, [ALEXANDER, CLASSES])
                 self.assertEqual(rows[CLASSES], values)
                 self.assertIn('not Legendrian isotopic', html)
 

@@ -20,6 +20,7 @@ from markupsafe import Markup, escape
 import legendrian_links as ll
 from legendrian_links import utils
 from legendrian_links.algebra import homotopy
+from legendrian_links.knot_diagrams import alexander_polynomial
 from legendrian_links.surgery import compute_surgery_ch, compute_symplectic_homology
 from legendrian_links.web.arguments import (
     SH_WINDOW,
@@ -147,8 +148,8 @@ def line_context(ls: dict[str, Any], increment: int, pad: int) -> dict[str, Any]
 
 
 def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[str, Any]:
-    """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords and the
-    context of each DGA it has (LCH, RSFT)."""
+    """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords, its Alexander
+    polynomial and the context of each DGA it has (LCH, RSFT)."""
     chords = [
         {
             "string": str(chord),
@@ -170,6 +171,7 @@ def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[st
         'n_strands': pd.n_strands,
         'svg_context': get_diagram_context(pd),
         'chords': chords,
+        'alexander_polynomial': get_alexander_context(pd),
         'dgas': dgas
     }
 
@@ -338,6 +340,44 @@ def format_z_polynomial(polynomial: dict[int, int]) -> str:
     return ' + '.join(terms) or '0'
 
 
+def format_t_polynomial(polynomial: dict[int, int]) -> str:
+    """A polynomial {exponent of t: coefficient} as text, lowest power first, such as '-1 + 3t - t^2'; '0' without
+    terms."""
+    text = ''
+    for e, c in sorted(polynomial.items()):
+        if c == 0:
+            continue
+        power = '' if e == 0 else 't' if e == 1 else f't^{e}'
+        number = '' if power and abs(c) == 1 else str(abs(c))
+        sign = (' - ' if c < 0 else ' + ') if text else ('-' if c < 0 else '')
+        text += f'{sign}{number}{power}'
+    return text or '0'
+
+
+# The largest grid whose Alexander polynomial the web app computes. The time grows fast with the size of the grid, and
+# every page has the polynomial, also one that only draws the link
+MAX_ALEXANDER_GRID = 40
+
+
+def get_alexander_context(pd: ll.PlatDiagram) -> dict[str, str | None]:
+    """The Alexander polynomial of a knot as text, in the normal form of knot_diagrams.alexander_polynomial, or the
+    reason why it is not computed: 1-handles, several components, or a grid (PlatDiagram.to_grid) of a size above
+    MAX_ALEXANDER_GRID. In that form two knots have the same polynomial exactly when the texts are equal."""
+    def without(reason: str) -> dict[str, str | None]:
+        return {'polynomial': None, 'reason': reason}
+
+    if pd.has_one_handles():
+        return without('computed only for knots without 1-handles')
+    if len(pd.knots) != 1:
+        return without(f'computed only for knots, and this link has {len(pd.knots)} components')
+    grid = pd.to_grid()
+    size = len(grid.to_xo()[0])
+    if size > MAX_ALEXANDER_GRID:
+        return without(f'not computed, since the grid of this diagram has size {size} and the limit of the web app is '
+                       f'{MAX_ALEXANDER_GRID}. In Python, knot_diagrams.alexander_polynomial has no limit')
+    return {'polynomial': format_t_polynomial(alexander_polynomial(grid)), 'reason': None}
+
+
 def get_rulings_context(pd: ll.PlatDiagram, rhos: list[int]) -> list[dict[str, Any]]:
     """One row for each rho: the rho-graded ruling polynomial and the number of rulings, or why there are none."""
     rows: list[dict[str, Any]] = []
@@ -504,8 +544,8 @@ def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
-    """The summary of a computation: what was asked, the classical invariants, the chords, each DGA and the other
-    invariants. Everything in it is plain JSON."""
+    """The summary of a computation: what was asked, the classical invariants, the Alexander polynomial or the reason
+    why there is none, the chords, each DGA and the other invariants. Everything in it is plain JSON."""
     svg = context['svg_context']
     data = {
         'label': request_label(req, export=True),
@@ -518,6 +558,7 @@ def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
                                [[svg['linking_matrix'][(i, j)] for j in svg['knot_labels']]
                                 for i in svg['knot_labels']]),
         },
+        'alexander_polynomial': context['alexander_polynomial'],
         'chords': [{'name': c['string'], 'from_knot': c['from_knot'], 'to_knot': c['to_knot']}
                    for c in context['chords']],
         'dgas': [dga_data(ctx) for ctx in context['dgas']],
@@ -548,6 +589,10 @@ class InvariantEntry(NamedTuple):
     key: Any          # what two diagrams of one link agree on: value, but for spec_poly without repeated final pages
 
 
+# The name of its entry, which the compare page looks for
+ALEXANDER = 'Alexander polynomial'
+
+
 def class_counts_text(rows: list[dict[str, Any]]) -> str:
     """The numbers of homotopy classes in the rows of class_count_rows as text, such as '4 with 2*q + 4 + 1/q, 6 with
     q + 2', sorted by the text of the polynomial. The numbers of augmentations are left out: they depend on the
@@ -557,9 +602,17 @@ def class_counts_text(rows: list[dict[str, Any]]) -> str:
 
 
 def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
-    """The components, whether each DGA has augmentations, its (bi)linearized polynomials, the numbers of homotopy
-    classes of augmentations of the LCH DGA of a knot, and the ruling polynomials of a summary. An entry is not an
-    invariant of the unoriented Legendrian link when it depends on
+    """The components, the Alexander polynomial of a knot, whether each DGA has augmentations, its (bi)linearized
+    polynomials, the numbers of homotopy classes of augmentations of the LCH DGA of a knot, and the ruling polynomials
+    of a summary.
+
+    The Alexander polynomial has no entry when it was not computed. The reason is not a value: two diagrams of one knot
+    can lie on both sides of MAX_ALEXANDER_GRID. The polynomial depends only on the smooth knot without its orientation.
+    It is det(V - t V^T) up to a sign and a power of t, for a Seifert matrix V, and it is symmetric. Reversing the knot
+    turns V into V^T, and the mirror image has the matrix -V, so both have the same polynomial (Ozsvath, Stipsicz and
+    Szabo, Grid Homology for Knots and Links, Theorem 2.4.1, Lemma 2.4.3 and Exercise 2.4.4(b)).
+
+    An entry is not an invariant of the unoriented Legendrian link when it depends on
 
     - the relative Maslov potentials of the components of a link, which the code reads off the diagram: the LCH
       augmentations and their polynomials, the RSFT ones for a given partition, and the rho-graded rulings for rho
@@ -576,6 +629,8 @@ def _invariant_entries(data: dict[str, Any]) -> list[InvariantEntry]:
     add('components', len(pairs), True)
     if all(tb is not None for tb, _ in pairs):
         add('tb, |rot|', '; '.join(f"tb {tb}, |rot| {rot}" for tb, rot in pairs), True)
+    if data['alexander_polynomial']['polynomial'] is not None:
+        add(ALEXANDER, data['alexander_polynomial']['polynomial'], True)
     for dga in data['dgas']:
         if dga.get('lin_polys') is None:
             continue
@@ -686,7 +741,8 @@ def polynomial_key(text: str) -> str:
 
 def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
     """Words a search can match for a saved result: its label, the link's note, tb and rot, and the polynomials, each
-    also written as its polynomial_key so a search for a whole polynomial matches only that polynomial."""
+    also written as its polynomial_key so a search for a whole polynomial matches only that polynomial. The Alexander
+    polynomial is there only in this form, since its plain text would match many searches for numbers."""
     words = [request_label(req), req.link_note or '', req.grid_note or '']
     words += [f"tb {c['tb']} rot {c['rot']}" for c in data['diagram']['components']]
     polynomials = []
@@ -695,7 +751,8 @@ def search_text(req: LinkRequest, data: dict[str, Any]) -> str:
         polynomials += [*dga.get('lin_polys', []), *(dga.get('bilin_polys') or [])]
     rulings = [row['polynomial'] for row in data.get('rulings') or [] if row['polynomial']]
     words += rulings
-    words += sorted({polynomial_key(p) for p in polynomials + rulings})
+    alexander = data['alexander_polynomial']['polynomial']
+    words += sorted({polynomial_key(p) for p in [*polynomials, *rulings, *([alexander] if alexander else [])]})
     return ' '.join(str(word) for word in words)
 
 

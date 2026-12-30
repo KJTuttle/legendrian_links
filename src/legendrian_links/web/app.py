@@ -64,6 +64,7 @@ from legendrian_links.web.arguments import (
     text_arg,
 )
 from legendrian_links.web.compute import (
+    ALEXANDER,
     HANDLE_TINTS,
     JINJA_ENV,
     KNOT_COLORS,
@@ -722,7 +723,7 @@ def compare() -> Response:
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
                                    reference=reference, more=more, moves_url=moves_url, computing=computing,
-                                   notes=notes)
+                                   notes=notes, alexander=ALEXANDER)
     return make_response(page, status)
 
 
