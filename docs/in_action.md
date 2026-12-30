@@ -69,7 +69,7 @@ The web app draws a link and lists its chords, disks, differentials, augmentatio
 
 It also compares two links and marks the invariants that differ:
 
-![The compare page for Chekanov's two knots: the linearized polynomials, the bilinearized polynomials and the graded ruling polynomials differ](in_action/web_compare_chekanov.png)
+![The compare page for Chekanov's two knots: the linearized polynomials, the bilinearized polynomials, the numbers of homotopy classes of augmentations and the graded ruling polynomials differ](in_action/web_compare_chekanov.png)
 
 **Live in your browser** (about 28 MB on the first visit):
 

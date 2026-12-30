@@ -4,6 +4,8 @@
 {% set fold_generators = 30 %}
 
 {% macro augmentations(ctx, handles=false) -%}
+{# Without bilinearized polynomials a table of pairs would be empty off its diagonal, so there is none #}
+{% set only_linearized = ctx["commutative"] or ctx["lin_only"] %}
 {% if ctx["has_augs"] %}
 <p class="aside">{{ guide("linearized_homology.md#poincaré-polynomials-and-spectral-sequences", "How to read the polynomials") }}</p>
 <p>Poincare polynomials for {{ ctx["name"] }} augmentations{% if ctx["max_degree"] is not none %}, in degrees at most
@@ -18,11 +20,10 @@
     {%- endif %}
     {%- endif %}</li>
   {% if ctx["commutative"] %}
-  <li>Bilinearized: not computed. This DGA is commutative, so only the linearized polynomials (the diagonal of the
-    table) are computed.</li>
+  <li>Bilinearized: not computed. This DGA is commutative, so only the linearized polynomials are
+    computed.</li>
   {% elif ctx["lin_only"] %}
-  <li>Bilinearized: not computed, because lin_only is set. The table shows only the linearized polynomials on its
-    diagonal.</li>
+  <li>Bilinearized: not computed, because lin_only is set.</li>
   {% else %}
   <li>Bilinearized: {% for p in ctx["bilin_poly_list"] %}{{ p | formula }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
   {% endif %}
@@ -60,8 +61,9 @@
 <p>{{ ctx["name"] }} has {{ ctx["n_augs"] | counted("augmentation") }}{% if ctx["deg_0_gens"] %}, given by {{ "its" if ctx["n_augs"] == 1 else "their" }} values on the
   degree 0 generators{% endif %}.{% if ctx["n_augs_in_all"] is not none %} aug_fill_na keeps only these of the
   {{ ctx["n_augs_in_all"] | counted("augmentation") }}, so the polynomials above can be missing some.{% endif %}</p>
-<p class="aside js-only">Tap an augmentation's number to highlight its row and column in the table of pairs.</p>
+<p class="aside js-only">Tap an augmentation's number to highlight its row{% if not only_linearized %} and column in the table of pairs{% endif %}.</p>
 <div class="side-by-side">
+{% if not only_linearized %}
 <details {% if ctx["n_augs"] <= fold_augs %}open{% endif %}>
 <summary>Polynomials by pair of augmentations ({{ ctx["n_augs"] }} by {{ ctx["n_augs"] }})</summary>
 <div class="scroll">
@@ -77,12 +79,16 @@
 </table>
 </div>
 </details>
+{% endif %}
 <details {% if ctx["n_augs"] <= fold_augs %}open{% endif %}>
-<summary>Values on the degree 0 generators</summary>
+<summary>{{ "Linearized polynomials and values" if only_linearized else "Values" }} on the degree 0 generators</summary>
 <div class="scroll">
 <table class="augs numbers">
   <tr>
     <th><span class="visually-hidden">Augmentation</span></th>
+    {% if only_linearized %}
+    <th>Linearized polynomial</th>
+    {% endif %}
     {% for g in ctx["deg_0_gens"] %}
     <th>{{ g["name"] }}</th>
     {% endfor %}
@@ -90,6 +96,9 @@
   {% for aug in ctx["augs"] %}
   <tr class="aug-row" data-aug="{{ loop.index0 }}">
     <th><button type="button" class="aug" data-aug="{{ loop.index0 }}" title="Highlight augmentation {{ loop.index0 }}">{{ loop.index0 }}</button></th>
+    {% if only_linearized %}
+    <td>{{ ctx["bilin_polys"][(loop.index0, loop.index0)] | formula }}</td>
+    {% endif %}
     {% for g in ctx["deg_0_gens"] %}
     <td>{{ aug[g["name"]] }}</td>
     {% endfor %}

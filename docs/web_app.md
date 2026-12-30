@@ -32,7 +32,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 
 The numbers in the list are those in the picture.
 
-<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators">
+<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators. Above the table of pairs, a table gives the numbers of augmentations and of homotopy classes, 5 and 5 for q + 2">
 
 *The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list below.*
 
@@ -41,7 +41,7 @@ The numbers in the list are those in the picture.
 - **Links to the sections** (3), which stay in view. The differentials and the polynomials link to the parts of the documentation that explain them.
 - **The drawing** (4): fits the page, or is wrapped into rows when it would be too small to read. The menu changes this, and "Full size" scrolls sideways. "Keep in view" keeps the drawing beside the chords and differentials, when it and the links take at most half the screen. Your browser keeps both choices (in its local storage).
 - **Clickable chords and disks** (5): tap a chord to circle it, or a term over $\mathbb{Z}$ in the LCH differentials to shade its disk.
-- **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs. "Clear marks" clears all of these.
+- **Augmentations by number** (6): tap an augmentation's number to highlight its row and column in the table of pairs, and its row in the table of values. There is no table of pairs when only the linearized polynomials are computed: with `lin_only`, and for RSFT unless `rsft_algebra` is `tensor`. The table of values then also has the polynomial of each augmentation, and a tap highlights the row there. "Clear marks" clears all of these.
 
 **Good to know:**
 
@@ -150,7 +150,7 @@ The + and − marks are corner types. A disk has a positive corner where it fill
 
 `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft` gives the polyfillable link:
 
-![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, the linearized polynomial 2q + 2 of each of the 3 augmentations (bilinearized not computed, since the algebra is commutative), the 3 by 3 table of polynomials by pair of augmentations and the values of the augmentations](../src/legendrian_links/web/static/screenshot.png)
+![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, and one table with the linearized polynomial 2q + 2 of each of the 3 augmentations and its values on the degree 0 generators (bilinearized not computed, since the algebra is commutative)](../src/legendrian_links/web/static/screenshot.png)
 
 Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, to replace the Poincaré polynomials by spectral sequence polynomials (see [Poincaré polynomials and spectral sequences](linearized_homology.md#poincaré-polynomials-and-spectral-sequences)):
 
