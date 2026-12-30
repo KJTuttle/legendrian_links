@@ -6,7 +6,8 @@
 {% block title %}Look for moves{% if label %} between {{ label }}{% endif %}{% endblock %}
 {% block body %}
 <h1>Look for moves between two knots</h1>
-<p>This page searches for moves that join the grids of two Legendrian knots in R³.
+<p>This page first looks for a reason why two Legendrian knots in R³ are different. If it finds none, it searches for
+  moves that join their grids.
   <a href="/compare?{{ query }}">Compare the invariants</a> of the two knots.</p>
 
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}

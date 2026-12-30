@@ -337,6 +337,11 @@ class TestMovesPages(unittest.TestCase):
         self.assertIn(REASONS['NO_LINK'], self.moves(*NO_LINK_PAIR))
         self.assertIn(REASONS['SYMMETRY_NOT_STATED'], self.moves(P, Q))
 
+    def test_what_the_page_does_first(self):
+        for pair in (('m3_1', reversed_front('m3_1')), ('m3_1', '4_1')):
+            self.assertIn('<p>This page first looks for a reason why two Legendrian knots in R³ are different. If it '
+                          'finds none, it searches for moves that join their grids.', self.moves(*pair))
+
     def test_different(self):
         html = self.moves('m3_1', '4_1')
         self.assertIn(f'{DIFFERENT} the first one has tb = 1 and |rot| = 0, and the second one has tb = -3 and '
