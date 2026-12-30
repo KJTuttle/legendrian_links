@@ -1,5 +1,5 @@
-"""The Alexander polynomial in the web app: on the results page, in the exports, in the search, and on /compare and
-/similar.
+"""The Alexander polynomial in the web app: on the results page, in the exports, in the search, and on /compare,
+/similar and /moves.
 
 Two knots with different polynomials are different even as smooth knots. Equal polynomials show nothing (OSS, *Grid
 Homology for Knots and Links*, Definition 3.3.4 and Theorem 3.3.6, compute the polynomial from a grid)."""
@@ -27,6 +27,7 @@ from legendrian_links.web.compute import (
     search_text,
 )
 from legendrian_links.web.export import to_csv, to_json
+from legendrian_links.web.moves import MovesResult
 from test_web_features import app_config, request_of, summary_facts
 
 # Computed by Fox calculus on the crossings of the front, with code that shares nothing with this package
@@ -295,6 +296,65 @@ class TestCompare(unittest.TestCase):
                 self.assertEqual(client.get(f'/?{query}').status_code, 200)
             self.assertEqual(found(queries[0]), [])
             self.assertEqual([unquote(unescape(query)) for query in found(queries[2])], [queries[3]])
+
+
+class TestMoves(unittest.TestCase):
+
+    def test_different_by_the_polynomial(self):
+        """In both orders and without a try. The result comes back from JSON."""
+        for a, b, *values in (('4_1', 'm6_1_2', '-1 + 3t - t^2', '-2 + 5t - 2t^2'),
+                              ('m5_2_1', 'm3_1', '2 - 3t + 2t^2', '1 - t + t^2'),
+                              ('unknot', 'K13n3523', '1', '-2 + 5t - 2t^2')):
+            for pair, wanted in (((a, b), values), ((b, a), values[::-1])):
+                with self.subTest(pair=pair), \
+                        mock.patch('legendrian_links.web.moves.compare_legendrian_knots') as never:
+                    result = test_moves_pages.search(*pair)
+                    never.assert_not_called()
+                    self.assertEqual((result.answer, result.reason, result.values, result.tries, result.page),
+                                     ('different', 'ALEXANDER_POLYNOMIAL', tuple(wanted), (), ''))
+                    self.assertEqual(MovesResult.from_data(json.loads(json.dumps(result.data())), ''), result)
+
+    def test_values_of_the_other_answers(self):
+        for pair, answer in ((('m3_1', '4_1'), 'different'), (('m3_1', 'm3_1&reverse_front=true'), 'same'),
+                             ((test_moves_pages.P, test_moves_pages.Q), 'undecided')):
+            result = test_moves_pages.search(*pair)
+            self.assertEqual((result.answer, result.values), (answer, ()))
+
+    def test_equal_polynomials_decide_nothing(self):
+        result = test_moves_pages.search('unknot', 'K14n15581')
+        self.assertEqual((result.answer, result.reason), ('undecided', 'NO_LINK'))
+        self.assertTrue(result.tries)
+
+    def test_a_missing_polynomial_is_no_difference(self):
+        for limit in (4, 5, 40):    # without the polynomials of both, of the larger one, and of none
+            for pair in (('m3_1', LARGER_TREFOIL), (LARGER_TREFOIL, 'm3_1')):
+                with self.subTest(limit=limit, pair=pair), mock.patch.object(compute, 'MAX_ALEXANDER_GRID', limit):
+                    # Not the cached search, which could have been run with another limit
+                    result = test_moves_pages.search.__wrapped__(*pair)
+                    self.assertEqual((result.answer, result.values), ('same', ()))
+
+    def test_diagrams_of_one_knot(self):
+        answers = [test_moves_pages.search(a, b).answer for a, b in variants()]
+        self.assertNotIn('different', answers)
+        self.assertGreater(answers.count('same'), 10)
+
+    def test_page(self):
+        with app_config(COMPUTE_TIMEOUT=0, COMPUTE_WAIT=600):
+            client = APP.test_client()
+            # The second time from the store
+            for _ in range(2):
+                html = plain(client.get('/moves?a=4_1&b=m6_1_2').get_data(as_text=True))
+                self.assertIn('<b>These are different Legendrian knots:</b> their Alexander polynomials differ, so '
+                              'they are different even as smooth knots.', html)
+                self.assertIn('The first one has -1 + 3t - t^2, and the second one has -2 + 5t - 2t^2.',
+                              re.sub('<sup>(.*?)</sup>', r'^\1', html).replace('<span class="wrap">', '')
+                              .replace('</span>', ''))
+                for text in ('|rot|', 'did not decide', '/steps?', 'python-code'):
+                    self.assertNotIn(text, html)
+            html = plain(client.get('/moves?a=m3_1&b=4_1').get_data(as_text=True))
+        self.assertIn('<b>These are different Legendrian knots:</b> the first one has tb = 1 and |rot| = 0, and the '
+                      'second one has tb = -3 and |rot| = 0.</p>', html)
+        self.assertNotIn('Alexander', html)
 
 
 if __name__ == '__main__':
