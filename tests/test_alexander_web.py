@@ -74,7 +74,7 @@ def drawn(query):
 def fact(html):
     """The Alexander polynomial among the main invariants of a page, or the reason in its place, as (tag, text)."""
     value = summary_facts(html)['Alexander polynomial']
-    small = re.fullmatch(r'<small>(.*)</small>', value)
+    small = re.fullmatch(r'<small class="reason">(.*)</small>', value)
     return ('small', unescape(small[1])) if small else ('', re.sub(r'<sup>(\d+)</sup>', r'^\1', value))
 
 
@@ -160,6 +160,17 @@ class TestResults(unittest.TestCase):
         self.assertEqual(kind, 'small')
         self.assertIn('has size 41 and the limit of the web app is 40', reason)
         self.assertIn('knot_diagrams.alexander_polynomial has no limit', reason)
+
+    def test_line_height_of_a_reason(self):
+        """On a narrow screen the reason has several lines. Only this small text is a block, since the others, such as
+        'and 2 more', stand on the line of their number."""
+        with APP.test_client().get('/static/app.css') as response:
+            css = response.get_data(as_text=True)
+        narrow = css[css.index('@media (max-width: 600px) {'):css.index('@media (pointer: coarse)')]
+        self.assertIn('  .facts .reason { display: block; }', narrow)
+        self.assertEqual(css.count('.facts .reason'), 1)
+        html = drawn(twists(39)).html
+        self.assertEqual(html.count('class="reason"'), 1)
 
     def test_place_and_options(self):
         """After tb and rot, with every option, and the same for both orientations and for the front turned around."""

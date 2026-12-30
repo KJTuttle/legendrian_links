@@ -237,6 +237,8 @@ td.missing { color: var(--soft); }
   h1, .title { font-size: 1.45rem; }
   .facts { gap: 0.7rem 1.8rem; }
   .facts dd { font-size: 1.6rem; }
+  /* A text of several lines, without the line height of the large numbers around it */
+  .facts .reason { display: block; }
   .jump { gap: 0 1.1rem; margin: 0 -1rem; border-radius: 0; font-size: 0.9rem; }
   button.primary { width: 100%; }
 }
