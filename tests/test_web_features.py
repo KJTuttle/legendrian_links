@@ -797,7 +797,8 @@ class TestPages(unittest.TestCase):
         self.assertIn(['SH', 'loop_class', '', '[1, 0]'], found)
 
     def test_csv_says_when_d_squared_is_not_zero(self):
-        data = {'diagram': {'components': []}, 'chords': [], 'dgas': [{
+        data = {'diagram': {'components': []}, 'chords': [],
+                'alexander_polynomial': {'polynomial': None, 'reason': 'computed only for knots'}, 'dgas': [{
             'name': 'RSFT', 'coeff_mod': 2, 'generators': [], 'n_augs': 2, 'n_augs_in_all': None, 'max_degree': None,
             'lin_polys': ['q'], 'bilin_polys': [], 'd_squared_failures': 3}]}
         self.assertIn('RSFT warning,d^2 != 0,,"for 3 pairs of augmentations, whose polynomials', to_csv(data))
