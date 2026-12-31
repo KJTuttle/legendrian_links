@@ -42,7 +42,7 @@ SHOTS = [
     ('screenshot_trefoil_signs.png', '/?n_strands=4&crossings=1,1,1&lch_signs=True', None, None),
     ('screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft', None, None),
     ('spec_poly_screenshot.png', '/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True',
-     ('RSFT augmentations', 'Poincare polynomials for RSFT'), None),
+     ('RSFT augmentations', 'Poincare polynomials for RSFT'), 'Transverse pushoff'),
     ('screenshot_one_handle.png',
      '/?n_strands=4&crossings=1,1,1&num_one_handle=1&num_strands_per_handle=2&lch_signs=True',
      ('Diagram', 'Lagrangian resolution of the plat'), 'Linking matrix'),

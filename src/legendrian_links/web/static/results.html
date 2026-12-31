@@ -1,6 +1,7 @@
 {% import "svg_macro.html" as svg %}
 {% import "dga_macro.html" as dga_macro %}
 {% from "guide_macro.html" import guide %}
+{% from "copied_macro.html" import braid_word, copied_list, how_to_read_a_word %}
 {% set knots = svg_context["knots"] %}
 {% set show_at_most = 4 %}
 {# A main polynomial, and a button that copies it as the exports write it #}
@@ -16,11 +17,6 @@
 {%- endmacro %}
 {% macro fact(name, wide=false) -%}
 <div{% if wide %} class="wide"{% endif %}><dt>{{ name }}</dt><dd>{{ caller() }}</dd></div>
-{%- endmacro %}
-{# A long list in a box that scrolls, and a button that copies it #}
-{% macro copied_list(id, name, text) -%}
-<p id="{{ id }}-name">{{ name }} <button type="button" class="copy js-only" data-copy-from="{{ id }}" aria-label="Copy: {{ name }}">Copy</button></p>
-<pre class="code long" id="{{ id }}" tabindex="0" role="region" aria-labelledby="{{ id }}-name">{{ text }}</pre>
 {%- endmacro %}
 {% set unmarked = "Unmarked values are stable, which is evidence, not proof." %}
 
@@ -95,6 +91,7 @@
   {% for ctx in dgas if not ctx["skip_augs"] %}<a href="#{{ ctx['name'] | lower }}-augmentations">{% if many %}{{ ctx["name"] }} augmentations{% else %}Augmentations{% endif %}</a>
   {% endfor %}
   {% if rulings %}<a href="#rulings">Rulings</a>{% endif %}
+  <a href="#transverse-pushoff">Transverse pushoff</a>
   {% if surgery %}<a href="#surgery">Surgery</a>{% endif %}
   {% if sh %}<a href="#sh">SH</a>{% endif %}
 </nav>
@@ -227,6 +224,26 @@
 {% endif %}
 </section>
 {% endif %}
+
+<section id="transverse-pushoff">
+<h2>Transverse pushoff</h2>
+{% if transverse_pushoff["as_drawn"] is none %}
+<p>{{ transverse_pushoff["reason"] }}.</p>
+{% else %}
+<p class="aside">The positive {{ guide("transverse.md#from-a-grid-or-a-plat", "transverse pushoff") }} of the knot, for both orientations. Its self-linking number is sl = tb − rot.
+  {%- if transverse_pushoff["reason"] is none %} The braids are shortened, and the closure of each one is the pushoff. {{ how_to_read_a_word() }}{% endif %}</p>
+{% if transverse_pushoff["reason"] is not none %}<p>{{ transverse_pushoff["reason"] }}.</p>{% endif %}
+{% for name, title, sign in (("as_drawn", "As drawn", 1), ("reversed", "Reversed", -1)) %}
+{% set pushoff = transverse_pushoff[name] %}
+<h3>{{ title }}</h3>
+<p>tb = {{ knots[0]["tb"] }}, rot = {{ sign * knots[0]["rot"] }}, sl = {{ pushoff["self_linking"] }}</p>
+{% if pushoff["word"] is not none %}
+{{ braid_word("pushoff-" ~ name | replace("_", "-"), "Braid for the knot " ~ title | lower, pushoff["n_strands"], pushoff["word"]) }}
+<p>{{ page_mark("stabilization", pushoff_orientations[name]) }}</p>
+{% endif %}
+{% endfor %}
+{% endif %}
+</section>
 
 {% if surgery %}
 <section id="surgery">

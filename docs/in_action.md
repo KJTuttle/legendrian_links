@@ -65,7 +65,7 @@ For each augmentation, one pair of chords after the other cancels until only the
 
 The web app draws a link and lists its chords, disks, differentials, augmentations and homology. Tap a term of a differential to shade its disk in the drawing.
 
-<img src="figures/results_annotated.png" width="100%" alt="The results page of the trefoil with numbered callouts: the main invariants, the tools, the links to the sections, the drawing with a shaded disk, the chords and differentials, and the table of augmentations">
+<img src="figures/results_annotated.png" width="100%" alt="The results page of the trefoil with numbered callouts: the main invariants, the tools, the links to the sections, the drawing with a shaded disk, the chords and differentials, the table of augmentations, and the transverse pushoff">
 
 It also compares two links and marks the invariants that differ:
 
@@ -75,6 +75,7 @@ It also compares two links and marks the invariants that differ:
 
 - [The trefoil over the integers](https://kjtuttle.github.io/legendrian_links/#/?n_strands=4&crossings=1,1,1&lch_signs=True)
 - [Chekanov's two knots, compared](https://kjtuttle.github.io/legendrian_links/#/compare?a=n_strands=6%26crossings=1,2,0,2,0,1,3,4,2,3,3,1&b=n_strands=4%26crossings=1,2,0,2,0,1,1,0,2,2,1)
+- [Is this transverse pushoff a stabilization?](https://kjtuttle.github.io/legendrian_links/#/stabilization?n_strands=4&crossings=0,1,1,1&orientation_flips=true)
 - [The plat editor](https://kjtuttle.github.io/legendrian_links/#/editor), where you draw a front by tapping
 
 [How to use it](web_app.md)

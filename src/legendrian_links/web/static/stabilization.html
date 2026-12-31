@@ -1,0 +1,37 @@
+{# The answer of the test whether a transverse pushoff is a transverse stabilization (plat_pages.stabilization_outcome) #}
+{% extends "layout.html" %}
+{% from "copied_macro.html" import braid_word, how_to_read_a_word %}
+{% from "guide_macro.html" import guide %}
+{% set braid, smaller = answer["braid"], answer["smaller"] %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<h1 class="wrap">{{ title }}</h1>
+{% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
+<p>This page is about the positive {{ guide("transverse.md#from-a-grid-or-a-plat", "transverse pushoff") }} of the knot
+  <span class="wrap">{{ label }}</span> {{ orientation }}. The knot has tb = {{ answer["tb"] }} and rot = {{ answer["rot"] }}, so its pushoff has
+  sl = tb − rot = {{ braid["self_linking"] }}. The pushoff is the closure of this braid:</p>
+{{ braid_word("pushoff", "Braid of the pushoff", braid["n_strands"], braid["word"]) }}
+<p class="aside">{{ how_to_read_a_word() }}</p>
+
+<h2>Is the pushoff a transverse stabilization?</h2>
+{% if answer["verdict"] == "yes" %}
+<p><b>Yes.</b> The program found moves that show that the pushoff is the transverse stabilization of the closure of a
+  smaller braid B, and checked each move. The closure of B has sl = {{ smaller["self_linking"] }}.</p>
+{{ braid_word("smaller", "Braid B", smaller["n_strands"], smaller["word"]) }}
+<p><a href="/stabilization_steps?{{ query }}">See the moves step by step</a>, or <a href="/export.stabilization_steps?{{ query }}">save that page as a file</a>.</p>
+<p>This is about the pushoff. It does not show that the Legendrian knot is a stabilization.</p>
+{% elif answer["verdict"] == "no" %}
+<p><b>No.</b> The augmentation number of the pushoff at p = {{ answer["p"] }}, λ = {{ answer["lam"] }} and μ = {{ answer["mu"] }} is {{ answer["number"] }}. For a
+  transverse stabilization, all augmentation numbers with μ ≠ −1 are 0.</p>
+<p>So the Legendrian knot with this orientation is not a positive stabilization. It can still be a negative
+  stabilization, since these do not change the pushoff.</p>
+{% else %}
+<p><b>The test did not decide.</b> It found no moves that show a transverse stabilization, and no augmentation number
+  that rules one out. This shows nothing: the pushoff can be a transverse stabilization or not.</p>
+<p>{% if answer["left_out"] %}{{ answer["left_out"] }} of the {{ n_numbers }} augmentation numbers {{ "was" if answer["left_out"] == 1 else "were" }} left out, because they need too many steps.
+  {%- else %}None of the {{ n_numbers }} augmentation numbers was left out.{% endif %}
+  In Python, <code>decide_stabilization</code> takes other primes and larger limits.</p>
+{% endif %}
+<p>{{ guide("transverse.md#is-it-a-stabilization", "What the answers mean") }}</p>
+<p><a href="/?{{ query }}">Show the results page</a></p>
+{% endblock %}

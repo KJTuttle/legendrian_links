@@ -40,6 +40,8 @@ These two braids for $m(7_2)$ from Ng's table (p. 31) have the same self-linking
 'different'
 ```
 
+The [results page](web_app.md#what-the-results-page-shows) of the web app shows the pushoff of a knot for both orientations: its self-linking number and the shortened braid.
+
 ## Conjugate braids
 
 Conjugate braids have the same transverse closure. So before the numbers, the comparison asks whether the two braids, made shorter first, are conjugate. It asks this only if they have the same number of strands. The first braid and the pushoff of the first grid above are the same transverse knot:
@@ -124,6 +126,7 @@ FlypeForm(u=3, v=-2, w=2, e=-1)
 - **`'no'`** comes with an augmentation number that is not 0 at a $\mu \neq -1$. For a stabilized transverse knot all these numbers are 0 (Ng, footnote 4 on p. 29). The reason: such a knot is the closure of a braid $B\sigma_n^{-1}$, and there one of the relations is $-1 - \mu = 0$. So a ring map to $\mathbb{F}_p$ must send $\mu$ to $-1$.
 - **`'undecided'`** proves nothing: not that the knot is a stabilization, and not that it is not one. The search for a chain is not complete, and all numbers at $\mu \neq -1$ for the given primes can be 0 for a knot that is not a stabilization. The trefoil above, `Braid(2, (1, 1, 1))`, is an example over $\mathbb{F}_3$.
 - **Legendrian knots.** For a grid or a plat the answer is about the pushoff. A positive Legendrian stabilization becomes the transverse stabilization, and a negative one does not change the pushoff. So `'no'` shows that the oriented Legendrian knot is not a positive stabilization, but it can still be a negative one. `'yes'` does not say that the Legendrian knot itself is a stabilization. The orientation counts.
+- **In the web app.** A link below each braid on the [results page](web_app.md#what-the-results-page-shows) opens this test for the pushoff, with the default options. The page says what its answer shows and does not show, and a "yes" has its moves step by step. The diagram must not be too large ([server limits](web_limits.md#server-limits)).
 - **Options.** `primes=(3, 5)` are the primes to use. 2 is refused, since the only $\mu$ in $\mathbb{F}_2$ is $1 = -1$. `max_steps` and `max_move_steps` are the [limits below](#limits-and-running-time), and `result.left_out` lists the numbers that `max_steps` left out. With the default primes up to 14 numbers are computed. For two braids on 4 strands from Ng's table that stay `'undecided'`, this took 10 to 13 seconds each in our measurements.
 
 ## Links

@@ -89,7 +89,7 @@ For `'different'` by Theorem 4.2, the moves lead to two further grids, A and B. 
 >>> path = save_stabilization('stabilization.html', braid, decide_stabilization(braid))
 ```
 
-The last step removes the last strand with its one crossing $\sigma_n^{-1}$. It is not a transverse isotopy, and the page says so: it undoes the stabilization, and the self-linking number goes up by 2. `'no'` and `'undecided'` have no moves, and `save_stabilization` raises `ValueError` for them.
+The last step removes the last strand with its one crossing $\sigma_n^{-1}$. It is not a transverse isotopy, and the page says so: it undoes the stabilization, and the self-linking number goes up by 2. `'no'` and `'undecided'` have no moves, and `save_stabilization` raises `ValueError` for them. The web app shows the same page for the transverse pushoff of a Legendrian knot, if its test finds that the pushoff is a transverse stabilization (`/stabilization_steps` in [Other pages](web_app.md#other-pages)).
 
 ## Is the symmetry group trivial?
 
