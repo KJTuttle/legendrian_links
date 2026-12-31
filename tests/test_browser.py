@@ -76,7 +76,7 @@ class TestBridge(unittest.TestCase):
             check(200, 'The search did not decide.', a='K14n8579', b='K14n12406')
             check(200, 'These are different Legendrian knots', b='4_1')
             check(400, 'one is not given', b='')
-            check(400, 'has 2 components', b='polyfillable')
+            check(400, 'has 1 1-handle', b='n_strands=4&crossings=0,1&num_strands_per_handle=2')
         for error, status, text in ((jobs.ComputationTimeout(5), 503, 'the time limit'),
                                     (MemoryError(), 503, 'MB of memory'), (RuntimeError(), 500, 'The search failed')):
             with app_config(COMPUTE_WAIT=600), mock.patch.object(jobs, 'run_with_timeout', side_effect=error):

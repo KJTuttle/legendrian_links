@@ -5,13 +5,13 @@
 {% block head %}{{ computing_refresh(computing, "/moves?" ~ query ~ "&waiting=true") }}{% endblock %}
 {% block title %}Look for moves{% if label %} between {{ label }}{% endif %}{% endblock %}
 {% block body %}
-<h1>Look for moves between two knots</h1>
-<p>This page first looks for a reason why two Legendrian knots in R³ are different. If it finds none, it searches for
+<h1>Look for moves between two {{ noun }}s</h1>
+<p>This page first looks for a reason why two Legendrian {{ noun }}s in R³ are different. If it finds none, it searches for
   moves that join their grids.
-  <a href="/compare?{{ query }}">Compare the invariants</a> of the two knots.</p>
+  <a href="/compare?{{ query }}">Compare the invariants</a> of the two {{ noun }}s.</p>
 
 {% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
-{% if not sides[0] or not sides[1] %}<div class="error" role="alert"><p>This page needs two knots, and one is not given.</p></div>{% endif %}
+{% if not sides[0] or not sides[1] %}<div class="error" role="alert"><p>This page needs two knots or two links, and one is not given.</p></div>{% endif %}
 
 {% if computing %}
 {{ computing_form(computing, query, label, "Stopped. " ~ nothing_shown) }}
@@ -19,6 +19,8 @@
 <p class="note" role="status" data-stopped>Stopped. {{ nothing_shown }} <a href="/moves?{{ query }}">Search again</a></p>
 {% elif state and state.error %}
 <div class="error" role="alert"><p>{{ state.error }} {{ nothing_shown }}</p></div>
+{% elif result and is_about_links %}
+{% include "link_moves.html" %}
 {% elif result and result.answer == "same" %}
 <p><b>These are the same Legendrian knot</b>{% if result.reversed %} after the orientation of the second one is reversed{% else %} as they are drawn, with their orientations{% endif %}.
   The program found moves between their grids and checked each one.</p>
@@ -66,6 +68,10 @@
     </div>
     {% endif %}
     {% if side and side['label'] %}<img src="/draw.svg?{{ side['query'] }}{% if not side['error'] %}&amp;oriented=true{% endif %}" alt="Lagrangian resolution of {{ side['label'] }}" loading="lazy">{% endif %}
+    {%- if side and side['colors'] %}
+    <p class="hint">The components in this drawing:{% for color in side['colors'] %} <span style="color: rgb{{ color }}" aria-hidden="true">●</span>&nbsp;{{ loop.index0 }}{% endfor %}. Their
+      numbers are those of <code>orientation_flips</code>, from 0 on.</p>
+    {%- endif %}
   </section>
   {% endfor %}
 </div>

@@ -2,7 +2,8 @@
 
 It asks compare_legendrian_knots (grid_equivalence.py), which looks for exchange moves and for stabilizations and
 destabilizations of type I between the grids of two knots. Such moves show that the knots are the same (Dynnikov and
-Shastin, arXiv:1810.06460v4, Theorem 4.1).
+Shastin, arXiv:1810.06460v4, Theorem 4.1). search_moves also takes two links, and if one of them has several components,
+it asks search_links in web/link_moves.py. All the rest of this file is about knots.
 
 Orientations. /compare compares knots without their orientations, but compare_legendrian_knots compares oriented ones.
 So the second knot is tried as it is drawn, that is with the orientation that the PlatDiagram of its request has, and
@@ -35,8 +36,6 @@ The answers:
   large for the search (too_large_grid), no try is made. The reasons for 'different' come first, at any size."""
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Collection, Iterable
 from dataclasses import asdict, dataclass, replace
 from enum import Enum
@@ -51,8 +50,15 @@ from legendrian_links.knot_diagrams import knot_grid
 from legendrian_links.move_steps import steps_page
 from legendrian_links.plat_diagram import PlatDiagram
 from legendrian_links.utils import SweepLimitError
-from legendrian_links.web.arguments import BadRequest, LinkRequest, counted, request_label
+from legendrian_links.web.arguments import BadRequest, LinkRequest, counted
 from legendrian_links.web.compute import build_plat, get_alexander_context
+from legendrian_links.web.link_moves import LinkMovesResult, link_of, search_links
+from legendrian_links.web.pairs import (
+    diagram_fields as diagram_fields,  # others import these from here
+    diagram_of,
+    pair_key as pair_key,
+    pair_label,
+)
 
 
 class Round(NamedTuple):
@@ -144,22 +150,6 @@ class MovesResult:
 
 # --- The two knots ---
 
-def diagram_of(req: LinkRequest) -> LinkRequest:
-    """The diagram of a request with its name, without what the request computes. Flips that change nothing are left
-    out."""
-    flips = req.orientation_flips
-    return LinkRequest(n_strands=req.n_strands, crossings=list(req.crossings),
-                       strands_per_handle=list(req.strands_per_handle), n_copy=req.n_copy,
-                       reverse_front=req.reverse_front, orientation_flips=flips if flips and any(flips) else None,
-                       link_name=req.link_name, grid_note=req.grid_note)
-
-
-def diagram_fields(req: LinkRequest) -> dict[str, Any]:
-    """The diagram of a request as plain values for a key, with its name, which the pages have in their titles."""
-    diagram = diagram_of(req)
-    return {**asdict(diagram), 'grid_note': None, 'label': request_label(diagram)}
-
-
 def is_flipped(req: LinkRequest) -> bool:
     """Whether the request of a knot reverses the orientation that the code picks."""
     return any(req.orientation_flips or [])
@@ -188,18 +178,6 @@ def tb_and_rot(knot: PlatDiagram) -> tuple[int, int]:
     """tb and rot of a knot, with the orientation it has."""
     component, = knot.knots
     return int(component['tb']), int(component['rot'])
-
-
-def pair_label(*requests: LinkRequest) -> str:
-    """The names of the diagrams, without what the requests compute."""
-    return ' and '.join(request_label(diagram_of(req)) for req in requests)
-
-
-def pair_key(first: LinkRequest, second: LinkRequest, fingerprint: str = '') -> str:
-    """A key for the search between two knots: the diagrams count, and their names, which the page of steps has in its
-    title. What the requests compute does not count. fingerprint names the version of the code."""
-    text = json.dumps(['moves', diagram_fields(first), diagram_fields(second)], sort_keys=True)
-    return hashlib.sha256(f"{fingerprint}\n{text}".encode()).hexdigest()[:32]
 
 
 # --- The search ---
@@ -273,12 +251,15 @@ def steps_title(first: LinkRequest, second: LinkRequest, reverse: bool) -> str:
     return f"The same Legendrian knot: {pair_label(first, second)}{', with its orientation reversed' * reverse}"
 
 
-def search_moves(pair: tuple[LinkRequest, LinkRequest]) -> MovesResult:
-    """Look for moves between two knots, by the rules at the top of this file. It runs in a child process.
+def search_moves(pair: tuple[LinkRequest, LinkRequest]) -> MovesResult | LinkMovesResult:
+    """Look for moves between two knots, by the rules at the top of this file, or compare two links by search_links if
+    one of them has several components. It runs in a child process.
 
-    Raises BadRequest for diagrams that are not knots in R^3, and RuntimeError if moves were found but do not pass
+    Raises BadRequest for diagrams that link_of refuses, and RuntimeError if moves were found but do not pass
     check_certificate, or if a try gives 'different', although tb and rot agree and trivial_symmetry is not set."""
     first, second = pair
+    if any(len(link_of(req, which).knots) > 1 for req, which in ((first, 'first'), (second, 'second'))):
+        return search_links(pair)
     knot = knot_of(first, 'first')
     others = {reverse: knot_of(second, 'second', reverse) for reverse in (False, True)}
     invariants = tb_and_rot(knot)

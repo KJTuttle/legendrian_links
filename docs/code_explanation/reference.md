@@ -141,12 +141,15 @@ section, but readers jumping between sections should watch for these.
   further stabilizations to each grid, each at the X of the first column of a component, and takes no grids that could
   grow beyond size 255. `max_grids` holds for each search on its own, so the total time grows with the number of pairs of
   stabilized grids. For six components that no number tells apart there are up to 72 pairs with one further
-  stabilization. A `'same'` does not say which component goes to which ([section 2.7](comparing_knots.md#comparing-two-links)).
+  stabilization. A `'same'` does not say which component goes to which, but `move_steps.component_order` finds it for its
+  moves ([section 2.7](comparing_knots.md#comparing-two-links)).
 - **The search for moves in the web app.** `/moves` has the limits of `compare_legendrian_knots`, and fixed rounds with
   small limits. It can stay undecided for two diagrams of one knot, above all for larger diagrams. It never uses Theorem
   4.2. So it tells knots apart only by tb and $`|\mathrm{rot}|`$, the Alexander polynomial, and the augmentations over
   $`\mathbb{F}_2`$ of knots with rotation number 0 ([section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)),
-  and it takes no grid above size 254.
+  and it takes no grid above size 254. For links it has the limits of `compare_legendrian_links`, again with fixed
+  rounds, and it leaves out each search that could need a grid above size 255
+  ([section 2.7](comparing_knots.md#two-links-in-the-web-app)).
 - **The test for a trivial symmetry group.** `trivial_symmetry_test` takes knots, not links, and uses only the Alexander
   polynomial. It often stays `'undecided'`, mostly because the polynomial allows a period 2, and always for a polynomial
   that is a product of cyclotomic ones or has a degree above 54. It never shows that a group is not trivial. `'trivial'`
@@ -390,6 +393,9 @@ section, but readers jumping between sections should watch for these.
   ([section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)). The definition of the symmetry group (Definition 3.1) and the method of [section 2.8](comparing_knots.md#28-testing-for-a-trivial-symmetry-group) (Proposition 6.2).
 - I. Dynnikov, *Transverse-Legendrian links*, [arXiv:1911.11806](https://arxiv.org/abs/1911.11806); numbers as in v1.
   Exchange moves as chains of swaps (start of the proof of Proposition 5.4; [section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)).
+- W. B. R. Lickorish and K. C. Millett, *The reversing result for the Jones polynomial*, Pacific J. Math. 124 (1986),
+  173–176, [doi:10.2140/pjm.1986.124.173](https://doi.org/10.2140/pjm.1986.124.173). What reversing a component does to
+  the Jones polynomial (Theorem, p. 173; [section 2.7](comparing_knots.md#two-links-in-the-web-app)).
 
 **Transverse knots and links** (sections [2.9](transverse.md#29-transverse-knots-braids-and-augmentation-numbers) and [2.10](transverse.md#210-transverse-links))
 

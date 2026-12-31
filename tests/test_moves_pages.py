@@ -23,7 +23,7 @@ from legendrian_links.grid_equivalence import Comparison, Reason, compare_legend
 from legendrian_links.grid_moves import exchange_moves
 from legendrian_links.knot_diagrams import knot_grid
 from legendrian_links.move_steps import save_steps
-from legendrian_links.web import jobs, moves
+from legendrian_links.web import jobs, moves, pairs
 from legendrian_links.web.app import APP, request_from, side_args
 from legendrian_links.web.arguments import LINK_NAMES, BadRequest
 from legendrian_links.web.compute import build_plat
@@ -178,10 +178,11 @@ class TestSearch(unittest.TestCase):
             search_moves((request('m3_1'), request('m3_1')))
 
     def test_only_knots_without_one_handles(self):
-        for text in ('polyfillable', 'm3_1&n_copy=2', f'{UNKNOT}&num_strands_per_handle=2'):
-            for pair in ((text, 'm3_1'), ('m3_1', text)):
-                with self.subTest(pair=pair), self.assertRaisesRegex(BadRequest, 'for knots in R³'):
-                    search(*pair)
+        """Links are a matter of link_moves.py, see test_link_moves_pages.py."""
+        text = f'{UNKNOT}&num_strands_per_handle=2'
+        for pair in ((text, 'm3_1'), ('m3_1', text)):
+            with self.subTest(pair=pair), self.assertRaisesRegex(BadRequest, 'for knots in R³'):
+                search(*pair)
 
     def test_key(self):
         def key(a, b, code='now'):
@@ -463,7 +464,6 @@ class TestMovesPages(unittest.TestCase):
         for a, b, offered in (('m3_1', reversed_front('m3_1'), True), (P, Q, True), (X, Y, True),
                               (UNKNOT, f'{UNKNOT}&orientation_flips=true', True),
                               ('m5_2_1', 'm3_1', False), ('m3_1', '4_1', False),
-                              ('m3_1&n_copy=2&rulings=true', 'm3_1&n_copy=2&rulings=true', False),
                               ('Hopf link', 'Hopf link', False),
                               (f'{UNKNOT}&num_strands_per_handle=2', f'{UNKNOT}&num_strands_per_handle=2', False),
                               ('m3_1', '', False), ('m3_1', 'not-a-link', False)):
@@ -477,8 +477,7 @@ class TestMovesPages(unittest.TestCase):
     # --- What the pages refuse ---
 
     def test_refused(self):
-        cases = {'polyfillable': 'has 2 components', 'm3_1&n_copy=2': 'has 2 components',
-                 f'{UNKNOT}&num_strands_per_handle=2': 'has 1 1-handle',
+        cases = {f'{UNKNOT}&num_strands_per_handle=2': 'has 1 1-handle',
                  'm3_1&orientation_flips=true,false': 'but the link has 1 component'}
         with mock.patch('legendrian_links.web.app.search_moves') as never:
             for text, reason in cases.items():
@@ -489,7 +488,8 @@ class TestMovesPages(unittest.TestCase):
                         self.assertEqual('for knots in R³, and' in html, 'flips' not in text)
                         self.steps_lead_to_moves(*pair, status=400)
             for a, b in (('m3_1', ''), ('', 'm3_1'), ('', '')):
-                self.assertIn('This page needs two knots, and one is not given.', self.moves(a, b, status=400))
+                self.assertIn('This page needs two knots or two links, and one is not given.',
+                              self.moves(a, b, status=400))
                 self.steps_lead_to_moves(a, b, status=400)
             self.assertEqual(self.get('/moves')[0], 400)
             self.assertEqual(self.get('/moves?a=m3_1')[0], 400)
@@ -559,7 +559,7 @@ class TestMovesPages(unittest.TestCase):
 
     def test_names_stay_text(self):
         bad = '</script><b>bold</b>'
-        with mock.patch.object(moves, 'request_label', return_value=bad):
+        with mock.patch.object(pairs, 'request_label', return_value=bad):
             html = self.client.get(url('/moves', 'm3_1', 'm3_1')).get_data(as_text=True)
             page = self.client.get(url('/steps', 'm3_1', 'm3_1')).get_data(as_text=True)
         for text in (html, page):

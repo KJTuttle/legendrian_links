@@ -1,0 +1,86 @@
+{# What /moves says about the answer for two links (LinkMovesResult of web/link_moves.py). moves.html includes this. It has
+   the same places for two knots #}
+{% from "guide_macro.html" import guide %}
+{% macro in_t(terms) %}<span class="wrap">{% for text, power in terms_text(terms) %}{{ text }}{% if power %}<sup>{{ power }}</sup>{% endif %}{% endfor %}</span>{% endmacro %}
+{% macro listed(polynomials) %}{% if polynomials %}<span class="wrap">{{ polynomials | join(", ") }}</span>{% else %}no augmentations{% endif %}{% endmacro %}
+{% if result.answer == "same" %}
+<p><b>These are the same Legendrian link</b>{% if result.reversed %} after {{ reversed_text(result.reversed) }} of the second one {{ "is" if result.reversed | length == 1 else "are" }} reversed{% else %} as they are drawn, with their orientations{% endif %}.
+  The program found moves between their grids and checked each one.</p>
+<p>In these moves,{% for k in result.order %} component {{ loop.index0 }} of the first link becomes component {{ k }} of the second one{{ "." if loop.last else ", and" if loop.revindex == 2 else "," }}{% endfor %}</p>
+{% if result.reversed %}
+<p>The moves end at <a href="/?{{ oriented_query }}">the second link with these orientations</a>, which has
+  <code>orientation_flips={{ oriented_flips }}</code>.</p>
+{% endif %}
+<p><a href="/steps?{{ query }}">See the moves step by step</a>, or <a href="/export.steps?{{ query }}">save that page as a file</a>.</p>
+{% elif result.answer == "different" %}
+<p><b>These are different Legendrian links:</b>
+  {%- if result.reason == "COMPONENTS" %} the first one has {{ result.first.tb | length | counted("component") }}, and the second one has {{ result.second.tb | length | counted("component") }}.</p>
+  {%- elif result.reason == "CLASSICAL_INVARIANTS" %} no order of the components and no choice of orientations makes tb, rot and the
+  linking numbers lk agree. As they are drawn, the two links have these numbers:</p>
+<div class="scroll">
+<table class="numbers">
+  <tr><th></th><th>First</th><th>Second</th></tr>
+  {% for k in range(result.first.tb | length) %}
+  <tr><td>Component {{ k }}</td>{% for link in (result.first, result.second) %}<td>tb = {{ link.tb[k] }}, rot = {{ link.rot[k] }}</td>{% endfor %}</tr>
+  {% endfor %}
+  {% for i, j, first_number in result.first.linking %}
+  <tr><td>lk({{ i }}, {{ j }})</td><td>{{ first_number }}</td><td>{{ result.second.linking[loop.index0][2] }}</td></tr>
+  {% endfor %}
+</table>
+</div>
+  {%- elif result.reason == "JONES_POLYNOMIALS" %} their Jones polynomials differ, so they are different even as smooth links,
+  however they are oriented. The first one, as drawn, has {{ in_t(result.jones[0]) }}, and the second one, {{ choice_text(result.compared) }}, has {{ in_t(result.jones[1]) }}.</p>
+<p>In every choice of orientations for which tb, rot and the linking numbers agree, the second link has this polynomial.
+  See {{ guide("comparing_knots.md#comparing-two-links", "Comparing two links") }}.</p>
+  {%- else %} their linearized polynomials over Z/2 differ, whatever the orientations are.</p>
+<p>These are the Poincaré polynomials of the linearized contact homology for all graded augmentations. They depend on the
+  Maslov potential. A shift s adds s to the potential of component 1. The same link would have the same polynomials at
+  every s, up to one constant shift and the order of the components. No shift of the second link makes all of them agree.
+  See {{ guide("comparing_knots.md#comparing-two-links", "Comparing two links") }}. This is about the Legendrian links: the
+  smooth links can be the same.</p>
+<div class="sides">
+  {% for link in result.polynomials %}
+  <section>
+    <h3>{{ "First link" if loop.first else "Second link" }}</h3>
+    <ul>
+      {% for s, polynomials in link.at_shifts %}
+      <li>s = {{ s }}: {{ listed(polynomials) }}</li>
+      {% endfor %}
+      <li>every other s: {{ listed(link.others) }}</li>
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+  {%- endif %}
+{% elif result.reason == "GRID_TOO_LARGE" %}
+<p><b>The search did not decide.</b> The grids are too large for it, so the program did not look for moves.
+  {{ nothing_shown }}</p>
+<p>The search would need grids of size {{ result.least_size }}, and it takes grids up to size {{ max_size }}.</p>
+{% else %}
+<p><b>The search did not decide.</b> It found no moves that join the two links. This does not show that they are
+  different: they can be the same or different.</p>
+<p>{% if result.reason == "LIMIT_REACHED" %}A search stopped at its limit{% if python_code %}, and a larger search in Python may find moves{% endif %}.
+  {%- else %}The searches ended without reaching a limit.{% if python_code %} More stabilizations in Python may still find moves.{% endif %}
+  {%- endif %}</p>
+<p>{% if result.left | length == 1 %}One choice of orientations of the second link is{% else %}These choices of orientations of the second link are{% endif %} still open:
+  {% for item in result.left %}{{ choice_text(item.reversed) }}{{ "." if loop.last else "; " }}{% endfor %}</p>
+{% if result.too_large %}
+<p>These searches were left out, since a grid could grow above size {{ max_size }}:
+  {% for number, choice, size in result.too_large %}round {{ number }} with the second link {{ choice_text(choice) }} (size {{ size }}){{ "." if loop.last else "; " }}{% endfor %}</p>
+{% endif %}
+{% if python_code %}
+<p>This Python code goes on with a larger search, which can take long:</p>
+<pre class="code"><code id="python-code">{{ python_code }}</code></pre>
+<button type="button" class="copy js-only" data-copy-from="python-code">Copy</button>
+{% if no_code %}
+<p>The code leaves out the second link {% for choice in no_code %}{{ choice_text(choice) }}{{ "" if loop.last else "; " }}{% endfor %}. To search further there, grids above size {{ max_size }}
+  could be needed, which the program does not take.</p>
+{% endif %}
+{% else %}
+<p>There is no Python code for a larger search here. To search further, grids above size {{ max_size }} could be needed, which
+  the program does not take.</p>
+{% endif %}
+{% endif %}
+{% for step, why in result.left_out %}
+<p>The {{ step }} were not compared: {{ why }}.</p>
+{% endfor %}

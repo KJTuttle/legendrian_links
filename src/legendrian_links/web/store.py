@@ -6,9 +6,9 @@ summaries.
 Results are keyed by request_key, which includes a fingerprint of the code (see code_fingerprint), so a result saved
 by other code is never shown. Past max_bytes the least recently used results are removed.
 
-The answers of the search for moves between two knots (moves.py) and of the comparison of two transverse pushoffs
-(pushoff_pairs.py), and the pages and answers about one plat (plat_pages.py), are in a table of their own, so no list or
-count of results has them. They share the size limit with the results.
+The answers of the search for moves between two knots or links (moves.py) and of the comparison of two transverse
+pushoffs (pushoff_pairs.py), and the pages and answers about one plat (plat_pages.py), are in a table of their own, so
+no list or count of results has them. They share the size limit with the results.
 
 The file is LEGENDRIAN_WEB_STORE (default results.sqlite3 in the user's cache folder; 'off' keeps nothing), and its
 size limit LEGENDRIAN_WEB_STORE_MB (default 500)."""
@@ -122,9 +122,9 @@ class SavedResult:
 
 @dataclass
 class SavedPair:
-    """One saved answer about two knots: data as moves.py made it, and the page of steps, or '' if there is none. Or one
-    saved page about a plat (plat_pages.py), with empty data, or the answer of the test of its pushoff as data, with the
-    page of its steps or ''."""
+    """One saved answer about two knots or links: data as app.py saves it, and the page of steps, or '' if there is
+    none. Or one saved page about a plat (plat_pages.py), with empty data, or the answer of the test of its pushoff as
+    data, with the page of its steps or ''."""
     data: dict[str, Any]
     page: str
     seconds: float
@@ -224,8 +224,8 @@ class ResultStore:
 
     @_nothing_saved_on_error(lambda: None)
     def put_pair(self, key: str, data: dict[str, Any], page: str, seconds: float) -> None:
-        """Save an answer about two knots, or a page or an answer about a plat, replacing any under the same key, then
-        remove the oldest entries past max_bytes."""
+        """Save an answer about two knots or links, or a page or an answer about a plat, replacing any under the same
+        key, then remove the oldest entries past max_bytes."""
         if self.path is None:
             return
         data_blob, page_blob = _pack(json.dumps(data)), _pack(page)
@@ -239,7 +239,7 @@ class ResultStore:
 
     @_nothing_saved_on_error(lambda: None)
     def get_pair(self, key: str) -> SavedPair | None:
-        """The saved answer about two knots, or the saved page or answer about a plat, under key, or None."""
+        """The saved answer about two knots or links, or the saved page or answer about a plat, under key, or None."""
         if self.path is None:
             return None
         with self._connect() as db:

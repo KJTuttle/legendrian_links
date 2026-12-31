@@ -8,14 +8,14 @@ and memory limit; the page waits a few seconds for it, and after that shows "sti
 result is ready. Finished results are saved (store.ResultStore).
 
 Other pages: /form (the form alone), /stop (ends a computation), /api/progress (whether one still runs), /api/search
-(the link search of the form), /compare (two links side by side), /moves (looks for moves that show that two knots are
-the same, see moves.py), /steps and /export.steps (these moves step by step, as a page and as a file), /rulings and
-/export.rulings (the normal rulings on the front, see plat_pages.py), /linearized and /export.linearized (the
-linearized homology step by step), /stabilization (whether the transverse pushoff is a transverse stabilization),
-/stabilization_steps and /export.stabilization_steps (the moves behind a "yes"), /transverse (compares the transverse
-pushoffs of two oriented knots, see pushoff_pairs.py), /transverse_steps and /export.transverse_steps (the moves behind
-its answer), /similar (saved results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing
-alone) and /export.json, /export.csv, /export.tex.
+(the link search of the form), /compare (two links side by side), /moves (looks for moves that show that two knots or
+links are the same, see moves.py and link_moves.py), /steps and /export.steps (these moves step by step, as a page and
+as a file), /rulings and /export.rulings (the normal rulings on the front, see plat_pages.py), /linearized and
+/export.linearized (the linearized homology step by step), /stabilization (whether the transverse pushoff is a
+transverse stabilization), /stabilization_steps and /export.stabilization_steps (the moves behind a "yes"), /transverse
+(compares the transverse pushoffs of two oriented knots, see pushoff_pairs.py), /transverse_steps and
+/export.transverse_steps (the moves behind its answer), /similar (saved results with the same invariants), /editor (draw
+a plat by tapping), /draw.svg (the drawing alone) and /export.json, /export.csv, /export.tex.
 
 Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
 server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
@@ -38,6 +38,8 @@ from werkzeug.datastructures import MultiDict
 
 from legendrian_links import atlas, utils
 from legendrian_links.data import LINKS
+from legendrian_links.grid_moves import MAX_SIZE
+from legendrian_links.link_equivalence import MAX_COMPONENTS
 from legendrian_links.web import export
 from legendrian_links.web.arguments import (
     DEFAULT_LINK_KEY,
@@ -105,10 +107,21 @@ from legendrian_links.web.jobs import (
     read_timeout,
     run_with_timeout,
 )
+from legendrian_links.web.link_moves import (
+    LinkMovesResult,
+    check_link,
+    choice_text,
+    drawn_plat,
+    flips_with,
+    link_of,
+    link_search_code,
+    polynomial_in_t,
+    reversed_text,
+    without_code,
+)
 from legendrian_links.web.moves import (
     MovesResult,
     is_flipped,
-    knot_of,
     pair_key,
     pair_label,
     search_code,
@@ -145,6 +158,7 @@ from legendrian_links.web.pushoff_pairs import (
 )
 from legendrian_links.web.store import (
     ResultStore,
+    SavedPair,
     SavedResult,
     code_fingerprint,
     default_store_bytes,
@@ -484,7 +498,7 @@ def api_progress() -> Response:
 @APP.route('/stop', methods=['POST'])
 def stop() -> Response:
     """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form. With a and
-    b it stops the search for moves between two knots, and goes back to /moves, or with page=transverse too the
+    b it stops the search for moves between two knots or links, and goes back to /moves, or with page=transverse too the
     comparison of their pushoffs, and goes back to /transverse. With page=rulings, page=linearized or page=stabilization
     it stops the making of that page, and goes back to its address."""
     if about_pushoffs(request.args):
@@ -747,6 +761,13 @@ def has_pushoff(side: dict[str, Any]) -> bool:
     return cached_no_pushoff(req.n_strands, tuple(req.crossings), tuple(req.strands_per_handle), req.n_copy) is None
 
 
+def can_look_for_moves(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Whether /moves takes the links of two summaries and does not call them different by their numbers of components
+    alone: both without 1-handles, with the same number of components and not too many."""
+    n_a, n_b = (len(data['diagram']['components']) for data in (a, b))
+    return n_a == n_b <= MAX_COMPONENTS and not n_one_handles(a) and not n_one_handles(b)
+
+
 @APP.route('/compare')
 def compare() -> Response:
     """Two links side by side: their drawings and a table of their invariants, with the ones that differ marked.
@@ -761,14 +782,15 @@ def compare() -> Response:
     given = [side for side in sides if side is not None]
     computing = next((side['computing'] for side in given if side['computing']), None)
     a, b = sides
-    rows = reference = dependent = more = moves_url = None
+    rows = reference = dependent = more = moves_url = moves_noun = None
     pushoffs_url = (f"/transverse?{pair_query(request.args)}"
                     if a is not None and b is not None and has_pushoff(a) and has_pushoff(b) else None)
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
         more = more_to_compare([a, b])
-        if is_knot(a['data']) and is_knot(b['data']) and not any(row['differ'] for row in rows):
+        if can_look_for_moves(a['data'], b['data']) and not any(row['differ'] for row in rows):
             moves_url = f"/moves?{pair_query(request.args)}"
+            moves_noun = 'knot' if is_knot(a['data']) else 'link'
         dependent = table_rows(diagram_dependent_values(a['data']), diagram_dependent_values(b['data']))
         reference = table_rows(truncated_invariants(a['data']), truncated_invariants(b['data']))
     failed = [side['status'] for side in given if side['status'] >= 400]
@@ -777,23 +799,27 @@ def compare() -> Response:
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
-                                   reference=reference, more=more, moves_url=moves_url, pushoffs_url=pushoffs_url,
-                                   computing=computing, notes=notes, alexander=ALEXANDER)
+                                   reference=reference, more=more, moves_url=moves_url, moves_noun=moves_noun,
+                                   pushoffs_url=pushoffs_url, computing=computing, notes=notes, alexander=ALEXANDER)
     return make_response(page, status)
 
 
-# --- Looking for moves between two knots ---
+# --- Looking for moves between two knots or two links ---
 
-# What the page says about a search that ended without an answer
-NOTHING_SHOWN = 'This shows nothing about the knots, which can be the same or different.'
+# What the page says about a search that ended without an answer, for knots and for links
+NOTHING_SHOWN = {noun: f'This shows nothing about the {noun}s, which can be the same or different.'
+                 for noun in ('knot', 'link')}
+# The kinds of answers of search_moves, by the name that is saved with each
+MOVES_RESULTS: dict[str, type[MovesResult] | type[LinkMovesResult]] = {
+    kind.__name__: kind for kind in (MovesResult, LinkMovesResult)}
 
 
 @dataclass(frozen=True)
 class MovesState:
-    """Where the search between two knots stands. status is the HTTP status of its page: 200 with result; 202 while it
-    runs (job); 500 or 503 with error. stopped says that the user stopped it."""
+    """Where the search between two knots or links stands. status is the HTTP status of its page: 200 with result; 202
+    while it runs (job); 500 or 503 with error. stopped says that the user stopped it."""
     status: int
-    result: MovesResult | None = None
+    result: MovesResult | LinkMovesResult | None = None
     job: Job | None = None
     error: str = ''
     stopped: bool = False
@@ -857,23 +883,30 @@ def job_failure(error: BaseException, what: str) -> tuple[int, str]:
 
 
 def moves_state(job: Job, pair: tuple[LinkRequest, LinkRequest]) -> dict[str, Any]:
-    """computing_state for the search between two knots."""
+    """computing_state for the search between two knots or links."""
     return computing_state(job, f"the search for moves between {pair_label(*pair)}", verb='running')
 
 
 def save_moves(store: ResultStore, job: Job) -> None:
-    """Save the answer of a search in the store, if it went well (errors are not saved)."""
-    if job.error is None and isinstance(job.result, MovesResult):
-        store.put_pair(job.key, job.result.data(), job.result.page, job.seconds_running())
+    """Save the answer of a search in the store with the name of its kind, if it went well (errors are not saved)."""
+    if job.error is None and isinstance(job.result, MovesResult | LinkMovesResult):
+        data = {'kind': type(job.result).__name__, 'result': job.result.data()}
+        store.put_pair(job.key, data, job.result.page, job.seconds_running())
+
+
+def saved_moves(saved: SavedPair) -> MovesResult | LinkMovesResult:
+    """The answer that save_moves saved."""
+    return MOVES_RESULTS[saved.data['kind']].from_data(saved.data['result'], saved.page)
 
 
 def get_moves(pair: tuple[LinkRequest, LinkRequest], start: bool = True, restart: bool = True) -> MovesState:
-    """The search between two knots: saved, finished, or running. start and restart are those of followed_job."""
+    """The search between two knots or links: saved, finished, or running. start and restart are those of
+    followed_job."""
     store: ResultStore = APP.config['STORE']
     key = pair_key(*pair, APP.config['CODE_FINGERPRINT'])
     saved = store.get_pair(key)
     if saved is not None:
-        return MovesState(200, result=MovesResult.from_data(saved.data, saved.page))
+        return MovesState(200, result=saved_moves(saved))
     job = followed_job(key, search_moves, pair, partial(save_moves, store), start, restart)
     if job is None:
         return MovesState(503, stopped=True)
@@ -891,15 +924,18 @@ def finished_moves(job: Job) -> MovesState:
 
 
 def moves_side(text: str, which: str) -> tuple[dict[str, Any], LinkRequest | None]:
-    """One side of /moves, for its page, and its request, or None if it is not a knot in R^3. which is 'first' or
-    'second'."""
+    """One side of /moves, for its page, and its request, or None if link_of refuses it. which is 'first' or 'second'.
+    For a link with several components, colors has the colour of each one in the drawing."""
     args = side_args(text)
     side: dict[str, Any] = {'text': text, 'query': query_of(args), 'label': '', 'error': '', 'choices': [],
-                            'naming_note': ''}
+                            'naming_note': '', 'colors': []}
     try:
         req = request_from(args)
         side['label'] = pair_label(req)
-        knot_of(req, which)
+        n_components = len(drawn_plat(req).knots)
+        if n_components > 1:
+            side['colors'] = [KNOT_COLORS[k % len(KNOT_COLORS)] for k in range(n_components)]
+        check_link(req, n_components, which)
     except BadRequest as e:
         side.update(error=e.message, naming_note=naming_note(e.choices),
                     choices=[{'name': item.name, 'note': item.note, 'side': query_with(args, link=item.name)}
@@ -913,8 +949,8 @@ def moves_side(text: str, which: str) -> tuple[dict[str, Any], LinkRequest | Non
 
 @APP.route('/moves')
 def moves() -> Response:
-    """Look for moves that show that two knots are the same, by moves.search_moves. a and b are as on /compare. /stop
-    leads here with stopped=true, which starts no search. waiting=true is for a page that reloads itself without
+    """Look for moves that show that two knots or links are the same, by moves.search_moves. a and b are as on /compare.
+    /stop leads here with stopped=true, which starts no search. waiting=true is for a page that reloads itself without
     JavaScript: it does not start a search again that was stopped."""
     args = request.args
     texts = [args.get(name, '').strip() for name in 'ab']
@@ -928,8 +964,9 @@ def moves() -> Response:
             for choice in side['choices']:
                 choice['url'] = '/moves?' + pair_query({**args, 'ab'[i]: choice['side']})
     ignored = sorted({name for name in args if name not in ('a', 'b', 'stopped', 'waiting')})
+    noun = 'link' if any(side is not None and side['colors'] for side in sides) else 'knot'
     page: dict[str, Any] = {
-        'sides': sides, 'query': pair_query(args), 'nothing_shown': NOTHING_SHOWN,
+        'sides': sides, 'query': pair_query(args), 'nothing_shown': NOTHING_SHOWN[noun], 'noun': noun,
         'notes': [f"This page reads only a and b, so it ignored {', '.join(ignored)}."] if ignored else []}
     if len(pair) < 2:
         return make_response(MOVES_TEMPLATE.render(page), 400)
@@ -937,15 +974,31 @@ def moves() -> Response:
     state = get_moves((first, second), start='stopped' not in args,
                       restart='stopped' not in args and 'waiting' not in args)
     result = state.result
+    if isinstance(result, LinkMovesResult):
+        page.update(link_page(first, second, texts[1], result))
+    elif result is not None and result.answer == 'undecided':
+        page['python_code'] = search_code(first, second, result)
     return make_response(MOVES_TEMPLATE.render(
         page, state=state, result=result, label=pair_label(first, second),
-        computing=moves_state(state.job, (first, second)) if state.job is not None else None,
-        python_code=search_code(first, second, result) if result and result.answer == 'undecided' else ''),
-        state.status)
+        computing=moves_state(state.job, (first, second)) if state.job is not None else None), state.status)
+
+
+def link_page(first: LinkRequest, second: LinkRequest, second_text: str, result: LinkMovesResult) -> dict[str, Any]:
+    """What link_moves.html needs besides the answer for two links. second_text is the argument b. For a 'same',
+    oriented_query is the page of the second link with the orientations at which the moves end."""
+    page: dict[str, Any] = {'is_about_links': True, 'max_size': MAX_SIZE, 'choice_text': choice_text,
+                            'reversed_text': reversed_text, 'terms_text': polynomial_in_t}
+    if result.answer == 'undecided':
+        page.update(python_code=link_search_code(first, second, result), no_code=without_code(result))
+    if result.reversed is not None:
+        flips = flips_with(second, result.reversed, len(result.second.tb))
+        text = ','.join(str(flip).lower() for flip in flips)
+        page.update(oriented_flips=text, oriented_query=query_with(side_args(second_text), orientation_flips=text))
+    return page
 
 
 def stop_moves() -> Response:
-    """Stop the search between the knots a and b, and go back to its page, which does not start it again."""
+    """Stop the search between the knots or links a and b, and go back to its page, which does not start it again."""
     jobs: JobRunner = APP.config['JOBS']
     try:
         jobs.stop(pair_key(*pair_from(request.args), APP.config['CODE_FINGERPRINT']))
@@ -960,12 +1013,12 @@ COMPLETE_PAGE = {'Content-Type': 'text/html; charset=utf-8', 'X-Complete-Page': 
 
 
 def steps_response(filename: bool) -> Response:
-    """The page with the moves between the knots a and b, if the search has found them, as a file if filename is set. In
-    every other case this leads to /moves, which waits for the search and says how it ended."""
+    """The page with the moves between the knots or links a and b, if the search has found them, as a file if filename
+    is set. In every other case this leads to /moves, which waits for the search and says how it ended."""
     try:
         pair = pair_from(request.args)
         for req, which in zip(pair, ('first', 'second'), strict=True):
-            knot_of(req, which)
+            link_of(req, which)
     except ValueError:
         # /moves says what is wrong
         return make_response(redirect(f"/moves?{pair_query(request.args)}"))
@@ -980,7 +1033,7 @@ def steps_response(filename: bool) -> Response:
 
 @APP.route('/steps')
 def steps() -> Response:
-    """The moves between the knots a and b, step by step (move_steps.steps_page)."""
+    """The moves between the knots or links a and b, step by step (move_steps.steps_page)."""
     return steps_response(filename=False)
 
 

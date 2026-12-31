@@ -90,8 +90,8 @@ The numbers in the list are those in the picture.
 | `/export.json`, `/export.csv`, `/export.tex` | The invariants as JSON, CSV or LaTeX. JSON and CSV also hold the warnings of the page: which ranks are not stable, a $d^2$ that is not 0, and why something was not computed. The LaTeX opens with a comment that credits this project. |
 | `/similar` | Saved results that agree with this one on every invariant both have (those `/compare` uses). It reads the 200 most recently used ones with the same tb and absolute value of rot, and says so when there are more. |
 | `/compare` | Two links side by side, with the invariants that differ marked (see [Comparing links](#comparing-links)). |
-| `/moves` | Looks for moves that show that two knots are the same Legendrian knot, or for a reason why they are different (see [Comparing links](#comparing-links)). Takes `a` and `b`, as `/compare` does. |
-| `/steps`, `/export.steps` | The moves that `/moves` found, step by step, as a page or as a file. Without such moves they lead to `/moves`. |
+| `/moves` | Looks for moves that show that two knots, or two links with 2 to 6 components, are the same Legendrian knot or link, or for a reason why they are different (see [Comparing links](#comparing-links)). Takes `a` and `b`, as `/compare` does. |
+| `/steps`, `/export.steps` | The moves that `/moves` found between two knots or two links, step by step, as a page or as a file. Without such moves they lead to `/moves`. |
 | `/rulings`, `/export.rulings` | The normal rulings on the front, one at a time, as a page or as a file (see [Listing the rulings](rulings.md#listing-the-rulings)). Needs `rulings=true` and one number in `ruling_rho`. |
 | `/linearized`, `/export.linearized` | The linearized homology of LCH over $\mathbb{F}_p$, step by step, as a page or as a file (see [Seeing the linearized homology](linearized_homology.md#seeing-the-linearized-homology)). p is `coeff_mod`, or 2 without it. |
 | `/stabilization` | Tests whether the positive transverse pushoff of a knot is a transverse stabilization, for the orientation that `orientation_flips` gives. The page names this orientation, with tb, rot, sl and the braid, and says what its answer shows and does not show (see [Is it a stabilization?](transverse.md#is-it-a-stabilization)). |
@@ -146,6 +146,18 @@ The last two reasons need rotation number 0, and [diagrams that are not too larg
 `/compare` leaves out orientations, but the moves keep them. So the second knot is tried as it is drawn and with its orientation reversed, whenever tb and rot then agree with those of the first knot. The page says which of the two worked. The augmentations count as a reason only if they tell the first knot from the second one in both orientations.
 
 The search has three rounds with different limits, and the [server limits](web_limits.md#server-limits) hold for it too. If it is stopped or reaches the time or memory limit, the page says so, and this shows nothing about the knots.
+
+**Looking for moves between two links.** `/compare` also links to `/moves` for two links with the same number of components, from 2 to 6, if both have no 1-handles and no invariant in the table differs. The page works as `compare_legendrian_links` does (see [Comparing two links](comparing_knots.md#comparing-two-links)), but without orientations. The first link stays as it is drawn. For the second one, the page tries every choice of components to reverse, for example none, 0, 1, and both for two components. Components are numbered from 0, as `orientation_flips` counts them. The page shows the color of each number below the drawings. The answers:
+
+- **The same.** The program found moves for one choice and checked each one. The page says which components of the second link are reversed, and links to the second link with these orientations. It also says which component goes to which in these moves, and links to the steps.
+- **Different.** The links are different for every choice of orientations. There are four reasons:
+  - The numbers of components differ.
+  - No order of the components and no choice of orientations makes tb, rot and the linking numbers agree. The page has a table with these numbers for both links as they are drawn.
+  - The Jones polynomials differ. Then the links are different even as smooth links, however they are oriented. The page gives both polynomials in $`t`$, where the unknot has the polynomial 1. For an even number of components the powers of $`t`$ are half-integers, such as $`t^{1/2}`$.
+  - For two components with rotation number 0, the linearized polynomials over $`\mathbb{Z}/2`$ differ. They depend on a shift s, which moves the Maslov potential of component 1 against that of component 0. For both links the page lists the polynomials at each s. The last line has the polynomials at every other s, where s itself is in the powers of q. If a link has no augmentations at some s, the page says so. The two links are different because no fixed shift of the second one makes all lists agree. This is about the Legendrian links, and the smooth links can be the same.
+- **Undecided.** This shows nothing: the links can be the same or different. The page names the choices of orientations that are left. It also gives Python code for a larger search, which tries only these. If a grid could become [too large](web_limits.md#server-limits) for some choice, the page says which searches it left out. If the larger search would find nothing new without such grids, there is no code.
+
+The page also says which polynomials were not compared and why, for example the linearized polynomials of three components. It refuses diagrams with 1-handles or with more than 6 components.
 
 ### Comparing transverse pushoffs
 

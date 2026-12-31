@@ -24,6 +24,7 @@ from legendrian_links.link_equivalence import (
     _stabilized_pairs,
     check_link_chain,
     compare_legendrian_links,
+    needed_size,
 )
 from legendrian_links.link_polynomials import matching_shifts, mixed_shift_polynomials
 
@@ -388,6 +389,26 @@ class TestComparison(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 compare_legendrian_links(large, large, max_stabilizations=1)
             self.assertAnswer(large, plat(4, [1, 1]), 'different', 'CLASSICAL_INVARIANTS', max_stabilizations=2)
+
+    def test_needed_size(self):
+        """It depends on the orientations, since the orders that fit do."""
+        first = plat(6, [4, 2, 1], [False, True])
+        sizes = [needed_size(first, plat(6, [0, 4, 1], flips)) for flips in product((False, True), repeat=2)]
+        self.assertEqual(sizes, [None, 7, 8, None])
+        self.assertIsNone(needed_size(plat(4, [1, 1]), plat(6, [0, 0, 4])))    # 2 and 3 components
+        with self.assertRaisesRegex(ValueError, 'this is a knot'):
+            needed_size(plat(4, [1, 1, 1]), plat(4, [1, 1]))
+
+    def test_needed_size_is_the_one_of_the_search(self):
+        """compare_legendrian_links raises ValueError exactly for larger sizes than the limit."""
+        first, second = plat(6, [4, 2, 1], [False, True]), plat(6, [0, 4, 1], [True, False])
+        for limit, further in product((7, 8, 9, 10), (0, 1, 2)):
+            with (self.subTest(limit=limit, further=further),
+                  mock.patch.object(link_equivalence, 'MAX_SIZE', limit),
+                  mock.patch.object(link_equivalence, 'numbered_plat', side_effect=AssertionError)):
+                raised = ValueError if needed_size(first, second) + further > limit else AssertionError
+                with self.assertRaises(raised):
+                    compare_legendrian_links(first, second, max_stabilizations=further)
 
     def test_the_given_diagrams_stay_as_they_were(self):
         pd = PlatDiagram(4, [1, 1], aug_fill_na=0, lazy_lch=False)
