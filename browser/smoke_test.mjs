@@ -31,6 +31,8 @@ assert.equal(summary.dgas[0].n_augs, 5);
 assert.deepEqual(summary.dgas[0].lin_polys, ['q + 2']);
 assert.deepEqual(summary.dgas[0].homotopy_classes, [{polynomial: 'q + 2', n_augs: 5, n_classes: 5}]);
 assert.equal(summary.rulings.find((row) => row.rho === 0).polynomial, '2 + z^2');
+assert.deepEqual(summary.transverse_pushoff, {
+  as_drawn: {self_linking: 1, n_strands: 3, word: [1, 2, 1, 2]}, reversed: {self_linking: 1, n_strands: 2, word: [1, 1, 1]}, reason: null});
 
 const page = ask(`/?${trefoil}`);
 assert.equal(page.type, 'text/html');
@@ -64,6 +66,18 @@ for (const [kind, query] of [['rulings', 'link=m3_1&rulings=true&ruling_rho=0'],
   assert.equal(file.text, shown.text);
 }
 assert.ok(ask('/linearized?link=m3_1&coeff_mod=0', 400).text.includes('window.parent.shell'));
+// The test of a pushoff is a page of the app, and only the steps behind a "yes" are a complete page
+const stabilized = 'n_strands=4&crossings=0,1&orientation_flips=true';
+assert.ok(ask('/stabilization?link=m3_1').text.includes('<b>No.</b>'));
+const answer = ask(`/stabilization?${stabilized}`);
+assert.ok(answer.text.includes('<b>Yes.</b>') && answer.text.includes('window.parent.shell'));
+const stabilization = ask(`/stabilization_steps?${stabilized}`);
+assert.deepEqual([stabilization.type, stabilization.filename], ['text/html', '']);
+assert.ok(stabilization.text.startsWith('<!DOCTYPE html>') && !stabilization.text.includes('window.parent.shell'));
+const stabilizationFile = ask(`/export.stabilization_steps?${stabilized}`);
+assert.ok(stabilizationFile.filename.endsWith('.html'));
+assert.equal(stabilizationFile.text, stabilization.text);
+assert.ok(ask('/stabilization?link=m3_1&n_copy=2', 400).text.includes('window.parent.shell'));
 assert.equal(ask('/draw.svg?link=m3_1').type, 'image/svg+xml');
 assert.ok(ask(`/export.tex?${trefoil}`).filename.endsWith('.tex'));
 ask('/api/search?q=m3');

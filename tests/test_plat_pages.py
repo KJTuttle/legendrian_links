@@ -385,7 +385,7 @@ class TestKeysAndNames(PageTest):
     def test_kinds(self):
         self.assertEqual([page_kind(kind) for kind in KINDS], list(KINDS))
         for text in ('', 'steps', 'Rulings'):
-            with self.assertRaisesRegex(ValueError, 'page must be rulings or linearized'):
+            with self.assertRaisesRegex(ValueError, 'page must be rulings, linearized or stabilization'):
                 page_kind(text)
 
     def test_names_stay_text(self):

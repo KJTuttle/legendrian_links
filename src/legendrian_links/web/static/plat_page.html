@@ -1,9 +1,11 @@
-{# While a page about one plat (plat_pages.py) is made, after a Stop, and why there is none. The page itself is complete
-   and does not use this template #}
+{# While a page about one plat (plat_pages.py) is made, after a Stop, and why there is none. The pages of the rulings and
+   of the linearized homology are complete and do not use this template. stabilization.html has the answer of the test #}
 {% extends "layout.html" %}
 {% from "choices_macro.html" import choices_list %}
 {% from "computing_macro.html" import computing_form, computing_refresh %}
-{% set not_none = "This does not mean that there are no " ~ {"rulings": "rulings", "linearized": "augmentations"}[kind] ~ "." %}
+{% set not_none = {"rulings": "This does not mean that there are no rulings.",
+  "linearized": "This does not mean that there are no augmentations.",
+  "stabilization": "This shows nothing: the pushoff can be a transverse stabilization or not."}[kind] %}
 {% block head %}{{ computing_refresh(computing, "/" ~ kind ~ "?" ~ query ~ "&waiting=true") }}{% endblock %}
 {% block title %}{{ title }}{% endblock %}
 {% block body %}

@@ -11,8 +11,10 @@ Other pages: /form (the form alone), /stop (ends a computation), /api/progress (
 (the link search of the form), /compare (two links side by side), /moves (looks for moves that show that two knots are
 the same, see moves.py), /steps and /export.steps (these moves step by step, as a page and as a file), /rulings and
 /export.rulings (the normal rulings on the front, see plat_pages.py), /linearized and /export.linearized (the
-linearized homology step by step), /similar (saved results with the same invariants), /editor (draw a plat by tapping),
-/draw.svg (the drawing alone) and /export.json, /export.csv, /export.tex.
+linearized homology step by step), /stabilization (whether the transverse pushoff is a transverse stabilization),
+/stabilization_steps and /export.stabilization_steps (the moves behind a "yes"), /similar (saved results with the same
+invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and /export.json, /export.csv,
+/export.tex.
 
 Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
 server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
@@ -23,7 +25,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache, partial
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlencode
@@ -109,11 +111,14 @@ from legendrian_links.web.moves import (
 )
 from legendrian_links.web.names import LINK_NAMES, NAMING_NOTE, Found, find_names, has_words
 from legendrian_links.web.plat_pages import (
+    N_STABILIZATION_NUMBERS,
     PYTHON_LIMITS,
     PageKind,
     PageOutcome,
     PageRequest,
+    knot_label,
     make_page,
+    orientation_text,
     page_filename,
     page_key,
     page_kind,
@@ -153,6 +158,7 @@ COMPARE_TEMPLATE = JINJA_ENV.get_template('compare.html')
 MOVES_TEMPLATE = JINJA_ENV.get_template('moves.html')
 SIMILAR_TEMPLATE = JINJA_ENV.get_template('similar.html')
 PLAT_PAGE_TEMPLATE = JINJA_ENV.get_template('plat_page.html')
+STABILIZATION_TEMPLATE = JINJA_ENV.get_template('stabilization.html')
 EDITOR_TEMPLATE = JINJA_ENV.get_template('editor.html')
 
 APP = Flask(__name__)
@@ -349,15 +355,19 @@ def link_names_list() -> list[dict[str, str]]:
 # The links to a page about the plat and to its file, in the place of a mark
 PAGE_LINKS = Markup('<a href="/{0}?{1}">{2}</a>, or <a href="/export.{0}?{1}">save that page as a file</a>')
 PAGE_LINK_TEXTS = {'rulings': 'Show on the front', 'linearized': 'See it step by step'}
+# The link to the test of a pushoff, which is a page of the app and has no file
+TEST_LINK = Markup('<a href="/stabilization?{0}">Test whether this pushoff is a transverse stabilization</a>')
 
 
 def with_page_links(html: str, args: Any) -> str:
     """The results with links in the place of their marks (compute.page_mark). A link has the URL arguments args, each
-    with the value that the results are made from, and names its own rho or p."""
+    with the value that the results are made from, and names its own rho, p or orientation."""
     given = first_values(MultiDict(args))
 
     def links(mark: re.Match[str]) -> str:
-        kind, number = mark.groups()
+        kind, number = mark[1].split()
+        if kind == 'stabilization':
+            return str(TEST_LINK.format(query_with(given, orientation_flips='true' if number == '1' else 'false')))
         numbers = {'rulings': 'true', 'ruling_rho': number} if kind == 'rulings' else {'coeff_mod': number}
         return str(PAGE_LINKS.format(kind, query_with(given, **numbers), PAGE_LINK_TEXTS[kind]))
     return PAGE_MARK.sub(links, html)
@@ -430,8 +440,8 @@ def form_page() -> Response:
 def api_progress() -> Response:
     """JSON for the pages that wait for a computation: whether the result of the URL arguments is still computing, with
     the message to show, and whether the user stopped it. With a and b it is about the search for moves between two
-    knots (/moves), and with page=rulings or page=linearized about the page at /rulings or /linearized. It never starts
-    a computation or takes its result."""
+    knots (/moves), and with page=rulings, page=linearized or page=stabilization about the page at that address. It
+    never starts a computation or takes its result."""
     code, jobs = APP.config['CODE_FINGERPRINT'], APP.config['JOBS']
     try:
         if is_pair(request.args):
@@ -453,8 +463,8 @@ def api_progress() -> Response:
 @APP.route('/stop', methods=['POST'])
 def stop() -> Response:
     """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form. With a and
-    b it stops the search for moves between two knots, and goes back to /moves. With page=rulings or page=linearized it
-    stops the making of that page, and goes back to /rulings or /linearized."""
+    b it stops the search for moves between two knots, and goes back to /moves. With page=rulings,
+    page=linearized or page=stabilization it stops the making of that page, and goes back to its address."""
     if is_pair(request.args):
         return stop_moves()
     try:
@@ -929,14 +939,16 @@ def export_steps() -> Response:
     return steps_response(filename=True)
 
 
-# --- The pages about one plat: its normal rulings and its linearized homology ---
+# --- The pages about one plat: its normal rulings, its linearized homology and the test of its transverse pushoff ---
 
 @dataclass(frozen=True)
 class PageState:
-    """Where a page about a plat stands. status is its HTTP status: 200 with page; 202 while it is made (job); 400, 500
-    or 503 with error, and with the name of the limit if the link is too large. stopped: the user stopped it."""
+    """Where a page about a plat stands. status is its HTTP status: 200 with page, or for the test of the pushoff with
+    answer, and with page only if it is 'yes'; 202 while it is made (job); 400, 500 or 503 with error, and with the name
+    of the limit if the link is too large. stopped: the user stopped it."""
     status: int
     page: str = ''
+    answer: dict[str, Any] = field(default_factory=dict)
     job: Job | None = None
     error: str = ''
     limit: str = ''
@@ -967,13 +979,17 @@ def page_address(kind: PageKind, args: MultiDict[str, str], **more: str) -> str:
 
 def making_state(job: Job, page: PageRequest) -> dict[str, Any]:
     """computing_state for a page about a plat."""
+    if page.kind == 'stabilization':
+        return computing_state(job, f"the {page_name(page)}", verb='running')
     return computing_state(job, f"the page with the {page_name(page)}", verb='making')
 
 
 def save_page(store: ResultStore, job: Job) -> None:
-    """Save a finished page in the store. Errors and refusals are not saved."""
-    if job.error is None and isinstance(job.result, PageOutcome) and job.result.page:
-        store.put_pair(job.key, {}, job.result.page, job.seconds_running())
+    """Save a finished page, or the answer of a test with its page of steps if it has one, in the store. Errors and
+    refusals are not saved."""
+    outcome = job.result
+    if job.error is None and isinstance(outcome, PageOutcome) and (outcome.page or outcome.answer):
+        store.put_pair(job.key, outcome.answer, outcome.page, job.seconds_running())
 
 
 def get_page(page: PageRequest, start: bool = True, restart: bool = True) -> PageState:
@@ -982,7 +998,7 @@ def get_page(page: PageRequest, start: bool = True, restart: bool = True) -> Pag
     key = page_key(page, APP.config['CODE_FINGERPRINT'])
     saved = store.get_pair(key)
     if saved is not None:
-        return PageState(200, page=saved.page)
+        return PageState(200, page=saved.page, answer=saved.data)
     job = followed_job(key, make_page, page, partial(save_page, store), start, restart)
     if job is None:
         return PageState(503, stopped=True)
@@ -997,12 +1013,13 @@ def finished_page(job: Job) -> PageState:
         status, error = job_failure(job.error, 'The computation')
         return PageState(status, error=error)
     outcome: PageOutcome = job.result
-    return (PageState(200, page=outcome.page) if outcome.page else
+    return (PageState(200, page=outcome.page, answer=outcome.answer) if outcome.page or outcome.answer else
             PageState(400, error=outcome.refusal, limit=outcome.limit))
 
 
 # The titles of the pages that say what is wrong with URL arguments that name no page
-PAGE_HEADINGS: dict[PageKind, str] = {'rulings': 'Normal rulings', 'linearized': 'Linearized homology'}
+PAGE_HEADINGS: dict[PageKind, str] = {'rulings': 'Normal rulings', 'linearized': 'Linearized homology',
+                                     'stabilization': 'Transverse stabilization test'}
 
 
 def refused_page(kind: PageKind, args: MultiDict[str, str], title: str, reason: BadRequest) -> Response:
@@ -1019,7 +1036,7 @@ def page_response(kind: PageKind, filename: bool) -> Response:
     """The page of this kind about the plat of the URL arguments, as a file if filename is set, or a page of the app
     that waits for it or says why there is none. The arguments are those of the results page. /stop leads here with
     stopped=true, which starts nothing. waiting=true is for a page that reloads itself without JavaScript: it does not
-    start again what was stopped."""
+    start again what was stopped. The test of the pushoff has no file, and its answer is a page of the app."""
     args = request.args
     title = PAGE_HEADINGS[kind]
     try:
@@ -1030,6 +1047,11 @@ def page_response(kind: PageKind, filename: bool) -> Response:
         return refused_page(kind, args, title, e)
     state = get_page(page, start='stopped' not in args,
                      restart=not filename and 'stopped' not in args and 'waiting' not in args)
+    if state.answer:
+        given = result_args(args)
+        return make_response(STABILIZATION_TEMPLATE.render(
+            title=title, label=knot_label(page), orientation=orientation_text(page), answer=state.answer,
+            n_numbers=N_STABILIZATION_NUMBERS, query=query_of(given), notes=unknown_arg_notes(given)))
     if state.status == 200:
         disposition = {'Content-Disposition': f'attachment; filename="{page_filename(page)}"'} if filename else {}
         return make_response(state.page, 200, {**COMPLETE_PAGE, **disposition})
@@ -1078,6 +1100,43 @@ def linearized() -> Response:
 def export_linearized() -> Response:
     """The page of /linearized as a file."""
     return page_response('linearized', filename=True)
+
+
+@APP.route('/stabilization')
+def stabilization() -> Response:
+    """Whether the positive transverse pushoff of the plat of the URL arguments, a knot with the orientation that
+    orientation_flips gives, is a transverse stabilization (transverse.decide_stabilization)."""
+    return page_response('stabilization', filename=False)
+
+
+def stabilization_steps_response(filename: bool) -> Response:
+    """The page with the moves behind a 'yes' of /stabilization, as a file if filename is set. In every other case this
+    leads to /stabilization, which waits for the test and says how it ended."""
+    args = request.args
+    try:
+        page = page_request_from('stabilization', args)
+        page_plat(page)
+    except BadRequest:
+        # /stabilization says what is wrong
+        return make_response(redirect(page_address('stabilization', args)))
+    state = get_page(page, start='stopped' not in args, restart=False)
+    if not state.page:
+        more = {'stopped': 'true'} if state.stopped else {}
+        return make_response(redirect(page_address('stabilization', args, **more)))
+    disposition = {'Content-Disposition': f'attachment; filename="{page_filename(page)}"'} if filename else {}
+    return make_response(state.page, 200, {**COMPLETE_PAGE, **disposition})
+
+
+@APP.route('/stabilization_steps')
+def stabilization_steps() -> Response:
+    """The moves behind a 'yes' of /stabilization, step by step (move_steps.stabilization_page)."""
+    return stabilization_steps_response(filename=False)
+
+
+@APP.route('/export.stabilization_steps')
+def export_stabilization_steps() -> Response:
+    """The page of /stabilization_steps as a file."""
+    return stabilization_steps_response(filename=True)
 
 
 # How many saved results with the same tb and |rot| /similar reads, the most recently used first

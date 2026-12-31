@@ -84,15 +84,15 @@ RESULTS_TEMPLATE = JINJA_ENV.get_template('results.html')
 # Where the page puts its tools (export, compare, ...) in the results: after the summary, before the drawing
 TOOLS_MARK = Markup('<!-- tools -->')
 
-# Where the page puts the links to /rulings and /linearized (plat_pages.py), with rho or p. The results are saved
-# without their address, and two addresses can share them, so the links are made when they are shown. A mark is an HTML
-# comment. Text from the URL is escaped, so it has no < and cannot look like one
-PAGE_MARK = re.compile(r'<!-- page (rulings|linearized) (\d+) -->')
+# Where the page puts the links to /rulings, /linearized and /stabilization (plat_pages.py), with rho, p or the
+# orientation. The results are saved without their address, and two addresses can share them, so the links are made when
+# they are shown. A mark is an HTML comment. Text from the URL is escaped, so it has no < and cannot look like one
+PAGE_MARK = re.compile(r'<!-- page (rulings \d+|linearized \d+|stabilization [01]) -->')
 
 
 def page_mark(kind: str, number: int) -> Markup:
-    """The place of the links to a page about the plat: kind is 'rulings', with number = rho, or 'linearized', with
-    number = p."""
+    """The place of the links to a page about the plat: kind is 'rulings', with number = rho, 'linearized', with number
+    = p, or 'stabilization', with number = 1 for the orientation of orientation_flips=true and 0 for the other one."""
     mark = f'<!-- page {kind} {number} -->'
     if not PAGE_MARK.fullmatch(mark):
         raise ValueError(f"There is no page {kind!r} with the number {number!r}")
@@ -177,6 +177,7 @@ def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[st
         'alexander_polynomial': get_alexander_context(pd),
         **get_grid_context(pd),
         'transverse_pushoff': get_pushoff_context(pd),
+        'pushoff_orientations': pushoff_orientations(pd),
         'dgas': dgas
     }
 
@@ -405,8 +406,8 @@ def get_grid_context(pd: ll.PlatDiagram) -> dict[str, dict[str, Any]]:
     return {'grid': {'x': x, 'o': o, 'reason': None}, 'planar_diagram_code': code}
 
 
-# The largest grid (PlatDiagram.to_grid) whose transverse pushoff the web app gives as a
-# braid. transverse_pushoff first makes the grid smaller, which takes nearly all of its time, and every page
+# The largest grid (PlatDiagram.to_grid) whose transverse pushoff the web app gives as a braid, and tests
+# (plat_pages.py). transverse_pushoff first makes the grid smaller, which takes nearly all of its time, and every page
 # has the pushoff for both orientations, also one that only draws the link
 MAX_PUSHOFF_GRID = 40
 
@@ -422,16 +423,16 @@ def no_pushoff(pd: ll.PlatDiagram) -> str | None:
 
 
 def no_pushoff_braid(pd: ll.PlatDiagram) -> str | None:
-    """Why the web app gives no braid of the transverse pushoff of a diagram, or None: the reason of
-    no_pushoff, or a grid of a size above MAX_PUSHOFF_GRID. Nothing long is computed for it."""
+    """Why the web app gives no braid of the transverse pushoff of a diagram and does not test it, or None: the reason
+    of no_pushoff, or a grid of a size above MAX_PUSHOFF_GRID. Nothing long is computed for it."""
     reason = no_pushoff(pd)
     if reason is not None:
         return reason
     size = len(pd.to_grid().to_xo()[0])
     if size > MAX_PUSHOFF_GRID:
-        return (f"The web app gives the braid of a transverse pushoff only for a diagram whose grid has "
+        return (f"The web app gives the braid of a transverse pushoff, and tests it, only for a diagram whose grid has "
                 f"size at most {MAX_PUSHOFF_GRID}, and the grid of this diagram has size {size}. In Python, "
-                f"transverse.transverse_pushoff takes larger grids")
+                f"transverse.transverse_pushoff and transverse.decide_stabilization take larger grids")
     return None
 
 
@@ -459,6 +460,12 @@ def pushoff_data(pd: ll.PlatDiagram, with_braid: bool) -> dict[str, Any]:
     if braid.self_linking != self_linking:
         raise RuntimeError(f"The braid of the pushoff has sl = {braid.self_linking}, but tb - rot = {self_linking}")
     return {'self_linking': self_linking, 'n_strands': braid.n_strands, 'word': list(braid.word)}
+
+
+def pushoff_orientations(pd: ll.PlatDiagram) -> dict[str, int]:
+    """The orientation of each of the two pushoffs of get_pushoff_context, as page_mark takes it. It is the value that
+    orientation_flips has for this orientation, and not whether it is the one of the drawing."""
+    return {'as_drawn': int(is_reversed(pd)), 'reversed': int(not is_reversed(pd))}
 
 
 def get_pushoff_context(pd: ll.PlatDiagram) -> dict[str, Any]:

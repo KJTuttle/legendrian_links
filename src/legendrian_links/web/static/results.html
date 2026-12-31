@@ -239,6 +239,7 @@
 <p>tb = {{ knots[0]["tb"] }}, rot = {{ sign * knots[0]["rot"] }}, sl = {{ pushoff["self_linking"] }}</p>
 {% if pushoff["word"] is not none %}
 {{ braid_word("pushoff-" ~ name | replace("_", "-"), "Braid for the knot " ~ title | lower, pushoff["n_strands"], pushoff["word"]) }}
+<p>{{ page_mark("stabilization", pushoff_orientations[name]) }}</p>
 {% endif %}
 {% endfor %}
 {% endif %}
