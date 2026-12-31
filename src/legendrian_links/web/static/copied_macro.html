@@ -1,0 +1,17 @@
+{# A long list in a box that scrolls, and a button that copies it #}
+{% macro copied_list(id, name, text) -%}
+<p id="{{ id }}-name">{{ name }} <button type="button" class="copy js-only" data-copy-from="{{ id }}" aria-label="Copy: {{ name }}">Copy</button></p>
+<pre class="code long" id="{{ id }}" tabindex="0" role="region" aria-labelledby="{{ id }}-name">{{ text }}</pre>
+{%- endmacro %}
+
+{# The word of a braid, in a box or, for a braid with 1 strand, in words. The numbers can be put into transverse.Braid #}
+{% macro braid_word(id, name, n_strands, word) -%}
+{% if word %}{{ copied_list(id, name ~ ", on " ~ (n_strands | counted("strand")), word | join(", ")) }}
+{%- else %}<p>{{ name }}: {{ n_strands | counted("strand") }} and no crossings, so its word is empty.</p>{% endif %}
+{%- endmacro %}
+
+{# How to read these words: the convention of transverse.py #}
+{% macro how_to_read_a_word() -%}
+A word is read from left to right: k stands for the generator σ<sub>k</sub>, in which strand k, counted from the top,
+crosses over the next strand, and -k stands for its inverse.
+{%- endmacro %}

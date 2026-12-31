@@ -22,6 +22,7 @@ from legendrian_links import utils
 from legendrian_links.algebra import homotopy
 from legendrian_links.knot_diagrams import alexander_polynomial, planar_diagram_code
 from legendrian_links.surgery import compute_surgery_ch, compute_symplectic_homology
+from legendrian_links.transverse import transverse_pushoff
 from legendrian_links.web.arguments import (
     MAX_GRID_SIZE,
     SH_WINDOW,
@@ -150,7 +151,8 @@ def line_context(ls: dict[str, Any], increment: int, pad: int) -> dict[str, Any]
 
 def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[str, Any]:
     """Everything the page template needs for a plat diagram: its crossings, the SVG drawing, its chords, its Alexander
-    polynomial, its grid and planar diagram code, and the context of each DGA it has (LCH, RSFT)."""
+    polynomial, its grid and planar diagram code, its transverse pushoff, and the context of each DGA it has (LCH,
+    RSFT)."""
     chords = [
         {
             "string": str(chord),
@@ -174,6 +176,7 @@ def get_template_context(pd: ll.PlatDiagram, skip_augs: bool = False) -> dict[st
         'chords': chords,
         'alexander_polynomial': get_alexander_context(pd),
         **get_grid_context(pd),
+        'transverse_pushoff': get_pushoff_context(pd),
         'dgas': dgas
     }
 
@@ -402,6 +405,72 @@ def get_grid_context(pd: ll.PlatDiagram) -> dict[str, dict[str, Any]]:
     return {'grid': {'x': x, 'o': o, 'reason': None}, 'planar_diagram_code': code}
 
 
+# The largest grid (PlatDiagram.to_grid) whose transverse pushoff the web app gives as a
+# braid. transverse_pushoff first makes the grid smaller, which takes nearly all of its time, and every page
+# has the pushoff for both orientations, also one that only draws the link
+MAX_PUSHOFF_GRID = 40
+
+
+def no_pushoff(pd: ll.PlatDiagram) -> str | None:
+    """Why the web app does not give the transverse pushoff of a diagram, or None: it has 1-handles or several
+    components. The reason can be read on its own."""
+    if pd.has_one_handles():
+        return "The web app gives the transverse pushoff only for knots in R³, and this diagram has 1-handles"
+    if len(pd.knots) != 1:
+        return f"The web app gives the transverse pushoff only for knots, and this link has {len(pd.knots)} components"
+    return None
+
+
+def no_pushoff_braid(pd: ll.PlatDiagram) -> str | None:
+    """Why the web app gives no braid of the transverse pushoff of a diagram, or None: the reason of
+    no_pushoff, or a grid of a size above MAX_PUSHOFF_GRID. Nothing long is computed for it."""
+    reason = no_pushoff(pd)
+    if reason is not None:
+        return reason
+    size = len(pd.to_grid().to_xo()[0])
+    if size > MAX_PUSHOFF_GRID:
+        return (f"The web app gives the braid of a transverse pushoff only for a diagram whose grid has "
+                f"size at most {MAX_PUSHOFF_GRID}, and the grid of this diagram has size {size}. In Python, "
+                f"transverse.transverse_pushoff takes larger grids")
+    return None
+
+
+def is_reversed(pd: ll.PlatDiagram) -> bool:
+    """Whether the diagram of a knot has the orientation that orientation_flips=[True] gives."""
+    return bool(pd.orientation_flips and pd.orientation_flips[0])
+
+
+def reversed_knot(pd: ll.PlatDiagram) -> ll.PlatDiagram:
+    """The diagram of a knot in R^3 with the other orientation, without disks. pd.front_crossings already has the order
+    that reverse_front gives, so reverse_front is not given again."""
+    return ll.PlatDiagram(n_strands=pd.n_strands, front_crossings=list(pd.front_crossings),
+                          orientation_flips=[not is_reversed(pd)], lazy_disks=True)
+
+
+def pushoff_data(pd: ll.PlatDiagram, with_braid: bool) -> dict[str, Any]:
+    """The positive transverse pushoff of the oriented knot of a diagram: its self-linking number tb - rot (Etnyre,
+    arXiv:math/0306256v2, Lemma 2.22), and the number of strands and the word of a braid whose closure it is
+    (transverse_pushoff), shortened (Braid.shortened), or None for both without with_braid."""
+    component, = pd.knots
+    self_linking = int(component['tb']) - int(component['rot'])
+    if not with_braid:
+        return {'self_linking': self_linking, 'n_strands': None, 'word': None}
+    braid = transverse_pushoff(pd).shortened()
+    if braid.self_linking != self_linking:
+        raise RuntimeError(f"The braid of the pushoff has sl = {braid.self_linking}, but tb - rot = {self_linking}")
+    return {'self_linking': self_linking, 'n_strands': braid.n_strands, 'word': list(braid.word)}
+
+
+def get_pushoff_context(pd: ll.PlatDiagram) -> dict[str, Any]:
+    """The transverse pushoffs of the knot of a diagram with both orientations: as it is drawn, and reversed. reason
+    says why there are none (no_pushoff), or no braids (no_pushoff_braid), and is None if there are braids."""
+    if (reason := no_pushoff(pd)) is not None:
+        return {'as_drawn': None, 'reversed': None, 'reason': reason}
+    reason = no_pushoff_braid(pd)
+    return {'as_drawn': pushoff_data(pd, with_braid=reason is None),
+            'reversed': pushoff_data(reversed_knot(pd), with_braid=reason is None), 'reason': reason}
+
+
 def get_rulings_context(pd: ll.PlatDiagram, rhos: list[int]) -> list[dict[str, Any]]:
     """One row for each rho: the rho-graded ruling polynomial and the number of rulings, or why there are none."""
     rows: list[dict[str, Any]] = []
@@ -568,9 +637,9 @@ def dga_data(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
-    """The summary of a computation: what was asked, the classical invariants, the Alexander polynomial, the grid
-    and the planar diagram code, each with the reason if there is none, the chords, each DGA and the other invariants.
-    Everything in it is plain JSON."""
+    """The summary of a computation: what was asked, the classical invariants, the Alexander polynomial, the grid,
+    the planar diagram code and the transverse pushoff, each with the reason if there is none, the chords, each DGA and
+    the other invariants. Everything in it is plain JSON."""
     svg = context['svg_context']
     data = {
         'label': request_label(req, export=True),
@@ -586,6 +655,7 @@ def results_data(req: LinkRequest, context: dict[str, Any]) -> dict[str, Any]:
         'alexander_polynomial': context['alexander_polynomial'],
         'grid': context['grid'],
         'planar_diagram_code': context['planar_diagram_code'],
+        'transverse_pushoff': context['transverse_pushoff'],
         'chords': [{'name': c['string'], 'from_knot': c['from_knot'], 'to_knot': c['to_knot']}
                    for c in context['chords']],
         'dgas': [dga_data(ctx) for ctx in context['dgas']],

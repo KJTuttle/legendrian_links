@@ -1276,7 +1276,7 @@ class TestPages(unittest.TestCase):
         self.assertLess(html.index('</dl>'), html.index('<div class="tools">'))
         self.assertLess(html.index('<div class="tools">'), html.index('<nav class="jump"'))
         links = re.findall(r'href="#([\w-]+)"', html[html.index('<nav class="jump"'):html.index('</nav>\n\n')])
-        self.assertEqual(links, ['diagram', 'chords', 'lch', 'lch-augmentations', 'rulings'])
+        self.assertEqual(links, ['diagram', 'chords', 'lch', 'lch-augmentations', 'rulings', 'transverse-pushoff'])
         sections = re.findall(r'<section id="([\w-]+)">', html)
         self.assertEqual([section for section in sections if section != 'components'], links)
 
