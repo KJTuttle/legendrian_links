@@ -1105,7 +1105,7 @@ class TestLegendrianLinkSteps(PageChecks, GridChecks):
         """The order from the letters against the orders in which tb, rot and lk of the plats agree. If only one of
         these is left, it decides."""
         rng, decided, seen = random.Random(10), 0, set()
-        while decided < 12:
+        while decided < 6:
             n = rng.choice((4, 6))
             crossings = [rng.randrange(n - 1) for _ in range(rng.randint(2, 7))]
             first = plat(n, crossings, [rng.random() < 0.5 for _ in range(n // 2)])

@@ -608,7 +608,9 @@ class _GridWalk:
         """Shift the grid by as few columns and rows as possible to make it look like the given one."""
         n = self.here.size
         numbers = sorted(range(-((n - 1) // 2), n // 2 + 1), key=lambda number: (abs(number), -number))
-        fitting = [move for move in (Shift(columns, rows) for columns in numbers for rows in numbers)
+        # The X of the first column alone leaves one number of rows for each number of columns
+        fitting = [move for move in (Shift(columns, rows) for columns in numbers for rows in numbers
+                                     if (self.here.X[columns % n] - rows - grid.X[0]) % n == 0)
                    if _shifted(self.here, move).grid == grid]
         if not fitting:
             raise RuntimeError(f"move_steps has a bug: {self.here.grid} is no translate of {grid}")
