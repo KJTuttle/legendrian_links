@@ -323,7 +323,7 @@ Definition 3.3.4 and Theorem 3.3.6).
 
 ```
 
-*In the web app.* The results page, `/compare` and `/moves` use this polynomial (`get_alexander_context` in
+*In the web app.* The results page, `/compare`, `/moves` and `/transverse` use this polynomial (`get_alexander_context` in
 `web/compute.py`). Since the powers start at 0 and $`D(1) = 1`$, two knots have the same polynomial exactly when the two
 results are equal. The app computes it only for a grid of size $`n \le 40`$ (`MAX_ALEXANDER_GRID`). The entries of
 the integer determinant are powers of $`B > 2 \cdot n!`$, so the time grows fast with $`n`$. Every results page has the
@@ -464,7 +464,8 @@ the knot, pass `trivial_symmetry=True`. If it is `'undecided'`, a published sour
 and the answer, and returns sections of steps. Each step has a move, sentences about it, and a picture before and after
 it. `save_steps` writes them as one HTML file, with the code in `pages.py` and `data/plat_drawing.js` that the pages of
 rulings ([section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving)) and of linearized homology ([section 7.2](linearized_homology.md#72-how-the-code-computes-it)) use too. `steps_page` returns the same page as a string,
-and the web app shows it for two knots when its search finds moves (section 2.7). The web app also shows the page of a
+and the web app shows it for two knots when its search finds moves (section 2.7), and for the transverse pushoffs of two
+knots when their comparison has moves ([section 2.9](transverse.md#comparing-two-transverse-knots)). The web app also shows the page of a
 transverse stabilization, which is described at the end of this section. This adds no mathematics and changes no answer.
 
 The parts about transverse knots use the braids, the pushoff and the flypes of [section 2.9](transverse.md#29-transverse-knots-braids-and-augmentation-numbers), so read

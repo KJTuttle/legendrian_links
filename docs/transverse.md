@@ -40,7 +40,7 @@ These two braids for $m(7_2)$ from Ng's table (p. 31) have the same self-linking
 'different'
 ```
 
-The [results page](web_app.md#what-the-results-page-shows) of the web app shows the pushoff of a knot for both orientations: its self-linking number and the shortened braid.
+The [results page](web_app.md#what-the-results-page-shows) of the web app shows the pushoff of a knot for both orientations: its self-linking number and the shortened braid. Its page `/transverse` [compares the pushoffs of two knots](web_app.md#comparing-transverse-pushoffs), for one choice of orientations at a time.
 
 ## Conjugate braids
 
@@ -98,9 +98,10 @@ FlypeForm(u=3, v=-2, w=2, e=-1)
 ## Reading the answer
 
 - **`'same'`** means that the transverse knots are transversely isotopic. `result.reason` says whether a conjugation or a chain of moves shows it. If both are pushoffs, the oriented Legendrian knots become Legendrian isotopic after enough negative stabilizations of both. They need not be Legendrian isotopic themselves.
-- **`'different'`** means that the transverse knots are different. If both are pushoffs, the oriented Legendrian knots are different too. If the self-linking numbers or the augmentation numbers show it, this says nothing about the knot types. For `'NEGATIVE_FLYPE'` the knot types are the same, and for `'KNOT_TYPES'` they are different.
+- **`'different'`** means that the transverse knots are different. If both are pushoffs, the oriented Legendrian knots are different too. If the self-linking numbers or the augmentation numbers show it, this says nothing about the knot types. For `'NEGATIVE_FLYPE'` the knot types are the same, and for `'KNOT_TYPES'` the knots are different as oriented knots. Without orientations they can still be the same.
 - **`'undecided'`** means that neither was shown. Equal numbers prove nothing, braids that are not conjugate can still give the same transverse knot, and the search for a chain can miss one. For two knots whose shortened braids have at most 3 strands the answer is `'undecided'` only if a search for the closed 3-braids reaches `max_conjugacy_steps`. A transverse knot and its transverse mirror (`Braid.mirror()`) always have the same numbers, so the numbers never tell them apart. In this program they can be `'different'` only by the classification of closed 3-braids, as in the example above, where the second knot is the transverse mirror of the first. Negative stabilizations of a Legendrian knot do not change its pushoff, so no answer can depend on them.
-- **Orientation of plats.** Reversing a Legendrian knot can change its pushoff. A `PlatDiagram` orients its knot by its own rule, so one made with `from_grid` can be the reverse of the grid's knot, and then the grid and its own plat can be `'different'`. `orientation_flips=[True]` turns the plat's knot around.
+- **Orientation of plats.** Reversing a Legendrian knot can change its pushoff. A `PlatDiagram` orients its knot by its own rule, so one made with `from_grid` can be the reverse of the grid's knot, and then the grid and its own plat can be `'different'`. `orientation_flips=[True]` turns the plat's knot around. So two plats have four choices of orientations, and the answers can be different. The page `/transverse` lists all four.
+- **Alexander polynomials.** `compare_transverse_knots` does not compare them. `/transverse` does so right after the self-linking numbers. If they differ, the smooth knots are different, and so are the transverse knots.
 - **Options.** `primes=(2, 3)` are the primes to use, from the smallest on. If there is a conjugation, or a chain that the search finds, the answer is `'same'` for all `primes`.
 
 ## Is it a stabilization?

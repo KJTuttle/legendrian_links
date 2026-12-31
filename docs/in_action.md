@@ -76,6 +76,7 @@ It also compares two links and marks the invariants that differ:
 - [The trefoil over the integers](https://kjtuttle.github.io/legendrian_links/#/?n_strands=4&crossings=1,1,1&lch_signs=True)
 - [Chekanov's two knots, compared](https://kjtuttle.github.io/legendrian_links/#/compare?a=n_strands=6%26crossings=1,2,0,2,0,1,3,4,2,3,3,1&b=n_strands=4%26crossings=1,2,0,2,0,1,1,0,2,2,1)
 - [Is this transverse pushoff a stabilization?](https://kjtuttle.github.io/legendrian_links/#/stabilization?n_strands=4&crossings=0,1,1,1&orientation_flips=true)
+- [Are the transverse pushoffs of these two knots the same?](https://kjtuttle.github.io/legendrian_links/#/transverse?a=grid_x=6,4,9,8,1,7,3,2,5%26grid_o=9,8,7,5,6,2,1,4,3&b=grid_x=6,4,9,8,2,7,1,5,3%26grid_o=9,8,7,5,6,3,4,2,1)
 - [The plat editor](https://kjtuttle.github.io/legendrian_links/#/editor), where you draw a front by tapping
 
 [How to use it](web_app.md)

@@ -148,6 +148,8 @@ section, but readers jumping between sections should watch for these.
   limit. With more strands `'same'` is found only if the shortened braids are conjugate or if the search finds a chain
   of braid moves between them. This search is not complete, and a failed search proves nothing: a chain can need braids
   with more strands than the search looks at, moves on words that it does not list, or more steps than `max_move_steps`.
+  `/transverse` in the web app uses the defaults, takes no grid above size 40, and answers for one choice of orientations
+  at a time.
   On 8 and more strands the search for a conjugation can reach its limit. The code can tell a transverse knot from its
   transverse mirror only if the shortened braids have at most 3 strands. For `'different'` with more strands it uses
   only $`sl`$ and the hat version of Ng's transverse homology in degree 0, over $`\mathbb{F}_p`$ for the $`p`$ in
