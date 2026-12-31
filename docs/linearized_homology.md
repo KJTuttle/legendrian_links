@@ -129,7 +129,9 @@ With `coeff_mod=0`, both count dimensions over $\mathbb{Q}$ with exact arithmeti
 
 **Chain complexes:**
 
-$$P(q) = \sum_k \dim(H_k)\, q^k.$$
+```math
+P(q) = \sum_k \dim(H_k)\, q^k.
+```
 
 **Spectral sequences:**
 
