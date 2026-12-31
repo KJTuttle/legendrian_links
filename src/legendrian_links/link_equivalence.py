@@ -30,10 +30,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from itertools import combinations, permutations, product
 from typing import Literal, NamedTuple
 
-from .grid_diagrams import GridDiagram
+from .grid_diagrams import GridDiagram, kauffman_bracket_plat
 from .grid_equivalence import (
     Chain,
     Link as Join,
@@ -45,11 +46,21 @@ from .grid_equivalence import (
     _reversed_chain,
     reduce_grid,
 )
-from .grid_moves import XO, Corner, _code, _xo_from_code, stabilize
+from .grid_moves import MAX_SIZE, XO, Corner, _code, _xo_from_code, stabilize
 from .knot_diagrams import _oriented_grid, link_grid
+from .link_polynomials import (
+    MAX_AUGMENTATIONS,
+    MixedShiftPolynomials,
+    NumberedPlat,
+    matching_shifts,
+    mixed_shift_polynomials,
+    numbered_plat,
+)
 from .plat_diagram import PlatDiagram
+from .utils import SweepLimitError, parity_sign
 
 MAX_COMPONENTS = 6    # all orders of the components are listed
+MAX_STRANDS = 16      # of the plats whose Jones polynomials are compared
 
 Order = tuple[int, ...]
 
@@ -205,6 +216,174 @@ def _checked_grid(diagram: GridDiagram | PlatDiagram) -> GridDiagram:
         raise ValueError(f"Links with at most {MAX_COMPONENTS} components are compared, and this one has {n}")
     return grid
 
+
+def _check_limit(name: str, value: int, least: int) -> None:
+    if not isinstance(value, int) or isinstance(value, bool) or value < least:
+        raise ValueError(f"{name} must be an integer and at least {least}, not {value!r}")
+
+
+def _jones_polynomial(plat: NumberedPlat, components: _Components) -> dict[int, int]:
+    """The Jones polynomial of an oriented link as {power of A: coefficient}, where t = A^(-4). It is
+    (-A^3)^(-w) <D> for the bracket <D> of the plat and the writhe w of its front. A plat with n strands has n / 2 right
+    cusps, so w is n / 2 plus the sum of all tb(i) plus twice the sum of lk(i, j) over i < j. The plat and the numbers
+    must be of the same link. The orientations are only in the numbers, as the plat of a grid can have others."""
+    pairs = combinations(range(len(components.tb)), 2)
+    writhe = sum(components.tb) + 2 * sum(components.linking[pair] for pair in pairs) + plat.n_strands // 2
+    bracket = kauffman_bracket_plat(plat.n_strands, list(plat.front_crossings))
+    return {power - 3 * writhe: parity_sign(writhe) * coefficient for power, coefficient in sorted(bracket.items())}
+
+
+# ---- comparing two links ----
+
+class LinkReason(Enum):
+    """What the answer of compare_legendrian_links rests on."""
+    COMPONENTS = 'the numbers of components differ'
+    CLASSICAL_INVARIANTS = 'no order of the components fits tb, the rotation numbers and the linking numbers'
+    JONES_POLYNOMIALS = 'the Jones polynomials of the oriented links differ'
+    LINEARIZED_POLYNOMIALS = 'every order of the components that fits is excluded by the linearized polynomials'
+    CHAIN_OF_MOVES = 'a chain of grid moves that keep the Legendrian link joins the grids'
+    NO_CHAIN = 'no difference and no chain of moves was found, which does not mean that the links are the same'
+    LIMIT_REACHED = 'no difference was found, and a search for moves reached the limit max_grids'
+
+
+class LeftOut(NamedTuple):
+    """A step that was left out, and why."""
+    step: Literal['Jones polynomials', 'linearized polynomials']
+    why: str
+
+
+@dataclass(frozen=True)
+class LinkComparison:
+    """The answer of compare_legendrian_links and what it rests on."""
+    verdict: Literal['same', 'different', 'undecided']
+    reason: LinkReason
+    # The orders of the components that were not excluded, in the numbers of the two given diagrams. order[i] is the
+    # component of the second link for component i of the first one. Empty for 'different'
+    orders: tuple[Order, ...] = ()
+    jones: tuple[dict[int, int], dict[int, int]] | None = None    # {power of A: coefficient} if they differ, t = A^(-4)
+    # The linearized polynomials of both links at all shifts, if they were compared
+    polynomials: tuple[MixedShiftPolynomials, MixedShiftPolynomials] | None = None
+    chain: Chain | None = None    # for 'same', from the first grid to the second one (see check_link_chain)
+    left_out: tuple[LeftOut, ...] = ()
+
+
+def _check_size(first: _Components, second: _Components, orders: Sequence[Order], max_stabilizations: int) -> None:
+    """Raise ValueError if the search for moves could need a grid larger than MAX_SIZE for one of the orders."""
+    largest = max_stabilizations + max(
+        sum(max(first.columns[i], second.columns[j]) for i, j in enumerate(order)) for order in orders)
+    if largest > MAX_SIZE:
+        raise ValueError(f"The largest grid could have size {largest} with max_stabilizations = {max_stabilizations}, "
+                         f"and grids are compared up to size {MAX_SIZE}")
+
+
+def _orders_left(first: MixedShiftPolynomials, second: MixedShiftPolynomials, orders: Sequence[Order]) -> list[Order]:
+    """The orders of two components that the linearized polynomials do not exclude."""
+    return [order for order in orders if matching_shifts(first, second, order)]
+
+
+def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram, *,
+                             max_stabilizations: int = 1, max_grids: int = 100_000,
+                             max_augmentations: int = MAX_AUGMENTATIONS) -> LinkComparison:
+    """Try to decide whether two oriented links with 2 to 6 components are Legendrian isotopic in R^3, where the
+    components may be exchanged. A grid stands for its L+, the link of the front that GridDiagram makes, and a plat for
+    its own link. Orientations count. The given diagrams do not change.
+
+    The first of these steps that decides gives the answer:
+
+    1. The orders of the components in which the second link has tb, the rotation numbers and the linking numbers of the
+       first one. Without such an order the links are different.
+    2. The Jones polynomials of the oriented links. If they differ, the links are different.
+    3. For two components with rotation number 0, the linearized polynomials over F_2 at all shifts of a Maslov
+       potential (link_polynomials.py). They can exclude orders, and if none is left, the links are different.
+    4. A search for grid moves that keep the Legendrian link. If a chain of them is found, the links are the same. Both
+       grids are made smaller first (reduce_grid). Then stabilizations are added on the components that need them, and
+       exchange moves are searched between the two grids.
+
+    The answer:
+
+    - 'different' means that the links are not Legendrian isotopic as oriented links, whatever happens to the
+      components.
+    - 'same' means that they are. chain has the moves, and check_link_chain(first, second, chain) makes them again.
+    - 'undecided' means that neither was shown. The links can be the same or different.
+
+    orders has the orders that steps 1 and 3 did not exclude, always in the numbers of the two given diagrams and never
+    in those of the smaller grids. A 'same' does not confirm one of them. Its chain can belong to any order that fits in
+    step 1, and the answer does not say which component goes to which. For 'different' no order is left.
+
+    left_out names the steps that were left out, and why. Step 2 is left out if one of the plats has more than 16
+    strands, where a grid stands for the plat of GridDiagram.to_plat. Step 3 is left out for other numbers of components
+    or rotation numbers, and at its limits.
+
+    Time. max_grids holds for each search on its own: for making each grid smaller, and for each pair of stabilized
+    grids. So the total grows with the number of pairs. Each pair is searched once. For six components that no number
+    tells apart, there is one pair without further stabilizations, and there are up to 72 with one.
+
+    :param max_stabilizations: the most further stabilizations of each grid, after those that make the numbers of
+        columns of the components agree
+    :param max_grids: the most grids that one search may see. If a search for moves reaches it, the others go on
+    :param max_augmentations: the most augmentations at one shift in step 3
+    :raises TypeError: for an object that is neither a GridDiagram nor a PlatDiagram
+    :raises ValueError: for a knot (use grid_equivalence.compare_legendrian_knots), more than 6 components, 1-handles, a
+        limit that is not an integer or too small, and, if an order fits in step 1, for grids that the search could
+        make larger than 255
+
+    >>> hopf = PlatDiagram(4, [1, 1], lazy_disks=True)
+    >>> other = PlatDiagram(6, [1, 0, 3, 2, 3, 2, 1], orientation_flips=[True, False], lazy_disks=True)
+    >>> comparison = compare_legendrian_links(hopf, other)
+    >>> comparison.verdict, comparison.orders, check_link_chain(hopf, other, comparison.chain)
+    ('same', ((0, 1), (1, 0)), True)
+    >>> turned = PlatDiagram(4, [1, 1], orientation_flips=[True, False], lazy_disks=True)
+    >>> compare_legendrian_links(hopf, turned).reason.value    # the linking numbers are -1 and 1
+    'no order of the components fits tb, the rotation numbers and the linking numbers'
+    """
+    _check_limit('max_stabilizations', max_stabilizations, 0)
+    _check_limit('max_grids', max_grids, 1)
+    _check_limit('max_augmentations', max_augmentations, 1)
+    grids = _checked_grid(first), _checked_grid(second)    # both are checked before any orders are listed
+    components = _components(grids[0]), _components(grids[1])
+    if len(grids[0].components) != len(grids[1].components):
+        return LinkComparison('different', LinkReason.COMPONENTS)
+    orders = _fitting_orders(*components)
+    if not orders:
+        return LinkComparison('different', LinkReason.CLASSICAL_INVARIANTS)
+    _check_size(*components, orders, max_stabilizations)
+
+    left_out = []
+    plats = numbered_plat(first), numbered_plat(second)
+    n_strands = max(plat.n_strands for plat in plats)
+    if n_strands > MAX_STRANDS:
+        left_out.append(LeftOut('Jones polynomials', f'a plat has {n_strands} strands, more than {MAX_STRANDS}'))
+    else:
+        jones = _jones_polynomial(plats[0], components[0]), _jones_polynomial(plats[1], components[1])
+        if jones[0] != jones[1]:
+            return LinkComparison('different', LinkReason.JONES_POLYNOMIALS, jones=jones)
+
+    polynomials = None
+    if len(grids[0].components) != 2:
+        left_out.append(LeftOut('linearized polynomials', 'they are only compared for two components'))
+    elif any(components[0].rot):
+        left_out.append(LeftOut('linearized polynomials', 'a component has a rotation number other than 0'))
+    else:
+        try:
+            polynomials = (mixed_shift_polynomials(first, max_augmentations),
+                           mixed_shift_polynomials(second, max_augmentations))
+        except SweepLimitError as error:
+            left_out.append(LeftOut('linearized polynomials', str(error)))
+        else:
+            orders = _orders_left(*polynomials, orders)
+            if not orders:
+                return LinkComparison('different', LinkReason.LINEARIZED_POLYNOMIALS, polynomials=polynomials,
+                                      left_out=tuple(left_out))
+
+    search = _search_moves(link_grid(first), link_grid(second), max_stabilizations, max_grids)
+    verdict: Literal['same', 'undecided'] = 'same' if search.outcome == 'found' else 'undecided'
+    reason = {'found': LinkReason.CHAIN_OF_MOVES, 'none': LinkReason.NO_CHAIN,
+              'limit': LinkReason.LIMIT_REACHED}[search.outcome]
+    return LinkComparison(verdict, reason, tuple(orders), polynomials=polynomials, chain=search.chain,
+                          left_out=tuple(left_out))
+
+
+# ---- checking a chain ----
 
 def check_link_chain(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram, chain: Chain) -> bool:
     """Whether the chain of a 'same' of compare_legendrian_links leads from the first link to the second one. Every
