@@ -72,6 +72,8 @@ ANSWERS = {
 BRAIDS = {
     (STABILIZED_UNKNOT, False): (1, []),
     (UNKNOT, False): (1, []),
+    ('m3_1', False): (3, [1, 2, 1, 2]),
+    ('m5_2_1', False): (3, [1, -2, 1, 2, 2, 2]),
     (G1, False): (4, [3, 3, 2, 1, 1, 2, 3, -2, -1]),
     (G2, False): (4, [3, 3, 1, 2, -1, 2, 3, -2, 1]),
     (G1, True): (5, [4, 1, 2, 1, 2, 3, -2, 3, 4, -3]),
@@ -485,6 +487,16 @@ class TestRefused(PageTest):
             self.page('/transverse?a=m3_1', 400)
         never.assert_not_called()
 
+    def test_a_large_grid_in_python(self):
+        """The reason names the function that compares, on this page as on the two others."""
+        for address, status in ((url('/transverse', SIZE_41, 'm3_1'), 400), (f'/stabilization?{SIZE_41}', 400),
+                                (f'/?{SIZE_41}&lazy_disks=true', 200)):
+            response = self.client.get(address)
+            html = plain(response.get_data(as_text=True))
+            self.assertEqual(response.status_code, status)
+            self.assertIn('In Python, transverse.transverse_pushoff, transverse.decide_stabilization and '
+                          'transverse.compare_transverse_knots take larger grids', html)
+
     def test_stop_and_progress_without_two_knots(self):
         self.assertEqual(json.loads(self.client.get('/api/progress?page=transverse').data),
                          {'computing': False, 'stopped': False})
@@ -525,6 +537,19 @@ class TestSteps(PageTest):
             verdict = 'same' if title.startswith('The same') else 'different'
             self.assertEqual(pushoff_pairs.steps_title(requests(pair), verdict), title)
 
+    def test_links_open_the_steps(self):
+        """Both links of a "same" and of a negative flype have a and b, and lead to the steps."""
+        for pair in (('m3_1', STABILIZED_TREFOIL), (G1 + STAR, G2 + STAR), (A + STAR, B + STAR)):
+            html = self.compared(*pair)
+            title = pushoff_pairs.steps_title(requests(pair), ANSWERS[pair][1])
+            for page in ('/transverse_steps', '/export.transverse_steps'):
+                with self.subTest(pair=pair, page=page):
+                    address, = re.findall(f'<a href="({re.escape(page)}[^"]*)"', html)
+                    self.assertEqual(unescape(address), url(page, *pair))
+                    response = self.client.get(unescape(address))
+                    self.assertEqual((response.status_code, response.headers.get('X-Complete-Page')), (200, 'true'))
+                    self.assertIn(title, response.get_data(as_text=True))
+
     def test_no_steps(self):
         """In every other case the addresses lead to /transverse, for a new answer and for a saved one."""
         for pair in ((G1, G2), (C, D)):
@@ -558,6 +583,18 @@ class TestWaiting(PageTest):
                     for other in (*VERDICTS.values(), 'data-progress', 'Start again'):
                         self.assertNotIn(other, html)
                 run.assert_called_once()
+
+    def test_stopped_starts_nothing(self):
+        """An address with stopped=true starts no comparison, also if there never was one."""
+        with mock.patch('legendrian_links.web.app.compare_pushoffs') as never:
+            html = self.compared(*self.PAIR, status=503, stopped='true')
+            self.assertIn(f'data-stopped>Stopped. {NOTHING_SHOWN}', html)
+            self.check_sides(html, self.PAIR, with_braids=False)
+            for page in ('/transverse_steps', '/export.transverse_steps'):
+                response = self.client.get(url(page, *self.PAIR, stopped='true'))
+                self.assertEqual((response.status_code, response.location),
+                                 (302, url('/transverse', *self.PAIR, stopped='true')))
+        never.assert_not_called()
 
     def test_child_process(self):
         with app_config(COMPUTE_TIMEOUT=300, COMPUTE_WAIT=600):

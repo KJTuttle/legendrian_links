@@ -432,7 +432,8 @@ def no_pushoff_braid(pd: ll.PlatDiagram) -> str | None:
     if size > MAX_PUSHOFF_GRID:
         return (f"The web app gives the braid of a transverse pushoff, and tests it, only for a diagram whose grid has "
                 f"size at most {MAX_PUSHOFF_GRID}, and the grid of this diagram has size {size}. In Python, "
-                f"transverse.transverse_pushoff and transverse.decide_stabilization take larger grids")
+                f"transverse.transverse_pushoff, transverse.decide_stabilization and "
+                f"transverse.compare_transverse_knots take larger grids")
     return None
 
 
