@@ -500,11 +500,16 @@ class TestKeysAndLists(PushoffTest):
         self.assertEqual(lists(), before)
 
     def test_nothing_new_elsewhere(self):
-        """The CSV and LaTeX exports, the search and /compare, whose rows are those of the other invariants."""
+        """The CSV and LaTeX exports, the search and the tables of /compare, whose rows are those of the other
+        invariants. /compare has only a link to the page about both pushoffs."""
         query = f'{STABILIZED_TREFOIL}&lazy_disks=true'
-        for url in (f'/export.csv?{query}', f'/export.tex?{query}', f'/similar?{query}',
-                    '/compare?a=m3_1&b=m3_1%26orientation_flips%3Dtrue'):
-            text = self.client.get(url).get_data(as_text=True).lower()
+        texts = [self.client.get(url).get_data(as_text=True)
+                 for url in (f'/export.csv?{query}', f'/export.tex?{query}', f'/similar?{query}')]
+        compare = self.client.get('/compare?a=m3_1&b=m3_1%26orientation_flips%3Dtrue').get_data(as_text=True)
+        self.assertEqual(compare.count('pushoff'), 1)
+        tables = re.findall('<table.*?</table>', compare, re.DOTALL)
+        self.assertGreater(len(tables), 0)
+        for text in map(str.lower, texts + tables):
             for word in ('pushoff', 'self-linking', 'self_linking', 'stabilization'):
                 self.assertNotIn(word, text)
         self.assertEqual(json.loads(self.client.get('/api/search?q=pushoff').data)['saved'], [])

@@ -75,6 +75,7 @@ from legendrian_links.web.compute import (
     PAGE_MARK,
     TOOLS_MARK,
     Outcome,
+    build_plat,
     classical_invariants,
     comparable_invariants,
     comparison_keys,
@@ -84,6 +85,7 @@ from legendrian_links.web.compute import (
     is_knot,
     looks_like_polynomial,
     n_one_handles,
+    no_pushoff,
     polynomial_key,
     search_text,
     truncated_invariants,
@@ -651,7 +653,7 @@ def side_of(text: str, other_text: str, results: dict[str, PageResult]) -> dict[
     results holds those of the sides so far, by request_key. Two sides with the same request share one: a second call
     of get_result would start a computation that has just failed again, and the page would never stop loading."""
     args = side_args(text)
-    side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
+    side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'req': None, 'data': None, 'computing': None,
                             'added': '', 'stopped': False, 'choices': [], 'naming_note': ''}
     try:
         req = request_from(args)
@@ -671,7 +673,7 @@ def side_of(text: str, other_text: str, results: dict[str, PageResult]) -> dict[
     if key not in results:
         results[key] = get_result(req, side['query'])
     result = results[key]
-    side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
+    side.update(status=result.status, req=req, label=request_label(req), error=result.error, data=result.data,
                 stopped=result.error == STOPPED_NOTE,
                 computing=computing_state(result.job, request_label(req)) if result.job is not None else None)
     return side
@@ -726,6 +728,25 @@ def more_to_compare(sides: Sequence[dict[str, Any]]) -> list[dict[str, str]]:
     })} for name, argument, value in options]
 
 
+@lru_cache(maxsize=256)
+def cached_no_pushoff(n_strands: int, crossings: tuple[int, ...], handles: tuple[int, ...], n_copy: int) -> str | None:
+    """compute.no_pushoff for a plat, remembered for the compare page, which loads again while it waits. A large plat
+    takes more than a second to build. reverse_front and orientation_flips do not change the reason."""
+    return no_pushoff(build_plat(LinkRequest(n_strands=n_strands, crossings=list(crossings),
+                                             strands_per_handle=list(handles), n_copy=n_copy, lazy_disks=True)))
+
+
+def has_pushoff(side: dict[str, Any]) -> bool:
+    """Whether a side of the compare page is a knot without 1-handles, which /transverse takes, or refuses with a reason
+    for a large grid. It does not depend on the invariants, so it is also known while they are computed, and after a
+    time limit, a memory limit or a Stop (status 503). A side with wrong arguments or a computation that failed has
+    none."""
+    if side['status'] not in (200, 202, 503):
+        return False
+    req: LinkRequest = side['req']
+    return cached_no_pushoff(req.n_strands, tuple(req.crossings), tuple(req.strands_per_handle), req.n_copy) is None
+
+
 @APP.route('/compare')
 def compare() -> Response:
     """Two links side by side: their drawings and a table of their invariants, with the ones that differ marked.
@@ -741,6 +762,8 @@ def compare() -> Response:
     computing = next((side['computing'] for side in given if side['computing']), None)
     a, b = sides
     rows = reference = dependent = more = moves_url = None
+    pushoffs_url = (f"/transverse?{pair_query(request.args)}"
+                    if a is not None and b is not None and has_pushoff(a) and has_pushoff(b) else None)
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
         more = more_to_compare([a, b])
@@ -754,8 +777,8 @@ def compare() -> Response:
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
-                                   reference=reference, more=more, moves_url=moves_url, computing=computing,
-                                   notes=notes, alexander=ALEXANDER)
+                                   reference=reference, more=more, moves_url=moves_url, pushoffs_url=pushoffs_url,
+                                   computing=computing, notes=notes, alexander=ALEXANDER)
     return make_response(page, status)
 
 

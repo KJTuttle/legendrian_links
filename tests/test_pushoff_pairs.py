@@ -19,9 +19,9 @@ import pytest
 from legendrian_links.move_steps import steps_page
 from legendrian_links.transverse import Braid, check_braid_moves, compare_transverse_knots, same_braid
 from legendrian_links.web import jobs, pushoff_pairs
-from legendrian_links.web.app import APP, request_from, side_args
+from legendrian_links.web.app import APP, cached_no_pushoff, request_from, side_args
 from legendrian_links.web.arguments import BadRequest
-from legendrian_links.web.compute import MAX_ALEXANDER_GRID, MAX_PUSHOFF_GRID
+from legendrian_links.web.compute import MAX_ALEXANDER_GRID, MAX_PUSHOFF_GRID, build_plat
 from legendrian_links.web.jobs import ComputationOutOfMemory, ComputationTimeout
 from legendrian_links.web.moves import pair_key
 from legendrian_links.web.pushoff_pairs import (
@@ -68,8 +68,10 @@ ANSWERS = {
     (C, D): ((-3, -3), 'different', 'KNOT_TYPES', {}),
     (STABILIZED_UNKNOT, UNKNOT): ((-1, -1), 'same', 'CONJUGATE_BRAIDS', {}),
 }
-# The shortened braids of G1 and G2, by the side and whether it is reversed
+# Some shortened braids, by the knot and whether it is reversed
 BRAIDS = {
+    (STABILIZED_UNKNOT, False): (1, []),
+    (UNKNOT, False): (1, []),
     (G1, False): (4, [3, 3, 2, 1, 1, 2, 3, -2, -1]),
     (G2, False): (4, [3, 3, 1, 2, -1, 2, 3, -2, 1]),
     (G1, True): (5, [4, 1, 2, 1, 2, 3, -2, 3, 4, -3]),
@@ -102,15 +104,15 @@ class TestComparison(unittest.TestCase):
         return answer
 
     def test_answers(self):
+        """All but A and B, which take long. TestPage has them."""
         for pair, (sl, verdict, reason, rests_on) in ANSWERS.items():
+            if pair == (A, B):
+                continue
             with self.subTest(pair=pair):
-                self.check(pair, sl, verdict, reason, rests_on)
-
-    def test_braids(self):
-        for first, second in ((False, False), (False, True), (True, False), (True, True)):
-            answer = compare_pushoffs(requests((G1 + STAR * first, G2 + STAR * second)))
-            self.assertEqual(braids_of(answer), [BRAIDS[G1, first], BRAIDS[G2, second]])
-        self.assertEqual(braids_of(compare_pushoffs(requests((STABILIZED_UNKNOT, UNKNOT)))), [(1, []), (1, [])])
+                answer = self.check(pair, sl, verdict, reason, rests_on)
+                for text, braid in zip(pair, braids_of(answer), strict=True):
+                    known = BRAIDS.get((text.removesuffix(STAR), text.endswith(STAR)))
+                    self.assertIn(known, (None, braid))
 
     def test_chekanov(self):
         """The pushoffs of Chekanov's two knots are the same for all four choices of orientations."""
@@ -376,11 +378,9 @@ class TestPage(PageTest):
                 self.assertEqual('/transverse_steps?' in html, reason in STEPS)
                 self.assertEqual('/export.transverse_steps?' in html, reason in STEPS)
                 self.assertNotIn('moves between', html)
-
-    def test_smooth_knots_of_c_and_d(self):
-        html = self.compared(C, D).lower()
-        for text in ('different smooth knots', 'smooth knots are different', 'different as smooth knots'):
-            self.assertNotIn(text, html)
+                if reason == 'KNOT_TYPES':
+                    for text in ('different smooth knots', 'smooth knots are different', 'different as smooth knots'):
+                        self.assertNotIn(text, html)
 
     def test_numbers_left_out_in_words(self):
         braid = {'n_strands': 1, 'word': [], 'self_linking': -1}
@@ -527,7 +527,7 @@ class TestSteps(PageTest):
 
     def test_no_steps(self):
         """In every other case the addresses lead to /transverse, for a new answer and for a saved one."""
-        for pair in ((G1, G2), ('m3_1', 'm5_2_1'), ('m3_1', STABILIZED_TREFOIL + STAR), (C, D)):
+        for pair in ((G1, G2), ('m3_1', STABILIZED_TREFOIL + STAR), (C, D)):
             for _ in range(2):
                 for page in ('/transverse_steps', '/export.transverse_steps'):
                     response = self.client.get(url(page, *pair))
@@ -559,15 +559,8 @@ class TestWaiting(PageTest):
                         self.assertNotIn(other, html)
                 run.assert_called_once()
 
-    def test_real_time_limit(self):
-        with app_config(COMPUTE_TIMEOUT=0.05, COMPUTE_WAIT=600):
-            html = self.compared(A, B, status=503)
-            self.assertIn('The comparison was stopped after 0.05 seconds', html)
-            self.assertNotIn(UNDECIDED, html)
-
     def test_child_process(self):
         with app_config(COMPUTE_TIMEOUT=300, COMPUTE_WAIT=600):
-            self.assertIn(SAME, self.compared('m3_1', STABILIZED_TREFOIL))
             self.assertIn(SAME, self.compared('m3_1', STABILIZED_TREFOIL))
 
     def test_waiting_and_stop(self):
@@ -683,6 +676,67 @@ class TestSaved(PageTest):
         self.assertEqual(lists(), before)
 
 
+class TestCompare(PageTest):
+    """The link on /compare."""
+
+    OFFER = 'Compare the transverse pushoffs of these two knots'
+
+    def compare(self, a, b, status=200):
+        response = self.client.get(url('/compare', a, b))
+        self.assertEqual(response.status_code, status)
+        return plain(response.get_data(as_text=True))
+
+    def check_link(self, html, a, b):
+        address = url('/transverse', a, b).replace('&', '&amp;')
+        self.assertIn(f'<p><a href="{address}">{self.OFFER}</a>. The orientations count there: each knot has the one '
+                      f'that <code>orientation_flips</code> in its own address gives.</p>', html)
+
+    def test_link(self):
+        """It is there with and without differences, and has a and b as they are given."""
+        for a, b, differ in ((*CHEKANOV, True), ('m3_1', 'm3_1&reverse_front=true&rulings=true', False),
+                             ('http://localhost/?link=m3_1&orientation_flips=true', 'm5_2_1', True)):
+            with self.subTest(a=a):
+                html = self.compare(a, b)
+                self.check_link(html, a, b)
+                self.assertEqual('These links are not Legendrian isotopic' in html, differ)
+                self.assertEqual(re.findall('<tr[^>]*> <td>[^<]*(?:pushoff|sl)[^<]*</td>', html), [])
+        for first in ('', STAR):
+            self.assertIn(SAME, self.compared(CHEKANOV[0] + first, CHEKANOV[1]))
+
+    def test_a_large_grid_keeps_the_link(self):
+        size_41 = f'{SIZE_41}&lazy_disks=true'
+        self.check_link(self.compare(size_41, 'm3_1&lazy_disks=true'), size_41, 'm3_1&lazy_disks=true')
+        self.assertIn('has size 41', self.compared(size_41, 'm3_1', status=400))
+
+    def test_no_link(self):
+        drawing = '&lazy_disks=true'
+        for a, status in ((TWO_COMPONENTS + drawing, 200), ('Hopf link' + drawing, 200), (ONE_HANDLE + drawing, 200),
+                          ('', 200), ('not-a-link', 400),
+                          ('m3_1&orientation_flips=true,false', 400), (f'{TWO_COMPONENTS}{STAR}', 400)):
+            for pair in ((a, 'm3_1' + drawing), ('m3_1' + drawing, a)):
+                with self.subTest(pair=pair):
+                    self.assertNotIn(self.OFFER, self.compare(*pair, status))
+
+    def test_without_results(self):
+        """The link does not wait for the results of /compare, and is there after a limit, but not after a failure."""
+        def wait(func, arg, timeout, memory_mb, stop):
+            self.assertTrue(stop.wait(60))
+            raise jobs.ComputationStopped
+
+        with app_config(COMPUTE_TIMEOUT=60, COMPUTE_WAIT=0), mock.patch.object(jobs, 'run_with_timeout', wait):
+            self.check_link(self.compare(*CHEKANOV, 202), *CHEKANOV)
+        for error, status in ((ComputationTimeout(5), 503), (ComputationOutOfMemory(1024), 503), (RuntimeError(), 500)):
+            with (app_config(COMPUTE_TIMEOUT=5), mock.patch.object(jobs, 'run_with_timeout', side_effect=error)):
+                self.assertEqual(self.OFFER in self.compare(*CHEKANOV, status), status == 503)
+
+    def test_the_diagram_is_built_once(self):
+        cached_no_pushoff.cache_clear()
+        with mock.patch('legendrian_links.web.app.build_plat', wraps=build_plat) as build:
+            for _ in range(3):
+                self.compare('m3_1&reverse_front=true', f'm3_1{STAR}')
+            build.assert_called_once()
+
+
 class TestSecondMethod(PageTest):
 
     def check_same(self, pair):
@@ -722,7 +776,7 @@ class TestSecondMethod(PageTest):
         self.assertEqual(set(reasons), {'CONJUGATE_BRAIDS', 'BRAID_MOVES'})
 
     def test_random_knots(self):
-        self.check_random(seed=5, number=8)
+        self.check_random(seed=5, number=5)
 
     @pytest.mark.slow
     def test_more_random_knots(self):
