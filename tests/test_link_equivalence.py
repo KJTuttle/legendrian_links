@@ -353,6 +353,11 @@ class TestComparison(unittest.TestCase):
         self.assertIn('10923 augmentations', left_out(plat(4, [1] * 14))['linearized polynomials'])
         self.assertIn('max_terms', left_out(plat(4, [1] * 20))['linearized polynomials'])
         self.assertIn('max_augmentations = 2', left_out(plat(4, [1, 1]), max_augmentations=2)['linearized polynomials'])
+        found = compare_legendrian_links(plat(4, [1, 1]), plat(4, [1, 1]), max_augmentations=2)
+        self.assertEqual((found.polynomials_limit, found.too_many_augmentations, found.too_many_terms),
+                         ('max_augmentations', (3, -1, 2), None))
+        found = compare_legendrian_links(plat(4, [1, 1]), plat(4, [1, 1]))
+        self.assertEqual((found.polynomials_limit, found.too_many_augmentations), (None, None))
         self.assertIn('rotation number', left_out(plat(4, [1, 1, 2]))['linearized polynomials'])
         self.assertIn('18 strands', left_out(plat(18, [1, 3, 5, 7, 9, 11, 13]))['Jones polynomials'])
         self.assertNotIn('Jones polynomials', left_out(plat(16, [1, 3, 5, 7, 9, 11])))

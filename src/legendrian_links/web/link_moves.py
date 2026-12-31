@@ -325,13 +325,27 @@ def _difference(comparisons: Sequence[LinkComparison]) -> dict[str, Any]:
             if found.reason is LinkReason.LINEARIZED_POLYNOMIALS else ()}
 
 
+def _limit_text(comparison: LinkComparison) -> str:
+    """Why the linearized polynomials were left out, if it was at a limit. Raises RuntimeError for a limit that
+    compare_legendrian_links cannot reach with the limits of the page."""
+    if comparison.too_many_terms is not None:
+        terms, most = comparison.too_many_terms
+        return f"the differential would need at least {terms:,} terms, more than the limit of {most:,}"
+    if comparison.too_many_augmentations is not None:
+        number, shift, most = comparison.too_many_augmentations
+        return f"a link has {number:,} augmentations at the shift {shift}, more than the limit of {most:,}"
+    if comparison.polynomials_limit in ('max_matrices', 'max_bytes'):
+        return "counting the augmentations would need too much memory"
+    raise RuntimeError(f"The page has no text for the limit {comparison.polynomials_limit}")
+
+
 def page_left_out(comparison: LinkComparison) -> tuple[LeftOut, ...]:
-    """The steps that a comparison left out, and why, as the page says it. If a differential has too many terms, the
-    message in the comparison is advice for Python. The page gives the two numbers instead."""
-    if comparison.too_many_terms is None:
+    """The steps that a comparison left out, and why, as the page says it. If the linearized polynomials were left out
+    at a limit, the message in the comparison names arguments of Python functions. Then the page has a text of
+    its own."""
+    if comparison.polynomials_limit is None:
         return comparison.left_out
-    terms, most = comparison.too_many_terms
-    why = f"the differential would need at least {terms:,} terms, more than the limit of {most:,}"
+    why = _limit_text(comparison)
     return tuple(item._replace(why=why) if item.step == 'linearized polynomials' else item
                  for item in comparison.left_out)
 
