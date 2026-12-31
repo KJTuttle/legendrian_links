@@ -64,6 +64,8 @@ assert.ok(linkMoves.text.includes('<b>These are the same Legendrian link</b> aft
 const linkSteps = ask(`/steps?${links}`);
 assert.deepEqual([linkSteps.type, linkSteps.filename], ['text/html', '']);
 assert.ok(linkSteps.text.startsWith('<!DOCTYPE html>') && !linkSteps.text.includes('window.parent.shell'));
+// This lists augmentations with NumPy, whose index type has 32 bits here
+assert.ok(ask('/moves?a=L6a1_1&b=L6a1_2').text.includes('their linearized polynomials over Z/2 differ'));
 for (const [kind, query] of [['rulings', 'link=m3_1&rulings=true&ruling_rho=0'], ['linearized', 'link=m3_1&coeff_mod=3']]) {
   const shown = ask(`/${kind}?${query}`);
   assert.deepEqual([shown.type, shown.filename], ['text/html', '']);

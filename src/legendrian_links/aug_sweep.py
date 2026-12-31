@@ -529,7 +529,8 @@ def list_augmentations(front: FrontData, *, max_rows: int = MAX_ROWS, max_matric
         following = table[matrix]
         n_following = completions[c + 1][following]
         row, value = np.nonzero(n_following)
-        values[:, c] = np.repeat(value, n_following[row, value])
+        # np.repeat takes no int64 counts on a 32-bit Python, as in Pyodide. The counts are at most max_rows
+        values[:, c] = np.repeat(value, n_following[row, value].astype(np.intp))
         matrix = following[row, value]
     return AugmentationList(values, front.n_free_cusps)
 
