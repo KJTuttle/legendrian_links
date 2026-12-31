@@ -13,7 +13,7 @@ import pytest
 from legendrian_links import PlatDiagram, link_equivalence
 from legendrian_links.atlas import grid as atlas_grid
 from legendrian_links.grid_diagrams import GridDiagram, jones_polynomial_plat
-from legendrian_links.grid_equivalence import Chain, Stabilization
+from legendrian_links.grid_equivalence import Chain, Reduction, Stabilization
 from legendrian_links.grid_moves import XO, exchange_moves, normal_form, stabilize
 from legendrian_links.knot_diagrams import link_grid
 from legendrian_links.link_equivalence import (
@@ -87,19 +87,22 @@ class TestMoves(unittest.TestCase):
         self.assertChain(*SEVEN, 1)
 
     def test_every_order_is_searched(self):
-        """The two components of the first grid have 2 and 3 columns, and those of the second one 3 and 2, in the
-        orders of their first columns. The Hopf link, so both orders fit."""
-        rng = random.Random(1)
-        hopf = link_grid(plat(4, [1, 1]))
-        smallest = _search_moves(hopf, hopf, 0, 1000).chain.links[-1].grid_2
-        first = stabilize(*smallest, 1, 'NE')
-        for _ in range(20):
-            second = translated(first, rng)
-            self.assertEqual(_search_moves(first, second, 0, 1000).outcome, 'found')
-        with mock.patch.object(link_equivalence, 'reduce_grid', side_effect=lambda grid, _: mock.Mock(
-                grid=grid, links=(), limit_reached=False)):
-            for _ in range(20):
-                self.assertEqual(_search_moves(first, translated(first, rng), 0, 1000).outcome, 'found')
+        """The two components of L7a6_1 have the same tb and rot, so both orders fit, but no isotopy exchanges them. A
+        translation can exchange their numbers, and then only the second order leads to a chain."""
+        first = link_grid(atlas_grid('L7a6_1'))
+        if len(set(_components(diagram(first)).columns)) == 1:
+            first = stabilize(*first, 1, 'NE')
+        columns = _components(diagram(first)).columns
+        self.assertNotEqual(*columns)
+        rng, exchanged = random.Random(1), 0
+        with mock.patch.object(link_equivalence, 'reduce_grid', side_effect=lambda grid, _: Reduction(grid, (), False)):
+            for _ in range(12):
+                second = translated(first, rng)
+                self.assertEqual(_fitting_orders(*[_components(diagram(grid)) for grid in (first, second)]),
+                                 [(0, 1), (1, 0)])
+                exchanged += _components(diagram(second)).columns != columns
+                self.assertEqual(_search_moves(first, second, 0, 200).outcome, 'found')
+        self.assertGreater(exchanged, 0)
 
     def test_stabilized_pairs_come_once(self):
         """Six unknots with 2 columns each. With one further pair of stabilizations, six orders of 720, six components
