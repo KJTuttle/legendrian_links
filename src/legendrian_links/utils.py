@@ -71,7 +71,8 @@ class SweepLimitError(ValueError):
     - the sweep that finds augmentations (aug_sweep.py) and the one that builds the LCH differential
       (differential_sweep.py), before they go over it;
     - the sweep of rulings (rulings.py), at the first crossing over it;
-    - the page of the linearized homology (linearized_pages.py): the two sweeps that it uses, and max_augmentations.
+    - the page of the linearized homology (linearized_pages.py) and the polynomials of a link at all shifts
+      (link_polynomials.py): the two sweeps that they use, and max_augmentations.
 
     limit is the name of the argument that sets the limit. It can belong to a sweep that the called function uses, and
     not to that function. crossing is the front crossing where the limit was reached, counted from 0 (None when it was

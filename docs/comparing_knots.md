@@ -53,7 +53,50 @@ Two plats work the same way. The next two are the knot of type $9_{42}$ above an
 - **Orientation of plats.** A `PlatDiagram` orients its knot by its own rule, so one made with `from_grid` can be the reverse of the grid's knot. `orientation_flips=[True]` turns it around.
 - **Reverse and Legendrian mirror.** For a grid, compare the knot with `GridDiagram.from_xo(O, X)` for its reverse, and with `GridDiagram.from_xo([n + 1 - x for x in reversed(X)], [n + 1 - o for o in reversed(O)])`, where `n = len(X)`, for its Legendrian mirror. Orientation counts everywhere.
 
-It is for knots, not links. `aug_invariants.distinguishing_value` compares two knots by their augmentations instead (see [Homotopy of augmentations](augmentations.md#homotopy-of-augmentations)). The [code explanation](code_explanation/comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
+It is for knots, not links. For links, see [Comparing two links](#comparing-two-links). `aug_invariants.distinguishing_value` compares two knots by their augmentations instead (see [Homotopy of augmentations](augmentations.md#homotopy-of-augmentations)). The [code explanation](code_explanation/comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves) has the definitions and the rules.
+
+## Comparing two links
+
+`link_equivalence.compare_legendrian_links(first, second)` asks whether two oriented Legendrian links with 2 to 6 components are Legendrian isotopic. Each one is given as a `GridDiagram` or a `PlatDiagram`. The components have no fixed order, so an isotopy may exchange them. In this section, a link is always a link in the sense of knot theory.
+
+The first pair below is two diagrams of a Hopf link. The second is the two links of type L6a1 in the atlas of Chongchitmate and Ng, which linearized contact homology separates, as the atlas says.
+
+```python
+>>> from legendrian_links import atlas
+>>> from legendrian_links.link_equivalence import check_link_chain, compare_legendrian_links
+>>> hopf = ll.PlatDiagram(4, [1, 1], lazy_disks=True)
+>>> other = ll.PlatDiagram(6, [1, 0, 3, 2, 3, 2, 1], orientation_flips=[True, False], lazy_disks=True)
+>>> comparison = compare_legendrian_links(hopf, other)
+>>> comparison.verdict, comparison.reason.value
+('same', 'a chain of grid moves that keep the Legendrian link joins the grids')
+>>> check_link_chain(hopf, other, comparison.chain)    # makes the moves again, without a search
+True
+>>> comparison = compare_legendrian_links(atlas.grid('L6a1_1'), atlas.grid('L6a1_2'))
+>>> comparison.verdict, comparison.reason.value
+('different', 'every order of the components that fits is excluded by the linearized polynomials')
+```
+
+The function takes these steps, and the first one that decides gives the answer:
+
+1. It lists the orders of the components in which tb, the rotation numbers and the linking numbers agree. If there is none, the links are different.
+2. It compares the Jones polynomials of the oriented links.
+3. For two components with rotation number 0, it compares the linearized polynomials over $`\mathbb{F}_2`$. The Maslov potential of one component can be shifted against that of the other, and all shifts are compared. This can exclude orders. If none is left, the links are different.
+4. It searches for grid moves that keep the Legendrian link. If a chain of them joins the two grids, the links are the same.
+
+The answers:
+
+- **`'same'`** and **`'different'`** are about oriented links. If you turn a component around, the answer can change.
+- **`'undecided'`** shows nothing. The links can be the same or different.
+- **`comparison.orders`** has the orders that steps 1 and 3 did not exclude. If the links are different, it is empty. In the order `(1, 0)`, component 0 of the first link goes to component 1 of the second one. The numbers are those of the diagrams that you gave: `pd.knots` for a plat and `grid.components` for a grid. A `'same'` does not confirm one of these orders. Its chain can belong to any order that fits in step 1.
+
+Some steps can be left out. `comparison.left_out` names them and says why:
+
+- Step 2 is left out if a plat has more than 16 strands. A grid is first converted to a plat for this.
+- Step 3 is left out for three or more components, for other rotation numbers, for more than `max_augmentations` (10,000) augmentations at one shift, and for a differential that is too large.
+
+`max_stabilizations` (1) and `max_grids` (100,000) bound the search in step 4. `max_grids` holds for each search on its own. There is one search for each pair of stabilized grids, so the total time grows with the number of pairs. For six components that no number tells apart, there are up to 72 pairs with one further stabilization.
+
+The function raises `ValueError` for knots, for more than 6 components, for 1-handles and for grids that could grow beyond size 255. There is no page of steps for this comparison. The [code explanation](code_explanation/comparing_knots.md#comparing-two-links) says why the steps are right.
 
 ## Seeing the steps
 
