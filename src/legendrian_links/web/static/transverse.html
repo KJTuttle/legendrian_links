@@ -1,0 +1,106 @@
+{# The comparison of the transverse pushoffs of two oriented knots (pushoff_pairs.compare_pushoffs) #}
+{% extends "layout.html" %}
+{% from "choices_macro.html" import choices_list %}
+{% from "computing_macro.html" import computing_form, computing_refresh %}
+{% from "copied_macro.html" import braid_word, how_to_read_a_word %}
+{% from "guide_macro.html" import guide %}
+{% block head %}{{ computing_refresh(computing, "/transverse?" ~ query ~ "&waiting=true") }}{% endblock %}
+{% block title %}{% if name %}Transverse pushoffs of {{ name }}{% else %}Compare two transverse pushoffs{% endif %}{% endblock %}
+{% macro choice_text(choice) -%}
+{% for side in choice["sides"] %}{{ "First" if loop.first else ", second" }} with {{ "the other orientation" if side["flipped"] else "the orientation that the app picks" }} (rot = {{ side["rot"] }}, sl = {{ side["self_linking"] }}){% endfor %}
+{%- endmacro %}
+{% block body %}
+<h1>Compare the transverse pushoffs of two Legendrian knots</h1>
+<p>This page asks whether the positive {{ guide("transverse.md#from-a-grid-or-a-plat", "transverse pushoffs") }} of two
+  Legendrian knots in R³ are transversely isotopic. The orientations count: each knot has the one that
+  <code>orientation_flips</code> in its own address gives.
+  <a href="/compare?{{ query }}">Compare the Legendrian invariants</a> of the two knots.</p>
+
+{% for note in notes %}<p class="note">{{ note }}</p>{% endfor %}
+{% if not sides[0] or not sides[1] %}<div class="error" role="alert"><p>This page needs two knots, and one is not given.</p></div>{% endif %}
+
+<div class="sides">
+  {% for side in sides %}
+  {% set which, knot = 'first' if loop.first else 'second', side['knot'] if side else none %}
+  <section>
+    <h2 class="wrap">{{ which | capitalize }}:
+      {%- if not side %} not given{% elif side['label'] %} <a href="/?{{ side['query'] }}">{{ side['label'] }}</a>{% else %} {{ side['text'] }}{% endif %}</h2>
+    {% if side and side['error'] %}
+    <div class="error" role="alert"><p>{{ side['error'].rstrip('.') }}{{ ':' if side['choices'] else '.' }}</p>
+      {{ choices_list(side['choices'], side['naming_note']) }}
+    </div>
+    {% endif %}
+    {% if knot %}<p>This knot is taken {{ knot.orientation }}.</p>{% endif %}
+    {% if side and side['label'] %}<img src="/draw.svg?{{ side['query'] }}{% if knot %}&amp;oriented=true{% endif %}" alt="Lagrangian resolution of {{ side['label'] }}" loading="lazy">{% endif %}
+    {% if knot %}
+    <p>tb = {{ knot.tb }}, rot = {{ knot.rot }}, sl = tb − rot = {{ knot.self_linking }}</p>
+    {% if result %}{{ braid_word("braid-" ~ which, "Braid of the " ~ which ~ " pushoff", result.braids[loop.index0]["n_strands"], result.braids[loop.index0]["word"]) }}{% endif %}
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% if result %}<p class="aside">Each pushoff is the closure of its braid. {{ how_to_read_a_word() }}</p>{% endif %}
+
+{% if state %}
+<h2>Are the pushoffs transversely isotopic?</h2>
+{% if computing %}
+{{ computing_form(computing, "page=transverse&" ~ query, name, "Stopped. " ~ nothing_shown) }}
+{% elif state.stopped %}
+<p class="note" role="status" data-stopped>Stopped. {{ nothing_shown }} <a href="/transverse?{{ query }}">Start again</a></p>
+{% elif state.error %}
+<div class="error" role="alert"><p>{{ state.error }} {{ nothing_shown }}</p></div>
+{% elif result.verdict == "same" %}
+<p><b>Same.</b> The two pushoffs are transversely isotopic.
+  {%- if result.reason == "CONJUGATE_BRAIDS" %} The two braids are conjugate: the program found a braid that conjugates the
+  first one into the second one, and checked it.
+  {%- else %} The program found a chain of conjugations, positive stabilizations and their inverses that leads from
+  the first braid to the second one, and checked each move.{% endif %}</p>
+<p><a href="/transverse_steps?{{ query }}">See the moves step by step</a>, or <a href="/export.transverse_steps?{{ query }}">save that page as a file</a>.</p>
+<p>This does not show that the two Legendrian knots are the same. It shows that with these orientations they become
+  Legendrian isotopic after enough negative stabilizations of both.</p>
+{% elif result.verdict == "different" %}
+<p><b>Different.</b> The two pushoffs are not transversely isotopic.
+  {%- if result.reason == "SELF_LINKING" %} Their self-linking numbers differ: {{ sides[0]["knot"].self_linking }} for the first one and {{ sides[1]["knot"].self_linking }} for the second one.
+  {%- elif result.reason == "ALEXANDER_POLYNOMIAL" %} The Alexander polynomials of the knots differ. The first one has
+  <span class="wrap">{{ result.polynomials[0] | formula }}</span>, and the second one has <span class="wrap">{{ result.polynomials[1] | formula }}</span>.
+  {%- elif result.reason == "AUGMENTATION_NUMBER" %} Their augmentation numbers at p = {{ result.place[0] }}, λ = {{ result.place[1] }} and μ = {{ result.place[2] }} differ: {{ result.numbers[0] }} for the first one and {{ result.numbers[1] }} for the second one.
+  {%- elif result.reason == "NEGATIVE_FLYPE" %} The first braid is conjugate to
+  σ<sub>1</sub><sup>u</sup> σ<sub>2</sub><sup>v</sup> σ<sub>1</sub><sup>w</sup> σ<sub>2</sub><sup>e</sup> and the second one to
+  σ<sub>1</sub><sup>w</sup> σ<sub>2</sub><sup>v</sup> σ<sub>1</sub><sup>u</sup> σ<sub>2</sub><sup>e</sup>, with u = {{ result.flype[0] }}, v = {{ result.flype[1] }}, w = {{ result.flype[2] }} and e = {{ result.flype[3] }}.
+  A negative flype joins them, and no positive one does. By the classification of closed 3-braids, the pushoffs are then different.
+  {%- elif result.reason == "KNOT_TYPES" %} Both braids have at most 3 strands, and by the classification of closed 3-braids
+  their closures are different as oriented knots.{% endif %}</p>
+{% if result.reason == "NEGATIVE_FLYPE" %}
+<p><a href="/transverse_steps?{{ query }}">See the moves and the flype step by step</a>, or <a href="/export.transverse_steps?{{ query }}">save that page as a file</a>.</p>
+{% endif %}
+{% set first, second = sides[0]["knot"].orientation, sides[1]["knot"].orientation %}
+<p>So the two Legendrian knots are not Legendrian isotopic with these orientations: {% if first == second %}both {{ first }}{% else %}the first one {{ first }}, and the second one {{ second }}{% endif %}.
+  {%- if result.reason == "ALEXANDER_POLYNOMIAL" %} The smooth knots are different too, also without orientations. So the
+  Legendrian knots are different with all other orientations as well.</p>
+{% else %} This answer does not say whether they are with other orientations.</p>
+<p>{% if result.reason == "NEGATIVE_FLYPE" %}The smooth knots are the same.
+  {%- elif result.reason == "KNOT_TYPES" %}Without orientations the smooth knots can still be the same.
+  {%- else %}This reason shows nothing about the smooth knots, which can be the same or different.{% endif %}</p>
+{% endif %}
+{% else %}
+<p><b>The comparison did not decide.</b> {{ nothing_shown }}</p>
+<p>The self-linking numbers and the Alexander polynomials agree, and the program found no moves from one braid to the
+  other.
+  {%- if result.left_out %} {{ result.left_out }} of the {{ n_numbers }} augmentation numbers {{ "was" if result.left_out == 1 else "were" }} left out, because they need too many steps
+  {%- if result.left_out < n_numbers %}, and the others agree{% endif %}.
+  {%- else %} All {{ n_numbers }} augmentation numbers agree, and none of them was left out.{% endif %}
+  A transverse knot and its transverse mirror always have equal augmentation numbers, also when they are different.</p>
+<p>In Python, <code>compare_transverse_knots</code> takes other primes and larger limits.</p>
+{% endif %}
+<p>{{ guide("transverse.md#reading-the-answer", "What the answers mean") }}</p>
+
+<h2>The four choices of orientations</h2>
+<p>The two knots have four choices of orientations, and each choice has an answer of its own. A link starts the
+  comparison for its choice.</p>
+<ul>
+  {% for choice in choices %}
+  <li>{% if choice["current"] %}<b aria-current="page">{{ choice_text(choice) }}</b> (this page){% else %}<a href="{{ choice['url'] }}">{{ choice_text(choice) }}</a>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

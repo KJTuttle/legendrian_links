@@ -6,16 +6,23 @@ transverse knots", arXiv:1010.0451v2, p. 31, with its numbers 0 and 5. A and B w
 transverse knots of the first row of Table III of J. Birman and W. Menasco, arXiv:0802.1072v2, with sl = -1. The other
 values come from transverse.compare_transverse_knots."""
 import inspect
+import json
+import random
+import re
 import unittest
+from html import unescape
 from unittest import mock
+from urllib.parse import parse_qsl, urlencode
 
 import pytest
 
-from legendrian_links.transverse import Braid, compare_transverse_knots, same_braid
-from legendrian_links.web import pushoff_pairs
-from legendrian_links.web.app import request_from, side_args
+from legendrian_links.move_steps import steps_page
+from legendrian_links.transverse import Braid, check_braid_moves, compare_transverse_knots, same_braid
+from legendrian_links.web import jobs, pushoff_pairs
+from legendrian_links.web.app import APP, request_from, side_args
 from legendrian_links.web.arguments import BadRequest
 from legendrian_links.web.compute import MAX_ALEXANDER_GRID, MAX_PUSHOFF_GRID
+from legendrian_links.web.jobs import ComputationOutOfMemory, ComputationTimeout
 from legendrian_links.web.moves import pair_key
 from legendrian_links.web.pushoff_pairs import (
     N_COMPARISON_NUMBERS,
@@ -25,6 +32,8 @@ from legendrian_links.web.pushoff_pairs import (
     pushoff_side,
     steps_filename,
 )
+from test_pushoff_web import alexander_of_braid, braids, random_knots
+from test_web_features import app_config
 
 STAR = '&orientation_flips=true'
 G1 = 'grid_x=6,4,9,8,1,7,3,2,5&grid_o=9,8,7,5,6,2,1,4,3'
@@ -187,6 +196,545 @@ class TestSides(unittest.TestCase):
                          'transverse_pushoffs_m3_1_and_plat_4_0_1_1_1_other_orientation.html')
         # Names have at most 40 characters, and a name of a file at most 255
         self.assertLess(len(steps_filename(requests((SIZE_41 + STAR, SIZE_41 + STAR)))), 150)
+
+
+
+SAME, DIFFERENT, UNDECIDED = '<b>Same.</b>', '<b>Different.</b>', '<b>The comparison did not decide.</b>'
+VERDICTS = {'same': SAME, 'different': DIFFERENT, 'undecided': UNDECIDED}
+NOTHING_SHOWN = 'This shows nothing: the pushoffs can be the same or different.'
+NOT_SHOWN = 'This does not show that the two Legendrian knots are the same.'
+# What the page says about the reason of each answer
+RESTS_ON = {
+    (G1, G2): (
+        'Their augmentation numbers at p = 3, λ = 2 and μ = 1 differ: 0 for the first one and 5 for the '
+        'second one.'),
+    (G2, G1): (
+        'Their augmentation numbers at p = 3, λ = 2 and μ = 1 differ: 5 for the first one and 0 for the '
+        'second one.'),
+    ('m3_1', STABILIZED_TREFOIL + STAR): (
+        'Their self-linking numbers differ: 1 for the first one and -1 for the second one.'),
+    (STABILIZED_TREFOIL + STAR, 'm3_1'): (
+        'Their self-linking numbers differ: -1 for the first one and 1 for the second one.'),
+    ('m3_1', 'm5_2_1'): (
+        'The first one has <span class="wrap">1 - t + t<sup>2</sup></span>, and the second one has <span '
+        'class="wrap">2 - 3t + 2t<sup>2</sup></span>.'),
+    (A + STAR, B + STAR): 'with u = 3, v = -2, w = 2 and e = -1.',
+    (C, D): 'by the classification of closed 3-braids their closures are different as oriented knots.',
+    (G1 + STAR, G2 + STAR): 'The two braids are conjugate:',
+    (G1 + STAR, G2): 'The program found a chain of conjugations, positive stabilizations and their inverses',
+    (A, B): (
+        'All 5 augmentation numbers agree, and none of them was left out. A transverse knot and its '
+        'transverse mirror always have equal augmentation numbers'),
+}
+SMOOTH_SAME = 'The smooth knots are the same.'
+SMOOTH_DIFFERENT = 'The smooth knots are different too, also without orientations.'
+SMOOTH_UNKNOWN = 'This reason shows nothing about the smooth knots, which can be the same or different.'
+SMOOTH_ORIENTED = 'Without orientations the smooth knots can still be the same.'
+OTHERS_UNKNOWN = 'This answer does not say whether they are with other orientations.'
+
+
+def url(path, a, b, /, **more):
+    return f"{path}?{urlencode({'a': a, 'b': b, **more})}"
+
+
+def plain(html):
+    """A page with one space for all white space."""
+    return ' '.join(html.split())
+
+
+def pair_of(address):
+    """The sides a and b of an address."""
+    args = dict(parse_qsl(address.partition('?')[2]))
+    return args['a'], args['b']
+
+
+def is_starred(text):
+    return dict(parse_qsl(text)).get('orientation_flips') == 'true'
+
+
+def shown(html):
+    """What a page shows for each of its two sides: the orientation, tb, rot, sl and the braid, None without one."""
+    found = []
+    parts = html.split('<section>')[1:]
+    assert len(parts) == 2, len(parts)
+    for which, part in zip(('first', 'second'), parts, strict=True):
+        part = part.split('</section>')[0]
+        words, = re.findall(r'<p>This knot is taken ([^<]*)\.</p>', part)
+        tb, rot, sl = map(int, re.search(r'<p>tb = (-?\d+), rot = (-?\d+), sl = tb − rot = (-?\d+)</p>', part).groups())
+        named = braids(part)
+        assert set(named) <= {f'Braid of the {which} pushoff'}, named
+        found.append((words, tb, rot, sl, next(iter(named.values()), None)))
+    return found
+
+
+def choices_of(html):
+    """The list of the four choices: for each one whether orientation_flips reverses the first and the second knot, rot
+    and sl of both, and the address, or None for the present one."""
+    listed, = re.findall('<h2>The four choices of orientations</h2>.*?<ul>(.*?)</ul>', html)
+    knot = r'with (the other orientation|the orientation that the app picks) \(rot = (-?\d+), sl = (-?\d+)\)'
+    found = {}
+    for item in re.findall('<li>(.*?)</li>', listed):
+        first, rot_1, sl_1, second, rot_2, sl_2 = re.search(f'First {knot}, second {knot}', item).groups()
+        address = re.search('<a href="([^"]*)"', item)
+        assert (address is None) == ('aria-current="page"' in item) == item.endswith('(this page)'), item
+        found[first.endswith('other orientation'), second.endswith('other orientation')] = (
+            (int(rot_1), int(sl_1)), (int(rot_2), int(sl_2)), unescape(address[1]) if address else None)
+    assert len(found) == 4, listed
+    return found
+
+
+class PageTest(unittest.TestCase):
+
+    def setUp(self):
+        self.client = APP.test_client()
+        # Without a limit the comparison runs in this process, where the tests can replace parts of it
+        config = app_config(COMPUTE_TIMEOUT=0, COMPUTE_WAIT=600)
+        config.__enter__()
+        self.addCleanup(config.__exit__, None, None, None)
+
+    def page(self, address, status=200):
+        response = self.client.get(address)
+        html = plain(response.get_data(as_text=True))
+        self.assertEqual(response.status_code, status, html)
+        self.assertNotIn('X-Complete-Page', response.headers)
+        self.assertIn('<h1>Compare the transverse pushoffs of two Legendrian knots</h1>', html)
+        return html
+
+    def compared(self, a, b, status=200, **more):
+        return self.page(url('/transverse', a, b, **more), status)
+
+    def orientations_drawn(self, html):
+        """The arrows in the two drawings of a page."""
+        drawings = [self.client.get(unescape(src)).get_data(as_text=True)
+                    for src in re.findall('<img src="(/draw[^"]*)"', html)]
+        self.assertEqual(len(drawings), 2)
+        return [re.findall('class="orientation-arrow" points="([^"]*)"', drawing) for drawing in drawings]
+
+    def check_sides(self, html, pair, with_braids=True):
+        """The orientations, numbers, drawings, braids and the marked choice belong to the pair of the address."""
+        knots = [pushoff_side(req) for req in requests(pair)]
+        flips = tuple(map(is_starred, map(urlencode_side, pair)))
+        sides = shown(html)
+        for text, knot, flip, side in zip(pair, knots, flips, sides, strict=True):
+            self.assertEqual(side[:4], (OTHER if flip else PICKED, knot.tb, knot.rot, knot.tb - knot.rot))
+            if with_braids:
+                braid = pushoff_pairs.pushoff_braid(knot).shortened()
+                self.assertEqual(side[4], (braid.n_strands, ', '.join(map(str, braid.word))), text)
+            else:
+                self.assertIsNone(side[4])
+        for text, arrows in zip(pair, self.orientations_drawn(html), strict=True):
+            drawing = self.client.get(f'/draw.svg?{urlencode_side(text)}&oriented=true').get_data(as_text=True)
+            self.assertEqual(arrows, re.findall('class="orientation-arrow" points="([^"]*)"', drawing))
+            self.assertEqual(len(arrows), 1)
+        choices = choices_of(html)
+        self.assertEqual([flip for flip, choice in choices.items() if choice[2] is None], [flips])
+        for flip, (first, second, address) in choices.items():
+            for now, chosen, knot, numbers in zip(flips, flip, knots, (first, second), strict=True):
+                rot = knot.rot if now == chosen else -knot.rot
+                self.assertEqual(numbers, (rot, knot.tb - rot))
+            if address is not None:
+                self.assertEqual(tuple(map(is_starred, map(urlencode_side, pair_of(address)))), flip)
+                self.assertEqual(set(dict(parse_qsl(address.partition('?')[2]))), {'a', 'b'})
+        return choices
+
+
+def urlencode_side(text):
+    """A side as URL arguments, also if it is a name before other arguments."""
+    return urlencode(list(side_args(text).items(multi=True)))
+
+
+class TestPage(PageTest):
+
+    def test_answers(self):
+        """The sentences of each answer, and none that says more."""
+        for pair in {**ANSWERS, **RESTS_ON}:
+            sl, verdict, reason, _ = ANSWERS.get(pair) or ANSWERS[pair[::-1]]
+            sl = sl if pair in ANSWERS else sl[::-1]
+            with self.subTest(pair=pair):
+                html = self.compared(*pair)
+                self.assertIn(RESTS_ON.get(pair, ''), html)
+                self.assertEqual('<code>compare_transverse_knots</code> takes other primes and larger limits.' in html,
+                                 verdict == 'undecided')
+                self.assertEqual([text for text in VERDICTS.values() if text in html], [VERDICTS[verdict]])
+                self.assertEqual([side[3] for side in shown(html)], list(sl))
+                self.assertEqual(NOT_SHOWN in html, verdict == 'same')
+                self.assertEqual('they become Legendrian isotopic after enough negative stabilizations of both' in html,
+                                 verdict == 'same')
+                self.assertEqual(NOTHING_SHOWN in html, verdict == 'undecided')
+                smooth = {'NEGATIVE_FLYPE': SMOOTH_SAME, 'ALEXANDER_POLYNOMIAL': SMOOTH_DIFFERENT,
+                          'KNOT_TYPES': SMOOTH_ORIENTED, 'SELF_LINKING': SMOOTH_UNKNOWN,
+                          'AUGMENTATION_NUMBER': SMOOTH_UNKNOWN}.get(reason)
+                self.assertEqual([text for text in (SMOOTH_SAME, SMOOTH_DIFFERENT, SMOOTH_UNKNOWN, SMOOTH_ORIENTED)
+                                  if text in html], [smooth] if smooth else [])
+                self.assertEqual(OTHERS_UNKNOWN in html, verdict == 'different' and reason != 'ALEXANDER_POLYNOMIAL')
+                words = [OTHER if text.endswith(STAR) else PICKED for text in pair]
+                named = (f'both {words[0]}' if words[0] == words[1] else
+                         f'the first one {words[0]}, and the second one {words[1]}')
+                self.assertEqual(f'So the two Legendrian knots are not Legendrian isotopic with these orientations: '
+                                 f'{named}.' in html, verdict == 'different')
+                # The steps have an address if there are any
+                self.assertEqual('/transverse_steps?' in html, reason in STEPS)
+                self.assertEqual('/export.transverse_steps?' in html, reason in STEPS)
+                self.assertNotIn('moves between', html)
+
+    def test_smooth_knots_of_c_and_d(self):
+        html = self.compared(C, D).lower()
+        for text in ('different smooth knots', 'smooth knots are different', 'different as smooth knots'):
+            self.assertNotIn(text, html)
+
+    def test_numbers_left_out_in_words(self):
+        braid = {'n_strands': 1, 'word': [], 'self_linking': -1}
+        reason = 'left out, because they need too many steps'
+        for left_out, text in ((1, f'1 of the 5 augmentation numbers was {reason}, and the others agree.'),
+                               (4, f'4 of the 5 augmentation numbers were {reason}, and the others agree.'),
+                               (5, f'5 of the 5 augmentation numbers were {reason}.')):
+            answer = PushoffComparison('undecided', 'NO_DIFFERENCE', (braid, braid), left_out=left_out)
+            with (app_config(COMPUTE_TIMEOUT=0),
+                  mock.patch('legendrian_links.web.app.compare_pushoffs', return_value=answer)):
+                html = self.compared(UNKNOT, UNKNOT)
+                self.assertIn(text, html)
+                self.assertNotIn('none of them was left out', html)
+
+    @pytest.mark.slow
+    def test_numbers_left_out(self):
+        self.assertIn('4 of the 5 augmentation numbers were left out', self.compared(*LEFT_OUT))
+
+    def test_four_choices(self):
+        """From one choice of orientations to the next by the links of the page, new and saved."""
+        pairs = [(G1 + STAR * first, G2 + STAR * second) for first in (0, 1) for second in (0, 1)]
+        seen = {}
+        address = url('/transverse', G1, G2)
+        for _ in range(2):
+            for pair in pairs:
+                html = self.page(address)
+                choices = self.check_sides(html, pair)
+                verdict = ANSWERS[pair][1]
+                self.assertIn(VERDICTS[verdict], html)
+                self.assertEqual(seen.setdefault(pair, html).split('<ul>')[0].split('<h2>Are')[1],
+                                 html.split('<ul>')[0].split('<h2>Are')[1])
+                following = pairs[(pairs.index(pair) + 1) % 4]
+                address = choices[following[0].endswith(STAR), following[1].endswith(STAR)][2]
+
+    def test_links_change_only_the_orientations(self):
+        """The other arguments of a side stay as they are, also in a whole address and with an argument given twice."""
+        a = 'http://localhost/?grid_x=5,4,3,2,1&grid_o=2,1,5,4,3&auto_dgas=lch&auto_dgas=rsft&coeff_mod=3'
+        b = 'm3_1&orientation_flips=true&orientation_flips=false&reverse_front=true'
+        choices = choices_of(self.compared(a, b))
+        self.assertIsNone(choices[False, True][2])
+        first = [('grid_x', '5,4,3,2,1'), ('grid_o', '2,1,5,4,3'), ('auto_dgas', 'lch'), ('auto_dgas', 'rsft'),
+                 ('coeff_mod', '3')]
+        second = [('link', 'm3_1'), ('reverse_front', 'true')]
+        for flips, (_, _, address) in choices.items():
+            if address is None:
+                continue
+            new_a, new_b = pair_of(address)
+            self.assertEqual(new_a if not flips[0] else parse_qsl(new_a), a if not flips[0] else
+                             [*first, ('orientation_flips', 'true')])
+            self.assertEqual(new_b if flips[1] else sorted(parse_qsl(new_b)), b if flips[1] else
+                             sorted([*second, ('orientation_flips', 'false')]))
+
+    def test_all_sides(self):
+        """rot that is not 0, whose sign the choice changes."""
+        for pair in (('m3_1', STABILIZED_TREFOIL), (STABILIZED_TREFOIL + STAR, 'm3_1'), (STABILIZED_UNKNOT, UNKNOT)):
+            self.check_sides(self.compared(*pair), pair)
+
+    def test_ignored_arguments(self):
+        html = self.compared('m3_1&orientation_flip=true', 'm3_1', orientation_flips='true')
+        self.assertIn('This page reads only a and b, so it ignored orientation_flips.', html)
+        self.assertIn("First knot: The URL argument &#39;orientation_flip&#39; is not one the page reads", html)
+        self.assertNotIn('Second knot:', html)
+        self.assertEqual([side[0] for side in shown(html)], [PICKED, PICKED])
+
+    def test_names_stay_text(self):
+        with mock.patch('legendrian_links.web.app.knot_label', return_value='<b>bold</b>'), \
+                mock.patch('legendrian_links.web.pushoff_pairs.knot_label', return_value='</script><b>bold</b>'):
+            for a, b in (('m3_1', STABILIZED_TREFOIL), ('<b>bold</b>', 'm3_1'), (TWO_COMPONENTS, 'm3_1')):
+                self.assertNotIn('<b>bold', self.client.get(url('/transverse', a, b)).get_data(as_text=True))
+
+
+class TestRefused(PageTest):
+
+    REASONS = {TWO_COMPONENTS: 'this link has 2 components', TWO_COMPONENTS + STAR: 'this link has 2 components',
+               ONE_HANDLE: 'this diagram has 1-handles', SIZE_41: 'the grid of this diagram has size 41',
+               'm3_1&orientation_flips=true,false': 'orientation_flips gives 2 values, but the link has 1 component',
+               'm3_1&orientation_flips=false,true': 'orientation_flips gives 2 values, but the link has 1 component'}
+
+    def test_refused(self):
+        with mock.patch('legendrian_links.web.app.compare_pushoffs') as never:
+            for text, reason in self.REASONS.items():
+                for i, pair in enumerate(((text, 'm3_1'), ('m3_1', text))):
+                    with self.subTest(pair=pair):
+                        html = self.compared(*pair, status=400)
+                        parts = html.split('<section>')[1:]
+                        self.assertEqual([reason in part for part in parts], [i == 0, i == 1])
+                        self.assertNotIn('moves', html)
+                        self.assertEqual('orientation_flips gives' in html, 'gives 2 values' in reason)
+                        # The other side is there, and nothing that needs both
+                        self.assertIn(f'This knot is taken {PICKED}.</p>', parts[1 - i])
+                        for word in ('four choices', 'data-progress', 'Are the pushoffs'):
+                            self.assertNotIn(word, html)
+                        for page in ('/transverse_steps', '/export.transverse_steps'):
+                            response = self.client.get(url(page, *pair))
+                            self.assertEqual(response.status_code, 302)
+                            self.assertEqual(response.location, url('/transverse', *pair))
+                        progress = self.client.get(url('/api/progress', *pair, page='transverse'))
+                        self.assertEqual(json.loads(progress.data), {'computing': False, 'stopped': False})
+            for a, b in (('m3_1', ''), ('', 'm3_1'), ('', '')):
+                self.assertIn('This page needs two knots, and one is not given.', self.compared(a, b, status=400))
+            self.page('/transverse', 400)
+            self.page('/transverse?a=m3_1', 400)
+        never.assert_not_called()
+
+    def test_stop_and_progress_without_two_knots(self):
+        self.assertEqual(json.loads(self.client.get('/api/progress?page=transverse').data),
+                         {'computing': False, 'stopped': False})
+        response = self.client.post('/stop?page=transverse&a=m3_1')
+        self.assertEqual((response.status_code, response.location), (303, '/transverse?a=m3_1&b='))
+
+    def test_wrong_name(self):
+        html = self.compared('3_1&orientation_flips=true', 'm3_1', status=400)
+        self.assertIn('only its mirror:', html)
+        choice = unescape(re.search('<li><a href="([^"]*)">m3_1</a>', html)[1])
+        self.check_sides(self.page(choice), ('m3_1&orientation_flips=true', 'm3_1'))
+
+
+class TestSteps(PageTest):
+
+    def test_page_and_file(self):
+        """The steps are those of steps_page for the two plats, for every kind of answer that has some."""
+        for pair in ((G1 + STAR, G2 + STAR), ('m3_1', STABILIZED_TREFOIL), (A + STAR, B + STAR),
+                     (STABILIZED_UNKNOT, UNKNOT)):
+            with self.subTest(pair=pair):
+                page, file = (self.client.get(url(address, *pair))
+                              for address in ('/transverse_steps', '/export.transverse_steps'))
+                self.assertEqual((page.status_code, page.headers['X-Complete-Page']), (200, 'true'))
+                self.assertEqual(page.data, file.data)
+                self.assertNotIn('Content-Disposition', page.headers)
+                plats = [pushoff_side(req).plat for req in requests(pair)]
+                title = pushoff_pairs.steps_title(requests(pair), ANSWERS[pair][1])
+                self.assertEqual(page.get_data(as_text=True),
+                                 steps_page(*plats, compare_transverse_knots(*plats), title=title))
+                self.assertEqual(file.headers['Content-Disposition'],
+                                 f'attachment; filename="{steps_filename(requests(pair))}"')
+
+    def test_titles(self):
+        for pair, title in ((('m3_1', STABILIZED_TREFOIL), f'The same transverse pushoff: m3_1, {PICKED}, and plat 4: '
+                                                           f'0,1,1,1, {PICKED}'),
+                            ((A + STAR, A), f'Different transverse pushoffs: plat 8: 1,1,3,4,2,3,1,5,3,1,1,5,4,6,5,3, '
+                                            f'{OTHER}, and plat 8: 1,1,3,4,2,3,1,5,3,1,1,5,4,6,5,3, {PICKED}')):
+            verdict = 'same' if title.startswith('The same') else 'different'
+            self.assertEqual(pushoff_pairs.steps_title(requests(pair), verdict), title)
+
+    def test_no_steps(self):
+        """In every other case the addresses lead to /transverse, for a new answer and for a saved one."""
+        for pair in ((G1, G2), ('m3_1', 'm5_2_1'), ('m3_1', STABILIZED_TREFOIL + STAR), (C, D)):
+            for _ in range(2):
+                for page in ('/transverse_steps', '/export.transverse_steps'):
+                    response = self.client.get(url(page, *pair))
+                    self.assertEqual((response.status_code, response.location), (302, url('/transverse', *pair)))
+            self.assertIn(DIFFERENT, self.page(response.location))
+
+
+class TestWaiting(PageTest):
+
+    PAIR = 'm3_1', STABILIZED_TREFOIL + STAR
+
+    def test_limits_and_failures(self):
+        address = url('/transverse', *self.PAIR)
+        for error, status, text in (
+                (ComputationTimeout(5), 503, 'The comparison was stopped after 5 seconds, the time limit'),
+                (ComputationOutOfMemory(1024), 503, 'The comparison needed more than the 1024 MB of memory'),
+                (RuntimeError('no check'), 500, 'The comparison failed: RuntimeError')):
+            with (self.subTest(error=error), app_config(COMPUTE_TIMEOUT=5, COMPUTE_MEMORY_MB=1024),
+                  mock.patch.object(jobs, 'run_with_timeout', side_effect=error) as run):
+                self.page(address, status)
+                steps = [self.client.get(url(page, *self.PAIR)).location
+                         for page in ('/transverse_steps', '/export.transverse_steps')]
+                for again in (address, *steps):
+                    html = self.page(again, status)
+                    self.assertIn(text, html)
+                    self.assertIn(NOTHING_SHOWN, html)
+                    self.check_sides(html, self.PAIR, with_braids=False)
+                    for other in (*VERDICTS.values(), 'data-progress', 'Start again'):
+                        self.assertNotIn(other, html)
+                run.assert_called_once()
+
+    def test_real_time_limit(self):
+        with app_config(COMPUTE_TIMEOUT=0.05, COMPUTE_WAIT=600):
+            html = self.compared(A, B, status=503)
+            self.assertIn('The comparison was stopped after 0.05 seconds', html)
+            self.assertNotIn(UNDECIDED, html)
+
+    def test_child_process(self):
+        with app_config(COMPUTE_TIMEOUT=300, COMPUTE_WAIT=600):
+            self.assertIn(SAME, self.compared('m3_1', STABILIZED_TREFOIL))
+            self.assertIn(SAME, self.compared('m3_1', STABILIZED_TREFOIL))
+
+    def test_waiting_and_stop(self):
+        started = []
+
+        def run(func, arg, timeout, memory_mb, stop):
+            started.append(arg)
+            self.assertTrue(stop.wait(60))
+            raise jobs.ComputationStopped
+
+        first, second = f'{self.PAIR[0]}&auto_dgas=lch', self.PAIR[1]
+        with app_config(COMPUTE_TIMEOUT=60, COMPUTE_WAIT=0), mock.patch.object(jobs, 'run_with_timeout', run):
+            html = self.compared(first, second, status=202)
+            self.check_sides(html, (first, second), with_braids=False)
+            progress = unescape(re.search('data-progress="([^"]*)"', html)[1])
+            stop = unescape(re.search('<form method="post" action="([^"]*)"', html)[1])
+            again = unescape(re.search('<noscript><meta http-equiv="refresh" content="2; url=([^"]*)">', html)[1])
+
+            def asked():
+                return json.loads(self.client.get(progress).data)
+            self.assertIn('page=transverse&', progress)
+            self.assertIn(f'data-when-stopped="Stopped. {NOTHING_SHOWN}"', html)
+            self.assertIn(f'Still running the comparison of the transverse pushoffs of m3_1, {PICKED}, and plat 4: '
+                          f'0,1,1,1, {OTHER}: 0 s so far (the limit is 60 s).', html)
+            self.page(again, 202)
+            self.page(self.client.get(url('/transverse_steps', first, second)).location, 202)
+            self.assertEqual(len(started), 1)
+            self.assertTrue(asked()['computing'])
+            response = self.client.post(stop)
+            self.assertEqual(response.status_code, 303)
+            self.assertEqual(asked(), {'computing': False, 'stopped': True})
+            steps = self.client.get(url('/transverse_steps', first, second)).location
+            for address in (response.location, again, steps):
+                html = self.page(address, 503)
+                self.assertIn(f'data-stopped>Stopped. {NOTHING_SHOWN}', html)
+                self.check_sides(html, (first, second), with_braids=False)
+            self.assertEqual(len(started), 1)
+            self.page(unescape(re.search('<a href="([^"]*)">Start again</a>', html)[1]), 202)
+            self.assertEqual(len(started), 2)
+            self.client.post(stop)
+
+    def check_stops_alone(self, stopped, others):
+        """Stopping the first of these addresses, as page and arguments, leaves the others running."""
+        def run(func, arg, timeout, memory_mb, stop):
+            self.assertTrue(stop.wait(60))
+            raise jobs.ComputationStopped
+
+        def arguments(page, pair):
+            return url('', *pair, **({'page': 'transverse'} if page == '/transverse' else {}))
+
+        with (mock.patch.object(jobs, 'run_with_timeout', run),
+              app_config(COMPUTE_TIMEOUT=60, COMPUTE_WAIT=0, JOBS=jobs.JobRunner(8))):
+            for page, pair in (stopped, *others):
+                self.assertEqual(self.client.get(url(page, *pair)).status_code, 202)
+            response = self.client.post(f'/stop{arguments(*stopped)}')
+            self.assertEqual(response.location, url(stopped[0], *stopped[1], stopped='true'))
+            states = [json.loads(self.client.get(f'/api/progress{arguments(*item)}').data)['computing']
+                      for item in (stopped, *others)]
+            self.assertEqual(states, [False] + [True] * len(others))
+
+    def test_stop_leaves_the_search_for_moves(self):
+        pair = G1, G2
+        self.check_stops_alone(('/transverse', pair), [('/moves', pair)])
+        self.check_stops_alone(('/moves', pair), [('/transverse', pair)])
+
+    def test_stop_leaves_the_other_choices(self):
+        pairs = [('/transverse', (G1 + STAR * first, G2 + STAR * second)) for first in (0, 1) for second in (0, 1)]
+        for pair in pairs:
+            self.check_stops_alone(pair, [other for other in pairs if other != pair] + [('/transverse', (G2, G1))])
+
+
+class TestSaved(PageTest):
+
+    def test_saved(self):
+        """Every answer is saved, also one without steps, and none starts for another choice."""
+        with mock.patch('legendrian_links.web.app.compare_pushoffs', wraps=compare_pushoffs) as run:
+            pairs = [(G1, G2), (G1 + STAR, G2), (C, D), (STABILIZED_UNKNOT, UNKNOT)]
+            pages = [self.compared(*pair) for pair in pairs]
+            self.assertEqual(run.call_count, len(pairs))
+            with app_config(COMPUTE_TIMEOUT=0, STORE=APP.config['STORE']):    # with fresh jobs
+                self.assertEqual([self.compared(*pair) for pair in pairs], pages)
+            self.assertEqual(run.call_count, len(pairs))
+            self.compared(G1, G2 + STAR)
+            self.assertEqual(run.call_count, len(pairs) + 1)
+
+    def test_no_failure_is_saved(self):
+        with mock.patch('legendrian_links.web.app.compare_pushoffs', side_effect=RuntimeError('no')):
+            self.compared('m3_1', 'm3_1', status=500)
+        with app_config(COMPUTE_TIMEOUT=0, STORE=APP.config['STORE']):
+            self.assertIn(SAME, self.compared('m3_1', 'm3_1'))
+
+    def test_moves_has_its_own_answer(self):
+        """The two pages about the same two knots, in both orders."""
+        for pages in (('/transverse', '/moves'), ('/moves', '/transverse')):
+            with app_config(COMPUTE_TIMEOUT=0):
+                for page in pages * 2:
+                    html = self.client.get(url(page, 'm3_1', STABILIZED_TREFOIL)).get_data(as_text=True)
+                    self.assertEqual(SAME in html, page == '/transverse')
+                    self.assertEqual('These are different Legendrian knots' in html, page == '/moves')
+
+    def test_in_no_list(self):
+        store = APP.config['STORE']
+        self.client.get('/?link=m3_1&lazy_disks=true')
+
+        def lists():
+            found = [json.loads(self.client.get(f'/api/search?q={text}').data)
+                     for text in ('', 'm3_1', 'pushoff', 'transverse')]
+            return found, store.count(), self.client.get('/similar?link=m3_1&lazy_disks=true').data
+
+        before = lists()
+        for pair in (('m3_1', STABILIZED_TREFOIL), ('m3_1', 'm5_2_1')):
+            self.compared(*pair)
+        self.assertEqual(lists(), before)
+
+
+class TestSecondMethod(PageTest):
+
+    def check_same(self, pair):
+        """Check a "same" of the page without its answer: the braids have equal sl and Alexander polynomials, and the
+        steps behind the answer hold for them. Returns the reason."""
+        html = self.compared(*pair)
+        self.assertIn(SAME, html)
+        first, second = ((n, [int(k) for k in word.split(',') if k.strip()])
+                         for n, word in (side[4] for side in shown(html)))
+        numbers = [sum(1 if k > 0 else -1 for k in word) - n for n, word in (first, second)]
+        self.assertEqual(numbers[0], numbers[1])
+        self.assertEqual(alexander_of_braid(*first), alexander_of_braid(*second))
+        first, second = (Braid(n, tuple(word)) for n, word in (first, second))
+        result = compare_transverse_knots(first, second)
+        if result.reason.name == 'CONJUGATE_BRAIDS':
+            by = result.conjugacy.by
+            back = tuple(-k for k in reversed(by.word))
+            self.assertTrue(same_braid(Braid(first.n_strands, back + first.word + by.word), second))
+        else:
+            self.assertTrue(check_braid_moves(first, second, result.moves))
+        return result.reason.name
+
+    def check_random(self, seed, number):
+        rng = random.Random(seed)
+        reasons = []
+        for query in random_knots(seed, number):
+            pairs = [(query, f'{query}&reverse_front=true{flips}') for flips in ('', STAR)]
+            answers = [next(name for name, text in VERDICTS.items() if text in self.compared(*pair)) for pair in pairs]
+            # The front turned around is the same Legendrian knot, with one of the two orientations of its plat
+            self.assertNotEqual(answers, ['different', 'different'], query)
+            pairs = [pair if rng.random() < 0.5 else pair[::-1] for pair in pairs]
+            for pair, answer in zip(pairs, answers, strict=True):
+                if answer == 'same':
+                    with self.subTest(pair=pair):
+                        reasons.append(self.check_same(pair))
+        self.assertGreater(len(reasons), number // 2)
+        self.assertEqual(set(reasons), {'CONJUGATE_BRAIDS', 'BRAID_MOVES'})
+
+    def test_random_knots(self):
+        self.check_random(seed=5, number=8)
+
+    @pytest.mark.slow
+    def test_more_random_knots(self):
+        self.check_random(seed=31, number=10)
+
+    @pytest.mark.slow
+    def test_other_random_knots(self):
+        self.check_random(seed=32, number=10)
+
+    @pytest.mark.slow
+    def test_still_other_random_knots(self):
+        self.check_random(seed=33, number=10)
 
 
 if __name__ == '__main__':
