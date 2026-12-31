@@ -80,7 +80,7 @@ Over one of them nothing is refused: the search goes on without this test. If on
 - **Saved results** last until the page is closed. The address of a page computes it again, so it can still be shared or bookmarked. URL arguments go after `#/?`, or after `?` as here.
 - **Browsers:** Chrome or Edge 119, Firefox 124, Safari 17.4, or later.
 
-The site is in `browser/`, and it also holds the live pages of [Legendrian Links in Action](in_action.md). GitHub builds it, checks it and publishes it whenever `master` changes (`.github/workflows/browser.yml`). To build it yourself, with Python 3.14:
+The site is in `browser/`, and it also holds the live pages of [Legendrian Links in Action](in_action.md). GitHub builds it and checks it for every pull request, and whenever `master`, `claude/development` or `claude/code-maintenance` changes (`.github/workflows/browser.yml`). It publishes the site only from `master`. To build it yourself, with Python 3.14:
 
 ```console
 $ python browser/build.py _site

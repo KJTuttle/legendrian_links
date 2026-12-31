@@ -4,7 +4,7 @@ name: browser version
 
 on:
   push:
-    branches: [master]
+    branches: [master, claude/development, claude/code-maintenance]
   pull_request:
   workflow_dispatch:
 
