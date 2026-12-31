@@ -267,10 +267,32 @@ class LinkComparison:
     left_out: tuple[LeftOut, ...] = ()
 
 
+def _largest_size(first: _Components, second: _Components, orders: Sequence[Order]) -> int:
+    """The size of the largest grid that the search for moves could need for one of these orders, without further
+    stabilizations: components i and order[i] get the same number of columns."""
+    return max(sum(max(first.columns[i], second.columns[j]) for i, j in enumerate(order)) for order in orders)
+
+
+def needed_size(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram) -> int | None:
+    """The size of the largest grid that compare_legendrian_links could need for these two links with
+    max_stabilizations=0, or None if no order of the components fits tb, the rotation numbers and the linking numbers,
+    so that nothing is searched. Each further stabilization adds 1. If the sum is larger than MAX_SIZE = 255,
+    compare_legendrian_links raises ValueError.
+
+    It raises what compare_legendrian_links raises for diagrams that are not of links with 2 to 6 components.
+
+    >>> needed_size(PlatDiagram(4, [1, 1], lazy_disks=True), PlatDiagram(6, [1, 0, 3, 2, 3, 2, 1],
+    ...             orientation_flips=[True, False], lazy_disks=True))
+    6
+    """
+    components = _components(_checked_grid(first)), _components(_checked_grid(second))
+    orders = _fitting_orders(*components)
+    return _largest_size(*components, orders) if orders else None
+
+
 def _check_size(first: _Components, second: _Components, orders: Sequence[Order], max_stabilizations: int) -> None:
     """Raise ValueError if the search for moves could need a grid larger than MAX_SIZE for one of the orders."""
-    largest = max_stabilizations + max(
-        sum(max(first.columns[i], second.columns[j]) for i, j in enumerate(order)) for order in orders)
+    largest = max_stabilizations + _largest_size(first, second, orders)
     if largest > MAX_SIZE:
         raise ValueError(f"The largest grid could have size {largest} with max_stabilizations = {max_stabilizations}, "
                          f"and grids are compared up to size {MAX_SIZE}")
