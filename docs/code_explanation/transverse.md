@@ -520,6 +520,13 @@ $`rot = -1`$ and a positive one for $`rot = 1`$:
 
 ```
 
+*In the web app.* The results page shows the pushoff for both orientations (`get_pushoff_context` in `web/compute.py`):
+$`sl = tb - rot`$ and the shortened braid. The other orientation is a second plat with the same crossings. The limit is
+40 for the size of the grid of the plat (`MAX_PUSHOFF_GRID`), since every results page has this section, and
+on a large grid nearly all of the section's time goes into `reduce_grid`. `/stabilization` runs `decide_stabilization`
+with its defaults on the plat, for one orientation at a time (`stabilization_outcome` in `web/plat_pages.py`), since the
+two can take very different times.
+
 ## 2.10 Transverse links
 
 `transverse_links.py` extends section 2.9 to links.  The links are given by the braids of section 2.9.

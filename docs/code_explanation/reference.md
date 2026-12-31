@@ -159,6 +159,8 @@ section, but readers jumping between sections should watch for these.
   proves nothing about the knot. The search for a chain is not complete, for the same reasons as above. A `'no'` needs an
   augmentation number that is not 0 at a $`\mu \neq -1`$, and for the given primes all of them can be 0 for a knot that
   is not a stabilization. Only the hat version is used, and only over $`\mathbb{F}_p`$. Links are refused.
+  The web app tests only the pushoff of a Legendrian knot whose diagram has a grid of size at most 40, and always with
+  the default limits.
 - **Transverse links.** `compare_transverse_links` has the same three answers, and `'undecided'` shows nothing about the
   links. `'same'` has the same limits as for knots with more than 3 strands. The classification of closed 3-braids is
   not used, also not for a link with one component, so for knots `compare_transverse_knots` can decide more. For

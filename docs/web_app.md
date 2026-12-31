@@ -32,7 +32,7 @@ Names follow the [Knot Atlas](https://katlas.org/): the Rolfsen table for knots,
 
 The numbers in the list are those in the picture.
 
-<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, Alexander polynomial 1 - t + t², 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials and Augmentations. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators. Above the table of pairs, a table gives the numbers of augmentations and of homotopy classes, 5 and 5 for q + 2">
+<img src="figures/results_annotated.png" width="100%" alt="The trefoil's results page, n_strands=4, crossings=1,1,1 with auto_dgas=lch, with numbered callouts. 1: the main invariants: tb 1, rot 0, Alexander polynomial 1 - t + t², 5 chords, 5 LCH augmentations mod 2, linearized LCH q + 2 and bilinearized LCH 1, q + 2. 2: the tools: Edit the plat, Compare this link, Same invariants, Export as JSON, CSV or LaTeX, Copy address, and Python code. 3: the links to the sections Diagram, Chords, Differentials, Augmentations and Transverse pushoff. 4: the options of the drawing: the Size menu, Keep in view and Clear marks, above the drawing with disk 0 shaded and chord 4 circled. 5: the chords table with chord 4 pressed, and the table of differentials with the term {3}/t0 of d{4} pressed. 6: augmentation 2 picked, its row and column highlighted in the 5 by 5 table of pairs and its row in the table of values on the degree 0 generators. Above the table of pairs, a table gives the numbers of augmentations and of homotopy classes, 5 and 5 for q + 2. Below the tables, the section Transverse pushoff has sl = 1 and a braid for both orientations">
 
 *The results page after three taps: the term {3}/t0 (its disk is shaded), chord 4 (circled) and augmentation 2. The numbers match the list below.*
 
@@ -61,6 +61,13 @@ The numbers in the list are those in the picture.
   - A link with several components has a grid but no code. A diagram with 1-handles has neither. The page then gives the reason.
   - For a knot whose front has no crossings, the code is `[]`. SnapPy reads this as a link with 0 components, not as the unknot.
   - The JSON export has the key `grid` with `x`, `o` and a `reason`, and the key `planar_diagram_code` with a `code` and a `reason`. The reason is `null` if there is a grid or a code, and otherwise the other values are `null`. The CSV and LaTeX exports have neither.
+- **Transverse pushoff:** for a knot, this section gives the positive [transverse pushoff](transverse.md#from-a-grid-or-a-plat) for both orientations. "As drawn" is the orientation of the knot on the page, and "Reversed" is the other one. Reversing a knot keeps tb and changes the sign of rot.
+  - For each orientation there are the self-linking number sl = tb − rot and a braid whose closure is the pushoff. You can copy the word of the braid into `Braid(n, [...])` in Python, where n is the number of strands. The section says how to read a word.
+  - A braid with 1 strand has no crossings, so its word is empty. The section then says this in words.
+  - The link below each braid tests whether this pushoff is a transverse stabilization (`/stabilization` in [Other pages](#other-pages)).
+  - A link with several components or with 1-handles has no pushoff here, and the section gives the reason.
+  - If the [grid](code_explanation/diagrams.md#26-grid-diagrams-as-input) of the diagram has a size above 40 ([server limits](web_limits.md#server-limits)), the section gives sl for both orientations, and a reason in place of the braids. There is no test then.
+  - The JSON export has the key `transverse_pushoff` with `as_drawn`, `reversed` and `reason`. The first two have `self_linking`, `n_strands` and `word`. They are `null` if there is no pushoff. If only the grid is too large, `n_strands` and `word` are `null`. `reason` is `null` if there are braids. The CSV and LaTeX exports have nothing about the pushoff.
 - **Homotopy classes:** below the LCH polynomials, a table gives for each linearized polynomial the number of augmentations and the number of their [homotopy classes](augmentations.md#homotopy-classes). The numbers of classes do not depend on the diagram. The numbers of augmentations do.
   - The table is for knots without 1-handles, and only when every augmentation is listed. If `aug_fill_na` leaves some out, a sentence says so instead.
   - The JSON export has the same rows as `homotopy_classes`. The list is empty for a knot without 1-handles that has no augmentations, and `null` where the numbers are not defined or not complete. The CSV export has one row for each polynomial.
@@ -87,18 +94,22 @@ The numbers in the list are those in the picture.
 | `/steps`, `/export.steps` | The moves that `/moves` found, step by step, as a page or as a file. Without such moves they lead to `/moves`. |
 | `/rulings`, `/export.rulings` | The normal rulings on the front, one at a time, as a page or as a file (see [Listing the rulings](rulings.md#listing-the-rulings)). Needs `rulings=true` and one number in `ruling_rho`. |
 | `/linearized`, `/export.linearized` | The linearized homology of LCH over $\mathbb{F}_p$, step by step, as a page or as a file (see [Seeing the linearized homology](linearized_homology.md#seeing-the-linearized-homology)). p is `coeff_mod`, or 2 without it. |
+| `/stabilization` | Tests whether the positive transverse pushoff of a knot is a transverse stabilization, for the orientation that `orientation_flips` gives. The page names this orientation, with tb, rot, sl and the braid, and says what its answer shows and does not show (see [Is it a stabilization?](transverse.md#is-it-a-stabilization)). |
+| `/stabilization_steps`, `/export.stabilization_steps` | The moves behind a "yes" of `/stabilization`, step by step, as a page or as a file. Without a "yes" they lead to `/stabilization`. |
 | `/editor` | Draw a plat by tapping the front projection, then open it in the form to choose what to compute. Starts from `n_strands` and `crossings`, or `link`. The form keeps what the result you came from computes; otherwise LCH is ticked. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
 | `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and the Stop button of a result lead to it. |
 | `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). With `oriented=true` it also follows `orientation_flips`. |
 
-`/export.json`, `/export.csv`, `/export.tex`, `/similar`, `/rulings`, `/linearized` and their two files take the results page's URL arguments.
+`/export.json`, `/export.csv`, `/export.tex`, `/similar`, `/rulings`, `/linearized`, `/stabilization`, `/stabilization_steps` and the files of these pages take the results page's URL arguments.
 
-**When there is no page.** `/rulings` and `/linearized` then say why:
+**When there is no page.** `/rulings`, `/linearized` and `/stabilization` then say why:
 
-- Both refuse links with 1-handles.
+- All three refuse links with 1-handles.
 - `/rulings` refuses a missing rho, several of them, and a rho that does not divide twice the rotation number of every component. For rho = 0 every rotation number has to be 0.
 - `/linearized` refuses a component whose rotation number is not 0, and LCH over the integers (`coeff_mod=0` or `lch_signs=true`).
-- Both have [limits of their own](web_limits.md#server-limits), besides the time and memory limits of every computation. If a limit or Stop ends the page, this does not mean that there are no rulings, or no augmentations.
+- `/stabilization` refuses a link with several components, and a diagram whose grid has a size above 40. Over its [limits](web_limits.md#server-limits) `max_steps` and `max_move_steps` it still gives an answer, which can be "undecided".
+- `/rulings` and `/linearized` have [limits of their own](web_limits.md#server-limits), besides the time and memory limits of every computation. If a limit or Stop ends one of these pages, this does not mean that there are no rulings, or no augmentations.
+- If the time limit, the memory limit or Stop ends `/stabilization`, this shows nothing: the pushoff can be a transverse stabilization or not.
 
 ### Comparing links
 
@@ -158,7 +169,7 @@ The search has three rounds with different limits, and the [server limits](web_l
 
 `http://127.0.0.1:5000/?n_strands=4&crossings=1,1,1&lch_signs=True` computes the LCH DGA of the trefoil over the integers (see [Signs](conventions.md#signs) and [t variables](conventions.md#t-variables)).
 
-![Web results page for the trefoil with lch_signs=True: the main invariants, the Lagrangian resolution with the base point t0, the chords table, the classical invariants and the LCH generators with their gradings, integer differentials, which carry powers of t0, and disks](../src/legendrian_links/web/static/screenshot_trefoil_signs.png)
+![Web results page for the trefoil with lch_signs=True: the main invariants, the Lagrangian resolution with the base point t0, the chords table, the classical invariants and the LCH generators with their gradings, integer differentials, which carry powers of t0, and disks, and the transverse pushoff for both orientations](../src/legendrian_links/web/static/screenshot_trefoil_signs.png)
 
 Each term of the differentials is one disk. Here they all are, so each term in the table above can be matched to a picture:
 
@@ -172,7 +183,7 @@ The + and − marks are corner types. A disk has a positive corner where it fill
 
 `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft` gives the polyfillable link:
 
-![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, and one table with the linearized polynomial 2q + 2 of each of the 3 augmentations and its values on the degree 0 generators (bilinearized not computed, since the algebra is commutative)](../src/legendrian_links/web/static/screenshot.png)
+![Web results page for the two-component polyfillable link with auto_dgas=rsft: the main invariants, the drawing with base points t0 and t1, the chords, the classical invariants, the linking matrix, the 14 RSFT generators with their differentials, and one table with the linearized polynomial 2q + 2 of each of the 3 augmentations and its values on the degree 0 generators (bilinearized not computed, since the algebra is commutative). The transverse pushoff is given only for knots](../src/legendrian_links/web/static/screenshot.png)
 
 Add `spec_poly=True`, as in `http://127.0.0.1:5000/?n_strands=6&crossings=3,1,2,2,1,3,3&auto_dgas=rsft&spec_poly=True`, to replace the Poincaré polynomials by spectral sequence polynomials (see [Poincaré polynomials and spectral sequences](linearized_homology.md#poincaré-polynomials-and-spectral-sequences)):
 
