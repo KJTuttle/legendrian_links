@@ -105,6 +105,10 @@ figure { min-width: 0; max-width: 100%; margin: 0; padding: .7rem .8rem; border:
 figcaption { font-size: .92rem; color: var(--soft); overflow-wrap: anywhere; }
 figcaption strong { display: block; font-size: 1rem; color: var(--ink); }
 figcaption span { display: block; }
+/* Parts with a dot between them. A line breaks between two parts, and the dot at the start of a line is cut off */
+figcaption .parts { display: flex; flex-wrap: wrap; margin-left: -.8em; clip-path: inset(0 0 0 .8em); }
+.parts > span { position: relative; padding-left: .8em; }
+.parts > span::before { content: '·'; position: absolute; left: 0; width: .8em; text-align: center; }
 figcaption .word { font-size: 1.02rem; color: var(--ink); }
 figcaption .gone { font-weight: 600; color: var(--followed); }
 .beside { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
@@ -558,9 +562,9 @@ function gridCaption(grid) {
   if (isLink(grid)) {
     const each = grid.componentPlus.map(([name, tb, rot]) => `${name}: tb = ${signed(tb)}, rot = ${signed(rot)}`);
     const linking = grid.linking.map(([a, b, number]) => `lk(${a}, ${b}) = ${signed(number)}`);
-    // A line does not break inside the numbers of one component
-    const line = (parts) => parts.map((part) => part.replaceAll(' ', '\u00a0')).join(' · ');
-    return [size, line(each), line(linking)].map((words) => element('span', {}, words));
+    // A line breaks between the numbers of two components, or of two pairs of them
+    const line = (parts) => element('span', {class: 'parts'}, ...parts.map((part) => element('span', {}, part)));
+    return [element('span', {}, size), line(each), line(linking)];
   }
   const pair = ([tb, rot], name) => `tb${name} = ${signed(tb)} · rot${name} = ${signed(rot)}`;
   if (!grid.minus) return [element('span', {}, `${size} · ${pair(grid.plus, '')}`)];
