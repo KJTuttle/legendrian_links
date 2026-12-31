@@ -234,6 +234,8 @@ let timer = null;        // of Play
 const isGrid = (picture) => picture.kind === 'grid';
 const isBraid = (picture) => picture.kind === 'braid';
 const isPlat = (picture) => picture.kind === 'plat';
+// Braids and grids of links have the name of a component for each strand or column. For a knot, a grid has none
+const isLink = (picture) => new Set(picture.components).size > 1;
 // Some grids are always drawn in one view, and the reader chooses that of the others
 const isDrawnAs = (view) => (picture) => isGrid(picture) && (picture.view || byId('view').value) === view;
 // An edge has the same key in all grids. The key of a strand has the picture, and that of a crossing has the section
@@ -268,16 +270,21 @@ const countSteps = () => items.filter((item) => item.number).length;
 
 // ---- grids: points are [column, row], both from 0, the columns from the left and the rows from the top ----
 
+// The component of the edges in a column, counted from 0, or null for a knot
+const componentAt = (grid, c) => (isLink(grid) ? grid.components[c] : null);
+const ofComponent = (grid, c) => (isLink(grid) ? `, of component ${grid.names[c]}` : '');
+
 const BEND = 0.4;    // where a smoothed corner starts, in cells
 const GAP = 0.2;     // half the gap of a horizontal edge at a crossing, in cells
 
 function gridEdges(grid) {
   const n = grid.X.length;
-  const edge = (kind, name, start, end, cuts, label, pieces = null) => (
-    {kind, key: `${kind} ${name}`, start, end, cuts, label, pieces, marked: grid.marked[kind].includes(name)});
+  const edge = (kind, name, start, end, cuts, label, component, pieces = null) => (
+    {kind, key: `${kind} ${name}`, start, end, cuts, label, component, pieces, marked: grid.marked[kind].includes(name)});
   const vertical = grid.columns.map((name, c) => edge(
     'column', name, [c, n - grid.X[c]], [c, n - grid.O[c]], [],
-    `Vertical edge in column ${c + 1}, from the X in row ${grid.X[c]} to the O in row ${grid.O[c]}`));
+    `Vertical edge in column ${c + 1}, from the X in row ${grid.X[c]} to the O in row ${grid.O[c]}${ofComponent(grid, c)}`,
+    componentAt(grid, c)));
   const horizontal = grid.rows.map((name, r) => {
     const x = grid.X.indexOf(r + 1);
     const o = grid.O.indexOf(r + 1);
@@ -285,10 +292,11 @@ function gridEdges(grid) {
     if (grid.splitRows && grid.splitRows.includes(r + 1)) {
       return edge('row', name, [o, n - r - 1], [x, n - r - 1], [],
                   `Row ${r + 1} in two pieces: from the O in column ${o + 1} to the right edge, and from the left edge to the X `
-                  + `in column ${x + 1}`, splitPieces(n, n - r - 1, o, x, columns));
+                  + `in column ${x + 1}`, null, splitPieces(n, n - r - 1, o, x, columns));
     }
     return edge('row', name, [o, n - r - 1], [x, n - r - 1], columns.map((column) => Math.abs(column - o)),
-                `Horizontal edge in row ${r + 1}, from the O in column ${o + 1} to the X in column ${x + 1}`);
+                `Horizontal edge in row ${r + 1}, from the O in column ${o + 1} to the X in column ${x + 1}${ofComponent(grid, x)}`,
+                componentAt(grid, x));
   });
   return [...horizontal, ...vertical];
 }
@@ -372,7 +380,7 @@ function edgeStrands(edges, place, corners) {
   return edges.map((edge) => {
     const pieces = edge.pieces || [edge];
     return strand({
-      key: edge.key, label: edge.label, marked: edge.marked,
+      key: edge.key, label: edge.label, marked: edge.marked, colour: byId('colours').checked ? edge.component : null,
       line: pieces.map((piece) => edgePath(piece, piece.cuts, corners, place)).join(''),
       whole: pieces.map((piece) => edgePath(piece, [], corners, place)).join(''),
       more: byId('arrows').checked ? pieces.map((piece) => edgeArrow(piece, place)) : [],
@@ -395,7 +403,33 @@ function drawFront(grid, scale, section) {
   // The next crossing above is 22 away, so a number is closer to its own one
   const {behind, above} = crossingNumbers(numbered(grid, place), section, [0, -9 * scale]);
   return frame(2 * n * x, (Math.max(...heights) - highest + 2) * y, `Legendrian front of the grid of size ${n}`, behind,
-               strands, above);
+               strands, [...above, ...frontLetters(grid, place)]);
+}
+
+// The letter of a component of a link
+function componentLetter(name, x, y, anchor) {
+  return text(name, x, y, {class: 'component', 'text-anchor': anchor, style: 'fill: var(--ink); font-size: 12px; font-weight: 700'});
+}
+
+// For a link, the letter of each component on the front, at the left cusp of the component that is furthest to the left
+function frontLetters(grid, place) {
+  if (!isLink(grid)) return [];
+  const n = grid.X.length;
+  const corners = grid.X.flatMap((x, c) => [x, grid.O[c]].map((row) => ({name: grid.names[c], at: place([c, n - row])})));
+  return [...new Set(grid.names)].sort().map((name) => {
+    const [x, y] = corners.filter((corner) => corner.name === name).map(({at}) => at).sort(([a], [b]) => a - b)[0];
+    return componentLetter(name, x - 4, y + 4, 'end');
+  });
+}
+
+// For a link, the letter of the component of each column above it, and of each row to the right of it
+function gridLetters(grid, cell, left, top) {
+  if (!isLink(grid)) return [];
+  const n = grid.X.length;
+  return grid.names.flatMap((name, c) => [
+    componentLetter(name, left + (c + 0.5) * cell, top - 5, 'middle'),
+    componentLetter(name, left + n * cell + 5, top + (n - grid.X[c] + 0.5) * cell + 4, 'start'),
+  ]);
 }
 
 function gridSigns(grid, place, scale) {
@@ -429,14 +463,16 @@ function drawGrid(grid, scale, section) {
   const n = grid.X.length;
   const cell = 26 * scale;
   const numbers = byId('numbers').checked;
-  const [left, top, below] = [numbers ? 24 : 4, 4, numbers ? 20 : 4];
+  // The letters of the components of a link need more space above and to the right
+  const [left, top, below, right] = [numbers ? 24 : 4, isLink(grid) ? 18 : 4, numbers ? 20 : 4, isLink(grid) ? 18 : 4];
   const place = ([column, row]) => [left + (column + 0.5) * cell, top + (row + 0.5) * cell];
   const lines = Array.from({length: n + 1}, (_, i) => (
     `M${left + i * cell} ${top}v${n * cell}M${left} ${top + i * cell}h${n * cell}`)).join('');
   const behind = [...gridBands(grid, cell, left, top), drawing('path', {class: 'cells', d: lines})];
   if (numbers) behind.push(...gridNumbers(n, cell, left, top));
+  behind.push(...gridLetters(grid, cell, left, top));
   const crossings = crossingNumbers(numbered(grid, place), section, [0.42 * cell, -0.3 * cell]);
-  return frame(left + n * cell + 4, top + n * cell + below, `Grid of size ${n}`, [...behind, ...crossings.behind],
+  return frame(left + n * cell + right, top + n * cell + below, `Grid of size ${n}`, [...behind, ...crossings.behind],
                edgeStrands(gridEdges(grid), place, null), [...gridSigns(grid, place, scale), ...crossings.above]);
 }
 
@@ -444,8 +480,6 @@ function drawGrid(grid, scale, section) {
 // ---- braids and plats: drawn from left to right, with place 1 at the top ----
 
 @@CROSSINGS@@
-
-const isLink = (braid) => new Set(braid.components).size > 1;
 
 // The name of a strand at both ends of the picture: its place at the left edge, after the letter of its component
 function strandName(braid, number) {
@@ -521,6 +555,13 @@ function gridCaption(grid) {
   const size = `Size ${grid.X.length} · ${counted(grid.crossings.length, 'crossing')}`;
   // tb and rot are those of the front, and split rows belong to the braid
   if (grid.splitRows) return [element('span', {}, `${size} · ${counted(grid.splitRows.length, 'split row')}`)];
+  if (isLink(grid)) {
+    const each = grid.componentPlus.map(([name, tb, rot]) => `${name}: tb = ${signed(tb)}, rot = ${signed(rot)}`);
+    const linking = grid.linking.map(([a, b, number]) => `lk(${a}, ${b}) = ${signed(number)}`);
+    // A line does not break inside the numbers of one component
+    const line = (parts) => parts.map((part) => part.replaceAll(' ', '\u00a0')).join(' · ');
+    return [size, line(each), line(linking)].map((words) => element('span', {}, words));
+  }
   const pair = ([tb, rot], name) => `tb${name} = ${signed(tb)} · rot${name} = ${signed(rot)}`;
   if (!grid.minus) return [element('span', {}, `${size} · ${pair(grid.plus, '')}`)];
   return [size, pair(grid.plus, '(L+)'), pair(grid.minus, '(L−)')].map((line) => element('span', {}, line));
@@ -663,6 +704,7 @@ function braidHint(braid) {
 function hintText(pictures) {
   const braid = pictures.find(isBraid);
   const hasGrid = pictures.some(isGrid);
+  const hasLinkGrid = pictures.some((picture) => isGrid(picture) && isLink(picture));
   const hasStrands = Boolean(braid) || pictures.some(isPlat);
   const hasNumbers = pictures.some((picture) => picture.numbers?.length || picture.places?.length);
   const sentences = [
@@ -670,6 +712,7 @@ function hintText(pictures) {
     [pictures.some(isDrawnAs('front')), 'In the front, the strand with the smaller slope passes over the other one.'],
     [pictures.some(isDrawnAs('grid')),
      'Vertical edges run from X to O and pass over the horizontal ones, which run from O to X.'],
+    [hasLinkGrid, 'The letters name the components. A component keeps its letter and its colour through all steps.'],
     [hasGrid, 'Click on an edge to follow it through all steps.'],
     [pictures.some((picture) => picture.splitRows?.length), 'The two pieces of a split row belong to one edge.'],
     [braid, braid && braidHint(braid)],
@@ -693,15 +736,16 @@ function showHint(shown) {
 function showSettings() {
   const hasSteps = countSteps() > 0;
   const braid = PICTURES.find(isBraid);
+  const link = PICTURES.find(isLink);
   byId('controls').hidden = !hasSteps;
   byId('layout-setting').hidden = !hasSteps;
   byId('view-setting').hidden = !PICTURES.some((picture) => isGrid(picture) && !picture.view);
   byId('numbers-setting').hidden = !PICTURES.some(isDrawnAs('grid'));
   byId('arrows-setting').hidden = !PICTURES.some(isGrid);
   byId('goal-setting').hidden = !DATA.sections.some((section) => section.goal);
-  byId('colours-setting').hidden = !braid;
+  byId('colours-setting').hidden = !braid && !link;
   byId('detail-setting').hidden = !DATA.sections.some((section) => section.main.length);
-  byId('colours-label').textContent = braid && isLink(braid) ? 'A colour for each component' : 'A colour for each strand';
+  byId('colours-label').textContent = link ? 'A colour for each component' : 'A colour for each strand';
 }
 
 function showAll() {

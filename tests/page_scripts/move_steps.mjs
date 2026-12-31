@@ -9,6 +9,7 @@ const allPictures = data.sections.flatMap(({pictures, steps, main}) => [
 const isGrid = ({kind}) => kind === 'grid';
 const isBraid = ({kind}) => kind === 'braid';
 const isPlat = ({kind}) => kind === 'plat';
+const isLink = ({components}) => new Set(components).size > 1;
 // The view that a grid is drawn in, if this one is chosen for the grids that have no view of their own
 const viewOf = (picture, chosen) => picture.view ?? chosen;
 
@@ -151,10 +152,60 @@ function checkCorners(strands, {X, O, columns, rows}, c, place, front) {
   }
 }
 
+// The edges of a link have the colours of their components, and the letters are beside the right columns and rows. In the
+// front, the letter of a component is at one of its corners. A knot has neither
+function checkComponents(svg, picture, place, front) {
+  const letters = svg.querySelectorAll('.component').map(({textContent, attributes: {x, y}}) => [textContent, Number(x), Number(y)]);
+  const strands = Object.fromEntries(drawnStrands(svg).map((strand) => [strand.key, strand.group]));
+  const {X, columns, rows, components, names} = picture;
+  if (!isLink(picture)) {
+    assert.deepEqual([letters, Object.values(strands).filter((group) => group.attributes.style)], [[], []]);
+    return;
+  }
+  const colours = byId('colours').checked;
+  X.forEach((x, c) => {
+    for (const key of [`column ${columns[c]}`, `row ${rows[x - 1]}`]) {
+      assert.equal(strands[key].attributes.style, colours ? `--colour: var(--c${components[c]})` : undefined);
+      assert(strands[key].attributes['aria-label'].endsWith(`, of component ${names[c]}`));
+    }
+  });
+  if (front) {
+    assert.deepEqual(letters.map(([name]) => name), [...new Set(names)].sort());
+    for (const [name, x, y] of letters) {
+      const near = picture.X.some((_, c) => names[c] === name && [picture.X[c], picture.O[c]].some((row) => {
+        const [cornerX, cornerY] = place(c + 1, row);
+        return Math.hypot(cornerX - 4 - x, cornerY + 4 - y) < 0.1;
+      }));
+      assert(near, `the letter ${name} is at no corner of its component`);
+    }
+    return;
+  }
+  const {length: n} = X;
+  const above = names.map((name, c) => [name, place(c + 1, n)[0]]);
+  assert.deepEqual(letters.filter(([, , y]) => y === 13).map(([name, x]) => [name, x]), above);
+  const right = letters.filter(([, , y]) => y !== 13);
+  assert.equal(right.length, n);
+  for (const [name, , y] of right) assert(names.some((other, c) => other === name && Math.abs(place(c + 1, X[c])[1] + 4 - y) < 0.1));
+}
+
+// The numbers below each grid of a link are those of its data, one line for tb and rot and one for the linking numbers
+function checkCaptions(pictures) {
+  const captions = byId('stage').querySelectorAll('.pictures').flatMap((part) => part.querySelectorAll('figcaption'));
+  const signed = (number) => String(number).replace('-', '\u2212');
+  pictures.forEach((picture, i) => {
+    if (!isGrid(picture) || !isLink(picture)) return;
+    const lines = captions[i].querySelectorAll('span').map((span) => span.textContent.replaceAll('\u00a0', ' '));
+    assert.equal(lines[1], picture.componentPlus.map(([name, tb, rot]) => `${name}: tb = ${signed(tb)}, rot = ${signed(rot)}`).join(' · '));
+    assert.equal(lines[2], picture.linking.map(([a, b, number]) => `lk(${a}, ${b}) = ${signed(number)}`).join(' · '));
+  });
+}
+
 // Pictures are drawn at full size, but smaller in the plan and for the goal beside the text
 const SMALL = {goal: 0.5, plan: 0.62};
 
-const gridPlace = (n, part = 1) => (c, r) => [24 + 26 * part * (c - 0.5), 4 + 26 * part * (n - r + 0.5)];
+// Above the grid of a link there is space for the letters
+const gridPlace = (picture, part = 1) => (c, r) => (
+  [24 + 26 * part * (c - 0.5), (isLink(picture) ? 18 : 4) + 26 * part * (picture.X.length - r + 0.5)]);
 
 // x = column + row and z = column - row, with rows from the top. On the page z goes up, from the top of the picture
 function frontPlace({X, O}) {
@@ -182,10 +233,11 @@ function checkPlan({index, pictures}) {
   assert.deepEqual(words.map(([name, , ...rest]) => [name, ...rest]), [wantedWords[0], wantedWords[2], wantedWords[1]]);
 }
 
-function checkSmallGrid(svg, {X, O, columns}, part) {
+function checkSmallGrid(svg, picture, part) {
+  const {X, O, columns} = picture;
   const strands = Object.fromEntries(drawnStrands(svg).map((strand) => [strand.key, strand]));
   assert.equal(Object.keys(strands).length, 2 * X.length);
-  const place = gridPlace(X.length, part);
+  const place = gridPlace(picture, part);
   X.forEach((x, c) => {
     const {whole} = strands[`column ${columns[c]}`];
     for (const [end, row] of [[whole[0][0], x], [whole.at(-1)[1], O[c]]]) {
@@ -211,12 +263,13 @@ function checkPictures(pictures, chosen) {
     if (isBraid(picture)) return checkBraid(drawn[i], picture);
     if (isPlat(picture)) return checkPlat(drawn[i], picture);
     const front = viewOf(picture, chosen) === 'front';
-    const place = front ? frontPlace(picture) : gridPlace(picture.X.length);
+    const place = front ? frontPlace(picture) : gridPlace(picture);
     if (picture.splitRows) {
       // The braid beside it has as many crossings
       return assert.equal(checkSplitGrid(drawn[i], picture, place), pictures[i + 1].word.length);
     }
     checkGrid(drawn[i], picture, place, front);
+    checkComponents(drawn[i], picture, place, front);
     return checkNumbers(drawn[i], (picture.numbers ?? []).map(([c, r]) => place(c, r)));
   });
 }
@@ -253,7 +306,10 @@ function checkSteps(main) {
     checkGoal(item);
     checkHint(item.pictures, 'grid');
     if (data.sections[item.index].routes.length) checkPlan(item);
-    else checkPictures(item.pictures, 'grid');
+    else {
+      checkPictures(item.pictures, 'grid');
+      checkCaptions(item.pictures);
+    }
     if (i === items.length - 1) assert.equal(byId('next').attributes['aria-disabled'], 'true');
     byId('next').fire('click');
   });
@@ -329,11 +385,12 @@ function checkCrossings() {
 function checkHint(pictures, chosen) {
   const hint = byId('hint').textContent;
   const braids = pictures.filter(isBraid);
-  const isLink = braids.length > 0 && new Set(braids[0].components).size > 1;
+  const isBraidOfLink = braids.length > 0 && isLink(braids[0]);
   const hasView = (view) => pictures.some((picture) => isGrid(picture) && viewOf(picture, chosen) === view);
   for (const [sentence, isShown] of [
-    ['so a strand can change its colour after a slide or a turn', braids.length > 0 && !isLink],
-    ['a component keeps its letter and its colour', isLink],
+    ['so a strand can change its colour after a slide or a turn', braids.length > 0 && !isBraidOfLink],
+    ['but a component keeps its letter and its colour.', isBraidOfLink],
+    ['A component keeps its letter and its colour through all steps', pictures.some((picture) => isGrid(picture) && isLink(picture))],
     ['In the plat, the strand that goes down to the right passes over', pictures.some(isPlat)],
     ['In the front, the strand with the smaller slope passes over', hasView('front')],
     ['Vertical edges run from X to O', hasView('grid')],
@@ -348,7 +405,9 @@ function checkSettings(hasSteps) {
   const shown = (id) => !byId(id).hidden;
   const hasGrid = allPictures.some(isGrid);
   assert.deepEqual(['view', 'numbers', 'arrows', 'colours'].map((name) => shown(`${name}-setting`)), [
-    allPictures.some((picture) => isGrid(picture) && !picture.view), hasGrid, hasGrid, allPictures.some(isBraid)]);
+    allPictures.some((picture) => isGrid(picture) && !picture.view), hasGrid, hasGrid,
+    allPictures.some((picture) => isBraid(picture) || isLink(picture))]);
+  assert.equal(byId('colours-label').textContent, allPictures.some(isLink) ? 'A colour for each component' : 'A colour for each strand');
   assert.equal(shown('goal-setting'), data.sections.some(({steps}) => steps.length && isGrid(steps[0].before)));
   assert.equal(shown('detail-setting'), data.sections.some((section) => section.main.length > 0));
   assert.equal(shown('layout-setting'), hasSteps);
@@ -381,6 +440,9 @@ if (allPictures.some(isGrid)) {
   const items = wanted(false).filter((item) => !data.sections[item.index].routes.length);
   checkPictures(items.flatMap((item) => item.pictures), 'front');
   checkHint(wanted(false).flatMap((item) => item.pictures), 'front');
+  set('colours', false);
+  checkPictures(items.flatMap((item) => item.pictures), 'front');
+  set('colours', true);
   // With all steps on the page, the goal comes once in each section
   assert.equal(drawingsIn('.goal').length, data.sections.filter((section) => section.goal).length);
 }

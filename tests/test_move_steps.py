@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from functools import partial
+from functools import cache, partial
 from itertools import pairwise, product
 from pathlib import Path
 from unittest import mock
@@ -44,7 +44,14 @@ from legendrian_links.grid_moves import (
     normal_form,
     stabilize,
 )
-from legendrian_links.knot_diagrams import knot_grid
+from legendrian_links.knot_diagrams import knot_grid, link_grid
+from legendrian_links.link_equivalence import (
+    LinkComparison,
+    LinkReason,
+    _components,
+    _fitting_orders,
+    compare_legendrian_links,
+)
 from legendrian_links.move_steps import (
     BraidPicture,
     BraidStabilization,
@@ -62,6 +69,7 @@ from legendrian_links.move_steps import (
     Stabilization,
     StabilizationRemoved,
     Turn,
+    component_order,
     describe_stabilization,
     describe_steps,
     save_stabilization,
@@ -228,7 +236,8 @@ class GridChecks(unittest.TestCase):
                 else:
                     self.assertIsInstance(step.move, Stabilization)
                     self.check_stabilization(step, section.link_type)
-                kept = 'classical' if section.link_type == 'I' else 'classical_minus'
+                kept = ('component_numbers' if step.before.components else
+                        'classical' if section.link_type == 'I' else 'classical_minus')
                 self.assertEqual(getattr(step.before, kept), getattr(step.after, kept))
         for one, other in pairwise(section.steps):
             self.assertEqual(without_marks(one.after), without_marks(other.before))
@@ -854,6 +863,401 @@ class TestLinkSteps(BraidChecks):
         self.assertEqual([section.name for section in sections[1:]], ['Conjugation', 'Conjugation', 'Another word'])
 
 
+class ReadPage(PageReader):
+    """The page that save_steps writes, with its data."""
+
+    def __init__(self, path):
+        self.source = Path(path).read_text(encoding='utf-8')
+        super().__init__(self.source)
+        self.data = json.loads(self.scripts[0])
+
+    def tags(self):
+        return [element['tag'] for element in self.elements]
+
+
+def picture_from(data):
+    """The picture that the data of the page describes."""
+    if data['kind'] == 'plat':
+        return PlatPicture(data['strands'], tuple(data['places']))
+    if data['kind'] == 'grid':
+        parts = data['X'], data['O'], data['columns'], data['rows'], data['marked']['column'], data['marked']['row']
+        grid = GridPicture(*map(tuple, parts), components=tuple(data.get('components', ())))
+        if 'view' not in data:
+            return grid
+        return ShownGrid(grid, data['view'], tuple(map(tuple, data['numbers'])), data['splitRows'] is not None)
+    return BraidPicture(data['strands'], tuple(data['word']), tuple(data['components']),
+                        tuple(Mark(mark['label'], tuple(mark['places'])) for mark in data['marks']))
+
+
+class PageChecks(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'steps.html'
+
+    def check_data(self, page, sections):
+        """The data in the page gives the sections back, and the numbers under the pictures are right."""
+        for data, section in zip(page.data['sections'], sections, strict=True):
+            self.assertEqual((data['name'], tuple(data['text'])), (section.name, section.text))
+            self.assertEqual([(picture['label'], picture_from(picture['picture'])) for picture in data['pictures']],
+                             list(section.pictures))
+            shown = [picture['picture'] for picture in data['pictures']]
+            goal = data['goal'] and (data['goal']['label'], picture_from(data['goal']['picture']))
+            self.assertEqual((goal, tuple(map(tuple, data['routes']))), (section.goal, section.routes))
+            if data['goal']:
+                shown.append(data['goal']['picture'])
+            for kind in ('steps', 'main'):
+                for step_data, step in zip(data[kind], getattr(section, kind), strict=True):
+                    self.assertEqual((step_data['title'], tuple(step_data['text']), step_data['warning']),
+                                     (step.title, step.text, step.warning))
+                    self.assertEqual([picture_from(step_data[side]) for side in ('before', 'after')],
+                                     [step.before, step.after])
+                    shown += step_data['before'], step_data['after']
+            for picture in shown:
+                self.check_numbers(picture, section.link_type)
+
+    def check_numbers(self, data, link_type):
+        if data['kind'] == 'plat':
+            self.assertEqual(list(map(tuple, data['crossings'])), list(picture_from(data).crossings))
+        elif data.get('splitRows') is not None:
+            X, O = data['X'], data['O']
+            self.assertEqual(data['splitRows'], [r for r in range(1, len(X) + 1) if X.index(r) < O.index(r)])
+            columns = [column for column, _ in data['crossings']]
+            self.assertEqual([columns.count(c) for c in range(1, len(X) + 1)], list(map(len, present_letters(X, O))))
+        elif data['kind'] == 'grid':
+            X, O = data['X'], data['O']
+            grid = GridDiagram.from_xo(X, O)
+            if 'components' in data:
+                self.check_component_numbers(data)
+            else:
+                self.assertEqual(data['plus'], [grid.tb()[0], grid.rot()[0]])
+                mirror = GridDiagram.from_xo(X[::-1], O[::-1])
+                self.assertEqual(data['minus'], [mirror.tb()[0], mirror.rot()[0]] if link_type == 'II' else None)
+            # A column crosses a row if each has one end on each side of the other
+            self.assertEqual({tuple(crossing) for crossing in data['crossings']}, {
+                (c, r) for c, r in product(range(1, len(X) + 1), repeat=2)
+                if min(X[c - 1], O[c - 1]) < r < max(X[c - 1], O[c - 1])
+                and min(X.index(r), O.index(r)) + 1 < c < max(X.index(r), O.index(r)) + 1})
+        else:
+            braid = Braid(data['strands'], tuple(data['word']))
+            self.assertEqual((data['sl'], data['name']), (braid.self_linking, word_name(braid.word)))
+            self.assertEqual(sorted(data['componentSl'].values()), sorted(braid.self_linking_numbers))
+            self.assertEqual(data['names'], ['ABC'[name] for name in data['components']])
+
+    def check_component_numbers(self, data):
+        """The numbers of each component of a link, found by walking along it from each column."""
+        letters = dict(enumerate(data['names'], 1))
+        self.assertEqual([letters[c] for c in range(1, len(data['X']) + 1)],
+                         ['ABCDEF'[name] for name in data['components']])
+        self.assertEqual((data['plus'], data['minus']), (None, None))
+        tb_and_rot_of, linking = numbers_by_walking(data['X'], data['O'], letters)
+        self.assertEqual({letter: (tb, rot) for letter, tb, rot in data['componentPlus']}, tb_and_rot_of)
+        self.assertEqual({(a, b): number for a, b, number in data['linking']}, linking)
+
+    def run_script(self, page):
+        """Run the script of a page by Node on a stand-in for a browser. page_scripts/move_steps.mjs reads the drawn
+        paths and checks which strand has the gap at each crossing."""
+        script = Path(__file__).parent / 'page_scripts' / 'move_steps.mjs'
+        return subprocess.run([NODE, str(script)], capture_output=True, text=True, encoding='utf-8', timeout=60,
+                              input=json.dumps({'elements': page.elements, 'scripts': page.scripts}))
+
+def numbers_by_walking(X, O, letters):
+    """(tb, rot) of each component of the front of a grid, and the linking number of each two, by their letters.
+
+    letters has the letter of each column. This is a second method: the signs of the crossings come from the directions
+    of the two edges, and the cusps from the corners. The front is the grid turned by 45 degrees, so NW corners are left
+    cusps and SE corners are right cusps. The writhe of the front is the negative of that of the grid, whose vertical
+    edges pass over."""
+    n = len(X)
+    names = sorted(set(letters.values()))
+    crossings = dict.fromkeys(product(names, repeat=2), 0)
+    cusps = {name: {'down': 0, 'up': 0} for name in names}
+    for c in range(1, n + 1):
+        x, o = X[c - 1], O[c - 1]
+        up = 1 if o > x else -1
+        for r in range(min(x, o) + 1, max(x, o)):
+            start, end = O.index(r) + 1, X.index(r) + 1
+            if min(start, end) < c < max(start, end):
+                right = 1 if end > start else -1
+                # The strands in the front go right-down for a row to the right and right-up for a column that goes up
+                crossings[letters[c], letters[end]] += up * right
+        # A corner is a cusp if its row goes east and its column south, or west and north
+        for here, other, leaves in ((x, o, True), (o, x, False)):
+            row_end = (O if here == x else X).index(here) + 1
+            east, south = row_end > c, other < here
+            if east == south:
+                # The column leaves the X, and it enters the O. Down in the front is down or to the right in the grid
+                goes_down = south == leaves
+                cusps[letters[c]]['down' if goes_down else 'up'] += 1
+    tb_and_rot_of = {}
+    for name in names:
+        n_cusps = cusps[name]['down'] + cusps[name]['up']
+        tb_and_rot_of[name] = (-crossings[name, name] - n_cusps // 2, (cusps[name]['down'] - cusps[name]['up']) // 2)
+    return tb_and_rot_of, {(a, b): -(crossings[a, b] + crossings[b, a]) // 2 for a in names for b in names if a < b}
+
+
+def plat(n_strands, crossings, flips=None):
+    return ll.PlatDiagram(n_strands, crossings, orientation_flips=flips, lazy_disks=True)
+
+
+# Two plats of the same Legendrian link, max_stabilizations, and the component of the second link for each component of
+# the first one
+SAME_LINKS = {
+    'Hopf': (plat(4, [1, 1]), plat(6, [1, 0, 3, 2, 3, 2, 1], [True, False]), 0, (0, 1)),
+    'two unknots': (plat(6, [3, 3, 3]), plat(6, [1, 1, 1], [False, True]), 0, (1, 0)),
+    'by hand': (plat(6, [4, 2], [False, False, True]), plat(6, [2, 4], [False, True, False]), 0, (0, 2, 1)),
+    'three': (plat(6, [2, 4, 4]), plat(6, [0, 0, 4]), 0, (1, 2, 0)),
+    'stabilized': (plat(6, [1, 1, 1, 0]), plat(6, [0, 1, 2, 3, 0, 3, 1, 3]), 1, (0, 1)),
+}
+
+
+@cache
+def compared(name):
+    """The two plats with this name, and their comparison."""
+    first, second, further, _ = SAME_LINKS[name]
+    return first, second, compare_legendrian_links(first, second, max_stabilizations=further, max_grids=20_000)
+
+
+class TestLegendrianLinkSteps(PageChecks, GridChecks):
+
+    def check_link(self, first, second, comparison):
+        """The sections of a 'same', and the order of the components, found from the letters of the pictures."""
+        sections = describe_steps(first, second, comparison)
+        self.assertEqual([section.name for section in sections],
+                         ['The two grids', 'From the first grid to the second'][:len(sections)])
+        start, end = (picture for _, picture in sections[0].pictures)
+        self.assertEqual((start.grid, end.grid), (link_grid(first), link_grid(second)))
+        for section in sections[1:]:
+            self.check_section(section)
+            self.check_names(section)
+            self.check_ends(section, start.grid, end.grid)
+            self.assertEqual(without_marks(section.steps[0].before), start)
+            self.assertEqual(without_marks(section.steps[-1].after), end)
+            letters = {}
+            for step in section.steps:
+                for picture in (step.before, step.after):
+                    for name, letter in zip(picture.columns, picture.components, strict=True):
+                        self.assertEqual(letters.setdefault(name, letter), letter)    # an edge keeps its letter
+        # The components of the two given diagrams, by the letters: tb and rot of the plats themselves
+        order = component_order(first, second, comparison)
+        for diagram_, picture, number_of in ((first, start, range(len(order))), (second, end, order)):
+            numbers, linking = numbers_by_walking(*picture.grid, dict(enumerate(picture.components, 1)))
+            self.assertEqual(picture.component_numbers, (numbers, linking))
+            grid = diagram_.to_grid() if isinstance(diagram_, ll.PlatDiagram) else diagram_
+            for name, number in enumerate(number_of):
+                self.assertEqual({column for column, _ in grid.components[number]},
+                                 {column for column, other in enumerate(picture.components) if other == name})
+                self.assertEqual((grid.tb()[number], grid.rot()[number]), numbers[name])
+        self.assertIn(order, _fitting_orders(*(_components(
+            diagram_.to_grid() if isinstance(diagram_, ll.PlatDiagram) else diagram_) for diagram_ in (first, second))))
+        return sections, order
+
+    def test_known_links(self):
+        for name, (*_, order) in SAME_LINKS.items():
+            with self.subTest(name=name):
+                first, second, comparison = compared(name)
+                sections, found = self.check_link(first, second, comparison)
+                self.assertEqual(found, order)
+                self.assertTrue(sections[1].steps)
+                text = sections[0].text[-1]
+                self.assertTrue(text.startswith(f'The link has {len(order)} components. Each keeps its letter and its '
+                                                f'colour through all steps'))
+                self.assertTrue(text.endswith(', '.join(
+                    f"{'ABC'[k]} is number {k} of the first link and number {order[k]} of the second"
+                    for k in range(len(order))) + '.'))
+                self.assertIn('Both diagrams were given as plats. Each was turned into the grid shown here',
+                              sections[0].text[0])
+
+    def test_every_kind_of_move(self):
+        kinds = {type(step.move) for name in SAME_LINKS for step in describe_steps(*compared(name))[1].steps}
+        self.assertEqual(kinds, {Shift, Exchange, Stabilization})
+
+    def test_sentences(self):
+        """They speak of a link, name the component of a stabilization, and cite the paper about links."""
+        for name in SAME_LINKS:
+            for step in describe_steps(*compared(name))[1].steps:
+                self.assertTrue(step.text[-1].endswith(
+                    'the Legendrian link (Ng and Thurston, arXiv:0812.3665v2, Proposition 2'
+                    f"{' and Table 1' * isinstance(step.move, Stabilization)})."), step.text[-1])
+                self.assertNotIn('knot', ' '.join((step.title, *step.text)))
+                if isinstance(step.move, Stabilization):
+                    smaller = step.after if step.move.undone else step.before
+                    letter = 'ABC'[smaller.components[step.move.column - 1]]
+                    self.assertIn(f'It is made on component {letter} and keeps', step.text[-1])
+
+    def test_equal_grids(self):
+        first = plat(6, [2, 4, 4])
+        sections, order = self.check_link(first, first, compare_legendrian_links(first, first, max_grids=3_000))
+        self.assertEqual((len(sections), order), (1, (0, 1, 2)))
+        self.assertEqual(sections[0].text[-1], 'The two grids are the same, so there is no move to show.')
+
+    def test_grids_as_diagrams(self):
+        """The numbers are those of grid.components, also if they are not in the order of the first columns."""
+        first, second = (SAME_LINKS['three'][k].to_grid() for k in (0, 1))
+        turned = GridDiagram(second.components[::-1])
+        for goal, order in ((second, (1, 2, 0)), (turned, (1, 0, 2))):
+            _, found = self.check_link(first, goal, compare_legendrian_links(
+                first, goal, max_stabilizations=0, max_grids=20_000))
+            self.assertEqual(found, order)
+
+    def test_random_links(self):
+        """The order from the letters against the orders in which tb, rot and lk of the plats agree. If only one of
+        these is left, it decides."""
+        rng, decided, seen = random.Random(10), 0, set()
+        while decided < 12:
+            n = rng.choice((4, 6))
+            crossings = [rng.randrange(n - 1) for _ in range(rng.randint(2, 7))]
+            first = plat(n, crossings, [rng.random() < 0.5 for _ in range(n // 2)])
+            if first.n_components not in (2, 3):
+                continue
+            # The grid of the plat after some moves, with the components in another order
+            grid = link_grid(first)
+            for k in range(12):
+                if k < 2:
+                    grid = stabilize(*grid, rng.randint(1, len(grid[0])), rng.choice(('NE', 'SW')))
+                else:
+                    grid = rng.choice(exchange_moves(*grid) or [grid])
+            second = diagram(grid)
+            second = GridDiagram(rng.sample(second.components, len(second.components)))
+            comparison = compare_legendrian_links(first, second, max_stabilizations=0, max_grids=3_000)
+            if comparison.verdict != 'same':
+                continue
+            _, order = self.check_link(first, second, comparison)
+            orders = _fitting_orders(_components(first.to_grid()), _components(second))
+            if len(orders) == 1:
+                self.assertEqual([order], orders)
+                decided += 1
+                seen.add(order)
+        self.assertTrue(seen - {(0, 1), (1, 0)}, seen)    # also with three components
+        self.assertIn((1, 0), seen)
+
+    # --- What is noticed ---
+
+    def test_only_the_first_component_would_refuse_right_moves(self):
+        """tb and rot of the component in column 1 change with a shift."""
+        for name in ('two unknots', 'by hand'):
+            first, second, comparison = compared(name)
+            steps = move_steps._link_steps(first, second, comparison)
+            with self.assertRaisesRegex(RuntimeError, 'changes tb or rot'):
+                move_steps._check_grid_section(steps.section, steps.start, steps.end)
+
+    def test_exchanged_letters_are_noticed(self):
+        """The letters of two components exchanged at one step, also if tb, rot and lk cannot tell them apart."""
+        for name, (one, other) in (('Hopf', (0, 1)), ('three', (0, 1)), ('stabilized', (0, 1))):
+            first, second, comparison = compared(name)
+            section, start, end, _ = move_steps._link_steps(first, second, comparison)
+            exchange = {one: other, other: one}
+
+            def exchanged(picture, exchange=exchange):
+                return replace(picture, components=tuple(exchange.get(name, name) for name in picture.components))
+
+            for k, step in enumerate(section.steps):
+                steps = [*section.steps[:k], replace(step, after=exchanged(step.after)),
+                         *(replace(later, before=exchanged(later.before), after=exchanged(later.after))
+                           for later in section.steps[k + 1:])]
+                with self.subTest(name=name, step=k), self.assertRaisesRegex(RuntimeError, 'is wrong'):
+                    move_steps._check_link_section(replace(section, steps=tuple(steps)), start, exchanged(end),
+                                                   first.to_grid())
+
+    def test_wrong_letters_at_the_start_are_noticed(self):
+        for name in ('Hopf', 'by hand', 'three'):
+            first, second, comparison = compared(name)
+            right = move_steps._column_components
+            grid = first.to_grid()
+            for names in ({0: 1, 1: 0}, {0: 0, 1: 0}):
+                wrong = tuple(names.get(k, k) for k in right(grid))
+                with (self.subTest(name=name, names=names), self.assertRaises(RuntimeError), mock.patch.object(
+                        move_steps, '_column_components', side_effect=[wrong, *[right(second.to_grid())] * 3])):
+                    describe_steps(first, second, comparison)
+
+    def test_other_numbers_at_the_start_are_noticed(self):
+        """The letters are on the right columns, but the grid has another tb, rot or lk than it tells."""
+        first, second, comparison = compared('three')
+        section, start, end, _ = move_steps._link_steps(first, second, comparison)
+        for name, value in (('tb', [-1, -2, -4]), ('rot', [0, 1, 0]), ('linking_number', 1)):
+            grid = first.to_grid()
+            with (self.subTest(name=name), mock.patch.object(grid, name, return_value=value),
+                  self.assertRaisesRegex(RuntimeError, 'the first link has the numbers')):
+                move_steps._check_link_section(section, start, end, grid)
+
+    def test_a_stabilization_on_another_component_is_noticed(self):
+        """The new column with the letter of another component, in all later pictures."""
+        first, second, comparison = compared('stabilized')
+        section, start, end, _ = move_steps._link_steps(first, second, comparison)
+        k, step = next((k, step) for k, step in enumerate(section.steps)
+                       if isinstance(step.move, Stabilization) and not step.move.undone)
+        new, = set(step.after.columns) - set(step.before.columns)
+
+        def changed(picture):
+            return replace(picture, components=tuple(
+                1 - letter if name == new else letter
+                for name, letter in zip(picture.columns, picture.components, strict=True)))
+
+        steps = [*section.steps[:k], replace(step, after=changed(step.after)),
+                 *(replace(later, before=changed(later.before), after=changed(later.after))
+                   for later in section.steps[k + 1:])]
+        with self.assertRaisesRegex(RuntimeError, 'is wrong'):
+            move_steps._check_link_section(replace(section, steps=tuple(steps)), start, end, first.to_grid())
+
+    def test_an_order_that_does_not_fit_is_an_error(self):
+        first, second, comparison = compared('three')
+        right = move_steps._order_of_names
+        for order in ((0, 1, 2), (2, 0, 1)):
+            with (mock.patch.object(move_steps, '_order_of_names', side_effect=lambda *_, order=order: order),
+                  self.assertRaisesRegex(RuntimeError, 'does not agree in the order')):
+                component_order(first, second, comparison)
+        self.assertEqual(right(*[describe_steps(first, second, comparison)[1].goal[1], second.to_grid()]), (1, 2, 0))
+
+    def test_refused(self):
+        first, second, comparison = compared('three')
+        hopf, other, another = compared('Hopf')
+        for pair, answer in (((first, second), another), ((hopf, other), comparison), ((second, first), comparison),
+                             ((first, first), comparison), ((first, second), replace(comparison, chain=None))):
+            for function in (describe_steps, component_order, steps_page):
+                with self.assertRaisesRegex(ValueError, 'does not belong to the two diagrams'):
+                    function(*pair, answer)
+        for wrong in (LinkComparison('undecided', LinkReason.NO_CHAIN, ((0, 1, 2),)),
+                      LinkComparison('different', LinkReason.JONES_POLYNOMIALS),
+                      replace(comparison, verdict='undecided', reason=LinkReason.LIMIT_REACHED)):
+            for function in (describe_steps, component_order, steps_page):
+                with self.assertRaisesRegex(ValueError, 'There are no moves to show'):
+                    function(first, second, wrong)
+        with self.assertRaisesRegex(TypeError, 'not by braids'):
+            describe_steps(Braid(2, (1, 1)), Braid(2, (1, 1)), comparison)
+
+    # --- The page ---
+
+    def test_page(self):
+        for name in SAME_LINKS:
+            first, second, comparison = compared(name)
+            with self.subTest(name=name):
+                page = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True))
+                self.check_data(page, describe_steps(first, second, comparison))
+                self.assertEqual(page.data['title'], 'Two grids of the same Legendrian link')
+                self.assertTrue(page.data['answer'].startswith(
+                    "The answer is 'same': the two grids give the same oriented Legendrian link."))
+
+    def test_data_of_other_pages(self):
+        """Only the grids of links have letters. The other pages have the same data as without links."""
+        knots = ll.PlatDiagram(6, [3, 3, 3, 1], lazy_disks=True), ll.PlatDiagram(4, [1, 1, 1], lazy_disks=True)
+        for first, second, comparison in (
+                (*knots, compare_legendrian_knots(*knots)), (*FLYPE_PAIR, compare_transverse_knots(*FLYPE_PAIR))):
+            data = ReadPage(save_steps(self.path, first, second, comparison, overwrite=True)).data
+            for picture in (step[side] for section in data['sections'] for step in section['steps']
+                            for side in ('before', 'after')):
+                if picture['kind'] == 'grid':
+                    self.assertEqual(sorted(picture), ['O', 'X', 'columns', 'crossings', 'kind', 'marked', 'minus',
+                                                       'plus', 'rows'])
+
+    @unittest.skipUnless(NODE, "needs Node")
+    def test_script(self):
+        pages = [ReadPage(save_steps(self.path, *compared(name), overwrite=True)) for name in SAME_LINKS]
+        with ThreadPoolExecutor(3) as pool:
+            for done in pool.map(self.run_script, pages):
+                self.assertEqual(done.returncode, 0, done.stderr[-3000:])
+
+
 class TestCrossings(BraidChecks):
 
     def test_over_and_under(self):
@@ -1232,32 +1636,6 @@ class TestBeforeTheFirstMove(GridChecks):
             describe_steps(plat, plat, comparison)
 
 
-class ReadPage(PageReader):
-    """The page that save_steps writes, with its data."""
-
-    def __init__(self, path):
-        self.source = Path(path).read_text(encoding='utf-8')
-        super().__init__(self.source)
-        self.data = json.loads(self.scripts[0])
-
-    def tags(self):
-        return [element['tag'] for element in self.elements]
-
-
-def picture_from(data):
-    """The picture that the data of the page describes."""
-    if data['kind'] == 'plat':
-        return PlatPicture(data['strands'], tuple(data['places']))
-    if data['kind'] == 'grid':
-        parts = data['X'], data['O'], data['columns'], data['rows'], data['marked']['column'], data['marked']['row']
-        grid = GridPicture(*map(tuple, parts))
-        if 'view' not in data:
-            return grid
-        return ShownGrid(grid, data['view'], tuple(map(tuple, data['numbers'])), data['splitRows'] is not None)
-    return BraidPicture(data['strands'], tuple(data['word']), tuple(data['components']),
-                        tuple(Mark(mark['label'], tuple(mark['places'])) for mark in data['marks']))
-
-
 HASH_SCRIPT = """
 import sys
 from pathlib import Path
@@ -1272,66 +1650,6 @@ plats = [ll.PlatDiagram(4, [1, 2, 2, 0, 0, 1, 1], orientation_flips=[flip], lazy
 save_steps(folder / f'{sys.argv[2]}_plats.html', *plats, compare_legendrian_knots(*plats))
 """
 
-
-class PageChecks(unittest.TestCase):
-
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / 'steps.html'
-
-    def check_data(self, page, sections):
-        """The data in the page gives the sections back, and the numbers under the pictures are right."""
-        for data, section in zip(page.data['sections'], sections, strict=True):
-            self.assertEqual((data['name'], tuple(data['text'])), (section.name, section.text))
-            self.assertEqual([(picture['label'], picture_from(picture['picture'])) for picture in data['pictures']],
-                             list(section.pictures))
-            shown = [picture['picture'] for picture in data['pictures']]
-            goal = data['goal'] and (data['goal']['label'], picture_from(data['goal']['picture']))
-            self.assertEqual((goal, tuple(map(tuple, data['routes']))), (section.goal, section.routes))
-            if data['goal']:
-                shown.append(data['goal']['picture'])
-            for kind in ('steps', 'main'):
-                for step_data, step in zip(data[kind], getattr(section, kind), strict=True):
-                    self.assertEqual((step_data['title'], tuple(step_data['text']), step_data['warning']),
-                                     (step.title, step.text, step.warning))
-                    self.assertEqual([picture_from(step_data[side]) for side in ('before', 'after')],
-                                     [step.before, step.after])
-                    shown += step_data['before'], step_data['after']
-            for picture in shown:
-                self.check_numbers(picture, section.link_type)
-
-    def check_numbers(self, data, link_type):
-        if data['kind'] == 'plat':
-            self.assertEqual(list(map(tuple, data['crossings'])), list(picture_from(data).crossings))
-        elif data.get('splitRows') is not None:
-            X, O = data['X'], data['O']
-            self.assertEqual(data['splitRows'], [r for r in range(1, len(X) + 1) if X.index(r) < O.index(r)])
-            columns = [column for column, _ in data['crossings']]
-            self.assertEqual([columns.count(c) for c in range(1, len(X) + 1)], list(map(len, present_letters(X, O))))
-        elif data['kind'] == 'grid':
-            X, O = data['X'], data['O']
-            grid = GridDiagram.from_xo(X, O)
-            self.assertEqual(data['plus'], [grid.tb()[0], grid.rot()[0]])
-            mirror = GridDiagram.from_xo(X[::-1], O[::-1])
-            self.assertEqual(data['minus'], [mirror.tb()[0], mirror.rot()[0]] if link_type == 'II' else None)
-            # A column crosses a row if each has one end on each side of the other
-            self.assertEqual({tuple(crossing) for crossing in data['crossings']}, {
-                (c, r) for c, r in product(range(1, len(X) + 1), repeat=2)
-                if min(X[c - 1], O[c - 1]) < r < max(X[c - 1], O[c - 1])
-                and min(X.index(r), O.index(r)) + 1 < c < max(X.index(r), O.index(r)) + 1})
-        else:
-            braid = Braid(data['strands'], tuple(data['word']))
-            self.assertEqual((data['sl'], data['name']), (braid.self_linking, word_name(braid.word)))
-            self.assertEqual(sorted(data['componentSl'].values()), sorted(braid.self_linking_numbers))
-            self.assertEqual(data['names'], ['ABC'[name] for name in data['components']])
-
-    def run_script(self, page):
-        """Run the script of a page by Node on a stand-in for a browser. page_scripts/move_steps.mjs reads the drawn
-        paths and checks which strand has the gap at each crossing."""
-        script = Path(__file__).parent / 'page_scripts' / 'move_steps.mjs'
-        return subprocess.run([NODE, str(script)], capture_output=True, text=True, encoding='utf-8', timeout=60,
-                              input=json.dumps({'elements': page.elements, 'scripts': page.scripts}))
 
 class TestPage(PageChecks):
 

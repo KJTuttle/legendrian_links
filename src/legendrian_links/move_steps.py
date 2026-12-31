@@ -1,5 +1,5 @@
-"""The moves behind an answer of compare_legendrian_knots, compare_transverse_knots or compare_transverse_links, step by
-step, with a picture before and after each move.
+"""The moves behind an answer of compare_legendrian_knots, compare_legendrian_links, compare_transverse_knots or
+compare_transverse_links, step by step, with a picture before and after each move.
 
 describe_steps turns the certificate of an answer into sections of steps. It adds no mathematics: it checks the
 certificate, writes its moves out one at a time, and checks every step before it returns them. save_steps writes them as
@@ -21,6 +21,16 @@ each picture differs from the one before only by the move:
 
 A shift is a cyclic permutation of the columns and of the rows. It keeps the Legendrian knot (Ozsvath, Szabo and
 Thurston, arXiv:math/0611841, Lemma 4.3 and Proposition 4.4).
+
+Links of grids. The chain of compare_legendrian_links has moves of type I only, which keep the oriented Legendrian link
+(NT, Proposition 2 and Table 1, for links by p. 1). Each component has a letter, which belongs to its columns:
+
+- Component 0 of the first link is A, component 1 is B, and so on. These are the numbers of the given diagram, pd.knots
+  for a plat. GridDiagram.from_xo can give other ones, since it numbers the components by their first columns.
+- A shift and an exchange move carry the columns along with their letters. The new column of a stabilization has the
+  letter of its X, since the stabilization is made at an X of this component.
+- So the letters of the last grid tell which component of the second link each component of the first one goes to
+  (component_order). It has to be an order in which tb, rot and the linking numbers agree.
 
 Braids. The conventions, and the sources NT and BM2, are those of transverse.py. A picture is a word, drawn from left to
 right, whose closure is meant. A conjugating braid can have a hundred letters, and c^(-1) X c then explains nothing. So
@@ -58,7 +68,7 @@ from __future__ import annotations
 
 import os
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import combinations, groupby
@@ -92,7 +102,8 @@ from .grid_moves import (
     normal_form,
     stabilize,
 )
-from .knot_diagrams import knot_grid
+from .knot_diagrams import _oriented_grid, knot_grid
+from .link_equivalence import LinkComparison, Order, check_link_chain
 from .pages import DATA_FOLDER, SUPERSCRIPTS, check_title, filled_template, write_page
 from .plat_diagram import PlatDiagram
 from .transverse import (
@@ -121,6 +132,7 @@ MAX_PUSHOFF_GRIDS = 10_000    # max_grids of transverse_pushoff, for the smaller
 MAX_PICTURE_WORDS = 20_000    # the most cyclic words in the search for the single moves of one conjugation
 
 Diagram = Braid | GridDiagram | PlatDiagram
+AnyComparison = Comparison | LinkComparison | TransverseComparison | TransverseLinkComparison
 Names = tuple[int, ...]
 Line = Literal['column', 'row']
 LINES: tuple[Line, Line] = 'column', 'row'
@@ -131,13 +143,15 @@ LINES: tuple[Line, Line] = 'column', 'row'
 @dataclass(frozen=True)
 class GridPicture:
     """A grid as it is drawn, with a name for each column, from the left, and for each row, from the bottom. The marked
-    ones, given by their names, take part in the move."""
+    ones, given by their names, take part in the move. For a link, components has a name, 0, 1, ..., for the component
+    of each column from the left. A component keeps its name through all steps. For a knot it is empty."""
     X: tuple[int, ...]
     O: tuple[int, ...]
     columns: Names
     rows: Names
     marked_columns: Names = ()
     marked_rows: Names = ()
+    components: Names = ()
 
     @property
     def grid(self) -> XO:
@@ -157,8 +171,22 @@ class GridPicture:
 
     @cached_property
     def classical(self) -> tuple[int, int]:
-        """(tb, rot) of L+, the Legendrian knot of the front of the grid."""
+        """(tb, rot) of L+, the Legendrian knot of the front of the grid. For a link they are those of the component in
+        column 1 only, and a shift can put another one there: use component_numbers."""
         return _classical(*self.grid)
+
+    @cached_property
+    def component_numbers(self) -> tuple[dict[int, tuple[int, int]], dict[tuple[int, int], int]]:
+        """(tb, rot) of each component of L+, by its name, and the linking number of each two, by their names. Raises
+        RuntimeError if the names in components do not fit the components of the grid."""
+        diagram = GridDiagram.from_xo(list(self.X), list(self.O))
+        names = [{self.components[column] for column, _ in component} for component in diagram.components]
+        _require(all(len(name) == 1 for name in names) and len(set().union(*names)) == len(names),
+                 f"{self} has wrong names of components")
+        numbers = {name: number for number, (name,) in enumerate(names)}
+        tb, rot = diagram.tb(), diagram.rot()
+        return ({name: (tb[numbers[name]], rot[numbers[name]]) for name in sorted(numbers)},
+                {(a, b): diagram.linking_number(numbers[a], numbers[b]) for a, b in combinations(sorted(numbers), 2)})
 
     @cached_property
     def classical_minus(self) -> tuple[int, int]:
@@ -294,10 +322,10 @@ def _plain(picture: Picture) -> Picture:
     return replace(picture, marks=())
 
 
-def _drawn(grid: XO, first_name: int) -> GridPicture:
+def _drawn(grid: XO, first_name: int, components: Names = ()) -> GridPicture:
     """A grid with the names first_name, first_name + 1, ... for its columns, and the same for its rows."""
     names = tuple(range(first_name, first_name + len(grid.X)))
-    return GridPicture(*grid, names, names)
+    return GridPicture(*grid, names, names, components=components)
 
 
 # ---- moves ----
@@ -452,17 +480,17 @@ def _kept(link_type: LinkType) -> str:
     return 'the Legendrian knot' if link_type == 'I' else 'both L+ and L−'
 
 
-def _shift_text(move: Shift, reason: str, link_type: LinkType) -> tuple[str, tuple[str, ...]]:
+def _shift_text(move: Shift, reason: str, link_type: LinkType, is_link: bool = False) -> tuple[str, tuple[str, ...]]:
     parts = [f"{_counted(abs(number), noun)} from the {edges[number < 0]}" for number, noun, edges in (
         (move.columns, 'column', ('left edge to the right edge', 'right edge to the left edge')),
         (move.rows, 'row', ('bottom to the top', 'top to the bottom'))) if number]
+    kept = (f"the Legendrian link ({NG_THURSTON}, Proposition 2)" if is_link else
+            f"{_kept(link_type)} ({OSZT}, Lemma 4.3 and Proposition 4.4)")
     return 'Shift the grid around', (
-        f"Move {' and '.join(parts)}. {reason}",
-        f"Cyclic shifts of the columns and of the rows keep {_kept(link_type)} ({OSZT}, Lemma 4.3 and Proposition "
-        f"4.4).")
+        f"Move {' and '.join(parts)}. {reason}", f"Cyclic shifts of the columns and of the rows keep {kept}.")
 
 
-def _exchange_text(move: Exchange, link_type: LinkType) -> tuple[str, tuple[str, ...]]:
+def _exchange_text(move: Exchange, link_type: LinkType, is_link: bool = False) -> tuple[str, tuple[str, ...]]:
     line, other = move.line, 'row' if move.line == 'column' else 'column'
     first, second = f"{line} {move.first}", f"{line} {move.first + 1}"
     (a, b), (c, d) = move.ends
@@ -471,18 +499,25 @@ def _exchange_text(move: Exchange, link_type: LinkType) -> tuple[str, tuple[str,
            'above': f"The edge in {first} lies completely {above} the one in {second}",
            'inside': f"The edge in {first} fits between the ends of the one in {second}",
            'around': f"The edge in {second} fits between the ends of the one in {first}"}[move.position]
+    kept = (f"the Legendrian link ({NG_THURSTON}, Proposition 2)" if is_link else
+            f"{_kept(link_type)} ({DYNNIKOV_SHASTIN}, Definition 4.2 and Theorem 4.1)")
     return f"Exchange {line}s {move.first} and {move.first + 1}", (
         f"The two {'vertical' if line == 'column' else 'horizontal'} edges change places. The one in {first} runs "
         f"between {other}s {a} and {b}, and the one in {second} between {other}s {c} and {d}.",
         f"{how}, so the two can pass each other.",
-        f"An exchange move keeps {_kept(link_type)} ({DYNNIKOV_SHASTIN}, Definition 4.2 and Theorem 4.1).")
+        f"An exchange move keeps {kept}.")
 
 
-def _stabilization_text(move: Stabilization) -> tuple[str, tuple[str, ...]]:
+def _stabilization_text(move: Stabilization, component: str = '') -> tuple[str, tuple[str, ...]]:
+    """component is the letter of the component of the X, or empty for a knot."""
     c, r, corner, n = move.column, move.row, CORNER_NAMES[move.corner], move.size
-    kept = 'It keeps the Legendrian knot' if move.type == 'I' else 'It keeps L−, and it changes L+'
     square = f"where columns {c} and {c + 1} meet rows {r} and {r + 1}"
-    source = f"{kept} ({DYNNIKOV_SHASTIN}, Definition 4.3 and Theorem 4.1)."
+    if component:
+        source = (f"It is made on component {component} and keeps the Legendrian link ({NG_THURSTON}, Proposition 2 "
+                  f"and Table 1).")
+    else:
+        kept = 'It keeps the Legendrian knot' if move.type == 'I' else 'It keeps L−, and it changes L+'
+        source = f"{kept} ({DYNNIKOV_SHASTIN}, Definition 4.3 and Theorem 4.1)."
     if move.undone:
         return f"Undo a stabilization in columns {c} and {c + 1}", (
             f"The small square {square} has two X’s and one O, and its {corner} corner is empty. It shrinks to a "
@@ -501,7 +536,8 @@ def _shifted(picture: GridPicture, move: Shift) -> GridPicture:
     n = picture.size
     c, r = move.columns % n, move.rows % n
     X, O = (tuple((row - 1 - r) % n + 1 for row in (*rows[c:], *rows[:c])) for rows in picture.grid)
-    return GridPicture(X, O, picture.columns[c:] + picture.columns[:c], picture.rows[r:] + picture.rows[:r])
+    return GridPicture(X, O, picture.columns[c:] + picture.columns[:c], picture.rows[r:] + picture.rows[:r],
+                       components=picture.components[c:] + picture.components[:c])
 
 
 def _exchange_at(picture: GridPicture, line: Line, first: int) -> Exchange | None:
@@ -526,16 +562,22 @@ def _exchanged(picture: GridPicture, move: Exchange) -> GridPicture:
     """The picture after an exchange, without marks."""
     k = move.first
     if move.line == 'column':
-        return GridPicture(_swapped(picture.X, k), _swapped(picture.O, k), _swapped(picture.columns, k), picture.rows)
+        return GridPicture(_swapped(picture.X, k), _swapped(picture.O, k), _swapped(picture.columns, k), picture.rows,
+                           components=_swapped(picture.components, k) if picture.components else ())
     new_row = {k: k + 1, k + 1: k}
     X, O = (tuple(new_row.get(row, row) for row in rows) for rows in picture.grid)
-    return GridPicture(X, O, picture.columns, _swapped(picture.rows, k))
+    return GridPicture(X, O, picture.columns, _swapped(picture.rows, k), components=picture.components)
 
 
 def _new_places(move: Stabilization) -> tuple[int, int]:
     """The numbers of the new column and of the new row in the larger grid. They meet at the O of the small square,
     which is opposite the empty corner."""
     return move.column + (move.corner[1] == 'W'), move.row + (move.corner[0] == 'S')
+
+
+def _letter_at(picture: GridPicture, column: int) -> str:
+    """The letter of the component of a column, or an empty text for a knot."""
+    return component_name(picture.components[column - 1]) if picture.components else ''
 
 
 class _GridWalk:
@@ -559,7 +601,8 @@ class _GridWalk:
     def shift(self, move: Shift, reason: str) -> None:
         """Shift the grid, unless the shift changes nothing."""
         if move != Shift(0, 0):
-            self._add(move, _shift_text(move, reason, self.link_type), _shifted(self.here, move), ((), ()), ((), ()))
+            text = _shift_text(move, reason, self.link_type, bool(self.here.components))
+            self._add(move, text, _shifted(self.here, move), ((), ()), ((), ()))
 
     def shift_to(self, grid: XO, reason: str) -> None:
         """Shift the grid by as few columns and rows as possible to make it look like the given one."""
@@ -594,7 +637,8 @@ class _GridWalk:
             return False
         names = (self.here.columns if line == 'column' else self.here.rows)[first - 1:first + 1]
         marks = (names, ()) if line == 'column' else ((), names)
-        self._add(move, _exchange_text(move, self.link_type), _exchanged(self.here, move), marks, marks)
+        text = _exchange_text(move, self.link_type, bool(self.here.components))
+        self._add(move, text, _exchanged(self.here, move), marks, marks)
         return True
 
     def stabilize(self, column: int, corner: Corner) -> None:
@@ -602,12 +646,15 @@ class _GridWalk:
         here = self.here
         move = Stabilization(column, here.X[column - 1], corner, self.link_type, here.size)
         new_column, new_row = _new_places(move)
-        columns, rows = list(here.columns), list(here.rows)
+        columns, rows, components = list(here.columns), list(here.rows), list(here.components)
         columns.insert(new_column - 1, self.next_name)
         rows.insert(new_row - 1, self.next_name)
+        if components:
+            components.insert(new_column - 1, components[column - 1])
         self.next_name += 1
-        after = GridPicture(*stabilize(*here.grid, column, corner), tuple(columns), tuple(rows))
-        self._add(move, _stabilization_text(move), after, *_square_marks(here, after, move))
+        after = GridPicture(*stabilize(*here.grid, column, corner), tuple(columns), tuple(rows),
+                            components=tuple(components))
+        self._add(move, _stabilization_text(move, _letter_at(here, column)), after, *_square_marks(here, after, move))
 
     def destabilize(self, smaller: XO, column: int, corner: Corner) -> None:
         """Undo the stabilization of a smaller grid at the X in a column."""
@@ -616,8 +663,10 @@ class _GridWalk:
         move = Stabilization(column, smaller.X[column - 1], corner, self.link_type, len(smaller.X), undone=True)
         new_column, new_row = _new_places(move)
         after = GridPicture(*smaller, here.columns[:new_column - 1] + here.columns[new_column:],
-                            here.rows[:new_row - 1] + here.rows[new_row:])
-        self._add(move, _stabilization_text(move), after, *_square_marks(after, here, move)[::-1])
+                            here.rows[:new_row - 1] + here.rows[new_row:],
+                            components=here.components[:new_column - 1] + here.components[new_column:])
+        self._add(move, _stabilization_text(move, _letter_at(after, column)), after,
+                  *_square_marks(after, here, move)[::-1])
 
     def follow(self, link: Link) -> None:
         """Add the steps of a link of this type."""
@@ -1025,6 +1074,11 @@ def _edges(picture: GridPicture) -> dict[int, tuple[int, int]]:
             for name, x, o in zip(picture.columns, picture.X, picture.O, strict=True)}
 
 
+def _component_names(picture: GridPicture) -> dict[int, int]:
+    """For the name of each column, the name of its component. Empty for a knot. Exchanges and shifts keep this."""
+    return dict(zip(picture.columns, picture.components, strict=True)) if picture.components else {}
+
+
 def _is_swap(before: Names, after: Names) -> bool:
     """Whether the names differ by an exchange of two neighbours."""
     places = [k for k, (one, other) in enumerate(zip(before, after, strict=True)) if one != other]
@@ -1046,14 +1100,16 @@ def _ends_of(picture: GridPicture, line: Line, number: int) -> tuple[int, ...]:
 
 def _is_grid_step(move: GridMove | WordMove, before: GridPicture, after: GridPicture) -> bool:
     """Whether a step on grids is right, with all numbers of its move. This compares the edges by their names, and the
-    grids by grid_moves.py. It uses nothing of what made the step."""
+    grids by grid_moves.py. Each column of a link keeps its component. It uses nothing of what made the step."""
     match move:
         case Shift():
-            return (_edges(before) == _edges(after) and _is_rotation(before.columns, after.columns, move.columns)
+            return (_edges(before) == _edges(after) and _component_names(before) == _component_names(after)
+                    and _is_rotation(before.columns, after.columns, move.columns)
                     and _is_rotation(before.rows, after.rows, move.rows))
         case Exchange():
             changed, kept = (('columns', 'rows') if move.line == 'column' else ('rows', 'columns'))
             return (after.grid in exchange_moves(*before.grid) and _edges(before) == _edges(after)
+                    and _component_names(before) == _component_names(after)
                     and move.ends == tuple(_ends_of(before, move.line, move.first + k) for k in (0, 1))
                     and _is_swap(getattr(before, changed), getattr(after, changed))
                     and getattr(before, kept) == getattr(after, kept)
@@ -1073,7 +1129,12 @@ def _is_grid_step(move: GridMove | WordMove, before: GridPicture, after: GridPic
             edges = _edges(smaller)
             # The old column keeps its O and gets its X in the new row. The new column has its X in the old row
             edges.update({old_column: (row, edges[old_column][1]), column: (old_row, row)})
-            return (_edges(larger) == edges and tuple(c for c in larger.columns if c != column) == smaller.columns
+            # Both columns of the small square belong to the component of the X
+            components = _component_names(smaller)
+            if components:
+                components[column] = components[old_column]
+            return (_edges(larger) == edges and _component_names(larger) == components
+                    and tuple(c for c in larger.columns if c != column) == smaller.columns
                     and tuple(r for r in larger.rows if r != row) == smaller.rows)
     return False
 
@@ -1153,15 +1214,41 @@ def _check_steps(steps: Sequence[Step], start: Picture, end: Picture) -> None:
 
 def _check_grid_section(section: Section, start: GridPicture, end: GridPicture) -> None:
     """Raise RuntimeError unless every step is right, they lead from one picture to another one, and all keep tb and rot
-    of L+ for type I and those of L- for type II."""
+    of L+ for type I and those of L- for type II. This is for knots, and _check_link_section is for links."""
     _check_steps(section.steps, start, end)
+    for step, picture in _step_grids(section):
+        kept = [grid.classical if section.link_type == 'I' else grid.classical_minus for grid in (start, picture)]
+        _require(kept[0] == kept[1], f"the step {step.move} changes tb or rot from {kept[0]} to {kept[1]}")
+
+
+def _step_grids(section: Section) -> Iterator[tuple[Step, GridPicture]]:
+    """The grids before and after each step of a section, whose marks have to be edges of the grid."""
     for step in section.steps:
         for picture in (step.before, step.after):
             assert isinstance(picture, GridPicture)
-            kept = [grid.classical if section.link_type == 'I' else grid.classical_minus for grid in (start, picture)]
-            _require(kept[0] == kept[1], f"the step {step.move} changes tb or rot from {kept[0]} to {kept[1]}")
             _require(set(picture.marked_columns) <= set(picture.columns) and set(picture.marked_rows) <= set(
                 picture.rows), f"the step {step.move} marks an unknown edge")
+            yield step, picture
+
+
+def _check_link_section(section: Section, start: GridPicture, end: GridPicture, first: GridDiagram) -> None:
+    """Raise RuntimeError unless every step on the grids of a link is right, they lead from one picture to another one,
+    and all keep tb and rot of each component of L+ and the linking number of each two, by their names.
+
+    first is the grid of the first link, with the numbers of its components. In the picture at the start, the columns of
+    component k must have the name k, and the numbers by the names must be those of first."""
+    _require(section.link_type == 'I', "only links of type I keep the Legendrian link")
+    for k, component in enumerate(first.components):
+        names = {start.components[column] for column, _ in component}
+        _require(names == {k}, f"component {k} of the first link has the names {names}")
+    pairs = combinations(range(len(first.components)), 2)
+    given = (dict(enumerate(zip(first.tb(), first.rot(), strict=True))),
+             {pair: first.linking_number(*pair) for pair in pairs})
+    _require(start.component_numbers == given, f"the first link has the numbers {given}, not {start.component_numbers}")
+    _check_steps(section.steps, start, end)
+    for step, picture in _step_grids(section):
+        _require(picture.component_numbers == given, f"the step {step.move} changes the numbers of the components from "
+                 f"{given} to {picture.component_numbers}")
 
 
 # ---- before the first move: plats, grids and their braids ----
@@ -1429,6 +1516,94 @@ def _legendrian_sections(first: Diagram, second: Diagram, comparison: Comparison
             *_legendrian_origins((first, second), (start, end)), *sections)
 
 
+# ---- comparisons of Legendrian links ----
+
+def _column_components(grid: GridDiagram) -> Names:
+    """The number of the component of each column of a grid, from the left."""
+    numbers = {column: k for k, component in enumerate(grid.components) for column, _ in component}
+    return tuple(numbers[column] for column in range(grid.size))
+
+
+def _link_picture(grid: GridDiagram, first_name: int) -> GridPicture:
+    """The picture of a grid of a link, where each component has its number as its name."""
+    X, O = grid.to_xo()
+    return _drawn(XO(tuple(X), tuple(O)), first_name, _column_components(grid))
+
+
+def _order_of_names(end: GridPicture, second: GridDiagram) -> Order:
+    """For the last picture, the number in the second link of each component of the first one, by the names."""
+    pairs = set(zip(end.components, _column_components(second), strict=True))
+    order = dict(pairs)
+    _require(len(pairs) == len(order) == len(second.components) == len(set(order.values())),
+             f"the names {end.components} do not fit the components of the second link")
+    return tuple(order[k] for k in range(len(order)))
+
+
+class _LinkSteps(NamedTuple):
+    """The checked steps from the grid of one link to that of another one. order[i] is the component of the second link
+    that component i of the first one goes to."""
+    section: Section
+    start: GridPicture
+    end: GridPicture
+    order: Order
+
+
+def _link_steps(first: Diagram, second: Diagram, comparison: LinkComparison) -> _LinkSteps:
+    """The steps behind a 'same' of compare_legendrian_links. Raises what describe_steps raises."""
+    if isinstance(first, Braid) or isinstance(second, Braid):
+        raise TypeError("The comparison is one of Legendrian links, which are given by grids or plats, not by braids")
+    if comparison.verdict != 'same':
+        raise _no_moves(comparison.verdict, comparison.reason.value)
+    chain = comparison.chain
+    _check_belongs(chain is not None and check_link_chain(first, second, chain))
+    assert chain is not None
+    grids = _oriented_grid(first), _oriented_grid(second)
+    start, goal = _link_picture(grids[0], 0), _link_picture(grids[1], 0)
+    section, end, _ = _grid_section('From the first grid to the second', (), start, chain.links, goal.grid,
+                                    'the second grid', 'I', start.size)
+    _check_link_section(section, start, end, grids[0])
+    _require(end.grid == goal.grid, "the steps do not end at the second grid")
+    order = _order_of_names(end, grids[1])
+    # The components of the second link by the names of the first one
+    renamed = replace(goal, components=tuple(order.index(k) for k in goal.components))
+    _require(renamed.component_numbers == start.component_numbers,
+             f"tb, rot or a linking number does not agree in the order {order}")
+    return _LinkSteps(section, start, end, order)
+
+
+def component_order(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram, comparison: LinkComparison
+                    ) -> Order:
+    """Which component goes to which one in the moves behind a 'same' of compare_legendrian_links: component i of the
+    first link goes to component order[i] of the second one. The numbers are those of the given diagrams, pd.knots for a
+    plat and grid.components for a grid. Other moves between the two links can have another order.
+
+    The columns of the grids are followed through the steps, which are checked as describe_steps does. The order is one
+    of those in which tb, the rotation numbers and the linking numbers agree, and otherwise RuntimeError is raised.
+
+    Raises TypeError for braids, and ValueError if the answer has no moves or does not belong to the two diagrams.
+
+    >>> from legendrian_links.link_equivalence import compare_legendrian_links
+    >>> first = PlatDiagram(6, [2, 4, 4], lazy_disks=True)
+    >>> second = PlatDiagram(6, [0, 0, 4], lazy_disks=True)
+    >>> component_order(first, second, compare_legendrian_links(first, second, max_grids=20_000))
+    (1, 2, 0)
+    >>> [knot['tb'] for knot in first.knots], [knot['tb'] for knot in second.knots]
+    ([-1, -2, -3], [-3, -1, -2])
+    """
+    return _link_steps(first, second, comparison).order
+
+
+def _link_sections(first: Diagram, second: Diagram, comparison: LinkComparison) -> tuple[Section, ...]:
+    """The sections for two Legendrian links. How a plat becomes a grid is told in words."""
+    section, start, end, order = _link_steps(first, second, comparison)
+    assert not isinstance(first, Braid) and not isinstance(second, Braid)    # _link_steps accepts none
+    text = (*_origins(first, second), _letters_text(list(enumerate(order)), 'link'))
+    if not section.steps:
+        text += ("The two grids are the same, so there is no move to show.",)
+    pictures = ('The first grid', start), ('The second grid', end)
+    return (Section('The two grids', text, pictures=pictures), *([section] if section.steps else []))
+
+
 def _plan(origins: tuple[str, ...], first: GridPicture, second: GridPicture, sections: Sequence[Section]) -> Section:
     """The first section of an answer by Theorem 4.2: the question, and the way from the two grids to A and B, which the
     three sections with moves go. The grids A and B are drawn as these sections end at them."""
@@ -1543,8 +1718,14 @@ def _braid_origins(diagrams: tuple[Diagram, Diagram], given: tuple[Braid, Braid]
 def _component_text(start: BraidPicture, end: BraidPicture) -> str:
     """Which component of the first braid is which one of the second, by their numbers."""
     numbers = [picture._numbers() for picture in (start, end)]
-    pairs = [f"{component_name(name)} is number {numbers[0][name]} of the first braid and number {numbers[1][name]} of "
-             f"the second" for name in sorted(numbers[0])]
+    return _letters_text([(numbers[0][name], numbers[1][name]) for name in sorted(numbers[0])], 'braid')
+
+
+def _letters_text(numbers: Sequence[tuple[int, int]], noun: str) -> str:
+    """What the letters stand for. numbers has the numbers of the components A, B, ... in the first diagram and in the
+    second one, and noun says what a diagram is called."""
+    pairs = [f"{component_name(name)} is number {one} of the first {noun} and number {other} of the second"
+             for name, (one, other) in enumerate(numbers)]
     return (f"The link has {len(pairs)} components. Each keeps its letter and its colour through all steps, also where "
             f"its number changes. In the numbering of the program, which starts at 0, {', '.join(pairs)}.")
 
@@ -1694,22 +1875,23 @@ def describe_stabilization(knot: Diagram, result: StabilizationDecision) -> tupl
 
 # ---- all steps of an answer ----
 
-def describe_steps(first: Diagram, second: Diagram,
-                   comparison: Comparison | TransverseComparison | TransverseLinkComparison) -> tuple[Section, ...]:
+def describe_steps(first: Diagram, second: Diagram, comparison: AnyComparison) -> tuple[Section, ...]:
     """The moves behind an answer, as sections of steps. The first section has no steps. It has the pictures of the two
     diagrams and what the reader has to know about them. For steps on grids, goal is the grid that a section leads to.
     For knots that are not given as braids, the sections about what comes before the first move are next.
 
     :param first: the first of the two diagrams that were compared, and second the second one
-    :param comparison: what compare_legendrian_knots, compare_transverse_knots or compare_transverse_links returned for
-        first and second
+    :param comparison: what compare_legendrian_knots, compare_legendrian_links, compare_transverse_knots or
+        compare_transverse_links returned for first and second
 
     These answers have moves:
 
     - 'same' for Legendrian knots: one section for the chain of links of type I.
-    - 'different' for them by Theorem 4.2: three sections, from the first grid to A, from the second grid to B, and from
-      A to B by links of type II. The first section also has the grids A and B and says what they are for, and a last
-      section without steps says why the knots are then different.
+    - 'same' for Legendrian links: the same. Each component has a letter, A for component 0 of the first link, and the
+      first section says which component of the second link it is (component_order).
+    - 'different' for Legendrian knots by Theorem 4.2: three sections, from the first grid to A, from the second grid to
+      B, and from A to B by links of type II. The first section also has the grids A and B and says what they are for,
+      and a last section without steps says why the knots are then different.
     - 'same' for transverse knots and links: one section for each step of the chain, or one for the conjugation.
     - 'different' for transverse knots by a negative flype: the conjugation to one side of the flype, the flype, and the
       conjugation from its other side. A conjugation that changes nothing is left out.
@@ -1726,10 +1908,10 @@ def describe_steps(first: Diagram, second: Diagram,
     and the shortening is told in words too. If the two grids or braids are the same already, there are no sections for
     the moves between them.
 
-    The certificate is checked first, by check_certificate or check_braid_moves. For Theorem 4.2 the exchange class of A
-    is listed again, and for a flype compare_closed_3_braids is asked again. Then each step is checked, and that it
-    starts where the one before it ends. A wrong step, or a wrong number, letter or grid in what comes before the first
-    move, raises RuntimeError.
+    The certificate is checked first, by check_certificate, check_link_chain or check_braid_moves. For Theorem 4.2 the
+    exchange class of A is listed again, and for a flype compare_closed_3_braids is asked again. Then each step is
+    checked, and that it starts where the one before it ends. A wrong step, or a wrong number, letter or grid in what
+    comes before the first move, raises RuntimeError.
 
     Raises TypeError for objects of another type, and ValueError if the answer has no moves, such as 'undecided' and
     'different' by a number, or if the comparison does not belong to the two diagrams.
@@ -1750,10 +1932,12 @@ def describe_steps(first: Diagram, second: Diagram,
     """
     if isinstance(comparison, Comparison):
         return _legendrian_sections(first, second, comparison)
+    if isinstance(comparison, LinkComparison):
+        return _link_sections(first, second, comparison)
     if isinstance(comparison, TransverseComparison | TransverseLinkComparison):
         return _transverse_sections(first, second, comparison)
-    raise TypeError(f"Expected the answer of compare_legendrian_knots, compare_transverse_knots or "
-                    f"compare_transverse_links, not {type(comparison).__name__}")
+    raise TypeError(f"Expected the answer of compare_legendrian_knots, compare_legendrian_links, "
+                    f"compare_transverse_knots or compare_transverse_links, not {type(comparison).__name__}")
 
 
 # ---- the page ----
@@ -1763,10 +1947,17 @@ TEMPLATE = DATA_FOLDER / 'move_steps.html'
 
 def _grid_data(grid: GridPicture, link_type: LinkType | None) -> dict[str, Any]:
     """A grid for the page. plus and minus are (tb, rot) of L+ and for L-. The second one is only shown where the steps
-    are of type II."""
-    return {'kind': 'grid', 'X': grid.X, 'O': grid.O, 'columns': grid.columns, 'rows': grid.rows,
-            'marked': {'column': grid.marked_columns, 'row': grid.marked_rows}, 'crossings': grid.crossings,
-            'plus': grid.classical, 'minus': grid.classical_minus if link_type == 'II' else None}
+    are of type II. For a link both are None, and tb, rot and the linking numbers come by the letters of the components.
+    """
+    data = {'kind': 'grid', 'X': grid.X, 'O': grid.O, 'columns': grid.columns, 'rows': grid.rows,
+            'marked': {'column': grid.marked_columns, 'row': grid.marked_rows}, 'crossings': grid.crossings}
+    if not grid.components:
+        return {**data, 'plus': grid.classical, 'minus': grid.classical_minus if link_type == 'II' else None}
+    numbers, linking = grid.component_numbers
+    return {**data, 'plus': None, 'minus': None, 'components': grid.components,
+            'names': [component_name(name) for name in grid.components],
+            'componentPlus': [(component_name(name), *pair) for name, pair in numbers.items()],
+            'linking': [(component_name(a), component_name(b), number) for (a, b), number in linking.items()]}
 
 
 def _braid_data(braid: BraidPicture) -> dict[str, Any]:
@@ -1810,7 +2001,7 @@ def _section_data(section: Section) -> dict[str, Any]:
                          for label, picture in section.pictures]}
 
 
-def _headline(comparison: Comparison | TransverseComparison | TransverseLinkComparison) -> tuple[str, str]:
+def _headline(comparison: AnyComparison) -> tuple[str, str]:
     """The title of the page, if none is given, and a sentence with the answer."""
     checked = "The program checked every step before it wrote this page."
     if isinstance(comparison, Comparison):
@@ -1820,6 +2011,9 @@ def _headline(comparison: Comparison | TransverseComparison | TransverseLinkComp
         return 'Two grids of different Legendrian knots', (
             f"The answer is 'different': the two grids give different Legendrian knots, if the orientation-preserving "
             f"symmetry group of the knot is trivial, as the user stated. {checked}")
+    if isinstance(comparison, LinkComparison):
+        return 'Two grids of the same Legendrian link', (
+            f"The answer is 'same': the two grids give the same oriented Legendrian link. {checked}")
     noun = 'link' if isinstance(comparison, TransverseLinkComparison) else 'knot'
     if comparison.verdict == 'same':
         return f'Two braids of the same transverse {noun}', (
@@ -1835,9 +2029,7 @@ def _page(title: str, answer: str, sections: Sequence[Section]) -> str:
                                              'sections': [_section_data(section) for section in sections]})
 
 
-def steps_page(first: Diagram, second: Diagram,
-               comparison: Comparison | TransverseComparison | TransverseLinkComparison, *, title: str | None = None
-               ) -> str:
+def steps_page(first: Diagram, second: Diagram, comparison: AnyComparison, *, title: str | None = None) -> str:
     """The page that save_steps writes, as a string of HTML. The parameters are those of save_steps, and it raises what
     describe_steps raises.
 
@@ -1852,9 +2044,8 @@ def steps_page(first: Diagram, second: Diagram,
     return _page(own_title if title is None else title, answer, sections)
 
 
-def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
-               comparison: Comparison | TransverseComparison | TransverseLinkComparison, *, title: str | None = None,
-               overwrite: bool = False) -> Path:
+def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram, comparison: AnyComparison, *,
+               title: str | None = None, overwrite: bool = False) -> Path:
     """Write the moves behind an answer as one HTML file, which a browser shows step by step. Returns the path.
 
     The page has the steps of describe_steps, with a picture before and after each one. For knots it also shows how a
@@ -1864,8 +2055,8 @@ def save_steps(path: str | os.PathLike[str], first: Diagram, second: Diagram,
     the caller's statement trivial_symmetry=True, which nothing here checks. The file needs no network.
 
     :param first: the first of the two diagrams that were compared, and second the second one
-    :param comparison: what compare_legendrian_knots, compare_transverse_knots or compare_transverse_links returned for
-        first and second
+    :param comparison: what compare_legendrian_knots, compare_legendrian_links, compare_transverse_knots or
+        compare_transverse_links returned for first and second
     :param title: the title of the page. Without it the page gets one that fits the answer
     :param overwrite: whether a file that is there already may be replaced
 
