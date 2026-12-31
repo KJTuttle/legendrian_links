@@ -23,7 +23,7 @@ To keep the server responsive, each computation is limited. A computation stoppe
 | Transverse pushoff | size 40 for the same grid. Above it, the page gives the self-linking numbers and a reason in place of the braids, and `/stabilization` and `/transverse` refuse the diagram | fixed |
 | Grids for `/moves` | size 254 for the grids that the two plats are converted to (`PlatDiagram.to_grid`). Above it, the answer is "undecided" without a search for moves, unless the page finds a reason why the knots are different | fixed |
 | Grids for `/moves` with links | size 255 for the largest grid that a search could need, after the components of both links have the same numbers of columns. This size depends on the orientations of the second link. A search that could need a larger grid is left out, and the page still tries the other ones | fixed |
-| Polynomials for `/moves` with links | 16 strands for the Jones polynomials, and, for the linearized polynomials, 10,000 augmentations at one shift (`max_augmentations` in Python) and 10,000 terms of the differential. Over a limit, these polynomials are not compared, and the page says so | fixed |
+| Polynomials for `/moves` with links | 16 strands for the Jones polynomials, and, for the linearized polynomials, 10,000 augmentations at one shift (`max_augmentations` in Python), 10,000 terms of the differential, and the memory for counting the augmentations. Over a limit, these polynomials are not compared, and the page says so | fixed |
 | `/rulings` | 100,000 pairings of the strands, which a sweep of the front keeps (`max_pairings` in Python) | fixed |
 | `/linearized` | 10,000 augmentations (`max_augmentations` in Python) | fixed |
 | `/stabilization` | the defaults of `max_steps` and `max_move_steps` of `transverse.decide_stabilization` ([limits and running time](transverse.md#limits-and-running-time)). Over them the page is not refused, but its answer can be "undecided" | fixed |
@@ -80,7 +80,7 @@ Over one of them nothing is refused: the search goes on without this test. If on
 - **Saved results** last until the page is closed. The address of a page computes it again, so it can still be shared or bookmarked. URL arguments go after `#/?`, or after `?` as here.
 - **Browsers:** Chrome or Edge 119, Firefox 124, Safari 17.4, or later.
 
-The site is in `browser/`, and it also holds the live pages of [Legendrian Links in Action](in_action.md). GitHub builds it, checks it and publishes it whenever `master` changes (`.github/workflows/browser.yml`). To build it yourself, with Python 3.14:
+The site is in `browser/`, and it also holds the live pages of [Legendrian Links in Action](in_action.md). GitHub builds it and checks it for every pull request, and whenever `master`, `claude/development` or `claude/code-maintenance` changes (`.github/workflows/browser.yml`). It publishes the site only from `master`. To build it yourself, with Python 3.14:
 
 ```console
 $ python browser/build.py _site

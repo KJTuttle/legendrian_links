@@ -100,7 +100,8 @@ class TestLimits(unittest.TestCase):
         self.assertEqual(mixed_shift_polynomials(plat(4, [1] * 12)).zero_shifts, (-1,))    # 2,731 at the shift -1
         with self.assertRaisesRegex(SweepLimitError, '10923 augmentations at the shift -1') as caught:
             mixed_shift_polynomials(plat(4, [1] * 14))
-        self.assertEqual(caught.exception.limit, 'max_augmentations')
+        error = caught.exception
+        self.assertEqual((error.limit, error.numbers, error.shift), ('max_augmentations', (10_923, 10_000), -1))
         mixed_shift_polynomials(plat(*HOPF), max_augmentations=3)    # as many as there are
         with self.assertRaises(SweepLimitError):
             mixed_shift_polynomials(plat(*HOPF), max_augmentations=2)

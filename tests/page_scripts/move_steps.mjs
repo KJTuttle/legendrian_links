@@ -188,15 +188,18 @@ function checkComponents(svg, picture, place, front) {
   for (const [name, , y] of right) assert(names.some((other, c) => other === name && Math.abs(place(c + 1, X[c])[1] + 4 - y) < 0.1));
 }
 
-// The numbers below each grid of a link are those of its data, one line for tb and rot and one for the linking numbers
+// The numbers below each grid of a link are those of its data, one line for tb and rot and one for the linking numbers.
+// The style of the page writes the dots between them, so the text has none that could end a line
 function checkCaptions(pictures) {
   const captions = byId('stage').querySelectorAll('.pictures').flatMap((part) => part.querySelectorAll('figcaption'));
   const signed = (number) => String(number).replace('-', '\u2212');
   pictures.forEach((picture, i) => {
     if (!isGrid(picture) || !isLink(picture)) return;
-    const lines = captions[i].querySelectorAll('span').map((span) => span.textContent.replaceAll('\u00a0', ' '));
-    assert.equal(lines[1], picture.componentPlus.map(([name, tb, rot]) => `${name}: tb = ${signed(tb)}, rot = ${signed(rot)}`).join(' · '));
-    assert.equal(lines[2], picture.linking.map(([a, b, number]) => `lk(${a}, ${b}) = ${signed(number)}`).join(' · '));
+    const lines = captions[i].querySelectorAll('.parts').map(({children}) => children.map((part) => part.textContent));
+    assert.deepEqual(lines, [
+      picture.componentPlus.map(([name, tb, rot]) => `${name}: tb = ${signed(tb)}, rot = ${signed(rot)}`),
+      picture.linking.map(([a, b, number]) => `lk(${a}, ${b}) = ${signed(number)}`),
+    ]);
   });
 }
 

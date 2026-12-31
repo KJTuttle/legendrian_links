@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from contextlib import contextmanager, redirect_stdout
 from dataclasses import replace
-from functools import cache
+from functools import cache, partial
 from html import unescape
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +19,7 @@ import pytest
 
 import test_move_steps
 from legendrian_links import PlatDiagram, link_equivalence
+from legendrian_links.aug_sweep import plat_count
 from legendrian_links.knot_diagrams import link_grid
 from legendrian_links.link_equivalence import (
     LinkComparison,
@@ -68,6 +69,8 @@ COMPONENTS = 'm3_1', HOPF
 # Component 0 reversed needs grids of size 8, component 1 reversed of size 7, and the two other choices do not fit
 SIZES = 'n_strands=6&crossings=4,2,1&orientation_flips=false,true', 'n_strands=6&crossings=0,4,1'
 
+# Names of Python arguments and advice for Python, which no page about moves has
+PYTHON_LIMITS = 'max_augmentations', 'max_matrices', 'max_bytes', 'Give a larger'
 SAME_TEXT = '<b>These are the same Legendrian link</b>'
 DIFFERENT_TEXT = '<b>These are different Legendrian links:</b>'
 UNDECIDED_TEXT = ('<b>The search did not decide.</b> It found no moves that join the two links. This does not show '
@@ -535,8 +538,44 @@ class TestPages(unittest.TestCase):
         self.assertEqual((step, comparison.too_many_terms, limit), ('linearized polynomials', (terms, limit), 10_000))
         self.assertIn('<p>The linearized polynomials were not compared: the differential would need at least '
                       f'{terms:,} terms, more than the limit of 10,000.</p>', html)
-        for text in ('max_terms', 'memory', 'Give a larger', 'front crossing'):
+        for text in ('max_terms', 'memory', *PYTHON_LIMITS, 'front crossing'):
             self.assertNotIn(text, html)
+
+    def test_too_many_augmentations(self):
+        """The page gives the number, the shift and the limit. The text of the comparison in Python stays."""
+        pair = hopf(*[1] * 14), hopf(*[1] * 14)
+        html = self.moves(*pair)
+        self.assertIn(SAME_TEXT, html)
+        self.assertIn('<p>The linearized polynomials were not compared: a link has 10,923 augmentations at the shift '
+                      '-1, more than the limit of 10,000.</p>', html)
+        _, steps = self.get(url('/steps', *pair))
+        for text in PYTHON_LIMITS:
+            self.assertNotIn(text, html + steps)
+        comparison = compare_legendrian_links(*[PlatDiagram(4, [1] * 14, lazy_disks=True) for _ in range(2)])
+        self.assertEqual(comparison.left_out, (('linearized polynomials',
+                         'The link has 10923 augmentations at the shift -1, more than max_augmentations = 10000'),))
+
+    def test_too_much_memory_to_count(self):
+        """At the two limits of the count, which are lower here, the page says only that it needs too much memory."""
+        for limit in ('max_matrices', 'max_bytes'):
+            count = partial(plat_count, **{limit: 1})
+            with self.subTest(limit=limit), app_config(COMPUTE_TIMEOUT=0, COMPUTE_WAIT=600, STORE=ResultStore(None)), \
+                    mock.patch('legendrian_links.link_polynomials.plat_count', side_effect=count) as counted:
+                html = self.moves(HOPF, HOPF)
+                counted.assert_called()
+                found = compare_legendrian_links(*[PlatDiagram(4, [1, 1], lazy_disks=True) for _ in range(2)])
+                self.assertEqual(found.polynomials_limit, limit)
+                self.assertIn(f'more than {limit} = 1', found.left_out[0].why)
+            self.assertIn(SAME_TEXT, html)
+            self.assertIn('<p>The linearized polynomials were not compared: counting the augmentations would need too '
+                          'much memory.</p>', html)
+            for text in (*PYTHON_LIMITS, 'front crossing', 'matrices', 'bytes'):
+                self.assertNotIn(text, html)
+
+    def test_a_limit_without_a_text(self):
+        comparison = SimpleNamespace(polynomials_limit='max_rows', too_many_terms=None, too_many_augmentations=None)
+        with self.assertRaisesRegex(RuntimeError, 'no text for the limit max_rows'):
+            link_moves.page_left_out(comparison)
 
     def test_python_code(self):
         """The code runs, here with smaller limits, and has the two links with the orientations that are left."""

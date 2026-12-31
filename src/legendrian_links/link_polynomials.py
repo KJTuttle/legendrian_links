@@ -165,7 +165,8 @@ def mixed_shift_polynomials(diagram: GridDiagram | PlatDiagram, max_augmentation
     for shift, count in counts.items():
         if count > max_augmentations:
             raise SweepLimitError(f"The link has {count} augmentations at the shift {shift}, more than "
-                                  f"max_augmentations = {max_augmentations}", 'max_augmentations')
+                                  f"max_augmentations = {max_augmentations}", 'max_augmentations',
+                                  numbers=(count, max_augmentations), shift=shift)
 
     def polynomials(shift: int) -> frozenset[Polynomial]:
         if not counts[shift]:

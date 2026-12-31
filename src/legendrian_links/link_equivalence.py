@@ -32,7 +32,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import combinations, permutations, product
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from .grid_diagrams import GridDiagram, kauffman_bracket_plat
 from .grid_equivalence import (
@@ -268,6 +268,10 @@ class LinkComparison:
     # If the linearized polynomials were left out since a differential has too many terms: the number of terms at which
     # its computation stopped, and the limit
     too_many_terms: tuple[int, int] | None = None
+    # The same for too many augmentations at one Maslov shift: their number, the shift, and the limit
+    too_many_augmentations: tuple[int, int, int] | None = None
+    # If the linearized polynomials were left out at any limit: its name, which is the limit of the SweepLimitError
+    polynomials_limit: str | None = None
 
 
 def _largest_size(first: _Components, second: _Components, orders: Sequence[Order]) -> int:
@@ -304,6 +308,19 @@ def _check_size(first: _Components, second: _Components, orders: Sequence[Order]
 def _orders_left(first: MixedShiftPolynomials, second: MixedShiftPolynomials, orders: Sequence[Order]) -> list[Order]:
     """The orders of two components that the linearized polynomials do not exclude."""
     return [order for order in orders if matching_shifts(first, second, order)]
+
+
+def _limit_fields(error: SweepLimitError | None) -> dict[str, Any]:
+    """The fields of LinkComparison about the limit at which the linearized polynomials were left out."""
+    if error is None:
+        return {}
+    fields: dict[str, Any] = {'polynomials_limit': error.limit}
+    if error.limit == 'max_terms':
+        fields['too_many_terms'] = error.numbers
+    if error.limit == 'max_augmentations' and error.numbers is not None and error.shift is not None:
+        number, most = error.numbers
+        fields['too_many_augmentations'] = number, error.shift, most
+    return fields
 
 
 def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagram | PlatDiagram, *,
@@ -383,7 +400,7 @@ def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagr
         if jones[0] != jones[1]:
             return LinkComparison('different', LinkReason.JONES_POLYNOMIALS, jones=jones)
 
-    polynomials = too_many_terms = None
+    polynomials = limit_error = None
     if len(grids[0].components) != 2:
         left_out.append(LeftOut('linearized polynomials', 'they are only compared for two components'))
     elif any(components[0].rot):
@@ -394,7 +411,7 @@ def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagr
                            mixed_shift_polynomials(second, max_augmentations))
         except SweepLimitError as error:
             left_out.append(LeftOut('linearized polynomials', str(error)))
-            too_many_terms = error.numbers if error.limit == 'max_terms' else None
+            limit_error = error
         else:
             orders = _orders_left(*polynomials, orders)
             if not orders:
@@ -406,7 +423,7 @@ def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagr
     reason = {'found': LinkReason.CHAIN_OF_MOVES, 'none': LinkReason.NO_CHAIN,
               'limit': LinkReason.LIMIT_REACHED}[search.outcome]
     return LinkComparison(verdict, reason, tuple(orders), polynomials=polynomials, chain=search.chain,
-                          left_out=tuple(left_out), too_many_terms=too_many_terms)
+                          left_out=tuple(left_out), **_limit_fields(limit_error))
 
 
 # ---- checking a chain ----
