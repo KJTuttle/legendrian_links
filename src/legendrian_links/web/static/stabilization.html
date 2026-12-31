@@ -30,7 +30,7 @@
   that rules one out. This shows nothing: the pushoff can be a transverse stabilization or not.</p>
 <p>{% if answer["left_out"] %}{{ answer["left_out"] }} of the {{ n_numbers }} augmentation numbers {{ "was" if answer["left_out"] == 1 else "were" }} left out, because they need too many steps.
   {%- else %}None of the {{ n_numbers }} augmentation numbers was left out.{% endif %}
-  In Python, <code>decide_stabilization</code> takes larger limits.</p>
+  In Python, <code>decide_stabilization</code> takes other primes and larger limits.</p>
 {% endif %}
 <p>{{ guide("transverse.md#is-it-a-stabilization", "What the answers mean") }}</p>
 <p><a href="/?{{ query }}">Show the results page</a></p>

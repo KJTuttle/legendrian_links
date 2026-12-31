@@ -19,6 +19,7 @@ from sympy.polys.matrices import DomainMatrix
 from werkzeug.datastructures import MultiDict
 
 import legendrian_links as ll
+from legendrian_links.move_steps import stabilization_page
 from legendrian_links.transverse import decide_stabilization
 from legendrian_links.web import compute, jobs, plat_pages
 from legendrian_links.web.app import APP, page_request_from, with_page_links
@@ -32,6 +33,7 @@ UNKNOT = 'n_strands=2&crossings='
 TREFOIL = 'n_strands=4&crossings=1,1,1'
 STABILIZED_UNKNOT = 'n_strands=4&crossings=0,1'
 STABILIZED_TREFOIL = 'n_strands=4&crossings=0,1,1,1'
+NOT_SHORT = 'n_strands=4&crossings=2,2,1'
 UNDECIDED = 'n_strands=6&crossings=1,3,2,1,0,3,4,0,1,1,2,2,4,4,4,4,1,3,1,0'
 SIZE_40 = ('n_strands=4&crossings=2,0,1,0,0,1,2,2,1,1,2,2,2,1,2,2,2,2,2,1,1,1,1,0,2,2,'
            '0,1,0,1,2,0,1,0,0,1,1,2,2,0,1,2,0,2,0,1,2,2,2,1,1,0,2')
@@ -51,6 +53,8 @@ KNOTS = {
     # of the braid with 1 strand
     STABILIZED_UNKNOT: ((-2, -1, -1, 1, [], (3, 2, 1)), (-2, 1, -3, 2, [-1], [1, []])),
     STABILIZED_TREFOIL: ((0, -1, 1, 2, [1, 1, 1], (5, 1, 2)), (0, 1, -1, 4, [2, 3, -1, 2, 3], [3, [2, 1, 2, 1]])),
+    # As drawn, transverse_pushoff gives the word -1, -1, 1, which is shortened
+    NOT_SHORT: ((-3, 0, -3, 2, [-1], [1, []]), (-3, 0, -3, 2, [-1], [1, []])),
     f'{STABILIZED_TREFOIL}&reverse_front=true': (
         (0, -1, 1, 3, [1, 2, 1, 2], None), (0, 1, -1, 3, [-2, 1, 1, 1, 2, -1], None)),
     'link=m5_2_1': ((1, 0, 1, 3, [1, -2, 1, 2, 2, 2], (5, 1, 3)), (1, 0, 1, 4, [1, 1, 2, 3, -1, 2, 3], (5, 1, 3))),
@@ -105,6 +109,13 @@ def stabilization_url(query, page='/stabilization'):
 def page_of(kind, query):
     """The checked request for a page."""
     return page_request_from(kind, MultiDict(parse_qsl(query)))
+
+
+def steps_of_the_stabilized_trefoil():
+    """The page of steps of STABILIZED_TREFOIL with orientation_flips=true, made without the web app."""
+    plat = ll.PlatDiagram(4, [0, 1, 1, 1], orientation_flips=[True], lazy_disks=True)
+    return stabilization_page(plat, decide_stabilization(plat),
+                              title=f'Transverse stabilization test of plat 4: 0,1,1,1, {OTHER}')
 
 
 def flips_of(address):
@@ -296,8 +307,13 @@ class TestAnswers(PushoffTest):
         html = self.new_and_saved(f'{STABILIZED_TREFOIL}&orientation_flips=true')
         self.assertIn('It does not show that the Legendrian knot is a stabilization.', html)
         self.assertNotRegex(html, 'Legendrian knot[^.]* is (not )?a (positive|negative)')
-        for page in ('/stabilization_steps?', '/export.stabilization_steps?'):
-            self.assertIn(f'<a href="{page}', html)
+        links = [unescape(link) for link in re.findall('<a href="([^"]*stabilization_steps[^"]*)"', html)]
+        self.assertEqual([link.partition('?')[0] for link in links],
+                         ['/stabilization_steps', '/export.stabilization_steps'])
+        for link in links:
+            response = self.client.get(link)
+            self.assertEqual(response.status_code, 200, link)
+            self.assertEqual(response.get_data(as_text=True), steps_of_the_stabilized_trefoil())
 
     def test_no(self):
         html = self.new_and_saved(TREFOIL)
@@ -322,7 +338,8 @@ class TestAnswers(PushoffTest):
     def check_undecided(self, html, left_out):
         self.assertIn('<b>The test did not decide.</b>', html)
         self.assertIn(NOTHING_SHOWN, html)
-        self.assertIn(f'{left_out} In Python, <code>decide_stabilization</code> takes larger limits.', html)
+        self.assertIn(f'{left_out} In Python, <code>decide_stabilization</code> takes other primes and '
+                      'larger limits.', html)
         for text in ('<b>No.</b>', '<b>Yes.</b>', 'Legendrian knot', 'positive stabilization', 'stabilization_steps'):
             self.assertNotIn(text, html)
 
@@ -352,8 +369,8 @@ class TestSteps(PushoffTest):
         name = 'transverse_stabilization_plat_4_0_1_1_1_other_orientation.html'
         self.assertEqual(saved.headers['Content-Disposition'], f'attachment; filename="{name}"')
         html = shown.get_data(as_text=True)
-        self.assertTrue(html.startswith('<!DOCTYPE html>'))
-        self.assertIn(f'plat 4: 0,1,1,1, {OTHER}', html)
+        # The page is that of the plat, with its pictures of the plat and the grid, and not that of the braid
+        self.assertEqual(html, steps_of_the_stabilized_trefoil())
         self.assertEqual(page_filename(page_of('stabilization', STABILIZED_TREFOIL)),
                          'transverse_stabilization_plat_4_0_1_1_1.html')
 
