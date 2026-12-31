@@ -64,11 +64,11 @@ class PageOutcome:
 # --- Reading a request ---
 
 def page_kind(text: str) -> PageKind:
-    """The kind of page with this name."""
+    """The kind of page about one plat with this name. page=transverse, about two knots, is read before (app.py)."""
     match text:
         case 'rulings' | 'linearized' | 'stabilization':
             return text
-    raise BadRequest(f"page must be rulings, linearized or stabilization, not {text!r}")
+    raise BadRequest(f"page must be rulings, linearized or stabilization, or transverse with a and b, not {text!r}")
 
 
 def _rho(req: LinkRequest, args: Mapping[str, str]) -> int:

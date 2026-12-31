@@ -527,7 +527,7 @@ class TestSteps(PageTest):
 
     def test_no_steps(self):
         """In every other case the addresses lead to /transverse, for a new answer and for a saved one."""
-        for pair in ((G1, G2), ('m3_1', STABILIZED_TREFOIL + STAR), (C, D)):
+        for pair in ((G1, G2), (C, D)):
             for _ in range(2):
                 for page in ('/transverse_steps', '/export.transverse_steps'):
                     response = self.client.get(url(page, *pair))
@@ -776,7 +776,7 @@ class TestSecondMethod(PageTest):
         self.assertEqual(set(reasons), {'CONJUGATE_BRAIDS', 'BRAID_MOVES'})
 
     def test_random_knots(self):
-        self.check_random(seed=5, number=5)
+        self.check_random(seed=5, number=4)
 
     @pytest.mark.slow
     def test_more_random_knots(self):

@@ -6,9 +6,9 @@ summaries.
 Results are keyed by request_key, which includes a fingerprint of the code (see code_fingerprint), so a result saved
 by other code is never shown. Past max_bytes the least recently used results are removed.
 
-The answers of the search for moves between two knots (moves.py), and the pages and answers about one plat
-(plat_pages.py), are in a table of their own, so no list or count of results has them. They share the size limit with
-the results.
+The answers of the search for moves between two knots (moves.py) and of the comparison of two transverse pushoffs
+(pushoff_pairs.py), and the pages and answers about one plat (plat_pages.py), are in a table of their own, so no list or
+count of results has them. They share the size limit with the results.
 
 The file is LEGENDRIAN_WEB_STORE (default results.sqlite3 in the user's cache folder; 'off' keeps nothing), and its
 size limit LEGENDRIAN_WEB_STORE_MB (default 500)."""
