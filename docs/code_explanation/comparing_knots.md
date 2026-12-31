@@ -349,6 +349,8 @@ The orders in the answer have the numbers of the given diagrams.
 
 ### The search of the web app
 
+This part is about knots, and the [next one](#two-links-in-the-web-app) is about links.
+
 When `/compare` finds no invariant that tells two knots apart, it links to `/moves`. This
 page asks `compare_legendrian_knots` by the rules of `web/moves.py`:
 
@@ -410,6 +412,58 @@ The page never uses rule 3. Theorem 4.2 needs a knot whose symmetry group is tri
 that. So `trivial_symmetry` is not set. If a try finds grids $`A`$ and $`B`$ as in rule 3, the pair stays undecided with
 the reason `SYMMETRY_NOT_STATED`. A search that is stopped, or that reaches the time or memory limit, has no answer at
 all.
+
+### Two links in the web app
+
+If one of the two diagrams has several components, `/moves` asks `compare_legendrian_links` by the rules of
+`web/link_moves.py`:
+
+- *Orientations.* The first link stays as it is drawn, with the `orientation_flips` of its own request. For $`n`$
+  components there are $`2^n`$ *choices*: each one is a set of components of the second link that are reversed against
+  its drawing. They come in the order of `orientation_choices`: fewer reversed components first, and then smaller numbers
+  first. A choice *fits* if some order of the components makes tb, rot and all linking numbers agree.
+- *Rounds.* There are three: `max_stabilizations=0` with `max_grids=20_000`, `max_stabilizations=0` with
+  `max_grids=100_000`, and `max_stabilizations=1` with `max_grids=20_000`. Each round tries all choices that are left. The
+  first `'same'` ends the search. A choice with the answer `'different'` is not tried again.
+- *Same.* One choice gave `'same'`, and `check_link_chain` accepts its moves. If it does not, this is an error and no
+  answer. The page names the reversed components, and the order that `move_steps.component_order` finds
+  ([section 2.11](#grids-of-links)).
+- *Different.* The numbers of components differ, or every choice gave `'different'`. One choice alone decides nothing:
+  the links can be the same with other orientations.
+- *Size.* `needed_size` gives the size of the largest grid that a choice could need, and with each further stabilization
+  the size grows by 1. If it is above `grid_moves.MAX_SIZE` = 255 in some round, the choice is left out in this round.
+  This does not make it `'different'`. It stays, so the answer cannot be `'different'` then.
+- *Undecided.* Everything else, and it shows nothing about the links. The page gives one of these reasons:
+  - `GRID_TOO_LARGE`: every choice that fits was too large in every round, so no moves were searched.
+  - `LIMIT_REACHED`: some try reached `max_grids`.
+  - `NO_CHAIN`: all others.
+- *Python code.* It tries the choices that are left, with `max_stabilizations=2` and `max_grids=1_000_000`. If two
+  stabilizations could lead to grids above size 255, it takes fewer. With fewer, it only finds more than the page if the
+  last round with at most this number of stabilizations reached `max_grids`. Otherwise there is no code for this choice.
+
+*The reason is the same for every choice that fits.* The page shows the polynomials for the first choice that fits. The
+others would give the same reason. The program does not use this: it asks for every choice.
+
+- *Jones polynomials.* The bracket $`\langle D \rangle`$ does not depend on the orientations, and reversing a component
+  does not change its tb. If a choice fits, $`\sum_i tb(i)`$ and $`\sum_{i < j} lk(i, j)`$ are those of the first link. So
+  by the formula for $`w`$ in [Comparing two links](#comparing-two-links), all choices that fit have the same writhe, and so
+  the same Jones polynomial.
+- *Linearized polynomials.* They do not depend on the orientations, up to a constant shift. They are compared only for two
+  components with rotation number 0. There an order fits if the linking number and tb of the components agree. All choices
+  that fit have the same linking number, so the same orders fit for all of them.
+
+*However they are oriented.* If the Jones polynomials differ for the choices that fit, the links are not smoothly isotopic
+for any choice, also for those that do not fit. Suppose that a smooth isotopy leads from the first link to the second one
+with some choice. It keeps the sum of the linking numbers. Reversing components keeps $`\sum_i tb(i)`$ of the second link,
+and this is the sum of the first link, since some choice fits. So this choice has the same writhe as the choices that
+fit, and the same Jones polynomial. But the isotopy keeps the Jones polynomial, so it would be that of the first link.
+This is a contradiction.
+
+This also follows from the reversing result for the Jones polynomial: reversing a component $`K`$ multiplies it by
+$`t^{-3\lambda}`$, where $`\lambda`$ is the linking number of $`K`$ with the rest of the link (Lickorish and Millett, *The
+reversing result for the Jones polynomial*, Pacific J. Math. 124 (1986), 173–176). Here $`t = A^{-4}`$, and
+$`\lambda`$ is the number before $`K`$ is reversed. The paper writes $`t`$ for this $`t^{-1}`$, so its factor is
+$`t^{3\lambda}`$ (Theorem, p. 173).
 
 ## 2.8 Testing for a trivial symmetry group
 
@@ -582,7 +636,7 @@ the knot, pass `trivial_symmetry=True`. If it is `'undecided'`, a published sour
 and the answer, and returns sections of steps. Each step has a move, sentences about it, and a picture before and after
 it. `save_steps` writes them as one HTML file, with the code in `pages.py` and `data/plat_drawing.js` that the pages of
 rulings ([section 6.4](augmentations.md#64-rulings-counting-augmentations-without-solving)) and of linearized homology ([section 7.2](linearized_homology.md#72-how-the-code-computes-it)) use too. `steps_page` returns the same page as a string,
-and the web app shows it for two knots when its search finds moves (section 2.7), and for the transverse pushoffs of two
+and the web app shows it for two knots or two links when its search finds moves (section 2.7), and for the transverse pushoffs of two
 knots when their comparison has moves ([section 2.9](transverse.md#comparing-two-transverse-knots)). The web app also shows the page of a
 transverse stabilization, which is described at the end of this section. This adds no mathematics and changes no answer.
 
@@ -592,7 +646,8 @@ that section first for them.
 These answers have moves:
 
 - `'same'` for Legendrian knots: the chain of links of type I.
-- `'different'` for them by Theorem 4.2: the links of type I from the first grid to $`A`$ and from the second to $`B`$,
+- `'same'` for Legendrian links: the chain of `compare_legendrian_links`, whose moves are of the same kinds.
+- `'different'` for Legendrian knots by Theorem 4.2: the links of type I from the first grid to $`A`$ and from the second to $`B`$,
   and the links of type II from $`A`$ to $`B`$. The first section shows $`A`$ and $`B`$ too, with the plan of the
   argument. A last section without steps gives the reason: if the two knots were the same, exchange moves would lead
   from $`A`$ to $`B`$. It says that $`A`$ has no exchange move, or how many grids the exchange class of $`A`$ has.
@@ -620,6 +675,30 @@ Thurston, Lemma 4.3 and Proposition 4.4).
 
 Each section of steps on grids has a `goal`, the drawn grid at its end. The page shows it beside every step. Its columns
 and rows have the names that they have after the last step, so an edge that is followed is marked there too.
+
+### Grids of links
+
+For two Legendrian links, `GridPicture.components` has the component of each column. Component $`k`$ of the first link, in the
+numbers of the given diagram, has the name $`k`$ through all steps, and the page writes A, B, C and so on. A shift and an
+exchange move carry the name along with the column. A new column of a stabilization gets the name of the component of its
+X. That these moves keep the oriented Legendrian link is NT, Proposition 2 and Table 1 (a knot in NT can be a link, p. 1).
+
+At the last grid, the names give the component $`\sigma(k)`$ of the second link that component $`k`$ has become. This is
+the order that `component_order` returns:
+
+```pycon
+>>> from legendrian_links.link_equivalence import compare_legendrian_links
+>>> from legendrian_links.move_steps import component_order
+>>> first, second = (ll.PlatDiagram(6, crossings, lazy_disks=True) for crossings in ([2, 4, 4], [0, 0, 4]))
+>>> component_order(first, second, compare_legendrian_links(first, second, max_grids=20_000))
+(1, 2, 0)
+>>> [knot['tb'] for knot in first.knots], [knot['tb'] for knot in second.knots]
+([-1, -2, -3], [-3, -1, -2])
+
+```
+
+An isotopy keeps tb and rot of each component and all linking numbers. So $`\sigma`$ has to be one of the orders that fit,
+and otherwise `RuntimeError` is raised.
 
 ### Before the first move
 
@@ -658,7 +737,7 @@ Conjugation 1
 
 ```
 
-Links have none of these sections.
+Links, Legendrian or transverse, have none of these sections.
 
 ### Braids
 
@@ -709,6 +788,7 @@ certificate for all answers, before it makes the steps:
 
 - For Legendrian knots by `check_certificate`. For Theorem 4.2 it also lists the exchange class of $`A`$ again and
   checks its size, and that $`B`$ is not in it.
+- For Legendrian links by `check_link_chain`.
 - For a conjugation or a chain of braid moves by `check_braid_moves`, and for links it compares `order` with the moves.
 - For a negative flype it asks `compare_closed_3_braids` again, and checks the two conjugations with `same_braid`.
 
@@ -716,8 +796,10 @@ If this fails, the answer does not belong to the two diagrams, and `describe_ste
 each step by its two pictures: that it starts where the one before it ends, that the picture after it is what the move
 makes of the one before, with the numbers that the sentences name, and that the last step ends at the right diagram. For
 grids, steps of type I have to keep tb and rot of $`L_+`$, and steps of type II those of $`L_-`$. Braids are compared by
-`same_braid`, and each step has to keep the self-linking and linking numbers of the components. A step that fails is
-reported as an error. `save_steps` opens the file only after all this.
+`same_braid`, and each step has to keep the self-linking and linking numbers of the components. For the grids of two
+Legendrian links, the names at the first grid have to be the components of the given diagram, with their tb, rot and
+linking numbers. Each step has to keep these numbers for every name. A step that fails is reported as an error.
+`save_steps` opens the file only after all this.
 
 The sections before the first move are checked as well, and `RuntimeError` is raised if one is wrong:
 

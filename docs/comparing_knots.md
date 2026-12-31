@@ -87,7 +87,7 @@ The answers:
 
 - **`'same'`** and **`'different'`** are about oriented links. If you turn a component around, the answer can change.
 - **`'undecided'`** shows nothing. The links can be the same or different.
-- **`comparison.orders`** has the orders that steps 1 and 3 did not exclude. If the links are different, it is empty. In the order `(1, 0)`, component 0 of the first link goes to component 1 of the second one. The numbers are those of the diagrams that you gave: `pd.knots` for a plat and `grid.components` for a grid. A `'same'` does not confirm one of these orders. Its chain can belong to any order that fits in step 1.
+- **`comparison.orders`** has the orders that steps 1 and 3 did not exclude. If the links are different, it is empty. In the order `(1, 0)`, component 0 of the first link goes to component 1 of the second one. The numbers are those of the diagrams that you gave: `pd.knots` for a plat and `grid.components` for a grid. A `'same'` does not confirm one of these orders. Its chain can belong to any order that fits in step 1. `move_steps.component_order(first, second, comparison)` follows the components through the moves and returns the order of this chain.
 
 Some steps can be left out. `comparison.left_out` names them and says why:
 
@@ -96,7 +96,9 @@ Some steps can be left out. `comparison.left_out` names them and says why:
 
 `max_stabilizations` (1) and `max_grids` (100,000) bound the search in step 4. `max_grids` holds for each search on its own. There is one search for each pair of stabilized grids, so the total time grows with the number of pairs. For six components that no number tells apart, there are up to 72 pairs with one further stabilization.
 
-The function raises `ValueError` for knots, for more than 6 components, for 1-handles and for grids that could grow beyond size 255. There is no page of steps for this comparison. The [code explanation](code_explanation/comparing_knots.md#comparing-two-links) says why the steps are right.
+The function raises `ValueError` for knots, for more than 6 components, for 1-handles and for grids that could grow beyond size 255. `needed_size(first, second)` returns the size of the largest grid that the search could need without further stabilizations. It is `None` if no order fits in step 1. The [code explanation](code_explanation/comparing_knots.md#comparing-two-links) says why the steps are right.
+
+The page `/moves` of the web app compares two links without their orientations, and [Seeing the steps](#seeing-the-steps) shows the moves of a `'same'`. [Comparing links](web_app.md#comparing-links) says what the page does.
 
 ## Seeing the steps
 
@@ -107,10 +109,11 @@ The function raises `ValueError` for knots, for more than 6 components, for 1-ha
 >>> path = save_steps('steps.html', knot, reverse, compare_legendrian_knots(knot, reverse))
 ```
 
-It takes the two diagrams and the answer of `compare_legendrian_knots`, `compare_transverse_knots` or `compare_transverse_links`. The file works without a network. If it is there already, `save_steps` raises `FileExistsError`, unless you set `overwrite=True`.
+It takes the two diagrams and the answer of `compare_legendrian_knots`, `compare_legendrian_links`, `compare_transverse_knots` or `compare_transverse_links`. The file works without a network. If it is there already, `save_steps` raises `FileExistsError`, unless you set `overwrite=True`.
 
 - **What the page shows.** The page has a list of the moves and, for each move, the grid or the braid before and after it with a short explanation. Grids can also be drawn as Legendrian fronts, and a click on an edge of a grid follows it through all steps. If a plat was given, or a braid that the program shortened, the first page says so and shows what the moves start from. For grids, the grid that the moves lead to stays beside each step.
-- **What comes before the first move.** A plat is shown next to the grid that the program makes of it, with the same number at the same crossing. For transverse knots, the page also shows the steps that make this grid smaller, and how a grid becomes a braid, with a block for the crossings of each column. Links have none of these parts, and the shortening of a braid is only told in words.
+- **What the page shows for Legendrian links.** Component 0 of the first link is called A, component 1 is called B, and so on. A component keeps its letter and its color through all steps. The first page says which component of the second link each letter becomes. The caption of each grid has tb and rot of each component and the linking number of each two.
+- **What comes before the first move.** A plat is shown next to the grid that the program makes of it, with the same number at the same crossing. For transverse knots, the page also shows the steps that make this grid smaller, and how a grid becomes a braid, with a block for the crossings of each column. Links, Legendrian or transverse, have none of these parts. For them, the first page says in words how a plat became a grid or that a braid was shortened.
 - **Which answers have moves.** These are `'same'`, `'different'` by Theorem 4.2, and `'different'` by a negative flype. An answer `'undecided'` has no moves to show, and neither has a `'different'` by numbers or by knot types. For these `save_steps` raises `ValueError`.
 - **What the page does not prove.** `save_steps` checks every move again before it writes the page. For `'same'`, these moves are the proof, together with the theorems that the page names. For a `'different'`, the moves alone are not a proof: it also rests on the theorem that the page names. With Theorem 4.2 it rests on your statement `trivial_symmetry=True` too. The page repeats this statement, but nothing in it shows that the symmetry group is trivial.
 
@@ -121,7 +124,7 @@ For `'different'` by Theorem 4.2, the moves lead to two further grids, A and B. 
 >>> path = save_steps('different.html', plat_1, plat_2, comparison, title='A knot of type 9_42 and its Legendrian mirror')
 ```
 
-`move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects. The web app shows the same page for two knots when its search finds moves (see [Comparing links](web_app.md#comparing-links)), and for the transverse pushoffs of two knots when its comparison has moves (see [Comparing transverse pushoffs](web_app.md#comparing-transverse-pushoffs)).
+`move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects. The web app shows the same page for two knots or two links when its search finds moves (see [Comparing links](web_app.md#comparing-links)), and for the transverse pushoffs of two knots when its comparison has moves (see [Comparing transverse pushoffs](web_app.md#comparing-transverse-pushoffs)).
 
 `move_steps.save_stabilization` writes such a page for a `'yes'` of `decide_stabilization` (see [Transverse knots and augmentation numbers](transverse.md)):
 

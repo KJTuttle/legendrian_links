@@ -448,7 +448,8 @@ Legendrian isotopy exchanges them, and the pairs are different Legendrian links.
 
 `link_equivalence.compare_legendrian_links` compares two such links, with every shift of the offset and every order of the
 components (see [Comparing two links](comparing_knots.md#comparing-two-links)). It compares oriented links, so two atlas
-links are different only if the answer is `'different'` for every orientation of one of them.
+links are different only if the answer is `'different'` for every orientation of one of them. The page `/moves` of the web
+app tries them all (see [Comparing links](web_app.md#comparing-links)).
 
 | Diagrams | (tb1, tb2) | abs rot | LCH |
 |---|---|---|---|
