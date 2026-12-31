@@ -133,6 +133,15 @@ section, but readers jumping between sections should watch for these.
   all of one type and at the X of the first column, and stops at `max_grids`. With `find_steps` it can miss helper grids,
   and it keeps their size, so knots whose grids have different sizes do not meet in it. The grid made from a plat need
   not become the smallest one of its knot. So `'undecided'` shows nothing about the knots ([section 2.7](comparing_knots.md#27-comparing-legendrian-knots-by-grid-moves)).
+- **Comparing links.** `compare_legendrian_links` takes oriented links with 2 to 6 components in $`\mathbb{R}^3`$, and
+  `'undecided'` shows nothing about them. The Jones polynomials are left out if a plat has more than 16 strands. The
+  linearized polynomials are used only for two components with rotation number 0, over $`\mathbb{F}_2`$. They are left out
+  for more than `max_augmentations` augmentations at one shift, by default 10,000, and at the limits of the sweeps, with
+  at most 10,000 terms of the differential. The search for moves is not complete. It adds at most `max_stabilizations`
+  further stabilizations to each grid, each at the X of the first column of a component, and takes no grids that could
+  grow beyond size 255. `max_grids` holds for each search on its own, so the total time grows with the number of pairs of
+  stabilized grids. For six components that no number tells apart there are up to 72 pairs with one further
+  stabilization. A `'same'` does not say which component goes to which ([section 2.7](comparing_knots.md#comparing-two-links)).
 - **The search for moves in the web app.** `/moves` has the limits of `compare_legendrian_knots`, and fixed rounds with
   small limits. It can stay undecided for two diagrams of one knot, above all for larger diagrams. It never uses Theorem
   4.2. So it tells knots apart only by tb and $`|\mathrm{rot}|`$, the Alexander polynomial, and the augmentations over
@@ -229,9 +238,12 @@ section, but readers jumping between sections should watch for these.
   [arXiv:math/0101145](https://arxiv.org/abs/math/0101145). The homology of the commutative algebra over $`\mathbb{Q}`$
   does not change when a cancelling pair is added (Theorem 3.14 and its proof, [section 5.6](contact_homology.md#56-the-poisson-bracket-on-h_0)).
 - Yu. Chekanov, *Differential algebra of Legendrian links*, Invent. Math. 150 (2002). Destabilization, used for
-  cancelling generators ([section 11.4](surgery.md#114-cancelling-generators)).
-- L. Ng, *Computable Legendrian invariants*, [arXiv:math/0011265](https://arxiv.org/abs/math/0011265). Simple fronts
-  and the resolution from fronts to Lagrangian diagrams.
+  cancelling generators ([section 11.4](surgery.md#114-cancelling-generators)). The dimensions of the linearized homology of all augmentations as an invariant
+  (Lemma 4.1 of the preprint [arXiv:math/9709233](https://arxiv.org/abs/math/9709233); [section 2.7](comparing_knots.md#comparing-two-links)).
+- L. Ng, *Computable Legendrian invariants*, [arXiv:math/0011265](https://arxiv.org/abs/math/0011265); numbers as in v2.
+  Simple fronts and the resolution from fronts to Lagrangian diagrams. The polynomials of oriented links with all
+  gradings, for augmentations that are 0 on the mixed chords (Definition 2.22 and Theorem 2.23). The augmentations in the
+  comparison of two links need not be 0 there ([section 2.7](comparing_knots.md#comparing-two-links)).
 - F. Bourgeois and B. Chantraine, *Bilinearised Legendrian contact homology and the augmentation category*,
   [arXiv:1210.7367](https://arxiv.org/abs/1210.7367). Bilinearized homology and its invariance (Theorem 1.1,
   [section 7.1](linearized_homology.md#71-the-idea)).
@@ -287,6 +299,7 @@ section, but readers jumping between sections should watch for these.
   `grading_mod` 1), and the matrix model of the copies used by the augmentation category (Propositions 4.14 and 4.26 and Lemma 5.16, [section 6.6](augmentation_category.md#66-the-augmentation-category)).
   The DGA of a piece of a front over $`\mathbb{Z}`$ and its rule for one crossing (Definition 6.6, Theorem 6.13, Section
   7.2.2 and the proof of Proposition 7.25; [section 5.7](contact_homology.md#57-building-the-differential-by-a-sweep-of-the-front)).
+  The DGAs of isotopic links and their Maslov potentials (Theorem 2.4; [section 2.7](comparing_knots.md#comparing-two-links)).
 - L. Ng, D. Rutherford, V. Shende and S. Sivek (NRSS), *The cardinality of the augmentation category of a Legendrian link*,
   Math. Res. Lett. 24 (2017), [arXiv:1511.06724](https://arxiv.org/abs/1511.06724); numbers as in v1. The homotopy
   cardinality of $`\mathcal{A}ug_+`$ (Theorem 1 and Corollary 2; [section 6.7](augmentation_category.md#67-homotopy-cardinality)), isomorphisms by their coefficients on the
@@ -389,7 +402,8 @@ section, but readers jumping between sections should watch for these.
 - L. Ng and D. Thurston, *Grid diagrams, braids, and contact geometry*,
   [arXiv:0812.3665](https://arxiv.org/abs/0812.3665); numbers as in v2. The braid of a grid (Section 2.4), the
   transverse Markov theorem (Proposition 4), exchange moves (p. 5), what the grid moves do to the transverse pushoff
-  (Proposition 3 and Table 1), and Legendrian knots with the same pushoff (p. 6).
+  (Proposition 3 and Table 1), and Legendrian knots with the same pushoff (p. 6). The grid moves that keep a Legendrian
+  link (Proposition 2 and Table 1; [section 2.7](comparing_knots.md#comparing-two-links)).
 - J. Birman, K. H. Ko and S. J. Lee, *A new approach to the word and conjugacy problems in the braid groups*, Adv. Math.
   139 (1998), 322–353, [arXiv:math/9712211](https://arxiv.org/abs/math/9712211); numbers as in v2. The band generators,
   the canonical factors, the normal form (Theorem 3.10), cycling and decycling (Theorem 5.1), and the examples on pp.

@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [How the code works](../code_explanation.md) · Previous: [Diagrams, gradings and disks](diagrams.md) · Next: [Transverse knots and links](transverse.md)
 
-This page builds on [grids](diagrams.md#26-grid-diagrams-as-input), and nothing later depends on it. Papers that the text names without a link are in the [references](reference.md#15-references).
+This page builds on [grids](diagrams.md#26-grid-diagrams-as-input), and nothing later depends on it. Only [Comparing two links](#comparing-two-links) also uses [augmentations](augmentations.md#6-augmentations) and [linearized homology](linearized_homology.md#7-linearized-and-bilinearized-homology). Papers that the text names without a link are in the [references](reference.md#15-references).
 
 - [2.7 Comparing Legendrian knots by grid moves](#27-comparing-legendrian-knots-by-grid-moves)
 - [2.8 Testing for a trivial symmetry group](#28-testing-for-a-trivial-symmetry-group)
@@ -14,6 +14,8 @@ This page builds on [grids](diagrams.md#26-grid-diagrams-as-input), and nothing 
 |---|---|
 | DS | I. Dynnikov and V. Shastin, *Distinguishing Legendrian knots with trivial orientation-preserving symmetry group*, [arXiv:1810.06460v4](https://arxiv.org/abs/1810.06460v4) |
 | NT | L. Ng and D. Thurston, *Grid diagrams, braids, and contact geometry*, [arXiv:0812.3665v2](https://arxiv.org/abs/0812.3665v2) |
+| NRSSZ | L. Ng, D. Rutherford, V. Shende, S. Sivek and E. Zaslow, *Augmentations are sheaves*, [arXiv:1502.04939v3](https://arxiv.org/abs/1502.04939v3) |
+| Ng | L. Ng, *Computable Legendrian invariants*, [arXiv:math/0011265v2](https://arxiv.org/abs/math/0011265v2) |
 | BM2 | J. Birman and W. Menasco, *A note on closed 3-braids*, [arXiv:0802.1072v2](https://arxiv.org/abs/0802.1072v2) |
 
 The examples on this page share one Python session. It starts with these lines, which also switch off the log
@@ -228,6 +230,122 @@ apart.
 their types, each exchange move, and that the chains join the right grids. For rule 3 it does not compute the exchange
 class of $`A`$ again (`exchange_class` does this), and it cannot check the symmetry group. A plat is converted to its
 grid again. `compare_legendrian_knots` does not call it. Section 2.11 shows the moves one at a time.
+
+### Comparing two links
+
+`link_equivalence.compare_legendrian_links` compares two oriented Legendrian links with 2 to 6 components. Its answers are
+those for knots, but the methods differ: Theorem 4.2 is not used, and there are invariants instead. An order
+$`\sigma`$ sends component $`i`$ of the first link to component $`\sigma(i)`$ of the second one. In this part, a *join* is
+what the parts above call a link between two grids.
+
+**Numbers and the Jones polynomial.** An order fits if tb and rot of each component and all linking numbers agree. An
+isotopy gives an order that fits, so without one the links are different. The Jones polynomial of the oriented link does
+not depend on the order. It is $`(-A^3)^{-w} \langle D \rangle`$, where $`\langle D \rangle`$ is the bracket of a plat of the
+link and $`w`$ is the writhe of its front. A front with $`n / 2`$ right cusps has
+
+```math
+w = \sum_i tb(i) + 2 \sum_{i < j} lk(i, j) + \frac{n}{2}.
+```
+
+The bracket and the number $`n`$ of strands are those of one plat. For a grid, this is the plat of `GridDiagram.to_plat`.
+That plat can have other orientations and other numbers of the components. So tb and lk come from the given diagram.
+
+**Shifts of the Maslov potential.** Let a link have the components $`K_0`$ and $`K_1`$, both with rotation number 0. The
+degree of a mixed chord depends on the Maslov potentials of both components. The *shift* $`s`$ raises the potential of
+$`K_1`$ by $`s`$. It adds $`s`$ to the degree of a mixed chord whose upper end is on $`K_1`$, and subtracts $`s`$ if the
+lower end is on $`K_1`$. The differential does not change. Let $`P(s)`$ be the set of the Poincaré polynomials
+$`\sum_k \dim H_k\, q^k`$ of the linearized homology over $`\mathbb{F}_2`$, over all $`\mathbb{Z}`$-graded augmentations at
+the shift $`s`$. It does not say how often a polynomial occurs.
+
+If the first link is isotopic to the second one with the order $`\sigma`$, there is an integer $`d`$ such that, for every
+integer $`s`$,
+
+```math
+P(s) = P'(s + d) \ \text{ if } \sigma = (0, 1), \qquad P(s) = P'(-s + d) \ \text{ if } \sigma = (1, 0).
+```
+
+- For each Maslov potential of the first link, there is one of the second link such that the DGAs are stable tame
+  isomorphic (NRSSZ, Theorem 2.4). An isotopy carries the potentials along. So raising $`K_1`$ by $`s`$ goes to raising
+  its image by $`s`$. If the image is component 0, this is the same as lowering component 1 by $`s`$, since only the
+  difference of the two potentials counts. The potentials that the program starts from differ from these by constants,
+  which gives $`d`$.
+- A stable tame isomorphism that keeps the grading carries the graded augmentations of one DGA to those of the other, and
+  the linearized homology stays the same. A stabilization adds two generators whose homology is 0. So the set of the
+  polynomials does not change. The method is that of Chekanov's Lemma 4.1, which is about total dimensions.
+
+So if no $`d`$ exists for an order, this order is excluded.
+
+Ng has a similar statement for oriented links with all gradings: for each grading and each augmentation of the DGA of the
+first link, there are a grading and an augmentation for the second link that give the same polynomials (Ng, Theorem 2.23).
+His augmentations are 0 on the mixed chords (Ng, Definition 2.22). Those used here need not be: at a shift where a mixed
+chord has degree 0, an augmentation can be 1 on it.
+
+**Finitely many tests are enough.** Let $`Z`$ be the set of the shifts at which some mixed chord has degree 0. It is
+finite.
+
+- *Outside $`Z`$.* A graded augmentation is 0 on every chord whose degree is not 0. So outside $`Z`$ it is 0 on the mixed
+  chords. Each term in the differential of a mixed chord contains a mixed chord, and a term in that of a pure chord
+  contains none or at least two. So the graded augmentations are the same for every $`s`$ outside $`Z`$. The linearized
+  complex splits into three parts: the pure chords, the chords raised by $`s`$ and the chords lowered by $`s`$. So there is
+  one finite set $`T`$ of triples of Laurent polynomials with
+  $`P(s) = \{C + q^s A + q^{-s} B : (C, A, B) \in T\}`$ for every $`s`$ outside $`Z`$.
+  [Far from the middle](../atlas_links.md#far-from-the-middle) uses the same for the atlas. There $`A`$ and $`B`$ have
+  each other's names.
+- *Reading off $`T`$.* Let $`E`$ be the largest absolute value of the degree of a chord at $`s = 0`$. At $`s = 2E + 1`$ the
+  pure chords have degrees from $`-E`$ to $`E`$, the raised ones have degrees above $`E`$ and the lowered ones have degrees
+  below $`-E`$. So each polynomial falls apart into $`C`$, $`q^s A`$ and $`q^{-s} B`$.
+- *One $`d`$.* At large $`s`$ the three parts of a polynomial lie apart. So if the equality holds for every $`s`$, then
+  $`d`$ carries $`T'`$ to $`T`$: the triples of $`T`$ are $`(C, q^d A, q^{-d} B)`$ for $`(C, A, B)`$ in $`T'`$ if
+  $`\sigma = (0, 1)`$, and $`(C, q^{-d} B, q^d A)`$ if $`\sigma = (1, 0)`$. If this holds, then the equality holds for every
+  $`s`$ outside $`Z`$ whose shift of the second link, $`s + d`$ or $`-s + d`$, is outside $`Z'`$. Only finitely many $`s`$
+  are left, and `matching_shifts` compares them one by one. The shifts that come from $`Z'`$ are needed: $`T`$ can be empty
+  although $`P(s)`$ is not empty for some $`s`$ in $`Z`$.
+- *All $`d`$.* Let $`D`$ be the largest absolute value of the degree of a mixed chord at $`s = 0`$, or 0 if there is none.
+  Then $`Z`$ lies between $`-D`$ and $`D`$. If some $`d`$ works, then one with absolute value at most $`D + D'`$ works. To see
+  this, first let some $`A`$ or $`B`$ in $`T`$ be nonzero. Then $`d`$ moves powers between $`-D'`$ and $`D'`$ to powers
+  between $`-D`$ and $`D`$, so $`d`$ itself is small enough. Otherwise $`P`$ is constant outside $`Z`$, and $`P'`$ outside
+  $`Z'`$. If the absolute value of $`d`$ is larger than $`D + D'`$, no $`s`$ in $`Z`$ belongs to a shift in $`Z'`$. So $`P`$
+  and $`P'`$ are constant everywhere and equal, and $`d = 0`$ works.
+
+This argument has not been verified by a person.
+
+For the Hopf link with the front crossings `[1, 1]`, $`Z = \{-1\}`$, and $`T`$ has the one triple $`(2q, q, q^{-1})`$:
+
+```pycon
+>>> from legendrian_links.link_polynomials import matching_shifts, mixed_shift_polynomials, polynomials_at
+>>> hopf = mixed_shift_polynomials(ll.PlatDiagram(4, [1, 1], lazy_disks=True))
+>>> hopf.zero_shifts, [tuple(triple) for triple in hopf.far]    # pairs (power, coefficient)
+((-1,), [(((1, 2),), ((1, 1),), ((-1, 1),))])
+>>> sorted(polynomials_at(hopf, 0)), sorted(polynomials_at(hopf, -1))    # q^(-1) + 3 q, and 1 + q and 2 + 2 q
+([((-1, 1), (1, 3))], [((0, 1), (1, 1)), ((0, 2), (1, 2))])
+>>> other = mixed_shift_polynomials(ll.PlatDiagram(6, [1, 0, 3, 2, 3, 2, 1], lazy_disks=True))
+>>> matching_shifts(hopf, other, (0, 1)), matching_shifts(hopf, other, (1, 0))
+([1], [-1])
+
+```
+
+**Moves.** Translations, exchange moves, and stabilizations and destabilizations of type I at an X keep the oriented
+Legendrian link of a grid (NT, Proposition 2; a knot in NT can be a link, p. 1). So a chain of them shows that two links
+are the same. Both grids are made smaller first, with `reduce_grid`, also if they were given as grids.
+
+For a link, the result of a stabilization depends on the component:
+
+- A stabilization of type I at an X of a component adds one column to this component. It keeps tb and rot in $`L_+`$, and
+  changes the rotation number of this component in $`L_-`$ by 1 or $`-1`$. In $`L_-`$, tb needs no test of its own: for each
+  component, $`tb(L_+) + tb(L_-)`$ is minus its number of columns.
+- Exchange moves keep the number of columns of each component and its tb and rot in $`L_+`$ and $`L_-`$.
+
+So the program goes through the orders that fit. For each one, components $`i`$ and $`\sigma(i)`$ need the same number of
+columns and the same rotation number in $`L_-`$. The smaller one of the two gets the missing stabilizations. Then up to
+`max_stabilizations` further pairs are added, one stabilization of component $`i`$ and one of component $`\sigma(i)`$ for
+each pair. Each one is made at the X of the first column of the component. Then `_find_path` searches for exchange moves.
+Many choices give the same two grids up to translation, and each pair of grids is searched once.
+
+`reduce_grid` can change the numbers of the components. So the search finds the orders that fit again, for the smaller
+grids. It does not use the orders that the polynomials excluded. This is safe, since a chain is a proof for any order.
+The orders in the answer have the numbers of the given diagrams.
+
+`check_link_chain` makes every move of a chain again, without a search.
 
 ### The search of the web app
 

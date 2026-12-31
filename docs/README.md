@@ -26,7 +26,7 @@ This is the index of the documentation of [Legendrian links](../README.md). New 
 | [Augmentations](augmentations.md) | Long lists of augmentations, the sweep, homotopy, the cylinder, the L-infinity operations |
 | [Linearized homology](linearized_homology.md) | Seeing and counting it, torsion over the integers, spectral sequences |
 | [Ruling polynomials](rulings.md) | The polynomials, and the rulings one by one |
-| [Comparing Legendrian knots by their grids](comparing_knots.md) | Moves between grids, the page that shows them, and symmetry groups |
+| [Comparing Legendrian knots by their grids](comparing_knots.md) | Moves between grids, links with several components, the page that shows the moves, and symmetry groups |
 | [Lagrangian cobordisms](cobordisms.md) | Reasons why there is no cobordism between two knots |
 | [Transverse knots](transverse.md) | Augmentation numbers, braid moves, closed 3-braids, stabilizations, links |
 
@@ -77,6 +77,7 @@ The Python examples on these pages run as tests (`tests/test_docs.py`).
 | The normal rulings one by one, and an HTML page that shows them on the front, in $\mathbb{R}^3$ | `/rulings` | `rulings.normal_rulings(pd, rho=...)`, `ruling_pages.save_rulings(...)` | [Listing the rulings](rulings.md#listing-the-rulings) |
 | Planar diagram algebra (PDA) | `auto_dgas=rsft` | `PlatDiagram(lazy_rsft=False)` | [Planar diagram algebra](planar_diagram_algebra.md) |
 | Whether two Legendrian knots are the same, by moves between their grids, or different, by their invariants | `/moves` | `grid_equivalence.compare_legendrian_knots(...)` | [Comparing Legendrian knots](comparing_knots.md) |
+| Whether two oriented Legendrian links with 2 to 6 components are the same, by moves between their grids, or different, by their invariants | — | `link_equivalence.compare_legendrian_links(...)` | [Comparing two links](comparing_knots.md#comparing-two-links) |
 | Reasons why there is no exact Lagrangian cobordism between two Legendrian knots | — | `cobordisms.cobordism_test(...)` | [Lagrangian cobordisms](cobordisms.md) |
 | Transverse knots and links: augmentation numbers of their transverse homology, conjugate braids, chains of braid moves, closed 3-braids, a comparison, and whether a transverse knot is a stabilization | only for the transverse pushoff of a Legendrian knot: its self-linking number and braid on every results page, up to a [size limit](web_limits.md#server-limits), `/stabilization`, and `/transverse` for the pushoffs of two knots | `transverse.transverse_pushoff(...)`, `transverse.compare_transverse_knots(...)`, `transverse_links.compare_transverse_links(...)`, `transverse.braid_conjugacy(...)`, `transverse.find_braid_moves(...)`, `transverse.compare_closed_3_braids(...)`, `transverse.decide_stabilization(...)` | [Transverse knots](transverse.md) |
 | The moves behind the answer of a comparison of Legendrian or transverse knots, or behind a transverse stabilization, as an HTML page that shows them step by step | `/steps` for two Legendrian knots, `/transverse_steps` for their transverse pushoffs, also if a negative flype shows that they are different, `/stabilization_steps` for the transverse pushoff of a Legendrian knot | `move_steps.save_steps(...)`, `move_steps.describe_steps(...)`, `move_steps.save_stabilization(...)` | [Seeing the steps](comparing_knots.md#seeing-the-steps) |

@@ -446,6 +446,10 @@ and _4) the second profile is the first one reflected, s → −s, up to transla
 components of a link would reflect its profile. But in these pairs the two components have different tb, so no
 Legendrian isotopy exchanges them, and the pairs are different Legendrian links.
 
+`link_equivalence.compare_legendrian_links` compares two such links, with every shift of the offset and every order of the
+components (see [Comparing two links](comparing_knots.md#comparing-two-links)). It compares oriented links, so two atlas
+links are different only if the answer is `'different'` for every orientation of one of them.
+
 | Diagrams | (tb1, tb2) | abs rot | LCH |
 |---|---|---|---|
 | L6a1_1 and L6a1_2 | (−1, −1) | (0, 0) | differ |
