@@ -95,8 +95,7 @@
 <p>{{ guide("transverse.md#reading-the-answer", "What the answers mean") }}</p>
 
 <h2>The four choices of orientations</h2>
-<p>The two knots have four choices of orientations, and each choice has an answer of its own. A link starts the
-  comparison for its choice.</p>
+<p>The two knots have four choices of orientations, and each choice has an answer of its own.</p>
 <ul>
   {% for choice in choices %}
   <li>{% if choice["current"] %}<b aria-current="page">{{ choice_text(choice) }}</b> (this page){% else %}<a href="{{ choice['url'] }}">{{ choice_text(choice) }}</a>{% endif %}</li>
