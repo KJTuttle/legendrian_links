@@ -340,6 +340,8 @@ class TestComparison(unittest.TestCase):
         self.assertAnswer(*seven, 'undecided', 'NO_CHAIN', ((0, 1),), max_stabilizations=0)
         self.assertAnswer(*seven, 'same', 'CHAIN_OF_MOVES', ((0, 1),), max_stabilizations=1)
         self.assertAnswer(*seven, 'undecided', 'LIMIT_REACHED', ((0, 1),), max_stabilizations=1, max_grids=1)
+        # Here only the search for moves reaches the limit, and not the reduction of the grids
+        self.assertAnswer(*seven, 'undecided', 'LIMIT_REACHED', ((0, 1),), max_stabilizations=1, max_grids=100)
 
     def test_steps_that_are_left_out(self):
         def left_out(first, **options):

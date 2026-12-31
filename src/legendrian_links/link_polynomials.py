@@ -213,7 +213,9 @@ def matching_shifts(first: MixedShiftPolynomials, second: MixedShiftPolynomials,
 
     For one d, the triples and the shifts in Z and Z' decide. At large s the terms of the three parts lie apart, so the
     equality for all large s says that d turns T' into T. Then it holds for every s such that neither s is in Z nor the
-    shift of the second link that belongs to it is in Z'. The other s are finitely many, and are compared one by one."""
+    shift of the second link that belongs to it is in Z'. The other s are finitely many, and are compared one by one.
+
+    This argument has not been verified by a person."""
     if sorted(order) != [0, 1]:
         raise ValueError(f"The order of two components is (0, 1) or (1, 0), not {order}")
     exchanged = tuple(order) == (1, 0)
