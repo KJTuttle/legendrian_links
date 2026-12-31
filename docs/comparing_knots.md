@@ -78,7 +78,7 @@ For `'different'` by Theorem 4.2, the moves lead to two further grids, A and B. 
 >>> path = save_steps('different.html', plat_1, plat_2, comparison, title='A knot of type 9_42 and its Legendrian mirror')
 ```
 
-`move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects. The web app shows the same page for two knots when its search finds moves (see [Comparing links](web_app.md#comparing-links)).
+`move_steps.describe_steps(first, second, comparison)` returns the same steps as Python objects. The web app shows the same page for two knots when its search finds moves (see [Comparing links](web_app.md#comparing-links)), and for the transverse pushoffs of two knots when its comparison has moves (see [Comparing transverse pushoffs](web_app.md#comparing-transverse-pushoffs)).
 
 `move_steps.save_stabilization` writes such a page for a `'yes'` of `decide_stabilization` (see [Transverse knots and augmentation numbers](transverse.md)):
 

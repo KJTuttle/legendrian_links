@@ -96,20 +96,22 @@ The numbers in the list are those in the picture.
 | `/linearized`, `/export.linearized` | The linearized homology of LCH over $\mathbb{F}_p$, step by step, as a page or as a file (see [Seeing the linearized homology](linearized_homology.md#seeing-the-linearized-homology)). p is `coeff_mod`, or 2 without it. |
 | `/stabilization` | Tests whether the positive transverse pushoff of a knot is a transverse stabilization, for the orientation that `orientation_flips` gives. The page names this orientation, with tb, rot, sl and the braid, and says what its answer shows and does not show (see [Is it a stabilization?](transverse.md#is-it-a-stabilization)). |
 | `/stabilization_steps`, `/export.stabilization_steps` | The moves behind a "yes" of `/stabilization`, step by step, as a page or as a file. Without a "yes" they lead to `/stabilization`. |
+| `/transverse` | Compares the positive transverse pushoffs of two knots, each with the orientation that `orientation_flips` in its own arguments gives (see [Comparing transverse pushoffs](#comparing-transverse-pushoffs)). Takes `a` and `b`, as `/compare` does. |
+| `/transverse_steps`, `/export.transverse_steps` | The moves behind the answer of `/transverse`, step by step, as a page or as a file. Every "same" has them, and a "different" by a negative flype. In every other case they lead to `/transverse`. |
 | `/editor` | Draw a plat by tapping the front projection, then open it in the form to choose what to compute. Starts from `n_strands` and `crossings`, or `link`. The form keeps what the result you came from computes; otherwise LCH is ticked. Its "Strands per 1-handle" box adds 1-handle strands above the others (`num_strands_per_handle`). |
 | `/form` | The form alone, filled in from the results page's URL arguments, with nothing computed. The editor and the Stop button of a result lead to it. |
 | `/draw.svg` | The Lagrangian resolution alone, from the diagram arguments (`link`, or `n_strands` and `crossings`, or a grid, with `n_copy` and `reverse_front`). With `oriented=true` it also follows `orientation_flips`. |
 
 `/export.json`, `/export.csv`, `/export.tex`, `/similar`, `/rulings`, `/linearized`, `/stabilization`, `/stabilization_steps` and the files of these pages take the results page's URL arguments.
 
-**When there is no page.** `/rulings`, `/linearized` and `/stabilization` then say why:
+**When there is no page.** `/rulings`, `/linearized`, `/stabilization` and `/transverse` then say why:
 
-- All three refuse links with 1-handles.
+- All four refuse links with 1-handles.
 - `/rulings` refuses a missing rho, several of them, and a rho that does not divide twice the rotation number of every component. For rho = 0 every rotation number has to be 0.
 - `/linearized` refuses a component whose rotation number is not 0, and LCH over the integers (`coeff_mod=0` or `lch_signs=true`).
-- `/stabilization` refuses a link with several components, and a diagram whose grid has a size above 40. Over its [limits](web_limits.md#server-limits) `max_steps` and `max_move_steps` it still gives an answer, which can be "undecided".
+- `/stabilization` and `/transverse` refuse a link with several components, and a diagram whose grid has a size above 40. `/transverse` gives the reason at the side that has it. Over their [limits](web_limits.md#server-limits) in steps both still give an answer, which can be "undecided".
 - `/rulings` and `/linearized` have [limits of their own](web_limits.md#server-limits), besides the time and memory limits of every computation. If a limit or Stop ends one of these pages, this does not mean that there are no rulings, or no augmentations.
-- If the time limit, the memory limit or Stop ends `/stabilization`, this shows nothing: the pushoff can be a transverse stabilization or not.
+- If the time limit, the memory limit or Stop ends `/stabilization`, this shows nothing: the pushoff can be a transverse stabilization or not. The same holds for `/transverse`: the pushoffs can be the same or different.
 
 ### Comparing links
 
@@ -144,6 +146,24 @@ The last two reasons need rotation number 0, and [diagrams that are not too larg
 `/compare` leaves out orientations, but the moves keep them. So the second knot is tried as it is drawn and with its orientation reversed, whenever tb and rot then agree with those of the first knot. The page says which of the two worked. The augmentations count as a reason only if they tell the first knot from the second one in both orientations.
 
 The search has three rounds with different limits, and the [server limits](web_limits.md#server-limits) hold for it too. If it is stopped or reaches the time or memory limit, the page says so, and this shows nothing about the knots.
+
+### Comparing transverse pushoffs
+
+For two knots without 1-handles, `/compare` links to `/transverse`, also when its table has differences: different Legendrian knots can have the same [transverse pushoff](transverse.md#from-a-grid-or-a-plat). This page asks whether the positive transverse pushoffs of the two knots are transversely isotopic.
+
+**The orientations count.** Each knot has the orientation that `orientation_flips` in its own arguments gives. Two knots have four choices of orientations, and the answers can be different. The page lists the four choices, with rot and sl of both knots, and marks the present one. The others are links, and each has an answer of its own.
+
+For each knot the page shows the orientation, the drawing, tb, rot, sl = tb − rot and a braid whose closure is the pushoff, with a button that copies its word. There are three answers:
+
+- **Same.** The pushoffs are transversely isotopic. The page links to the moves that show it. This does not show that the Legendrian knots are the same. It shows that with these orientations they become Legendrian isotopic after enough negative stabilizations of both.
+- **Different.** The pushoffs are not transversely isotopic. So the Legendrian knots with these orientations are not Legendrian isotopic. The page gives the reason, and what it shows about the smooth knots:
+  - The self-linking numbers or the augmentation numbers differ. This shows nothing about the smooth knots.
+  - The Alexander polynomials differ. Then the smooth knots are different, and the Legendrian knots are different with all orientations.
+  - A negative flype joins the braids. Then the smooth knots are the same. The page links to the steps.
+  - The closures of two braids with at most 3 strands are different as oriented knots. Without orientations they can still be the same.
+- **Undecided.** This shows nothing: the pushoffs can be the same or different. The page says how many of the 5 augmentation numbers were left out because they need too many steps. A transverse knot and its transverse mirror always have equal augmentation numbers. In Python, `compare_transverse_knots` takes other primes and larger limits.
+
+If the time limit, the memory limit or Stop ends the comparison, this shows nothing either. The page still shows the two knots and the four choices. [Transverse knots](transverse.md#reading-the-answer) says more about the answers.
 
 ## Examples
 

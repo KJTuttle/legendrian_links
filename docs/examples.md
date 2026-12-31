@@ -202,6 +202,8 @@ Ng's table of transverse knots ([arXiv:1010.0451v2](https://arxiv.org/abs/1010.0
 
 Over the field with 3 elements, at $\lambda = 2$ and $\mu = 1$, the transverse homology of the first knot has no augmentations and that of the second has 5. (Transverse homology is Ng's invariant of transverse knots, and $\lambda$ and $\mu$ are two parameters of it that are not 0.) This number is an invariant of the transverse knot, so the two are different.
 
+**In the web app.** Ng's table also has a grid for each of the two knots. The page `/transverse` [compares the transverse pushoffs of these grids](https://kjtuttle.github.io/legendrian_links/#/transverse?a=grid_x=6,4,9,8,1,7,3,2,5%26grid_o=9,8,7,5,6,2,1,4,3&b=grid_x=6,4,9,8,2,7,1,5,3%26grid_o=9,8,7,5,6,3,4,2,1). It gives the same numbers, 0 and 5. The answer depends on the orientations: with the other orientation of the first knot, the pushoffs are the same, for both orientations of the second one. The page lists the four choices with a link to each.
+
 **When the numbers agree.** A transverse knot and its transverse mirror always have the same augmentation numbers. For closed 3-braids the program can still decide, by Birman and Menasco's classification ([arXiv:0802.1072v2](https://arxiv.org/abs/0802.1072v2)):
 
 ```pycon

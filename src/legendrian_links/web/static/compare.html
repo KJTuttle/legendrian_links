@@ -39,6 +39,11 @@
 </div>
 {% endif %}
 
+{% if pushoffs_url %}
+<p><a href="{{ pushoffs_url }}">Compare the transverse pushoffs of these two knots</a>. The orientations count there: each
+  knot has the one that <code>orientation_flips</code> in its own address gives.</p>
+{% endif %}
+
 {% if rows %}
 {% set differ = rows | selectattr('differ') | list %}
 {% set polynomials = rows | selectattr('name', 'equalto', alexander) | first %}

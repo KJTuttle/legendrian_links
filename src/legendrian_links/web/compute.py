@@ -406,9 +406,9 @@ def get_grid_context(pd: ll.PlatDiagram) -> dict[str, dict[str, Any]]:
     return {'grid': {'x': x, 'o': o, 'reason': None}, 'planar_diagram_code': code}
 
 
-# The largest grid (PlatDiagram.to_grid) whose transverse pushoff the web app gives as a braid, and tests
-# (plat_pages.py). transverse_pushoff first makes the grid smaller, which takes nearly all of its time, and every page
-# has the pushoff for both orientations, also one that only draws the link
+# The largest grid (PlatDiagram.to_grid) whose transverse pushoff the web app gives as a braid, tests (plat_pages.py)
+# and compares (pushoff_pairs.py). transverse_pushoff first makes the grid smaller, which takes nearly all of its time,
+# and every page has the pushoff for both orientations, also one that only draws the link
 MAX_PUSHOFF_GRID = 40
 
 
@@ -423,8 +423,8 @@ def no_pushoff(pd: ll.PlatDiagram) -> str | None:
 
 
 def no_pushoff_braid(pd: ll.PlatDiagram) -> str | None:
-    """Why the web app gives no braid of the transverse pushoff of a diagram and does not test it, or None: the reason
-    of no_pushoff, or a grid of a size above MAX_PUSHOFF_GRID. Nothing long is computed for it."""
+    """Why the web app gives no braid of the transverse pushoff of a diagram and does not test or compare it, or None:
+    the reason of no_pushoff, or a grid of a size above MAX_PUSHOFF_GRID. Nothing long is computed for it."""
     reason = no_pushoff(pd)
     if reason is not None:
         return reason
@@ -432,7 +432,8 @@ def no_pushoff_braid(pd: ll.PlatDiagram) -> str | None:
     if size > MAX_PUSHOFF_GRID:
         return (f"The web app gives the braid of a transverse pushoff, and tests it, only for a diagram whose grid has "
                 f"size at most {MAX_PUSHOFF_GRID}, and the grid of this diagram has size {size}. In Python, "
-                f"transverse.transverse_pushoff and transverse.decide_stabilization take larger grids")
+                f"transverse.transverse_pushoff, transverse.decide_stabilization and "
+                f"transverse.compare_transverse_knots take larger grids")
     return None
 
 

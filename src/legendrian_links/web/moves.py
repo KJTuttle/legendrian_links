@@ -4,11 +4,11 @@ It asks compare_legendrian_knots (grid_equivalence.py), which looks for exchange
 destabilizations of type I between the grids of two knots. Such moves show that the knots are the same (Dynnikov and
 Shastin, arXiv:1810.06460v4, Theorem 4.1).
 
-Orientations. The pages of the web app compare knots without their orientations, but compare_legendrian_knots compares
-oriented ones. So the second knot is tried as it is drawn, that is with the orientation that the PlatDiagram of its
-request has, and with that orientation reversed. (reverse_front is something else: it turns the front around and keeps
-the Legendrian knot.) A try is made only if tb and rot of the second knot, in that orientation, are those of the first
-one, since otherwise the oriented knots are different.
+Orientations. /compare compares knots without their orientations, but compare_legendrian_knots compares oriented ones.
+So the second knot is tried as it is drawn, that is with the orientation that the PlatDiagram of its request has, and
+with that orientation reversed. (reverse_front is something else: it turns the front around and keeps the Legendrian
+knot.) A try is made only if tb and rot of the second knot, in that orientation, are those of the first one, since
+otherwise the oriented knots are different.
 
 The answers:
 

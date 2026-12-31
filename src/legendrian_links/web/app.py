@@ -12,9 +12,10 @@ Other pages: /form (the form alone), /stop (ends a computation), /api/progress (
 the same, see moves.py), /steps and /export.steps (these moves step by step, as a page and as a file), /rulings and
 /export.rulings (the normal rulings on the front, see plat_pages.py), /linearized and /export.linearized (the
 linearized homology step by step), /stabilization (whether the transverse pushoff is a transverse stabilization),
-/stabilization_steps and /export.stabilization_steps (the moves behind a "yes"), /similar (saved results with the same
-invariants), /editor (draw a plat by tapping), /draw.svg (the drawing alone) and /export.json, /export.csv,
-/export.tex.
+/stabilization_steps and /export.stabilization_steps (the moves behind a "yes"), /transverse (compares the transverse
+pushoffs of two oriented knots, see pushoff_pairs.py), /transverse_steps and /export.transverse_steps (the moves behind
+its answer), /similar (saved results with the same invariants), /editor (draw a plat by tapping), /draw.svg (the drawing
+alone) and /export.json, /export.csv, /export.tex.
 
 Settings, from environment variables: LEGENDRIAN_WEB_TIMEOUT (seconds per computation, default 120; 0 computes in the
 server process with no limits), LEGENDRIAN_WEB_MEMORY_MB (default 1024; 0 for none), LEGENDRIAN_WEB_JOBS (computations
@@ -27,6 +28,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache, partial
+from itertools import product
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlencode
 
@@ -73,6 +75,7 @@ from legendrian_links.web.compute import (
     PAGE_MARK,
     TOOLS_MARK,
     Outcome,
+    build_plat,
     classical_invariants,
     comparable_invariants,
     comparison_keys,
@@ -82,6 +85,7 @@ from legendrian_links.web.compute import (
     is_knot,
     looks_like_polynomial,
     n_one_handles,
+    no_pushoff,
     polynomial_key,
     search_text,
     truncated_invariants,
@@ -103,6 +107,7 @@ from legendrian_links.web.jobs import (
 )
 from legendrian_links.web.moves import (
     MovesResult,
+    is_flipped,
     knot_of,
     pair_key,
     pair_label,
@@ -126,6 +131,17 @@ from legendrian_links.web.plat_pages import (
     page_plat,
     page_request,
     page_title,
+)
+from legendrian_links.web.pushoff_pairs import (
+    N_COMPARISON_NUMBERS,
+    PushoffComparison,
+    PushoffSide,
+    compare_pushoffs,
+    pushoff_pair_key,
+    pushoff_pair_name,
+    pushoff_side,
+    side_page,
+    steps_filename,
 )
 from legendrian_links.web.store import (
     ResultStore,
@@ -159,6 +175,7 @@ MOVES_TEMPLATE = JINJA_ENV.get_template('moves.html')
 SIMILAR_TEMPLATE = JINJA_ENV.get_template('similar.html')
 PLAT_PAGE_TEMPLATE = JINJA_ENV.get_template('plat_page.html')
 STABILIZATION_TEMPLATE = JINJA_ENV.get_template('stabilization.html')
+TRANSVERSE_TEMPLATE = JINJA_ENV.get_template('transverse.html')
 EDITOR_TEMPLATE = JINJA_ENV.get_template('editor.html')
 
 APP = Flask(__name__)
@@ -440,11 +457,15 @@ def form_page() -> Response:
 def api_progress() -> Response:
     """JSON for the pages that wait for a computation: whether the result of the URL arguments is still computing, with
     the message to show, and whether the user stopped it. With a and b it is about the search for moves between two
-    knots (/moves), and with page=rulings, page=linearized or page=stabilization about the page at that address. It
-    never starts a computation or takes its result."""
+    knots (/moves), or with page=transverse too about the comparison of their pushoffs (/transverse). With page=rulings,
+    page=linearized or page=stabilization it is about the page at that address. It never starts a computation or takes
+    its result."""
     code, jobs = APP.config['CODE_FINGERPRINT'], APP.config['JOBS']
     try:
-        if is_pair(request.args):
+        if about_pushoffs(request.args):
+            pair = pair_from(request.args)
+            job, state = jobs.get(pushoff_pair_key(pair, code)), partial(pushoffs_state, pair=pair)
+        elif is_pair(request.args):
             pair = pair_from(request.args)
             job, state = jobs.get(pair_key(*pair, code)), partial(moves_state, pair=pair)
         elif 'page' in request.args:
@@ -463,8 +484,11 @@ def api_progress() -> Response:
 @APP.route('/stop', methods=['POST'])
 def stop() -> Response:
     """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form. With a and
-    b it stops the search for moves between two knots, and goes back to /moves. With page=rulings,
-    page=linearized or page=stabilization it stops the making of that page, and goes back to its address."""
+    b it stops the search for moves between two knots, and goes back to /moves, or with page=transverse too the
+    comparison of their pushoffs, and goes back to /transverse. With page=rulings, page=linearized or page=stabilization
+    it stops the making of that page, and goes back to its address."""
+    if about_pushoffs(request.args):
+        return stop_transverse()
     if is_pair(request.args):
         return stop_moves()
     try:
@@ -629,7 +653,7 @@ def side_of(text: str, other_text: str, results: dict[str, PageResult]) -> dict[
     results holds those of the sides so far, by request_key. Two sides with the same request share one: a second call
     of get_result would start a computation that has just failed again, and the page would never stop loading."""
     args = side_args(text)
-    side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'data': None, 'computing': None,
+    side: dict[str, Any] = {'text': text.strip(), 'query': query_of(args), 'req': None, 'data': None, 'computing': None,
                             'added': '', 'stopped': False, 'choices': [], 'naming_note': ''}
     try:
         req = request_from(args)
@@ -649,7 +673,7 @@ def side_of(text: str, other_text: str, results: dict[str, PageResult]) -> dict[
     if key not in results:
         results[key] = get_result(req, side['query'])
     result = results[key]
-    side.update(status=result.status, label=request_label(req), error=result.error, data=result.data,
+    side.update(status=result.status, req=req, label=request_label(req), error=result.error, data=result.data,
                 stopped=result.error == STOPPED_NOTE,
                 computing=computing_state(result.job, request_label(req)) if result.job is not None else None)
     return side
@@ -704,6 +728,25 @@ def more_to_compare(sides: Sequence[dict[str, Any]]) -> list[dict[str, str]]:
     })} for name, argument, value in options]
 
 
+@lru_cache(maxsize=256)
+def cached_no_pushoff(n_strands: int, crossings: tuple[int, ...], handles: tuple[int, ...], n_copy: int) -> str | None:
+    """compute.no_pushoff for a plat, remembered for the compare page, which loads again while it waits. A large plat
+    takes more than a second to build. reverse_front and orientation_flips do not change the reason."""
+    return no_pushoff(build_plat(LinkRequest(n_strands=n_strands, crossings=list(crossings),
+                                             strands_per_handle=list(handles), n_copy=n_copy, lazy_disks=True)))
+
+
+def has_pushoff(side: dict[str, Any]) -> bool:
+    """Whether a side of the compare page is a knot without 1-handles, which /transverse takes, or refuses with a reason
+    for a large grid. It does not depend on the invariants, so it is also known while they are computed, and after a
+    time limit, a memory limit or a Stop (status 503). A side with wrong arguments or a computation that failed has
+    none."""
+    if side['status'] not in (200, 202, 503):
+        return False
+    req: LinkRequest = side['req']
+    return cached_no_pushoff(req.n_strands, tuple(req.crossings), tuple(req.strands_per_handle), req.n_copy) is None
+
+
 @APP.route('/compare')
 def compare() -> Response:
     """Two links side by side: their drawings and a table of their invariants, with the ones that differ marked.
@@ -719,6 +762,8 @@ def compare() -> Response:
     computing = next((side['computing'] for side in given if side['computing']), None)
     a, b = sides
     rows = reference = dependent = more = moves_url = None
+    pushoffs_url = (f"/transverse?{pair_query(request.args)}"
+                    if a is not None and b is not None and has_pushoff(a) and has_pushoff(b) else None)
     if a is not None and b is not None and a['data'] and b['data']:
         rows = compare_rows(a['data'], b['data'])
         more = more_to_compare([a, b])
@@ -732,8 +777,8 @@ def compare() -> Response:
     notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a "
              f"or b, with each & written as %26 (the boxes above do this)."] if ignored else []
     page = COMPARE_TEMPLATE.render(a_text=a_text, b_text=b_text, sides=sides, rows=rows, dependent=dependent,
-                                   reference=reference, more=more, moves_url=moves_url, computing=computing,
-                                   notes=notes, alexander=ALEXANDER)
+                                   reference=reference, more=more, moves_url=moves_url, pushoffs_url=pushoffs_url,
+                                   computing=computing, notes=notes, alexander=ALEXANDER)
     return make_response(page, status)
 
 
@@ -757,6 +802,12 @@ class MovesState:
 def is_pair(args: Mapping[str, str]) -> bool:
     """Whether URL arguments are of two links (a and b, as on /compare) and not of one."""
     return 'a' in args or 'b' in args
+
+
+def about_pushoffs(args: Mapping[str, str]) -> bool:
+    """Whether the URL arguments of /api/progress and /stop are about /transverse. Without this page, a and b are about
+    /moves."""
+    return args.get('page') == 'transverse'
 
 
 def pair_from(args: Mapping[str, str]) -> tuple[LinkRequest, LinkRequest]:
@@ -1137,6 +1188,185 @@ def stabilization_steps() -> Response:
 def export_stabilization_steps() -> Response:
     """The page of /stabilization_steps as a file."""
     return stabilization_steps_response(filename=True)
+
+
+# --- Comparing the transverse pushoffs of two knots ---
+
+# What the page says about a comparison that ended without an answer
+NO_PUSHOFF_ANSWER = 'This shows nothing: the pushoffs can be the same or different.'
+
+
+@dataclass(frozen=True)
+class PushoffsState:
+    """Where the comparison of two pushoffs stands. status is the HTTP status of its page: 200 with result; 202 while it
+    runs (job); 500 or 503 with error. stopped says that the user stopped it."""
+    status: int
+    result: PushoffComparison | None = None
+    job: Job | None = None
+    error: str = ''
+    stopped: bool = False
+
+
+def pushoffs_state(job: Job, pair: tuple[LinkRequest, LinkRequest]) -> dict[str, Any]:
+    """computing_state for the comparison of two pushoffs."""
+    return computing_state(job, f"the comparison of the transverse pushoffs of {pushoff_pair_name(pair)}",
+                           verb='running')
+
+
+def save_pushoffs(store: ResultStore, job: Job) -> None:
+    """Save the answer of a comparison in the store, if it went well (errors are not saved)."""
+    if job.error is None and isinstance(job.result, PushoffComparison):
+        store.put_pair(job.key, job.result.data(), job.result.page, job.seconds_running())
+
+
+def get_pushoffs(pair: tuple[LinkRequest, LinkRequest], start: bool = True, restart: bool = True) -> PushoffsState:
+    """The comparison of the pushoffs of two oriented knots: saved, finished, or running. start and restart are those of
+    followed_job."""
+    store: ResultStore = APP.config['STORE']
+    key = pushoff_pair_key(pair, APP.config['CODE_FINGERPRINT'])
+    saved = store.get_pair(key)
+    if saved is not None:
+        return PushoffsState(200, result=PushoffComparison.from_data(saved.data, saved.page))
+    job = followed_job(key, compare_pushoffs, pair, partial(save_pushoffs, store), start, restart)
+    if job is None:
+        return PushoffsState(503, stopped=True)
+    return finished_pushoffs(job) if job.done_event.is_set() else PushoffsState(202, job=job)
+
+
+def finished_pushoffs(job: Job) -> PushoffsState:
+    """The PushoffsState of a finished job."""
+    if job.error is None:
+        return PushoffsState(200, result=job.result)
+    if isinstance(job.error, ComputationStopped):
+        return PushoffsState(503, stopped=True)
+    status, error = job_failure(job.error, 'The comparison')
+    return PushoffsState(status, error=error)
+
+
+def transverse_side(text: str) -> tuple[dict[str, Any], tuple[LinkRequest, PushoffSide] | None]:
+    """One side of /transverse, for its page, with its request and its oriented knot, or None if it is refused."""
+    args = side_args(text)
+    side: dict[str, Any] = {'text': text, 'query': query_of(args), 'label': '', 'knot': None, 'error': '',
+                            'choices': [], 'naming_note': ''}
+    try:
+        req = request_from(args)
+        side['label'] = knot_label(side_page(req))
+        knot = pushoff_side(req)
+    except BadRequest as e:
+        side.update(error=e.message, naming_note=naming_note(e.choices),
+                    choices=[{'name': item.name, 'note': item.note, 'side': query_with(args, link=item.name)}
+                             for item in e.choices])
+        return side, None
+    side['knot'] = knot
+    return side, (req, knot)
+
+
+def with_flip(text: str, flip: bool) -> str:
+    """A side of /transverse with this value of orientation_flips, and its other arguments as they are."""
+    args = side_args(text)
+    args['orientation_flips'] = 'true' if flip else 'false'
+    return urlencode(list(args.items(multi=True)))
+
+
+def orientation_choices(texts: Sequence[str], pair: Sequence[tuple[LinkRequest, PushoffSide]]) -> list[dict[str, Any]]:
+    """The four choices of orientations of the two knots a and b: for each side whether orientation_flips reverses it,
+    rot and sl, the address of the choice, and whether it is the present one.
+
+    The address has a and b as in texts, and only orientation_flips changes, on the sides that have another orientation
+    now. Reversing a knot keeps tb and changes the sign of rot."""
+    present = tuple(is_flipped(req) for req, _ in pair)
+    choices = []
+    for flips in product((False, True), repeat=2):
+        sides, addresses = [], []
+        for text, (_, knot), flip, now in zip(texts, pair, flips, present, strict=True):
+            rot = knot.rot if flip == now else -knot.rot
+            sides.append({'flipped': flip, 'rot': rot, 'self_linking': knot.tb - rot})
+            addresses.append(text if flip == now else with_flip(text, flip))
+        choices.append({'sides': sides, 'current': flips == present,
+                        'url': f"/transverse?{pair_query(dict(zip('ab', addresses, strict=True)))}"})
+    return choices
+
+
+def transverse_notes(args: Mapping[str, str], texts: Sequence[str]) -> list[str]:
+    """The notes of /transverse about arguments that it does not read, beside a and b and inside them."""
+    ignored = sorted({name for name in args if name not in ('a', 'b', 'stopped', 'waiting')})
+    notes = [f"This page reads only a and b, so it ignored {', '.join(ignored)}. Put each side's arguments inside a or "
+             f"b, with each & written as %26."] if ignored else []
+    return notes + [f"{which} knot: {note}" for which, text in zip(('First', 'Second'), texts, strict=True)
+                    for note in unknown_arg_notes(side_args(text))]
+
+
+@APP.route('/transverse')
+def transverse() -> Response:
+    """Compare the positive transverse pushoffs of two Legendrian knots, by pushoff_pairs.compare_pushoffs. a and b are
+    as on /compare, and each knot has the orientation that orientation_flips in its own arguments gives. /stop leads
+    here with stopped=true, which starts nothing. waiting=true is for a page that reloads itself without JavaScript: it
+    does not start a comparison again that was stopped."""
+    args = request.args
+    texts = [args.get(name, '').strip() for name in 'ab']
+    sides: list[dict[str, Any] | None] = [None, None]
+    pair = []
+    for i, text in enumerate(texts):
+        if text:
+            side, knot = transverse_side(text)
+            sides[i] = side
+            pair += [knot] if knot is not None else []
+            for choice in side['choices']:
+                choice['url'] = '/transverse?' + pair_query({**args, 'ab'[i]: choice['side']})
+    page: dict[str, Any] = {'sides': sides, 'query': pair_query(args), 'nothing_shown': NO_PUSHOFF_ANSWER,
+                            'notes': transverse_notes(args, texts)}
+    if len(pair) < 2:
+        return make_response(TRANSVERSE_TEMPLATE.render(page), 400)
+    first, second = (req for req, _ in pair)
+    state = get_pushoffs((first, second), start='stopped' not in args,
+                         restart='stopped' not in args and 'waiting' not in args)
+    return make_response(TRANSVERSE_TEMPLATE.render(
+        page, state=state, result=state.result, name=pushoff_pair_name((first, second)),
+        choices=orientation_choices(texts, pair), n_numbers=N_COMPARISON_NUMBERS,
+        computing=pushoffs_state(state.job, (first, second)) if state.job is not None else None), state.status)
+
+
+def stop_transverse() -> Response:
+    """Stop the comparison of the pushoffs of a and b, and go back to its page, which does not start it again."""
+    jobs: JobRunner = APP.config['JOBS']
+    try:
+        jobs.stop(pushoff_pair_key(pair_from(request.args), APP.config['CODE_FINGERPRINT']))
+    except BadRequest:
+        # The page says what is wrong
+        return make_response(redirect(f"/transverse?{pair_query(request.args)}", 303))
+    return make_response(redirect(f"/transverse?{pair_query(request.args, stopped='true')}", 303))
+
+
+def transverse_steps_response(filename: bool) -> Response:
+    """The page with the moves behind the answer of /transverse, as a file if filename is set. In every case without
+    such moves this leads to /transverse, which waits for the comparison and says how it ended."""
+    args = request.args
+    try:
+        pair = pair_from(args)
+        for req in pair:
+            pushoff_side(req)
+    except BadRequest:
+        # /transverse says what is wrong
+        return make_response(redirect(f"/transverse?{pair_query(args)}"))
+    state = get_pushoffs(pair, start='stopped' not in args, restart=False)
+    if state.result is None or not state.result.page:
+        more = {'stopped': 'true'} if state.stopped else {}
+        return make_response(redirect(f"/transverse?{pair_query(args, **more)}"))
+    disposition = {'Content-Disposition': f'attachment; filename="{steps_filename(pair)}"'} if filename else {}
+    return make_response(state.result.page, 200, {**COMPLETE_PAGE, **disposition})
+
+
+@APP.route('/transverse_steps')
+def transverse_steps() -> Response:
+    """The moves behind a "same" of /transverse, or behind a "different" by a negative flype, step by step
+    (move_steps.steps_page)."""
+    return transverse_steps_response(filename=False)
+
+
+@APP.route('/export.transverse_steps')
+def export_transverse_steps() -> Response:
+    """The page of /transverse_steps as a file."""
+    return transverse_steps_response(filename=True)
 
 
 # How many saved results with the same tb and |rot| /similar reads, the most recently used first

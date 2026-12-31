@@ -429,6 +429,18 @@ have at most 3 strands, it asks `compare_closed_3_braids`. This step comes last,
   chain, and `result.three_braids` the details for `NEGATIVE_FLYPE` and `KNOT_TYPES`. `result.left_out` lists the
   $`(p, \lambda_0, \mu_0)`$ at which a number of one of the two needs more than `max_steps`. They decide nothing.
 
+*In the web app.* `/transverse` compares the pushoffs of two plats (`compare_pushoffs` in `web/pushoff_pairs.py`), each
+with the orientation that its `orientation_flips` gives. Reversing a knot keeps tb and changes the sign of rot, so the
+list of the four choices needs no computation. The first of these steps that decides gives the answer:
+
+1. Different $`sl = tb - rot`$ (Etnyre, Lemma 2.22) give `'different'`.
+2. Different Alexander polynomials give `'different'`, since transversely isotopic knots are isotopic as smooth knots.
+   `compare_transverse_knots` does not have this step. Equal polynomials show nothing.
+3. `compare_transverse_knots` decides the rest, with its defaults.
+
+Both shortened braids are part of every answer. An answer by a conjugation, a chain of moves or a negative flype has the
+page of `steps_page` for the two plats ([section 2.11](comparing_knots.md#211-the-moves-behind-an-answer-step-by-step)). The key of a saved answer has both orientations and the order of the two knots.
+
 ### Transverse stabilizations
 
 A transverse knot $`T`$ is a transverse stabilization if there is a transverse knot whose
