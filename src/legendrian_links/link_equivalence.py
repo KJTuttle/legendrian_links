@@ -265,6 +265,9 @@ class LinkComparison:
     polynomials: tuple[MixedShiftPolynomials, MixedShiftPolynomials] | None = None
     chain: Chain | None = None    # for 'same', from the first grid to the second one (see check_link_chain)
     left_out: tuple[LeftOut, ...] = ()
+    # If the linearized polynomials were left out since a differential has too many terms: the number of terms at which
+    # its computation stopped, and the limit
+    too_many_terms: tuple[int, int] | None = None
 
 
 def _largest_size(first: _Components, second: _Components, orders: Sequence[Order]) -> int:
@@ -380,7 +383,7 @@ def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagr
         if jones[0] != jones[1]:
             return LinkComparison('different', LinkReason.JONES_POLYNOMIALS, jones=jones)
 
-    polynomials = None
+    polynomials = too_many_terms = None
     if len(grids[0].components) != 2:
         left_out.append(LeftOut('linearized polynomials', 'they are only compared for two components'))
     elif any(components[0].rot):
@@ -391,6 +394,7 @@ def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagr
                            mixed_shift_polynomials(second, max_augmentations))
         except SweepLimitError as error:
             left_out.append(LeftOut('linearized polynomials', str(error)))
+            too_many_terms = error.numbers if error.limit == 'max_terms' else None
         else:
             orders = _orders_left(*polynomials, orders)
             if not orders:
@@ -402,7 +406,7 @@ def compare_legendrian_links(first: GridDiagram | PlatDiagram, second: GridDiagr
     reason = {'found': LinkReason.CHAIN_OF_MOVES, 'none': LinkReason.NO_CHAIN,
               'limit': LinkReason.LIMIT_REACHED}[search.outcome]
     return LinkComparison(verdict, reason, tuple(orders), polynomials=polynomials, chain=search.chain,
-                          left_out=tuple(left_out))
+                          left_out=tuple(left_out), too_many_terms=too_many_terms)
 
 
 # ---- checking a chain ----

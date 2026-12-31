@@ -180,7 +180,7 @@ class LinkMovesResult:
     polynomials: tuple[ShiftedPolynomials, ...] = ()
     # For 'undecided'
     left: tuple[Left, ...] = ()
-    # The steps of compare_legendrian_links that were left out in some try, each once
+    # The steps of compare_legendrian_links that were left out in some try, each once, with the reasons of page_left_out
     left_out: tuple[LeftOut, ...] = ()
     # The page of steps (move_steps.steps_page), for 'same'
     page: str = ''
@@ -325,6 +325,17 @@ def _difference(comparisons: Sequence[LinkComparison]) -> dict[str, Any]:
             if found.reason is LinkReason.LINEARIZED_POLYNOMIALS else ()}
 
 
+def page_left_out(comparison: LinkComparison) -> tuple[LeftOut, ...]:
+    """The steps that a comparison left out, and why, as the page says it. If a differential has too many terms, the
+    message in the comparison is advice for Python. The page gives the two numbers instead."""
+    if comparison.too_many_terms is None:
+        return comparison.left_out
+    terms, most = comparison.too_many_terms
+    why = f"the differential would need at least {terms:,} terms, more than the limit of {most:,}"
+    return tuple(item._replace(why=why) if item.step == 'linearized polynomials' else item
+                 for item in comparison.left_out)
+
+
 def _undecided_reason(tries: Sequence[LinkTry]) -> str:
     """Why a search is undecided. It is GRID_TOO_LARGE only if no choice that fits tb, rot and the linking numbers was
     tried in any round."""
@@ -361,7 +372,7 @@ def search_links(pair: tuple[LinkRequest, LinkRequest]) -> LinkMovesResult:
                 continue
             comparison = compare_legendrian_links(link, other, **limits._asdict())
             tries.append(LinkTry(number, choice, comparison.verdict, comparison.reason.name))
-            left_out.update(dict.fromkeys(comparison.left_out))
+            left_out.update(dict.fromkeys(page_left_out(comparison)))
             if comparison.verdict == 'same':
                 if comparison.chain is None or not check_link_chain(link, other, comparison.chain):
                     raise RuntimeError('The moves that the search found did not pass the check')

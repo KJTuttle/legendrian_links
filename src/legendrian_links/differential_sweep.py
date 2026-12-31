@@ -193,7 +193,7 @@ def differential_words(n_strands: int, front_crossings: Sequence[int], direction
     n_terms = n_strands // 2
     if n_terms > max_terms:
         raise SweepLimitError(f"The sweep starts with {n_terms} terms, one for each left cusp, more than max_terms = "
-                              f"{max_terms}. Give a larger max_terms", 'max_terms')
+                              f"{max_terms}. Give a larger max_terms", 'max_terms', numbers=(n_terms, max_terms))
     matrix = _start(n_strands)
     differentials = []
     for c, (k, (s_u, s_d)) in enumerate(zip(front_crossings, signs, strict=True)):
@@ -203,7 +203,7 @@ def differential_words(n_strands: int, front_crossings: Sequence[int], direction
             raise SweepLimitError(f"At front crossing {c} (counted from 0, strands {k} and {k + 1}) the differential "
                                   f"would reach {n_terms} terms, more than max_terms = {max_terms}. Give a larger "
                                   "max_terms if the computer has the memory, or a front with fewer strands or "
-                                  "crossings", 'max_terms', c)
+                                  "crossings", 'max_terms', c, (n_terms, max_terms))
         ended = _cross(matrix, k, c + 1, s_u, s_d)
         differentials.append([(s_d * sign, word) for sign, word in sorted(ended, key=_disk_order)])
     loop: Term = (1, ())

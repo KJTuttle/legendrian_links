@@ -524,6 +524,20 @@ class TestPages(unittest.TestCase):
         for text in (SAME_TEXT, DIFFERENT_TEXT, '/steps?', 'not Legendrian isotopic', 'knots', 'were left out'):
             self.assertNotIn(text, html)
 
+    def test_too_many_terms(self):
+        """The page gives the two numbers and no advice for Python. The text of the comparison in Python stays."""
+        html = self.moves(hopf(*[1] * 20), hopf(*[1] * 20))
+        self.assertIn(SAME_TEXT, html)
+        comparison = compare_legendrian_links(*[PlatDiagram(4, [1] * 20, lazy_disks=True) for _ in range(2)])
+        (step, why), = comparison.left_out
+        terms, limit = map(int, re.search(r'would reach (\d+) terms, more than max_terms = (\d+)\. Give a larger '
+                                          'max_terms if the computer has the memory', why).groups())
+        self.assertEqual((step, comparison.too_many_terms, limit), ('linearized polynomials', (terms, limit), 10_000))
+        self.assertIn('<p>The linearized polynomials were not compared: the differential would need at least '
+                      f'{terms:,} terms, more than the limit of 10,000.</p>', html)
+        for text in ('max_terms', 'memory', 'Give a larger', 'front crossing'):
+            self.assertNotIn(text, html)
+
     def test_python_code(self):
         """The code runs, here with smaller limits, and has the two links with the orientations that are left."""
         page = self.client.get(url('/moves', *UNDECIDED)).get_data(as_text=True)

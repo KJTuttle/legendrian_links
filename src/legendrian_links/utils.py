@@ -76,12 +76,14 @@ class SweepLimitError(ValueError):
 
     limit is the name of the argument that sets the limit. It can belong to a sweep that the called function uses, and
     not to that function. crossing is the front crossing where the limit was reached, counted from 0 (None when it was
-    not at a crossing)."""
+    not at a crossing). numbers is the number that was reached and the value of the limit, if they are given."""
 
-    def __init__(self, message: str, limit: str, crossing: int | None = None) -> None:
+    def __init__(self, message: str, limit: str, crossing: int | None = None,
+                 numbers: tuple[int, int] | None = None) -> None:
         super().__init__(message)
         self.limit = limit
         self.crossing = crossing
+        self.numbers = numbers
 
 
 def log_start_stop(func: Callable) -> Callable:
