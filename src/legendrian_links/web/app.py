@@ -498,7 +498,7 @@ def api_progress() -> Response:
 @APP.route('/stop', methods=['POST'])
 def stop() -> Response:
     """Stop the computation of the URL arguments, for every page that waits on it, and go back to the form. With a and
-    b it stops the search for moves between two knots, and goes back to /moves, or with page=transverse too the
+    b it stops the search for moves between two knots or links, and goes back to /moves, or with page=transverse too the
     comparison of their pushoffs, and goes back to /transverse. With page=rulings, page=linearized or page=stabilization
     it stops the making of that page, and goes back to its address."""
     if about_pushoffs(request.args):

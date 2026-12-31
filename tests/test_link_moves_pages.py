@@ -196,6 +196,14 @@ class TestSearch(unittest.TestCase):
             self.assertIn('different', [item.answer for item in search(*pair).tries])
             self.assertNotEqual(search(*pair).answer, 'different')
 
+    def test_the_first_choice_differs_and_nothing_is_found(self):
+        """The pair of the undecided answer with other orientations of the second link. As drawn it differs by its
+        numbers, and the choices that fit stay."""
+        with mock.patch.object(link_moves, 'ROUNDS', (LinkRound(0, 300),)):
+            result = run(UNDECIDED[0], SECOND_ROUND_3)
+        self.assertEqual(tries_of(result)[0], (1, (), 'CLASSICAL_INVARIANTS'))
+        self.assertEqual((result.answer, [item.reversed for item in result.left]), ('undecided', [(0,), (0, 1)]))
+
     def test_moves_that_do_not_pass_the_check(self):
         with (mock.patch.object(link_moves, 'check_link_chain', return_value=False) as check,
               self.assertRaisesRegex(RuntimeError, 'did not pass the check')):
